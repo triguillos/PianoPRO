@@ -90,7 +90,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var toast by mutableStateOf<String?>(null)
 
     // ---------------- piezas
-    fun piece(id: String): Piece? = CurriculumData.allPieces[id] ?: funPiece(id)
+    fun piece(id: String): Piece? = CurriculumData.allPieces[id] ?: funPiece(id) ?: TeacherLink.techPiece(id)
 
     private fun funPiece(id: String): Piece? {
         val fp = store.currentUser?.funPieces?.firstOrNull { "fun-${it.id}" == id } ?: return null

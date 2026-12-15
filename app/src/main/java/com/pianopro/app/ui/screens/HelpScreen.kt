@@ -54,6 +54,9 @@ private val HELP = listOf(
     HelpTopic("Leer la partitura",
         "Cursor que sigue lo que suena, digitación automática (puedes corregir dedos tocando una nota), compases por línea, colores por nota (Do a Si), notas proporcionales a su duración, líneas de subdivisión que cruzan las dos manos y armadura nota a nota.",
         "Botones encima de la partitura: Cursor, Digitación, botón de colores (puntitos) y botón «Duración» (proporcionales, subdivisión y armadura nota a nota)."),
+    HelpTopic("Profesor (análisis de la obra)",
+        "Analiza la obra como un profesor: dificultad y técnica que pide (velocidad, saltos, acordes, pasos del pulgar, independencia de manos); contexto del compositor y del tipo de pieza, carácter y plan de matices; tonalidad, escala y modulaciones; acordes compás a compás con su grado (I, IV, V7…) y las cadencias; frases y forma (qué se repite: A A B A); ritmo, textura y lectura; escalas, arpegios y acordes que aparecen, con su ejercicio técnico; puntos clave y críticos con su consejo; dónde fallas más en tus ensayos; y un plan de estudio con el orden de las secciones (de la más difícil a la más fácil) y los tempos de partida y objetivo.",
+        "Botón 🎓 «Profesor» arriba, en la ficha de cualquier pieza (Formación o Diversión) y en el modo ensayo. «▶ Practicar» abre esos compases en el ensayo libre (o el ejercicio técnico). Los fallos se recogen solos cada vez que ensayas."),
     HelpTopic("Arreglador",
         "Simplifica una canción en varios grados (de sin arreglo a profundo) o mano por mano, y puede pasarla a una tonalidad fácil. La partitura, la digitación y la evaluación usan el arreglo, pero tocar con arreglo no cuenta para superar la pieza.",
         "Selector «Arreglo» en la ficha de la pieza."),
@@ -88,6 +91,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.13.55" to "Botón «Profesor» en Formación y Diversión: analiza la obra (dificultad y técnica, contexto e interpretación, tonalidad, acordes y cadencias, frases y repeticiones, ritmo y textura, escalas y arpegios con su ejercicio, puntos clave y críticos, tus fallos) y propone un plan de estudio con tempos, con botones para practicar cada pasaje.",
     "0.13.54" to "Digitación revisada obra a obra: terceras y acordes con los dedos naturales (2-4, 1-3, 1-3-5), la mano se recoloca tras notas largas en vez de forzar estiramientos o repetir dedo, las notas repetidas mantienen el dedo y menos pulgar en tecla negra dentro de acordes.",
     "0.13.53" to "Digitación más natural: tras un acorde, una nota repetida ya no cambia de dedo de forma rara; solo se recoloca la mano al llegar a un acorde distinto.",
     "0.13.52" to "Partituras largas o con muchas notas mucho más fluidas: la partitura ya no se vuelve a pintar entera cada vez que la página se recoloca, las barras de duración van debajo de las notas sin mezclar colores, y el cursor, los halos y las marcas verdes y rojas se dibujan aparte. El cursor que avanza va fino también en obras como El tamborilero, y el rollo de piano solo dibuja lo que se ve.",

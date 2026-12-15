@@ -1,0 +1,238 @@
+package com.pianopro.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.pianopro.core.analysis.PieceAnalysis
+import com.pianopro.core.analysis.PieceAnalyzer
+import com.pianopro.core.analysis.Point
+import com.pianopro.core.analysis.Tone
+import com.pianopro.core.model.Hand
+import com.pianopro.core.model.Score
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Pasaje que el profesor manda ensayar desde la ficha de la obra: lo recoge la pantalla de ensayo al abrirse. */
+object TeacherLink {
+    data class Passage(val pieceId: String, val fromBar: Int, val toBar: Int, val hand: Hand?)
+    var pending: Passage? = null
+    fun take(pieceId: String): Passage? = pending?.takeIf { it.pieceId == pieceId }.also { if (it != null) pending = null }
+
+    /** Ejercicios técnicos que propone el profesor (escala, arpegio, acordes), abiertos como una pieza más. */
+    private val techPieces = HashMap<String, com.pianopro.core.curriculum.Piece>()
+    fun techPiece(id: String) = techPieces[id]
+    fun openExercise(spec: com.pianopro.core.technique.TechniqueSpec): String {
+        val id = "tec-profesor-" + listOf(spec.type, spec.key, spec.hands, spec.octaves, spec.noteValue).joinToString("-")
+        techPieces[id] = com.pianopro.core.curriculum.Piece(id, spec.title, "Ejercicio técnico", com.pianopro.core.curriculum.PieceSource.Tecnica(spec))
+        return id
+    }
+}
+
+/** Fallos por compás acumulados en los ensayos de cada obra (los más recientes pesan más). */
+object TeacherErrors {
+    private fun prefs(ctx: android.content.Context) = ctx.getSharedPreferences("profesor_fallos", android.content.Context.MODE_PRIVATE)
+    fun get(ctx: android.content.Context, key: String): Map<Int, Int> =
+        prefs(ctx).getString(key, null)?.split(",")?.mapNotNull { e -> e.split(":").takeIf { it.size == 2 }?.let { (b, c) -> b.toIntOrNull()?.let { it to (c.toIntOrNull() ?: 0) } } }
+            ?.filter { it.second > 0 }?.toMap().orEmpty()
+    fun add(ctx: android.content.Context, key: String, errors: Map<Int, Int>) {
+        if (errors.isEmpty()) return
+        val m = HashMap<Int, Double>()
+        for ((b, c) in get(ctx, key)) m[b] = c * 0.85            // lo antiguo se va olvidando
+        for ((b, c) in errors) m[b] = (m[b] ?: 0.0) + c
+        val s = m.entries.filter { it.value >= 0.5 }.sortedByDescending { it.value }.take(40).joinToString(",") { "${it.key}:${Math.round(it.value)}" }
+        prefs(ctx).edit().putString(key, s).apply()
+    }
+    fun clear(ctx: android.content.Context, key: String) { prefs(ctx).edit().remove(key).apply() }
+}
+
+/** Análisis ya hecho de las últimas obras (para abrir el profesor al instante la segunda vez). */
+private object AnalysisCache {
+    private val cache = object : LinkedHashMap<Pair<Score, Int>, PieceAnalysis>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<Score, Int>, PieceAnalysis>?) = size > 4
+    }
+    @Synchronized fun get(key: Pair<Score, Int>) = cache[key]
+    @Synchronized fun put(key: Pair<Score, Int>, a: PieceAnalysis) { cache[key] = a }
+}
+
+/** Botón «Profesor» de la barra de arriba. */
+@Composable
+fun TeacherButton(onClick: () -> Unit) {
+    Box(Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
+        .semantics { contentDescription = "Profesor: análisis de la obra" }
+        .padding(horizontal = 8.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("🎓", fontSize = 16.sp, lineHeight = 17.sp)
+            Text("Profesor", color = Color.White, fontSize = 10.sp, lineHeight = 11.sp)
+        }
+    }
+}
+
+private fun toneColor(t: Tone) = when (t) {
+    Tone.KEY -> Color(0xFF2E6FB5)
+    Tone.CRITICAL -> Color(0xFFC0392B)
+    Tone.TIP -> Color(0xFF2E8B57)
+    Tone.INFO -> Color(0xFFB0A898)
+}
+
+/**
+ * El informe del profesor a pantalla completa. [onPractice], si se da, añade a cada pasaje un botón para ensayarlo.
+ * [errorsByBar]: fallos del ensayo en curso, para comentarlos.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TeacherDialog(
+    score: Score,
+    targetBpm: Double,
+    title: String,
+    composer: String? = null,
+    errorsKey: String? = null,
+    errorsByBar: Map<Int, Int> = emptyMap(),
+    onPractice: ((fromBar: Int, toBar: Int, hand: Hand?) -> Unit)? = null,
+    onExercise: ((com.pianopro.core.technique.TechniqueSpec) -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val history = remember(errorsKey) { errorsKey?.let { TeacherErrors.get(ctx, it) }.orEmpty() }
+    val noErrors = errorsByBar.isEmpty() && history.isEmpty()
+    val key = score to Math.round(targetBpm).toInt()
+    var failed by remember { mutableStateOf<String?>(null) }
+    val analysis by produceState(AnalysisCache.get(key)?.takeIf { noErrors }, score, targetBpm, errorsByBar) {
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                val fingers = runCatching { FingeringCache.get(score) }.getOrDefault(emptyMap())
+                PieceAnalyzer.analyze(score, targetBpm, fingers, errorsByBar, history, title, composer).also { if (noErrors) AnalysisCache.put(key, it) }
+            }.onFailure { failed = it.toString(); com.pianopro.app.debug.DebugLog.log("profesor", "error al analizar: $it") }.getOrNull()
+        }
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().background(Navy).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("🎓", fontSize = 22.sp, modifier = Modifier.padding(horizontal = 8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("El profesor analiza la obra", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text(title, color = Color(0xCCFFFFFF), fontSize = 13.sp, maxLines = 1)
+                    }
+                    IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Cerrar", tint = Color.White) }
+                }
+                val a = analysis
+                if (a == null && failed != null) Text("No he podido analizar esta partitura ($failed).", modifier = Modifier.padding(24.dp), color = BadRed)
+                else if (a == null) Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CircularProgressIndicator(Modifier.size(24.dp)); Text("Analizando la partitura…")
+                } else {
+                    var showChords by remember { mutableStateOf(false) }
+                    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        item {
+                            Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFF4DC)).padding(14.dp)) {
+                                Text(a.keyName, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Navy)
+                                Text(a.summary, fontSize = 14.sp)
+                                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Dificultad:", fontSize = 13.sp)
+                                    for (i in 1..5) Box(Modifier.size(width = 22.dp, height = 8.dp).clip(RoundedCornerShape(4.dp))
+                                        .background(if (i <= a.level) Gold else Color(0xFFE6E0D4)))
+                                    Text(a.levelName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                Text("Análisis automático a partir de las notas: tómalo como la opinión de un profesor, no como una verdad absoluta.",
+                                    fontSize = 11.sp, color = Color.Gray, modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
+                        for (sec in a.sections) {
+                            item(key = "t-" + sec.title) {
+                                Column(Modifier.padding(top = 8.dp)) {
+                                    Label(sec.title)
+                                    sec.intro?.let { Text(it, fontSize = 12.sp, color = Color.Gray) }
+                                }
+                            }
+                            items(sec.points) { p -> PointCard(p, onPractice, onExercise) }
+                            if (sec.title.startsWith("Acordes")) item(key = "chords") {
+                                Column {
+                                    TextButton(onClick = { showChords = !showChords }) {
+                                        Text(if (showChords) "Ocultar los acordes compás a compás" else "Ver los acordes compás a compás")
+                                    }
+                                    if (showChords) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        for (b in a.chordChart) Column(Modifier.widthIn(min = 64.dp).clip(RoundedCornerShape(8.dp)).background(Color.White)
+                                            .border(1.dp, Color(0xFFE6E0D4), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                            Text(if (b.bar == 0) "anacrusa" else "c. ${b.bar}", fontSize = 10.sp, color = Color.Gray)
+                                            if (b.chords.isEmpty()) Text("—", fontSize = 15.sp)
+                                            for (c in b.chords) Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(c.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Navy)
+                                                Text(c.roman, fontSize = 11.sp, color = Color(0xFF2E6FB5))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item { Box(Modifier.height(32.dp)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PointCard(p: Point, onPractice: ((Int, Int, Hand?) -> Unit)?, onExercise: ((com.pianopro.core.technique.TechniqueSpec) -> Unit)?) {
+    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(RoundedCornerShape(10.dp)).background(Color.White)) {
+        Box(Modifier.width(5.dp).fillMaxHeight().background(toneColor(p.tone)))
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(p.text, fontSize = 15.sp, fontWeight = if (p.tone == Tone.CRITICAL || p.tone == Tone.KEY) FontWeight.SemiBold else FontWeight.Normal)
+            p.advice?.let { Text("Consejo: $it", fontSize = 13.sp, fontStyle = FontStyle.Italic, color = Color(0xFF555555)) }
+            val from = p.fromBar; val to = p.toBar
+            if (onPractice != null && from != null && to != null && p.practice)
+                TextButton(onClick = { onPractice(maxOf(1, from), maxOf(1, to), p.hand) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    Text("▶ Practicar " + (if (from == to) "el compás ${maxOf(1, from)}" else "los compases ${maxOf(1, from)}–$to") +
+                        (p.hand?.let { " (${it.etiqueta})" } ?: ""), fontWeight = FontWeight.Bold)
+                }
+            val ex = p.exercise
+            if (onExercise != null && ex != null)
+                TextButton(onClick = { onExercise(ex) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    Text("▶ Practicar: ${ex.title}", fontWeight = FontWeight.Bold)
+                }
+        }
+    }
+}

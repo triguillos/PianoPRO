@@ -115,7 +115,8 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     val canSend by vm.midi.canSend.collectAsStateWithLifecycle()
     val data by vm.store.data.collectAsStateWithLifecycle()
     val history = data.currentUser?.history.orEmpty().filter { it.pieceId == pieceId }.sortedByDescending { it.timestamp }
-    PScaffold(vm, piece.title) {
+    var teacher by remember { mutableStateOf(false) }
+    PScaffold(vm, piece.title, actions = { com.pianopro.app.ui.TeacherButton { teacher = true } }) {
         Text(piece.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Navy)
         Text(piece.composer, style = MaterialTheme.typography.bodyMedium)
         piece.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.Gray) }
@@ -143,6 +144,15 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
         WithScore(vm, piece) { score ->
             val target = vm.scores.targetTempo(piece, score)
             val playing = playState.playing && playState.pieceKey == piece.id
+            if (teacher) com.pianopro.app.ui.TeacherDialog(score, target, piece.title, piece.composer,
+                errorsKey = com.pianopro.app.ui.Arrangements.progressKey(piece),
+                onExercise = { spec -> teacher = false; vm.go(Screen.PieceS(com.pianopro.app.ui.TeacherLink.openExercise(spec), MainViewModel.FUN_ITEM)) },
+                onPractice = { f, t, h ->
+                    teacher = false
+                    com.pianopro.app.ui.TeacherLink.pending = com.pianopro.app.ui.TeacherLink.Passage(piece.id, f, t, h)
+                    vm.go(Screen.PracticeS(piece.id, itemId))
+                }, onDismiss = { teacher = false })
+            OutlinedButton(onClick = { teacher = true }, modifier = Modifier.fillMaxWidth()) { Text("🎓  Profesor: análisis de la obra y cómo abordarla") }
             SectionCard { MetronomeBar(vm, piece.id, target, score.beatsPerMeasureNum) }
             ScoreOrPdf(vm, piece, score, if (playing) playState.beat else null) {
                 SheetMusic(score, cursorBeat = if (playing) playState.beat else null)
@@ -491,7 +501,8 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     // Hay un ensayo en marcha: abajo, siempre a mano, el botón «Pausa» / «Continuar».
     val sessionOn = remember { mutableStateOf(false) }
     val paused = com.pianopro.app.practice.PauseClock.paused
-    PScaffold(vm, "Ensayar: ${piece.title}", bottomBar = {
+    var teacher by remember { mutableStateOf(false) }
+    PScaffold(vm, "Ensayar: ${piece.title}", actions = { com.pianopro.app.ui.TeacherButton { teacher = true } }, bottomBar = {
         val pb = progressBtn.value
         if (pb != null || sessionOn.value) androidx.compose.material3.Surface(shadowElevation = 8.dp, color = MaterialTheme.colorScheme.surface) {
             // navigationBarsPadding: la app dibuja bajo las barras del sistema; sin esto el botón quedaba tapado
@@ -612,6 +623,23 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 }) else null
             }
             DisposableEffect(Unit) { onDispose { progressBtn.value = null } }
+            // El profesor manda ensayar un pasaje: ensayo libre en esos compases (y con esa mano si es cosa de una sola)
+            fun practicePassage(f: Int, t: Int, h: com.pianopro.core.model.Hand?) {
+                if (pr.running) pr.stop()
+                guideOn = false; guideRound = false
+                guided = false
+                fromBar = f.coerceIn(minBar, total); toBar = t.coerceIn(fromBar, total); loop = true
+                if (twoHands && h != null) hand = if (h == com.pianopro.core.model.Hand.RIGHT) HandSelection.RIGHT else HandSelection.LEFT
+                vm.toast = "Ensayo libre: " + (if (fromBar == toBar) "compás $fromBar" else "compases $fromBar–$toBar") + ". Pulsa «Ensayar compases» cuando quieras."
+            }
+            LaunchedEffect(pieceId) { com.pianopro.app.ui.TeacherLink.take(pieceId)?.let { practicePassage(it.fromBar, it.toBar, it.hand) } }
+            // Los fallos de cada ensayo se guardan para que el profesor los comente
+            LaunchedEffect(pr.running) { if (!pr.running && pr.errorsByBar.isNotEmpty()) com.pianopro.app.ui.TeacherErrors.add(ctx, progKey, pr.errorsByBar) }
+            if (teacher) com.pianopro.app.ui.TeacherDialog(score, target, piece.title, piece.composer, errorsKey = progKey,
+                errorsByBar = if (pr.running) pr.errorsByBar else emptyMap(),
+                onPractice = { f, t, h -> teacher = false; practicePassage(f, t, h) },
+                onExercise = { spec -> teacher = false; pr.stop(); vm.go(Screen.PieceS(com.pianopro.app.ui.TeacherLink.openExercise(spec), MainViewModel.FUN_ITEM)) },
+                onDismiss = { teacher = false })
             LaunchedEffect(guided, hand, accompany, mode, fromBar, toBar, loop, ramp, clicks, keepGoing, pr.speed) {
                 guidePrefs.edit().putString("$pieceId.ajustes",
                     listOf(guided, hand.name, accompany, mode.name, fromBar, toBar, loop, ramp, clicks, keepGoing, pr.speed).joinToString("|")).apply()

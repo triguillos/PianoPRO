@@ -189,6 +189,8 @@ function drawDurations(){
  * Armadura nota a nota: junto a cada nota que altera la armadura (p. ej. Si, Mi y La en Mi bemol mayor) se escribe
  * su alteración entre paréntesis, (b) o (#), como una alteración de cortesía. No se pone si la nota ya lleva una
  * alteración escrita (becuadro, etc.) ni en la continuación de una ligadura.
+ * Lo mismo con las alteraciones puestas antes en el compás (un Sol# hace que el siguiente Sol de esa octava en el
+ * compás lleve (#); tras un becuadro, (♮)).
  */
 var keyNotes = false;
 function setKeyNotes(v){
@@ -199,19 +201,28 @@ function setKeyNotes(v){
   try {
     var O = opensheetmusicdisplay, A = O.AccidentalCalculator.prototype, orig = A.checkAccidental, NONE = O.AccidentalEnum.NONE;
     A.checkAccidental = function(gn, pitch){
+      // Alteración escrita antes en el mismo compás (misma nota y octava) que sigue valiendo para esta nota
+      var k = pitch ? pitch.FundamentalNote + 12 * pitch.Octave : null, mine = this.__written || (this.__written = {});
+      var carried = keyNotes && pitch && mine.hasOwnProperty(k) && mine[k] === pitch.AccidentalHalfTones;
       orig.apply(this, arguments);
       if (!keyNotes || !pitch || !gn || !gn.sourceNote) return;
       try {
-        var key = this.activeKeyInstruction; if (!key || !key.Key) return;
         var n = gn.sourceNote; if (n.isRest()) return;
-        if (gn.DrawnAccidental !== undefined && gn.DrawnAccidental !== NONE) return;   // ya lleva alteración escrita
+        if (gn.DrawnAccidental !== undefined && gn.DrawnAccidental !== NONE) { mine[k] = pitch.AccidentalHalfTones; return; }   // ya lleva alteración escrita
         if (n.NoteTie && n.NoteTie.StartNote && n !== n.NoteTie.StartNote) return;     // continuación de una ligadura
-        if (!key.willAlterateNote(pitch.FundamentalNote)) return;
-        if (pitch.AccidentalHalfTones !== (key.Key > 0 ? 1 : -1)) return;              // la nota no lleva lo de la armadura
+        var key = this.activeKeyInstruction, kk = key && key.Key ? key.Key : 0;
+        var fromKey = kk !== 0 && key.willAlterateNote(pitch.FundamentalNote) && pitch.AccidentalHalfTones === (kk > 0 ? 1 : -1);
+        if (!fromKey && !carried) return;
+        var shown = pitch;
+        // Becuadro que sigue valiendo en el compás: la nota no lleva alteración propia, se escribe (♮)
+        if (pitch.AccidentalHalfTones === 0) shown = new O.Pitch(pitch.FundamentalNote, pitch.Octave, O.AccidentalEnum.NATURAL);
         n.AccidentalParenthesesXml = true;
-        gn.setAccidental(pitch);
+        gn.setAccidental(shown);
       } catch(e) { if (window.Android && Android.log) Android.log('error armadura nota a nota: ' + e); }
     };
+    // Al acabar cada compás (o cambiar la armadura) las alteraciones escritas dejan de valer
+    var origEnd = A.doCalculationsAtEndOfMeasure;
+    A.doCalculationsAtEndOfMeasure = function(){ this.__written = {}; return origEnd.apply(this, arguments); };
   } catch(e) { console.log('patch armadura: ' + e); }
 })();
 function tickVal(f){ return f && f.value ? f.value() : +f; }

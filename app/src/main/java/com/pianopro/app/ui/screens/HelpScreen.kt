@@ -85,6 +85,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.13.45" to "Armadura nota a nota: también pone entre paréntesis la alteración que viene de una nota anterior del mismo compás (p. ej. el segundo Sol tras un Sol#).",
     "0.13.44" to "Volumen del metrónomo y selector doble tono / tono simple. Importar varias canciones a la vez en Diversión. Playlist aleatoria y continua. Pestaña Ayuda. Líneas de subdivisión unidas entre las dos manos. Buscar actualizaciones en GitHub.",
     "0.13.43" to "«Acerca de» muestra la versión real.",
     "0.13.42" to "Pausa en el ensayo y opción de no bajar la velocidad al fallar. Diversión: orden alfabético o por fecha y Playlist.",

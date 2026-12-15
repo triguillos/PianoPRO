@@ -54,6 +54,10 @@ data class PopSpec(
     val minor: Boolean = false,
     /** La banda acompaña (melodía o acordes, según [texture]). */
     val band: Boolean = true,
+    /** Canción importada del modo diversión (fichero en filesDir/fun): melodía y cifrado se sacan de ella (ver SongExtractor). */
+    val funFile: String? = null,
+    /** Con canción importada: acordes simplificados (sin séptimas). */
+    val simple: Boolean = false,
 )
 
 /** Canciones originales de PianoPRO para el curso de piano moderno (melodía y cifrado propios). */
@@ -191,7 +195,24 @@ object PopArranger {
         val bars = if (melodyText != null || spec.repeat <= 1) once else (1..spec.repeat).flatMap { once }
         // Final: el primer acorde de la progresión, en un compás entero (solo en los ejercicios sin melodía)
         val allBars = if (melodyText == null && spec.repeat > 1) bars + listOf(listOf(once.first().first())) else bars
-        val flats = spec.keyFifths < 0 || Regex("[A-G]b").containsMatchIn(progText)
+        val melody = melodyText?.let { SimpleNotation.parse(it, Hand.RIGHT, bar, velocity = 84).map { n -> n.copy(pitch = n.pitch + spec.transpose) } } ?: emptyList()
+        return arrange(spec, title.ifBlank { song?.title ?: "Acordes" }, meter, allBars, melody, progText, spec.keyFifths)
+    }
+
+    /**
+     * Canción importada: [melody] y [chords] (cifrado por compases) sacados del fichero, en compás de [meter] negras.
+     * Si el estilo es de otro compás (vals), se respeta el de la canción.
+     */
+    fun buildWith(spec: PopSpec, title: String, melody: List<ScoreNote>, meter: Int, chords: String, tempo: Double, keyFifths: Int): Score {
+        val bars = parseProgression(chords)
+        val end = bars.size * meter.toDouble()
+        val mel = melody.filter { it.startBeat < end - 1e-6 }.map { it.copy(pitch = it.pitch + spec.transpose) }
+        return arrange(spec.copy(tempo = tempo), title, meter, bars, mel, chords, keyFifths)
+    }
+
+    private fun arrange(spec: PopSpec, title: String, meter: Int, allBars: List<List<String>>, melody: List<ScoreNote>, progText: String, keyFifths: Int): Score {
+        val bar = meter.toDouble()
+        val flats = keyFifths < 0 || Regex("[A-G]b").containsMatchIn(progText)
 
         val notes = mutableListOf<ScoreNote>()
         val accomp = mutableListOf<ScoreNote>()      // acompañamiento generado (lo toca el alumno o la banda)
@@ -223,7 +244,6 @@ object PopArranger {
             }
         }
         var backing = emptyList<ScoreNote>()
-        val melody = melodyText?.let { SimpleNotation.parse(it, Hand.RIGHT, bar, velocity = 84).map { n -> n.copy(pitch = n.pitch + spec.transpose) } } ?: emptyList()
         when (spec.texture) {
             PopTexture.ACORDES -> {
                 notes += accomp
@@ -237,11 +257,11 @@ object PopArranger {
         }
         val end = allBars.size * bar
         return Score(
-            title = title.ifBlank { song?.title ?: "Acordes" },
+            title = title,
             notes = notes.filter { it.startBeat < end - 1e-6 }.sortedWith(compareBy({ it.startBeat }, { it.pitch })),
             tempos = listOf(TempoChange(0.0, spec.tempo)),
             beatsPerMeasureNum = meter, beatUnit = 4,
-            keyFifths = spec.keyFifths, minor = spec.minor,
+            keyFifths = keyFifths, minor = spec.minor,
             chords = symbols,
             backing = backing.sortedBy { it.startBeat },
             pedal = if (spec.texture == PopTexture.SOLO_MELODIA) emptyList() else pedal,

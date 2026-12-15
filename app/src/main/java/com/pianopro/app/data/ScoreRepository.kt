@@ -24,7 +24,13 @@ class ScoreRepository(private val ctx: Context) {
         val s = when (val src = piece.source) {
             is PieceSource.Cancion -> SongBook.build(src.songId, src.arrangement, src.transpose)
             is PieceSource.Tecnica -> TechniqueGenerator.build(src.spec)
-            is PieceSource.Pop -> com.pianopro.core.notation.PopArranger.build(src.spec, piece.title)
+            is PieceSource.Pop -> src.spec.funFile?.let { file ->
+                // Canción importada: melodía y cifrado sacados del fichero (el cifrado revisado viene en la especificación)
+                val orig = parseFile(File(File(ctx.filesDir, "fun"), file).readBytes(), file, piece.title)
+                val ex = com.pianopro.core.notation.SongExtractor.extract(orig)
+                val chords = src.spec.chords.ifBlank { ex.chords }.let { if (src.spec.simple) com.pianopro.core.notation.SongExtractor.simplify(it) else it }
+                com.pianopro.core.notation.PopArranger.buildWith(src.spec, piece.title, ex.melody, ex.beatsPerBar, chords, ex.tempo, ex.keyFifths)
+            } ?: com.pianopro.core.notation.PopArranger.build(src.spec, piece.title)
             is PieceSource.Mutopia -> {
                 val f = File(cacheDir, "${src.id}.mid")
                 if (!f.exists() || f.length() < 20) download(src.midUrl, f)
@@ -41,6 +47,9 @@ class ScoreRepository(private val ctx: Context) {
         memo[piece.id] = s
         s
     }
+
+    /** Olvida las partituras ya generadas cuyo id empieza por [prefix] (p. ej. al cambiar el cifrado de una canción). */
+    fun forget(prefix: String) { memo.keys.removeAll { it.startsWith(prefix) } }
 
     fun isCached(piece: Piece): Boolean = when (val s = piece.source) {
         is PieceSource.Mutopia -> File(cacheDir, "${s.id}.mid").exists()

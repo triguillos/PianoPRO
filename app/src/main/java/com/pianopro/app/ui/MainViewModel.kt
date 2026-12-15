@@ -63,6 +63,8 @@ sealed class Screen {
     data class UnitCourseS(val courseId: String) : Screen()
     data class UnitS(val stepId: String) : Screen()
     data class SessionS(val courseId: String) : Screen()
+    /** Una canción importada llevada a «Piano moderno»: su cifrado y sus versiones por nivel. */
+    data class MySongS(val funId: String) : Screen()
 }
 
 /** Estado de la grabación para evaluar. */
@@ -94,7 +96,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var toast by mutableStateOf<String?>(null)
 
     // ---------------- piezas
-    fun piece(id: String): Piece? = CurriculumData.allPieces[id] ?: funPiece(id) ?: TeacherLink.techPiece(id)
+    fun piece(id: String): Piece? = CurriculumData.allPieces[id] ?: funPiece(id) ?: mySongPiece(id) ?: TeacherLink.techPiece(id)
+
+    /** Una canción del modo diversión tocada en «Piano moderno» (id "mysong~<canción>~<textura>~<estilo>~<s|f>"). */
+    private fun mySongPiece(id: String): Piece? {
+        val parts = id.split('~')
+        if (parts.size != 5 || parts[0] != "mysong") return null
+        val fp = store.currentUser?.funPieces?.firstOrNull { it.id == parts[1] } ?: return null
+        val texture = runCatching { com.pianopro.core.notation.PopTexture.valueOf(parts[2]) }.getOrNull() ?: return null
+        val style = runCatching { com.pianopro.core.notation.PopStyle.valueOf(parts[3]) }.getOrNull() ?: return null
+        val simple = parts[4] == "s"
+        val what = when (texture) {
+            com.pianopro.core.notation.PopTexture.ACORDES -> "Tú tocas los acordes y la banda la melodía."
+            com.pianopro.core.notation.PopTexture.SOLO_MELODIA -> "Tú tocas la melodía y la banda los acordes."
+            com.pianopro.core.notation.PopTexture.MELODIA -> "Tú tocas melodía y acompañamiento."
+        }
+        return Piece(id, "${fp.title} · ${style.label}", "Tu canción en Piano moderno",
+            PieceSource.Pop(com.pianopro.core.notation.PopSpec(style, texture, fp.chords ?: "", funFile = fp.fileName, simple = simple)),
+            null, what + if (simple) " Acordes simplificados." else "")
+    }
+
+    /** Melodía y cifrado que la app saca de una canción importada (para revisarlos antes de tocarla). */
+    suspend fun extractSong(funId: String): com.pianopro.core.notation.ExtractedSong = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val fp = store.currentUser?.funPieces?.firstOrNull { it.id == funId } ?: error("Canción no encontrada")
+        val f = java.io.File(store.funDir, fp.fileName)
+        com.pianopro.core.notation.SongExtractor.extract(com.pianopro.app.data.ScoreRepository.parseFile(f.readBytes(), fp.fileName, fp.title))
+    }
+
+    /** Guarda el cifrado corregido (null = volver al que saca la app) y olvida las versiones ya generadas. */
+    fun saveSongChords(funId: String, chords: String?) {
+        store.setFunChords(funId, chords?.trim()?.ifBlank { null })
+        scores.forget("mysong~$funId~")
+    }
+
+    fun mySongId(funId: String, texture: com.pianopro.core.notation.PopTexture, style: com.pianopro.core.notation.PopStyle, simple: Boolean) =
+        "mysong~$funId~${texture.name}~${style.name}~${if (simple) "s" else "f"}"
 
     private fun funPiece(id: String): Piece? {
         val fp = store.currentUser?.funPieces?.firstOrNull { "fun-${it.id}" == id } ?: return null

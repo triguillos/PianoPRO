@@ -136,7 +136,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 }) { Text("Ver partitura (PDF)") }
             }
             is PieceSource.Pop -> Text(when (src.spec.texture) {
-                com.pianopro.core.notation.PopTexture.ACORDES -> "Tú tocas el bajo con la izquierda y el acorde con la derecha" + (if (src.spec.songId != null || src.spec.melody != null) "; la app hace de banda y toca la melodía." else ".")
+                com.pianopro.core.notation.PopTexture.ACORDES -> "Tú tocas el bajo con la izquierda y el acorde con la derecha" + (if (src.spec.songId != null || src.spec.melody != null || src.spec.funFile != null) "; la app hace de banda y toca la melodía." else ".")
                 com.pianopro.core.notation.PopTexture.SOLO_MELODIA -> "Tú tocas la melodía con la derecha; la app hace de banda y toca los acordes."
                 com.pianopro.core.notation.PopTexture.MELODIA -> "Melodía con la derecha y acompañamiento con la izquierda."
             } + " El cifrado va encima de la partitura.", style = MaterialTheme.typography.bodySmall)

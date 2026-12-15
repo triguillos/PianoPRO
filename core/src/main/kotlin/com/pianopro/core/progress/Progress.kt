@@ -37,6 +37,8 @@ data class FunPiece(
     val format: String,
     val pdfUri: String? = null,
     val addedAt: Long,
+    /** Cifrado revisado por el alumno para tocarla en «Piano moderno» (null = el que saca la app). */
+    val chords: String? = null,
     val dataBase64: String? = null,
 )
 

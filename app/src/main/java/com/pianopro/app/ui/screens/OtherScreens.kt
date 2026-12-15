@@ -115,6 +115,7 @@ fun FunScreen(vm: MainViewModel) {
                 }
                 Row {
                     TextButton(onClick = { pdfFor = p.id; pdfLauncher.launch(arrayOf("application/pdf")) }) { Text(if (p.pdfUri == null) "Asociar PDF" else "Cambiar PDF") }
+                    TextButton(onClick = { vm.go(Screen.MySongS(p.id)) }) { Text("Piano moderno") }
                     if (uid != null) TextButton(onClick = { FunPrefs.toggle(uid, p.id) }) {
                         Text(if (p.id in inPlaylist) "Quitar de playlist" else "Añadir a playlist")
                     }

@@ -88,6 +88,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.13.53" to "Digitación más natural: tras un acorde, una nota repetida ya no cambia de dedo de forma rara; solo se recoloca la mano al llegar a un acorde distinto.",
     "0.13.52" to "Partituras largas o con muchas notas mucho más fluidas: la partitura ya no se vuelve a pintar entera cada vez que la página se recoloca, las barras de duración van debajo de las notas sin mezclar colores, y el cursor, los halos y las marcas verdes y rojas se dibujan aparte. El cursor que avanza va fino también en obras como El tamborilero, y el rollo de piano solo dibuja lo que se ve.",
     "0.13.51" to "Elegir el sonido del clic del metrónomo cuando suena por el piano (notas agudas, metrónomo, madera, claves, baqueta o altavoz de la app).",
     "0.13.50" to "Seguimiento a tiempo con el metrónomo: se descuenta lo que tarda en dibujarse y, esperando tus notas con el metrónomo en marcha, la partitura va a su paso y llega a cada nota justo en un golpe.",

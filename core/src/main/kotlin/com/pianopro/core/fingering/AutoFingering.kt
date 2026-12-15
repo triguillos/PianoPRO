@@ -506,11 +506,11 @@ object AutoFingering {
                 // Nota repetida: mismo dedo, perfecto; cambiar de dedo es posible pero cuesta
                 // (y la nota repetida con el mismo dedo no vuelve a pagar «dedo débil»)
                 // (repetir un acorde igual con otros dedos queda raro aunque haya tiempo: ahí no se relaja)
-                // Entre un bajo y un acorde distinto (cambio de armonía) la mano se recoloca entera: cambiar el dedo
+                // Al llegar a un acorde distinto (cambio de armonía) la mano se recoloca entera: cambiar el dedo
                 // de la nota común es lo natural y apenas cuesta
                 if (fa[same] != fb[j]) switches += when {
                     sameChord -> 8.0
-                    chordy -> relax * 1.0
+                    b.notes.size > 1 -> relax * 1.0
                     else -> relax * 8.0
                 } else if (b.notes.size == 1) repeatedWeak += weak(fb[j], 1)
                 continue

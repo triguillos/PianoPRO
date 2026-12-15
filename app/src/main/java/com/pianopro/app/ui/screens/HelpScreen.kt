@@ -88,6 +88,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.13.50" to "Seguimiento a tiempo con el metrónomo: se descuenta lo que tarda en dibujarse y, esperando tus notas con el metrónomo en marcha, la partitura va a su paso y llega a cada nota justo en un golpe.",
     "0.13.49" to "«Cursor que avanza»: al empezar cada vuelta la partitura se recoloca para que se vea la línea donde está el cursor.",
     "0.13.48" to "«Cursor que avanza»: ahora es el cursor de siempre (el que marca la última nota tocada) el que se desliza al tempo por la partitura.",
     "0.13.47" to "Seguimiento más fluido (el cursor y las notas ya no van a trompicones). Velocidad ajustable en plena vuelta con − / +, también esperando tus notas.",

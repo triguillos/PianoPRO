@@ -216,7 +216,12 @@ class PracticeController(
             val firstBeat = plan.steps.first().beat
             val mpb = mpbAt(firstBeat)
             follow.clear()
-            follow.clock = FollowClock(plan.score, wf(), firstBeat, PauseClock.nanos() + (plan.score.measureLengthBeats * mpb * 1e6).toLong(), mpb, hold = firstBeat)
+            val ms = metroSync()
+            follow.clock = if (ms != null) {
+                // Con el metrónomo en marcha, la partitura va a su paso y llega a la nota justo en un golpe
+                val start = PauseClock.nanos() + (plan.score.measureLengthBeats * ms.mpb * 1e6).toLong()
+                FollowClock(plan.score, wf(), firstBeat, onTick(plan, ms, firstBeat, start), ms.mpb, hold = firstBeat)
+            } else FollowClock(plan.score, wf(), firstBeat, PauseClock.nanos() + (plan.score.measureLengthBeats * mpb * 1e6).toLong(), mpb, hold = firstBeat)
             prompt = "Toca: " + names(plan.steps.first().pitches)
             while (!fol.finished) {
                 val n = ch.receive()
@@ -245,7 +250,14 @@ class PracticeController(
                     val nowN = PauseClock.nanos()
                     val shown = follow.clock?.beatAt(nowN) ?: from
                     val b0 = maxOf(shown, plan.steps[fol.index - 1].beat)
-                    follow.clock = FollowClock(plan.score, wf(), b0, nowN, mpbAt(b0), hold = next?.beat ?: plan.endBeat)
+                    val nb = next?.beat ?: plan.endBeat
+                    val ms = metroSync()
+                    follow.clock = if (ms != null && nb > b0) {
+                        // Al paso del metrónomo y arrancando cuando haga falta para llegar a la nota en un golpe
+                        val travel = ((nb - b0) * ms.mpb * 1e6).toLong()
+                        val arrive = onTick(plan, ms, nb, nowN + travel)
+                        FollowClock(plan.score, wf(), b0, arrive - travel, ms.mpb, hold = nb, minBeat = b0, fixedMsPerBeat = ms.mpb)
+                    } else FollowClock(plan.score, wf(), b0, nowN, mpbAt(b0), hold = nb)
                     if (accompany) playAccomp(plan, from, next?.beat ?: plan.endBeat, wf())
                     prompt = if (next != null) "Toca: " + names(next.pitches) else "¡Fragmento completado!"
                 }
@@ -259,6 +271,22 @@ class PracticeController(
             if (!loop) break
             PauseClock.delayMs(700.0)
         }
+    }
+
+    /** El metrónomo que suena (el de la tarjeta Metrónomo): último golpe, duración del golpe y ms por negra. */
+    private class MetroSync(val lastNanos: Long, val periodMs: Double, val beatQ: Double) { val mpb get() = periodMs / beatQ }
+    private fun metroSync(): MetroSync? {
+        val v = com.pianopro.app.ui.VisualMetro
+        if (!v.active || v.periodMs <= 0) return null
+        return MetroSync(v.lastBeatNanos, v.periodMs, v.beatWhole * 4)
+    }
+    /** Primer instante, a partir de [earliest], en que el pulso [beat] cae en su sitio del metrónomo (golpe o parte de golpe). */
+    private fun onTick(plan: PracticePlan, ms: MetroSync, beat: Double, earliest: Long): Long {
+        val ref = plan.score.measureStart(1)
+        var frac = ((beat - ref) / ms.beatQ) % 1.0; if (frac < 0) frac += 1.0
+        val p = ms.periodMs * 1e6
+        val j = Math.ceil((earliest - ms.lastNanos) / p - frac - 1e-9)
+        return ms.lastNanos + ((j + frac) * p).toLong()
     }
 
     /** Seguimiento en el modo de esperar: la nota acertada en verde; la falsa pone en rojo lo que tocaba. */

@@ -530,7 +530,11 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             LaunchedEffect(pieceId) { sv(10)?.toDoubleOrNull()?.let { pr.speed = it.coerceIn(0.3, 1.2) } }
             // Velocidad del modo espera (vale para todas las obras); se puede cambiar también en plena vuelta
             LaunchedEffect(Unit) { pr.changeWaitSpeed(guidePrefs.getInt("velocidadEspera", 60) / 100.0) }
-            fun setWaitSpeed(v: Double) { pr.changeWaitSpeed(v); guidePrefs.edit().putInt("velocidadEspera", (pr.waitSpeed * 100).roundToInt()).apply() }
+            fun setWaitSpeed(v: Double) {
+                pr.changeWaitSpeed(v); guidePrefs.edit().putInt("velocidadEspera", (pr.waitSpeed * 100).roundToInt()).apply()
+                // Esperando tus notas, la partitura va al paso del metrónomo si suena: los dos cambian juntos
+                if (vm.metronomeOn) vm.metroBpm = (target * pr.waitSpeed).roundToInt().coerceIn(30, 240)
+            }
 
             // ---- Ensayo guiado: la app decide qué toca ensayar y cuándo pasar al siguiente paso
             val allPhrases = remember(score) { com.pianopro.core.practice.PhraseFinder.find(score) }

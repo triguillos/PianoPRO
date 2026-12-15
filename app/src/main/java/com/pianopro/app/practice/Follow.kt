@@ -20,19 +20,24 @@ class FollowClock(
     val anchorNanos: Long,
     private val preMsPerBeat: Double,
     val hold: Double = Double.MAX_VALUE,
+    /** No baja de aquí: antes de [anchorNanos] se queda quieto en [minBeat] (espera al pulso del metrónomo para arrancar). */
+    val minBeat: Double = Double.NEGATIVE_INFINITY,
+    /** Si no es null, va a este paso fijo (ms por negra, el del metrónomo) en vez de seguir el mapa de tempos. */
+    private val fixedMsPerBeat: Double? = null,
 ) {
     private val tempos = score.tempos.sortedBy { it.beat }.ifEmpty { listOf(TempoChange(0.0, 100.0)) }
     private val anchorMs = score.beatToMs(anchorBeat, factor)
 
     fun beatAt(nanos: Long): Double {
         val e = (nanos - anchorNanos) / 1e6
-        val b = if (e < 0) anchorBeat + e / preMsPerBeat else msToBeat(anchorMs + e)
-        return minOf(b, hold)
+        val b = if (e < 0) anchorBeat + e / preMsPerBeat else if (fixedMsPerBeat != null) anchorBeat + e / fixedMsPerBeat else msToBeat(anchorMs + e)
+        return maxOf(minBeat, minOf(b, hold))
     }
 
     /** Negras por milisegundo en el pulso [beat]. */
     fun rateAt(beat: Double): Double =
-        if (beat < anchorBeat) 1.0 / preMsPerBeat else (tempos.lastOrNull { it.beat <= beat + 1e-9 } ?: tempos.first()).bpm * factor / 60000.0
+        if (fixedMsPerBeat != null) 1.0 / fixedMsPerBeat
+        else if (beat < anchorBeat) 1.0 / preMsPerBeat else (tempos.lastOrNull { it.beat <= beat + 1e-9 } ?: tempos.first()).bpm * factor / 60000.0
 
     private fun msToBeat(ms: Double): Double {
         var acc = 0.0

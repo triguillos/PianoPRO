@@ -313,7 +313,7 @@ function proportionalize(gm){
 var fKnots = [], fNotes = [], fGrid = [], fMarks = [], fStaves = [0, 1];
 var fCur = null, fCurW = 12;   // modo 1: el cursor de siempre (el de la última nota) se desliza
 var fLine = null, fDisp = null, fSys = null, fGi = 0, fRaf = 0, fRate = 0.002, fActive = [];
-var fClock = { b: 0, r: 0, h: 1e12, t: 0 };
+var fClock = { b: 0, r: 0, h: 1e12, t: 0, lo: -1e12 };
 var fBeatCol = '#1E88E5', fBarCol = '#E53935';
 var LEAD_MS = 1300, NOW_MS = 130;
 function setFollow(m){
@@ -322,9 +322,17 @@ function setFollow(m){
 }
 function followStaves(json){ try { fStaves = JSON.parse(json); } catch(e){} buildFollow(); }
 function followColors(beat, bar){ fBeatCol = beat; fBarCol = bar; buildFollow(); }
-/** Reloj: en el pulso [b] (negras) ahora, avanza [r] negras por ms y se para en [h] (modo espera). */
-function followClock(b, r, h){
-  fClock = { b: b, r: r, h: (h === null || h === undefined || h < -1e8) ? 1e12 : h, t: performance.now() };
+/**
+ * Reloj: en el pulso [b] (negras) en el instante [at] (ms de Date.now() en el aparato), avanza [r] negras por ms y se
+ * para en [h] (modo espera). Con [at] se descuenta lo que tarda el mensaje en llegar desde la app (si no, el cursor
+ * iba siempre ese poco por detrás del metrónomo). [FRAME_LEAD_MS] adelanta lo que tarda el fotograma en verse.
+ */
+var FRAME_LEAD_MS = 25, fLag = 0;
+function followClock(b, r, h, at, lo){
+  // [at] puede ser futuro: arranca a esa hora (y hasta entonces se queda en [lo])
+  var lag = at ? Date.now() - at : 0; if (!(lag > -20000 && lag < 1000)) lag = 0; fLag = lag;
+  fClock = { b: b, r: r, h: (h === null || h === undefined || h < -1e8) ? 1e12 : h, lo: (lo === null || lo === undefined) ? -1e12 : lo,
+    t: performance.now() - lag - (r > 0 ? FRAME_LEAD_MS : 0) };
   if (r > 0) fRate = r;
   if (!fRaf && follow) fRaf = requestAnimationFrame(fFrame);
 }
@@ -421,7 +429,7 @@ function fPos(b){
   if (!q || q.m.sys !== p.m.sys || q.b <= p.b) return { x: p.x, m: p.m };
   return { x: p.x + (q.x - p.x) * (b - p.b) / (q.b - p.b), m: p.m };
 }
-function fTarget(){ var c = fClock; return Math.min(c.h, c.b + c.r * (performance.now() - c.t)); }
+function fTarget(){ var c = fClock; return Math.max(c.lo, Math.min(c.h, c.b + c.r * (performance.now() - c.t))); }
 var fStat = { t0: 0, n: 0, last: 0, max: 0, slow: 0 };
 /** Registro para depurar la fluidez: cada 5 s en movimiento, fotogramas y huecos largos entre ellos. */
 function fStats(){
@@ -430,7 +438,7 @@ function fStats(){
   if (!st.t0 || t - st.last > 500) { st.t0 = t; st.n = 0; st.max = 0; st.slow = 0; st.last = t; return; }
   var g = t - st.last; st.last = t; st.n++; if (g > st.max) st.max = g; if (g > 34) st.slow++;
   if (t - st.t0 > 5000) {
-    if (window.Android && Android.log) Android.log('seguimiento: ' + Math.round(st.n * 1000 / (t - st.t0)) + ' fps, hueco máx ' + Math.round(st.max) + ' ms, huecos >34 ms: ' + st.slow);
+    if (window.Android && Android.log) Android.log('seguimiento: ' + Math.round(st.n * 1000 / (t - st.t0)) + ' fps, hueco máx ' + Math.round(st.max) + ' ms, huecos >34 ms: ' + st.slow + ', retraso del último mensaje ' + fLag + ' ms');
     st.t0 = t; st.n = 0; st.max = 0; st.slow = 0;
   }
 }

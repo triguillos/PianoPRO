@@ -141,15 +141,21 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
                     val key = idleNow
                     if (key != lastKey) { lastKey = key; wv.evaluateJavascript("followClock($idleNow,0,$idleNow);", null) }
                 } else {
-                    val b = c.beatAt(com.pianopro.app.practice.PauseClock.nanos())
+                    val nowN = com.pianopro.app.practice.PauseClock.nanos()
+                    val epoch = System.currentTimeMillis()
+                    // Si va a arrancar más tarde (esperando el golpe del metrónomo), se manda ya con su hora de salida
+                    val ref = if (c.minBeat > -1e9 && nowN < c.anchorNanos) c.anchorNanos else nowN
+                    val at = epoch + (ref - nowN) / 1_000_000
+                    val b = c.beatAt(ref)
                     val paused = com.pianopro.app.practice.PauseClock.isPausedNow
-                    val held = b >= c.hold - 1e-9
+                    val held = c.beatAt(nowN) >= c.hold - 1e-9
                     val r = if (paused || held) 0.0 else c.rateAt(b)
                     val key = listOf(c, paused, held, r)
                     if (key != lastKey) {
                         lastKey = key
                         val h = if (c.hold >= 1e11) "null" else c.hold.toString()
-                        wv.evaluateJavascript("followClock($b,$r,$h);", null)
+                        val lo = if (c.minBeat > -1e9) c.minBeat.toString() else "null"
+                        wv.evaluateJavascript("followClock($b,$r,$h,$at,$lo);", null)
                     }
                 }
             }

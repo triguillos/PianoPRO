@@ -43,7 +43,7 @@ private val HELP = listOf(
         "La app te lleva paso a paso por cada frase: mano derecha, izquierda, juntas despacio, juntas al ritmo y encadenada con la anterior. Con «⏸ Pausa» se congela todo. Puedes impedir que baje la velocidad cuando fallas.",
         "Modo ensayo > pestaña Ensayo guiado. «Progresar» aparece al superar un paso."),
     HelpTopic("Partitura en movimiento",
-        "En el ensayo, la partitura te marca el momento exacto de cada nota, de dos formas: «Notas que se mueven» (la partitura va en una sola línea y avanza hacia una línea azul fija) o «Cursor que avanza» (las notas quietas y la línea recorre la partitura al tempo). Las notas van en su pulso (el doble de distancia es el doble de tiempo), con una barra que dura lo que la nota y una rejilla de pulsos con los colores del metrónomo visual. Cada nota que te toca se enciende al acercarse, destella al llegar a la línea y se queda verde si la tocas bien o roja si fallas o llegas tarde. «Al ritmo» empieza con un compás de cuenta; con «Esperar mis notas» la partitura se para en cada nota hasta que la tocas. La velocidad se cambia en plena vuelta con − / + (esperando tus notas, al momento).",
+        "En el ensayo, la partitura te marca el momento exacto de cada nota, de dos formas: «Notas que se mueven» (la partitura va en una sola línea y avanza hacia una línea azul fija) o «Cursor que avanza» (las notas quietas y el cursor de siempre se desliza por la partitura al tempo). Las notas van en su pulso (el doble de distancia es el doble de tiempo), con una barra que dura lo que la nota y una rejilla de pulsos con los colores del metrónomo visual. Cada nota que te toca se enciende al acercarse, destella al llegar a la línea y se queda verde si la tocas bien o roja si fallas o llegas tarde. «Al ritmo» empieza con un compás de cuenta; con «Esperar mis notas» la partitura se para en cada nota hasta que la tocas. La velocidad se cambia en plena vuelta con − / + (esperando tus notas, al momento).",
         "Modo ensayo > «Seguimiento», encima de la partitura: Normal, Cursor que avanza o Notas que se mueven."),
     HelpTopic("Metrónomo",
         "Metrónomo de 5 en 5 que empieza al tempo de la obra. Puedes ajustar su volumen y elegir doble tono (el primer pulso del compás suena distinto) o tono simple.",
@@ -88,6 +88,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.13.48" to "«Cursor que avanza»: ahora es el cursor de siempre (el que marca la última nota tocada) el que se desliza al tempo por la partitura.",
     "0.13.47" to "Seguimiento más fluido (el cursor y las notas ya no van a trompicones). Velocidad ajustable en plena vuelta con − / +, también esperando tus notas.",
     "0.13.46" to "Partitura en movimiento en el ensayo: las notas avanzan hacia una línea fija o el cursor recorre la partitura al tempo, con notas en su pulso, barras de duración, rejilla de pulsos, aviso al llegar (verde o rojo) y modo espera en la línea.",
     "0.13.45" to "Armadura nota a nota: también pone entre paréntesis la alteración que viene de una nota anterior del mismo compás (p. ej. el segundo Sol tras un Sol#).",

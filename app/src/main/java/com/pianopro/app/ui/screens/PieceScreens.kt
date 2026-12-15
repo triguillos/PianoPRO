@@ -834,7 +834,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             }
             if (com.pianopro.app.ui.UiPrefs.followMode > 0) Text(
                 (if (com.pianopro.app.ui.UiPrefs.followMode == 2) "Las notas avanzan hacia la línea azul: tócalas justo cuando la crucen. "
-                    else "La línea azul recorre la partitura al tempo: toca cada nota cuando la alcance. ") +
+                    else "El cursor se desliza por la partitura al tempo: toca cada nota cuando la alcance. ") +
                     "Se encienden al acercarse; verde si aciertas, rojo si fallas o llegas tarde. «Al ritmo» empieza con un compás de cuenta; " +
                     "con «Esperar mis notas» la partitura se para en cada nota hasta que la tocas.",
                 style = MaterialTheme.typography.bodySmall, color = Color.Gray)

@@ -11,7 +11,7 @@ body.moving{overflow:hidden} body.moving #score{will-change:transform}
 .fol.halo.bad{opacity:.9 !important;transform:none !important;border-color:rgba(220,45,40,1);background:rgba(229,57,53,.22)}
 .fol.halo.wait{animation:folpulse .8s ease-in-out infinite}
 @keyframes folpulse{0%,100%{transform:scale(1.1);opacity:.75}50%{transform:scale(1.6);opacity:1}}
-.fol.line{left:0;width:4px;margin-left:-2px;border-radius:2px;background:rgba(30,136,229,.85);z-index:5;will-change:transform}
+.fol.line{left:0;width:4px;margin-left:-2px;border-radius:2px;background:rgba(30,136,229,.45);z-index:5;will-change:transform}
 .fol.line.fixed{position:fixed;top:0;bottom:0}
 </style>
 <script src="opensheetmusicdisplay.min.js"></script></head>
@@ -311,6 +311,7 @@ function proportionalize(gm){
  * La app manda el reloj (pulso, velocidad y dónde esperar); aquí se anima a 60 fps.
  */
 var fKnots = [], fNotes = [], fGrid = [], fMarks = [], fStaves = [0, 1];
+var fCur = null, fCurW = 12;   // modo 1: el cursor de siempre (el de la última nota) se desliza
 var fLine = null, fDisp = null, fSys = null, fGi = 0, fRaf = 0, fRate = 0.002, fActive = [];
 var fClock = { b: 0, r: 0, h: 1e12, t: 0 };
 var fBeatCol = '#1E88E5', fBarCol = '#E53935';
@@ -341,7 +342,7 @@ function fUnit(){ return 10 * osmd.zoom; }
 function buildFollow(){
   try {
     var old = document.querySelectorAll('.fol'); for (var i = 0; i < old.length; i++) old[i].remove();
-    fKnots = []; fNotes = []; fGrid = []; fLine = null; fSys = null; fDisp = null; fActive = [];
+    fKnots = []; fNotes = []; fGrid = []; fLine = null; fCur = null; fSys = null; fDisp = null; fActive = [];
     var root = document.getElementById('score');
     document.body.classList.toggle('moving', follow === 2);
     root.style.transform = '';
@@ -392,9 +393,17 @@ function buildFollow(){
       });
     }); });
     fNotes.sort(function(p, q){ return p.b - q.b; });
-    fLine = document.createElement('div'); fLine.className = 'fol line' + (follow === 2 ? ' fixed' : '');
-    if (follow === 2) { document.body.appendChild(fLine); root.appendChild(frag); }
-    else { frag.appendChild(fLine); root.appendChild(frag); }
+    root.appendChild(frag);
+    if (follow === 2) {
+      fLine = document.createElement('div'); fLine.className = 'fol line fixed';
+      fLine.style.width = Math.max(6, 1.6 * u) + 'px'; fLine.style.marginLeft = (-Math.max(6, 1.6 * u) / 2) + 'px';
+      document.body.appendChild(fLine);
+    } else {
+      // El mismo cursor de siempre, el que marca la última nota tocada, deslizándose al tempo
+      var c = osmd.cursor; c.reset(); c.show(); c.update(); shown = true; curIdx = 0; stamps = null;
+      fCur = c.cursorElement; fCurW = fCur.offsetWidth || parseFloat(fCur.style.width) || 12;
+      fCur.style.willChange = 'left'; styleCursor(fCur);
+    }
     fMarks.forEach(function(m){ applyMark(m[0], m[1], m[2]); });
     kick();
   } catch(e) { console.log('follow: ' + e); if (window.Android && Android.log) Android.log('error del seguimiento: ' + e); }
@@ -415,7 +424,7 @@ function fPos(b){
 function fTarget(){ var c = fClock; return Math.min(c.h, c.b + c.r * (performance.now() - c.t)); }
 function fFrame(){
   fRaf = 0;
-  if (!follow || !fKnots.length || !fLine) return;
+  if (!follow || !fKnots.length || (!fLine && !fCur)) return;
   try {
     var target = fTarget(), prev = fDisp;
     // Saltos (empezar otra vuelta, adelantarte en el modo espera): se recorren deprisa en vez de saltar
@@ -428,11 +437,11 @@ function fFrame(){
       if (fLine.__x !== lineX) { fLine.__x = lineX; fLine.style.transform = 'translate3d(' + lineX + 'px,0,0)'; }
       root.style.transform = 'translate3d(' + (lineX - pos.x * u).toFixed(1) + 'px,0,0)';
     } else {
-      fLine.style.transform = 'translate3d(' + (pos.x * u).toFixed(1) + 'px,0,0)';
+      var top = (pos.m.yTop - 2) * u, h = (pos.m.yBot - pos.m.yTop + 6.5) * u;
+      fCur.style.left = (pos.x * u - fCurW / 2).toFixed(1) + 'px';
+      fCur.style.top = top.toFixed(1) + 'px'; fCur.style.height = h.toFixed(1) + 'px';
       if (fSys !== pos.m.sys) {
         fSys = pos.m.sys;
-        var top = (pos.m.yTop - 2) * u, h = (pos.m.yBot - pos.m.yTop + 6.5) * u;
-        fLine.style.top = top + 'px'; fLine.style.height = h + 'px';
         if (window.Android && Android.onCursor) Android.onCursor(Math.round(top), Math.round(h));
       }
     }
@@ -468,8 +477,8 @@ function fFrame(){
 }
 function flashGrid(g){
   g.el.classList.add('hit');
-  var line = fLine; line.style.background = g.col;
-  setTimeout(function(){ g.el.classList.remove('hit'); line.style.background = ''; }, 160);
+  var line = fLine; if (line) line.style.background = g.col;
+  setTimeout(function(){ g.el.classList.remove('hit'); if (line) line.style.background = ''; }, 160);
 }
 /**
  * Seguimiento: el tiempo repartido igual en toda la obra. Cada compás pide un ancho proporcional a lo que dura
@@ -511,6 +520,7 @@ function buildStamps(){
 function cursorTo(beat){
   try {
     if (!osmd || !window.__done || !osmd.cursor) return;
+    if (follow === 1) return;   // con «Cursor que avanza» lo mueve el seguimiento
     var c = osmd.cursor;
     if (beat < 0) { if (shown) c.hide(); shown = false; lastTop = -1; return; }
     if (!stamps) buildStamps();

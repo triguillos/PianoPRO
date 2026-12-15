@@ -56,6 +56,9 @@ object AutoFingering {
     private val TB = prm("TB", 1.5)
     private val FB = prm("FB", 2.0)
     private val SAME = prm("SAME", 1.0)
+    private val SHIFT = prm("SHIFT", 8.0)
+    private val SAMEREL = prm("SAMEREL", 0.5)
+    private val RELIOI = prm("RELIOI", 1.45)
     private val W4 = prm("W4", 1.0)
     private val W5 = prm("W5", 0.25)
     private val MIS = prm("MIS", 1.0)
@@ -70,6 +73,9 @@ object AutoFingering {
     private val PERIODIC_BONUS = prm("PER", 3.0)
     private val LEAPQ = prm("LEAPQ", 0.3)
     private val INV = prm("INV", 3.0)
+    private val MIS_C = prm("MISC", 1.5)
+    private val W4C = prm("W4C", 0.5)
+    private val T1BC = prm("T1BC", 0.3)
     private class N(val note: ScoreNote, val y: Int, val black: Boolean, val x: Double)
 
     /** Posición de la tecla contando teclas blancas (las negras quedan a medio camino). */
@@ -123,7 +129,13 @@ object AutoFingering {
             cur = mutableListOf()
         }
         for (n in sorted) {
-            if (cur.isNotEmpty() && n.startBeat - cur.first().startBeat > 0.06) flush()
+            // Un acorde: notas que empiezan casi a la vez y suenan juntas. En una escala o un glissando muy rápido
+            // las notas también empiezan muy juntas, pero cada una acaba antes de la siguiente: no son acorde.
+            if (cur.isNotEmpty()) {
+                val dt = n.startBeat - cur.first().startBeat
+                val overlaps = cur.all { it.startBeat + it.durationBeats > n.startBeat + 0.02 }
+                if (dt > 0.06 || (dt > 0.02 && !overlaps)) flush()
+            }
             cur += n
         }
         flush()
@@ -393,9 +405,31 @@ object AutoFingering {
     }
 
     /** Dedos débiles; en un acorde el 5 es un apoyo natural y el 4 es el menos independiente. */
+    /**
+     * Cuánto se aleja la pareja de dedos [f1] < [f2] de lo habitual para un intervalo de [d] semitonos tocado a la
+     * vez (por semitonos, no por teclas: Si♭-Re es una tercera aunque una de las dos sea negra):
+     * segunda 1-2/2-3…, tercera 1-3/2-4/3-5 (la menor también con dedos vecinos), cuarta 1-3/1-4/2-4/2-5 (1-2 con el
+     * pulgar), quinta y sexta 1-4/1-5/2-5, séptima en adelante 1-5.
+     */
+    private fun intervalMismatch(d: Int, f1: Int, f2: Int): Double {
+        val df = f2 - f1
+        val thumb = f1 == 1
+        val ok: IntArray = when {
+            d <= 2 -> intArrayOf(1)
+            d == 3 -> intArrayOf(1, 2)
+            d == 4 -> if (thumb) intArrayOf(1, 2) else intArrayOf(2)
+            d == 5 -> if (thumb) intArrayOf(1, 2, 3) else intArrayOf(2, 3)
+            d <= 9 -> if (thumb) intArrayOf(3, 4) else intArrayOf(3)
+            else -> intArrayOf(4)
+        }
+        val miss = ok.minOf { abs(it - df) }.toDouble()
+        // La tercera mayor con dedos vecinos (Do-Mi con 1-2, o 2-1 en la izquierda) es posible: media falta
+        return if (d == 4 && df == 1) 0.5 else miss
+    }
+
     private fun weak(f: Int, size: Int): Double = when {
         f < 4 -> 0.0
-        f == 4 -> if (size == 1) W4 else 1.0
+        f == 4 -> if (size == 1) W4 else W4C
         size == 1 -> W5
         else -> 0.5
     }
@@ -408,7 +442,7 @@ object AutoFingering {
             n.note.finger?.let { if (it != f) c += FIXED_MISMATCH }
             // Dedos débiles; en un acorde el 5 es un apoyo natural y el 4 es el menos independiente
             c += weak(f, e.notes.size)
-            if (f == 1 && n.black) c += T1B
+            if (f == 1 && n.black) c += if (e.notes.size == 1) T1B else T1BC
             if (f == 5 && n.black && e.notes.size == 1) c += FB
         }
         for (i in 0 until e.notes.size) for (j in i + 1 until e.notes.size) {
@@ -416,12 +450,10 @@ object AutoFingering {
             val wgt = if (j == i + 1) 1.0 else 0.5
             c += wgt * spanCost(fs[i], e.notes[i].y, fs[j], e.notes[j].y, chord = true)
             // Acorde en posición natural: un dedo por tecla blanca (Do-Mi-Sol con 1-3-5 / 5-3-1)
-            if (j == i + 1) {
-                val m = maxOf(0.0, abs(abs(e.notes[j].x - e.notes[i].x) - (fs[j] - fs[i])) - 0.5)
-                // Una quinta o sexta con dedos vecinos (Sol-Re con 1-2) queda muy forzada: cuesta el doble
-                c += m + maxOf(0.0, m - 1.5)
-            }
+            if (j == i + 1) c += MIS_C * intervalMismatch(e.notes[j].y - e.notes[i].y, fs[i], fs[j])
         }
+        // Acorde de tres o más notas que abarca una quinta o más: la mano abierta entera (Do-Mi-Sol con 1-3-5)
+        if (e.notes.size >= 3 && e.notes.last().y - e.notes.first().y >= 7 && fs.last() - fs.first() != 4) c += 0.75
         // Octavas: siempre 1-5 (1-4 solo si la nota de arriba en la MD / abajo en la MI es negra)
         val lo = e.notes.first(); val hi = e.notes.last()
         if (e.notes.size >= 2 && hi.y - lo.y in 11..13) {
@@ -442,7 +474,8 @@ object AutoFingering {
         if (f1 == f2) {
             // Mismo dedo en otra tecla: rompe el legato (menos grave tras un silencio o en un salto)
             // (también entre un acorde y un bajo: si el mismo dedo tiene que saltar, la mano se mueve)
-            c += relax * (if (leap) 4.0 else CROSS + SAME + 0.5 * abs(nb.y - na.y))
+            // (tras un silencio cuesta menos, pero repetir el mismo dedo en notas cercanas sigue leyéndose raro)
+            c += (if (leap) relax * 4.0 else maxOf(relax, SAMEREL) * (CROSS + SAME + 0.5 * abs(nb.y - na.y)))
             return c
         }
         val crossing = (f1 < f2) != (na.y < nb.y)
@@ -465,7 +498,8 @@ object AutoFingering {
         } else {
             // Entre un acorde y un bajo se mide como si sonaran juntos: lo natural es que quepan en una posición
             val span = spanCost(f1, na.y, f2, nb.y, chord = chordy)
-            c += relax * (if (leap) minOf(span, 3.0) else span)
+            // (entre notas sueltas no rápidas, abrirse más de lo practicable es mover la mano: cuesta, pero no sin límite)
+            c += relax * (if (leap) minOf(span, 3.0) else if (!chordy && !crossing && ioi >= 0.45) minOf(span, SHIFT) else span)
             // Salto con los dedos al revés (3 y luego 2 más arriba): se toca, pero se lee raro; mejor en orden
             if (leap && crossing) c += INV
             // Posición fija de cinco dedos: un dedo por tecla blanca (Do-Mi con 1-3, Do-Sol con 1-5…)
@@ -489,7 +523,7 @@ object AutoFingering {
         val ioi = b.onset - a.onset
         val relax = when {
             rest >= 0.99 -> 0.25
-            rest >= 0.49 || ioi >= 1.99 -> 0.5
+            rest >= 0.49 || ioi >= RELIOI -> 0.5
             else -> 1.0
         }
         val chordy = a.notes.size > 1 || b.notes.size > 1
@@ -511,7 +545,8 @@ object AutoFingering {
                 if (fa[same] != fb[j]) switches += when {
                     sameChord -> 8.0
                     b.notes.size > 1 -> relax * 1.0
-                    else -> relax * 8.0
+                    // (una nota suelta repetida se toca con el mismo dedo aunque sea larga; solo tras un silencio se cambia)
+                    else -> if (relax >= 0.5) 8.0 else relax * 8.0
                 } else if (b.notes.size == 1) repeatedWeak += weak(fb[j], 1)
                 continue
             }

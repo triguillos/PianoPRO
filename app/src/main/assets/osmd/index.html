@@ -3,15 +3,15 @@
 <style>html,body{margin:0;padding:0;background:#fff;overflow-x:hidden;} #score{width:100%;box-sizing:border-box;position:relative;} #msg{font-family:sans-serif;color:#888;padding:12px;font-size:14px}
 body.moving{overflow:hidden} body.moving #score{will-change:transform}
 .fol{position:absolute;pointer-events:none}
-.fol.grid{width:0;transition:opacity .25s}
-.fol.grid.hit{opacity:1 !important;box-shadow:0 0 6px 2px currentColor}
-.fol.halo{border-radius:50%;opacity:0;mix-blend-mode:multiply;background:radial-gradient(circle,rgba(255,176,0,.95) 0%,rgba(255,176,0,.55) 45%,rgba(255,176,0,0) 72%);transition:transform .12s,background .15s}
-.fol.halo.now{background:radial-gradient(circle,rgba(255,255,255,1) 0%,rgba(255,200,40,.95) 35%,rgba(255,176,0,0) 75%)}
-.fol.halo.ok{opacity:.8 !important;transform:scale(1.05) !important;background:radial-gradient(circle,rgba(46,175,80,.95) 0%,rgba(46,175,80,.6) 45%,rgba(46,175,80,0) 72%)}
-.fol.halo.bad{opacity:.8 !important;transform:scale(1.05) !important;background:radial-gradient(circle,rgba(229,57,53,.95) 0%,rgba(229,57,53,.6) 45%,rgba(229,57,53,0) 72%)}
+.fol.grid{width:0}
+.fol.grid.hit{opacity:1 !important}
+.fol.halo{border-radius:50%;opacity:0;box-sizing:border-box;border:3px solid rgba(255,150,0,.95);background:rgba(255,176,0,.16)}
+.fol.halo.now{border-color:rgba(255,120,0,1);background:rgba(255,200,40,.3)}
+.fol.halo.ok{opacity:.9 !important;transform:none !important;border-color:rgba(46,160,70,1);background:rgba(46,175,80,.22)}
+.fol.halo.bad{opacity:.9 !important;transform:none !important;border-color:rgba(220,45,40,1);background:rgba(229,57,53,.22)}
 .fol.halo.wait{animation:folpulse .8s ease-in-out infinite}
-@keyframes folpulse{0%,100%{transform:scale(1.1);opacity:.75}50%{transform:scale(1.7);opacity:1}}
-.fol.line{width:4px;margin-left:-2px;border-radius:2px;background:rgba(30,136,229,.85);box-shadow:0 0 4px rgba(30,136,229,.6);transition:box-shadow .15s;z-index:5}
+@keyframes folpulse{0%,100%{transform:scale(1.1);opacity:.75}50%{transform:scale(1.6);opacity:1}}
+.fol.line{left:0;width:4px;margin-left:-2px;border-radius:2px;background:rgba(30,136,229,.85);z-index:5;will-change:transform}
 .fol.line.fixed{position:fixed;top:0;bottom:0}
 </style>
 <script src="opensheetmusicdisplay.min.js"></script></head>
@@ -328,12 +328,12 @@ function followClock(b, r, h){
   if (!fRaf && follow) fRaf = requestAnimationFrame(fFrame);
 }
 function followMark(b, p, ok){ fMarks.push([b, p, ok]); applyMark(b, p, ok); kick(); }
-function followClear(){ fMarks = []; fNotes.forEach(function(n){ n.st = null; n.el.className = 'fol halo'; n.el.style.opacity = ''; n.el.style.transform = ''; }); kick(); }
+function followClear(){ fMarks = []; fNotes.forEach(function(n){ n.st = null; n.os = n.ts = null; n.el.className = 'fol halo'; n.el.style.opacity = ''; n.el.style.transform = ''; }); kick(); }
 function applyMark(b, p, ok){
   fNotes.forEach(function(n){
     if (Math.abs(n.b - b) > 0.02 || (p >= 0 && n.p !== p)) return;
     if (ok) n.st = 'ok'; else if (p >= 0 || n.st !== 'ok') n.st = 'bad';
-    n.el.className = 'fol halo ' + n.st; n.el.style.opacity = ''; n.el.style.transform = '';
+    n.el.className = 'fol halo ' + n.st; n.el.style.opacity = ''; n.el.style.transform = ''; n.os = n.ts = null;
   });
 }
 function kick(){ if (!fRaf && follow) fRaf = requestAnimationFrame(fFrame); }
@@ -420,15 +420,15 @@ function fFrame(){
     var target = fTarget(), prev = fDisp;
     // Saltos (empezar otra vuelta, adelantarte en el modo espera): se recorren deprisa en vez de saltar
     if (fDisp === null || Math.abs(target - fDisp) > 8) fDisp = target;
-    else if (Math.abs(target - fDisp) > 0.15) fDisp += (target - fDisp) * 0.25;
+    else if (Math.abs(target - fDisp) > 0.3) fDisp += (target - fDisp) * 0.3;
     else fDisp = target;
     var u = fUnit(), pos = fPos(fDisp), root = document.getElementById('score');
     if (follow === 2) {
       var lineX = Math.round(window.innerWidth * 0.28);
-      fLine.style.left = lineX + 'px';
+      if (fLine.__x !== lineX) { fLine.__x = lineX; fLine.style.transform = 'translate3d(' + lineX + 'px,0,0)'; }
       root.style.transform = 'translate3d(' + (lineX - pos.x * u).toFixed(1) + 'px,0,0)';
     } else {
-      fLine.style.left = (pos.x * u) + 'px';
+      fLine.style.transform = 'translate3d(' + (pos.x * u).toFixed(1) + 'px,0,0)';
       if (fSys !== pos.m.sys) {
         fSys = pos.m.sys;
         var top = (pos.m.yTop - 2) * u, h = (pos.m.yBot - pos.m.yTop + 6.5) * u;
@@ -453,11 +453,13 @@ function fFrame(){
       else if (Math.abs(ms) <= NOW_MS) { cls += ' now'; o = 1; sc = 1.45; }
       else if (ms > 0) { o = 0.12 + 0.68 * (1 - ms / LEAD_MS); sc = 0.8 + 0.3 * (1 - ms / LEAD_MS); }
       else o = Math.max(0, 0.7 * (1 + (ms + NOW_MS) / 600));
+      // Solo se toca el estilo cuando cambia de verdad (cada cambio obliga a repintar)
       if (n.el.className !== cls) n.el.className = cls;
-      n.el.style.opacity = cls.indexOf('wait') >= 0 ? '' : o.toFixed(2);
-      n.el.style.transform = cls.indexOf('wait') >= 0 ? '' : 'scale(' + sc.toFixed(2) + ')';
+      var ws = cls.indexOf('wait') >= 0, os = ws ? '' : (Math.round(o * 20) / 20).toFixed(2), ts = ws ? '' : 'scale(' + (Math.round(sc * 20) / 20).toFixed(2) + ')';
+      if (n.os !== os) { n.os = os; n.el.style.opacity = os; }
+      if (n.ts !== ts) { n.ts = ts; n.el.style.transform = ts; }
     }
-    fActive.forEach(function(n){ if (!n.on && !n.st) { n.el.className = 'fol halo'; n.el.style.opacity = '0'; n.el.style.transform = ''; } });
+    fActive.forEach(function(n){ if (!n.on && !n.st) { n.el.className = 'fol halo'; n.el.style.opacity = '0'; n.el.style.transform = ''; n.os = '0'; n.ts = ''; } });
     now.forEach(function(n){ n.on = false; });
     fActive = now;
     // Sigue animando mientras se mueve (o hay algo encendido); quieta, no gasta batería
@@ -466,8 +468,8 @@ function fFrame(){
 }
 function flashGrid(g){
   g.el.classList.add('hit');
-  fLine.style.boxShadow = '0 0 10px 4px ' + g.col;
-  setTimeout(function(){ g.el.classList.remove('hit'); if (fLine) fLine.style.boxShadow = ''; }, 180);
+  var line = fLine; line.style.background = g.col;
+  setTimeout(function(){ g.el.classList.remove('hit'); line.style.background = ''; }, 160);
 }
 /**
  * Seguimiento: el tiempo repartido igual en toda la obra. Cada compás pide un ancho proporcional a lo que dura

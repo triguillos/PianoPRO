@@ -127,27 +127,33 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
             }.getOrNull()
         }
     }
-    // Seguimiento: el reloj del ensayo se manda a la partitura, que se anima sola (aquí solo se corrige cada 200 ms)
+    // Seguimiento: el reloj del ensayo se manda a la partitura, que se anima sola a 60 fps con su propio reloj.
+    // Solo se vuelve a mandar cuando cambia algo (otro reloj, pausa, cambio de tempo o llegar a la nota que espera):
+    // corregirlo a cada rato daba trompicones.
     LaunchedEffect(ready, follow, followMode) {
         if (!ready || follow == null || followMode == 0) return@LaunchedEffect
-        var lastIdle: String? = null
-        fun idle() = idleNow
+        var lastKey: Any? = null
         while (true) {
             val wv = webRef[0]
             val c = follow.clock
             if (wv != null) {
                 if (c == null) {
-                    val js = "followClock(${idle()},0,${idle()});"
-                    if (js != lastIdle) { lastIdle = js; wv.evaluateJavascript(js, null) }
+                    val key = idleNow
+                    if (key != lastKey) { lastKey = key; wv.evaluateJavascript("followClock($idleNow,0,$idleNow);", null) }
                 } else {
-                    lastIdle = null
                     val b = c.beatAt(com.pianopro.app.practice.PauseClock.nanos())
-                    val r = if (com.pianopro.app.practice.PauseClock.isPausedNow || b >= c.hold - 1e-9) 0.0 else c.rateAt(b)
-                    val h = if (c.hold >= 1e11) "null" else c.hold.toString()
-                    wv.evaluateJavascript("followClock($b,$r,$h);", null)
+                    val paused = com.pianopro.app.practice.PauseClock.isPausedNow
+                    val held = b >= c.hold - 1e-9
+                    val r = if (paused || held) 0.0 else c.rateAt(b)
+                    val key = listOf(c, paused, held, r)
+                    if (key != lastKey) {
+                        lastKey = key
+                        val h = if (c.hold >= 1e11) "null" else c.hold.toString()
+                        wv.evaluateJavascript("followClock($b,$r,$h);", null)
+                    }
                 }
             }
-            kotlinx.coroutines.delay(if (c == null) 300 else 200)
+            kotlinx.coroutines.delay(50)
         }
     }
     // Notas acertadas (verde) y falladas (rojo)

@@ -131,10 +131,33 @@ class PracticeController(
         running = false
         cursorBeat = null; cursorWrong = false; cursorHint = false
         follow.clock = null
+        waitPlan = null
         prompt = ""
     }
 
     private fun factor(plan: PracticePlan, target: Double) = speed * target / plan.score.baseTempo
+    private fun waitFactor(plan: PracticePlan, target: Double) = waitSpeed * target / plan.score.baseTempo
+
+    /** Velocidad del modo «Esperar mis notas» (la de la partitura que avanza hasta cada nota), 0.3-1.2. */
+    var waitSpeed by mutableStateOf(0.6)
+    private var waitPlan: PracticePlan? = null
+    private var waitTarget = 100.0
+
+    /** Cambia la velocidad del modo espera; si hay una vuelta en marcha, la partitura sigue desde donde va a la nueva velocidad. */
+    fun changeWaitSpeed(v: Double) {
+        waitSpeed = (Math.round(v * 20) / 20.0).coerceIn(0.3, 1.2)
+        val plan = waitPlan ?: return
+        val c = follow.clock ?: return
+        val f = waitFactor(plan, waitTarget)
+        val now = PauseClock.nanos()
+        val b = c.beatAt(now)
+        follow.clock = if (b < c.anchorBeat) {
+            // Aún en el compás antes de la primera nota: se llega a ella al nuevo paso
+            val mpb = msOf(plan, c.anchorBeat + 1, f) - msOf(plan, c.anchorBeat, f)
+            FollowClock(plan.score, f, c.anchorBeat, now + ((c.anchorBeat - b) * mpb * 1e6).toLong(), mpb, c.hold)
+        } else FollowClock(plan.score, f, b, now, msOf(plan, b + 1, f) - msOf(plan, b, f), c.hold)
+        D("esperar", "velocidad ${Math.round(waitSpeed * 100)} %")
+    }
     private fun msOf(plan: PracticePlan, beat: Double, f: Double) = plan.score.beatToMs(beat, f)
 
     /** Toca las notas de acompañamiento que empiezan entre [from] y [to] (en pulsos), a su tempo. */
@@ -178,19 +201,22 @@ class PracticeController(
 
     // ---------------- esperar mis notas
     private suspend fun runWait(plan: PracticePlan, ch: Channel<TimedNote>, accompany: Boolean, loop: Boolean, target: Double) {
-        val f = factor(plan, target)
+        // Velocidad del modo espera: se puede cambiar en plena vuelta (ver [changeWaitSpeed])
+        waitPlan = plan; waitTarget = target
+        fun wf() = waitFactor(plan, target)
+        fun mpbAt(b: Double) = msOf(plan, b + 1, wf()) - msOf(plan, b, wf())
         while (true) {
             val fol = WaitFollower(plan.steps, continueOnError)
             while (ch.tryReceive().isSuccess) { /* descarta lo tocado antes */ }
             // Lo que toca la otra mano antes de tu primera nota
-            if (accompany) playAccomp(plan, plan.startBeat, plan.steps.first().beat, f)
+            if (accompany) playAccomp(plan, plan.startBeat, plan.steps.first().beat, wf())
             // Hasta tu primera nota, el cursor marca atenuado dónde empiezas; luego, lo último que has tocado.
             cursorBeat = plan.steps.first().beat; cursorHint = true; cursorWrong = false
             // Seguimiento: un compás antes de tu primera nota la partitura echa a andar y se para en ella hasta que la tocas
             val firstBeat = plan.steps.first().beat
-            val mpb = msOf(plan, firstBeat + 1, f) - msOf(plan, firstBeat, f)
+            val mpb = mpbAt(firstBeat)
             follow.clear()
-            follow.clock = FollowClock(plan.score, f, firstBeat, PauseClock.nanos() + (plan.score.measureLengthBeats * mpb * 1e6).toLong(), mpb, hold = firstBeat)
+            follow.clock = FollowClock(plan.score, wf(), firstBeat, PauseClock.nanos() + (plan.score.measureLengthBeats * mpb * 1e6).toLong(), mpb, hold = firstBeat)
             prompt = "Toca: " + names(plan.steps.first().pitches)
             while (!fol.finished) {
                 val n = ch.receive()
@@ -219,8 +245,8 @@ class PracticeController(
                     val nowN = PauseClock.nanos()
                     val shown = follow.clock?.beatAt(nowN) ?: from
                     val b0 = maxOf(shown, plan.steps[fol.index - 1].beat)
-                    follow.clock = FollowClock(plan.score, f, b0, nowN, mpb, hold = next?.beat ?: plan.endBeat)
-                    if (accompany) playAccomp(plan, from, next?.beat ?: plan.endBeat, f)
+                    follow.clock = FollowClock(plan.score, wf(), b0, nowN, mpbAt(b0), hold = next?.beat ?: plan.endBeat)
+                    if (accompany) playAccomp(plan, from, next?.beat ?: plan.endBeat, wf())
                     prompt = if (next != null) "Toca: " + names(next.pitches) else "¡Fragmento completado!"
                 }
             }
@@ -229,7 +255,7 @@ class PracticeController(
             D("vuelta", "esperar: vuelta $loops terminada, $lastPercent % (aciertos=$correct fallos=$wrong) fallosPorCompás=$errorsByBar")
             message = advice()
             // Deja sonar el final del acompañamiento
-            PauseClock.delayMs((msOf(plan, plan.endBeat, f) - msOf(plan, plan.steps.last().beat, f)).coerceIn(300.0, 4000.0))
+            PauseClock.delayMs((msOf(plan, plan.endBeat, wf()) - msOf(plan, plan.steps.last().beat, wf())).coerceIn(300.0, 4000.0))
             if (!loop) break
             PauseClock.delayMs(700.0)
         }

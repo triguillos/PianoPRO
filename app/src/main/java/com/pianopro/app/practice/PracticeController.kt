@@ -56,6 +56,8 @@ class PracticeController(
     var slowDownOnMistakes by mutableStateOf(true)
     /** Ensayo en pausa: metrónomo, acompañamiento y evaluación congelados (ver [PauseClock]). */
     val paused: Boolean get() = PauseClock.paused
+    /** Seguimiento en la partitura («Partitura en movimiento» / «Cursor que avanza»): reloj y notas en verde o rojo. */
+    val follow = FollowFeed()
     /** Último fallo (para colorear un instante el aviso). */
     var lastWrongAt by mutableStateOf(0L); private set
 
@@ -128,6 +130,7 @@ class PracticeController(
         listener?.let { midi.removeListener(it) }; listener = null
         running = false
         cursorBeat = null; cursorWrong = false; cursorHint = false
+        follow.clock = null
         prompt = ""
     }
 
@@ -183,6 +186,11 @@ class PracticeController(
             if (accompany) playAccomp(plan, plan.startBeat, plan.steps.first().beat, f)
             // Hasta tu primera nota, el cursor marca atenuado dónde empiezas; luego, lo último que has tocado.
             cursorBeat = plan.steps.first().beat; cursorHint = true; cursorWrong = false
+            // Seguimiento: un compás antes de tu primera nota la partitura echa a andar y se para en ella hasta que la tocas
+            val firstBeat = plan.steps.first().beat
+            val mpb = msOf(plan, firstBeat + 1, f) - msOf(plan, firstBeat, f)
+            follow.clear()
+            follow.clock = FollowClock(plan.score, f, firstBeat, PauseClock.nanos() + (plan.score.measureLengthBeats * mpb * 1e6).toLong(), mpb, hold = firstBeat)
             prompt = "Toca: " + names(plan.steps.first().pitches)
             while (!fol.finished) {
                 val n = ch.receive()
@@ -190,6 +198,7 @@ class PracticeController(
                 val okBefore = fol.correct; val wrongBefore = fol.wrong
                 val errsBefore = HashMap(fol.errorsByBar)
                 val res = fol.onNote(n.pitch)
+                markWait(plan, before, n.pitch, res, fol.lastBeat, fol.current)
                 cursorBeat = fol.lastBeat ?: plan.steps.first().beat
                 cursorHint = fol.lastBeat == null
                 // Rojo si la nota es falsa o si te has dejado algo atrás (p. ej. notas de un acorde)
@@ -205,6 +214,12 @@ class PracticeController(
                 if (fol.index != before) {
                     val from = plan.steps[before].beat
                     val next = fol.current
+                    // La partitura sigue al tempo desde donde iba (o desde la nota que acabas de tocar, si te adelantas)
+                    // hasta la siguiente nota, y allí vuelve a esperar.
+                    val nowN = PauseClock.nanos()
+                    val shown = follow.clock?.beatAt(nowN) ?: from
+                    val b0 = maxOf(shown, plan.steps[fol.index - 1].beat)
+                    follow.clock = FollowClock(plan.score, f, b0, nowN, mpb, hold = next?.beat ?: plan.endBeat)
                     if (accompany) playAccomp(plan, from, next?.beat ?: plan.endBeat, f)
                     prompt = if (next != null) "Toca: " + names(next.pitches) else "¡Fragmento completado!"
                 }
@@ -220,6 +235,22 @@ class PracticeController(
         }
     }
 
+    /** Seguimiento en el modo de esperar: la nota acertada en verde; la falsa pone en rojo lo que tocaba. */
+    private fun markWait(plan: PracticePlan, before: Int, pitch: Int, res: com.pianopro.core.practice.WaitResult, lastBeat: Double?, current: com.pianopro.core.practice.PracticeStep?) {
+        val step = plan.steps.getOrNull(before) ?: return
+        when (res) {
+            com.pianopro.core.practice.WaitResult.PARTIAL, com.pianopro.core.practice.WaitResult.STEP_DONE, com.pianopro.core.practice.WaitResult.FINISHED ->
+                if (pitch in step.pitches) follow.mark(step.beat, pitch, true)
+                else if (lastBeat != null) follow.mark(lastBeat, pitch, true)
+            com.pianopro.core.practice.WaitResult.WRONG -> follow.mark((current ?: step).beat, -1, false)
+            com.pianopro.core.practice.WaitResult.MISSED -> {
+                follow.mark(step.beat, -1, false)
+                if (lastBeat != null && plan.steps.any { Math.abs(it.beat - lastBeat) < 1e-6 && pitch in it.pitches }) follow.mark(lastBeat, pitch, true)
+            }
+            com.pianopro.core.practice.WaitResult.IGNORED -> {}
+        }
+    }
+
     // ---------------- al ritmo
     private suspend fun runTempo(plan: PracticePlan, ch: Channel<TimedNote>, accompany: Boolean, loop: Boolean, ramp: Boolean, clicks: Boolean, target: Double) {
         val s = plan.score
@@ -228,13 +259,21 @@ class PracticeController(
             val beatLen = 4.0 / s.beatUnit
             val clickMs = msOf(plan, plan.startBeat + beatLen, f) - msOf(plan, plan.startBeat, f)
             // El metrónomo marca el pulso y espera a que entres: la vuelta empieza con tu primera nota, no te arrastra.
-            prompt = "Entra cuando quieras… (${Math.round(speed * 100)} % del tempo)"
+            // Con el seguimiento (partitura en movimiento o cursor que avanza) hay un compás de cuenta y la partitura
+            // marca cuándo tocar cada nota: la vuelta empieza al acabar la cuenta, toques o no.
+            val following = com.pianopro.app.ui.UiPrefs.followMode > 0
+            prompt = if (following) "Un compás de cuenta… toca cada nota cuando llegue a la línea (${Math.round(speed * 100)} % del tempo)"
+                else "Entra cuando quieras… (${Math.round(speed * 100)} % del tempo)"
             cursorBeat = plan.steps.first().beat; cursorHint = true; cursorWrong = false
             while (ch.tryReceive().isSuccess) { }
+            follow.clear()
             var clickN = 0
             var first: TimedNote? = null
             val waitStart = PauseClock.nanos()
-            while (first == null) {
+            val countMs = s.beatsPerMeasureNum * clickMs
+            val countT0 = waitStart / 1e6 + 200.0
+            if (following) follow.clock = FollowClock(s, f, plan.startBeat, ((countT0 + countMs) * 1e6).toLong(), clickMs / beatLen)
+            while (!following && first == null) {
                 PauseClock.awaitRunning()
                 if (clicks || clickN < s.beatsPerMeasureNum) {
                     clicker.click(clickN % s.beatsPerMeasureNum == 0)
@@ -252,12 +291,14 @@ class PracticeController(
             val base = msOf(plan, plan.startBeat, f)
             val stepMs = plan.steps.map { msOf(plan, it.beat, f) - base }
             val endMs = msOf(plan, plan.endBeat, f) - base
-            // Reloj de la vuelta: tu primera nota cae en la primera nota del fragmento.
-            val t0Ms = first!!.ms - stepMs.first()
-            D("ritmo", "entrada con ${pitchName(first!!.pitch)} tras ${clickN} clics; vuelta de ${Math.round(endMs)}ms")
-            if (accompany) playAccomp(plan, plan.steps.first().beat, plan.endBeat, f, inclusiveEnd = false)
-            prompt = "¡Sigue!"
-            val played = arrayListOf(TimedNote(first!!.pitch, first!!.ms - t0Ms))
+            // Reloj de la vuelta: tu primera nota cae en la primera nota del fragmento (con seguimiento: al acabar la cuenta).
+            val t0Ms = if (following) countT0 + countMs else first!!.ms - stepMs.first()
+            if (following) D("ritmo", "seguimiento: cuenta de ${s.beatsPerMeasureNum} pulsos; vuelta de ${Math.round(endMs)}ms")
+            else D("ritmo", "entrada con ${pitchName(first!!.pitch)} tras ${clickN} clics; vuelta de ${Math.round(endMs)}ms")
+            if (accompany && !following) playAccomp(plan, plan.steps.first().beat, plan.endBeat, f, inclusiveEnd = false)
+            if (!following) prompt = "¡Sigue!"
+            var accompStarted = !following
+            val played = if (following) arrayListOf() else arrayListOf(TimedNote(first!!.pitch, first!!.ms - t0Ms))
             // El cursor se mueve con tus notas (marca lo último que has tocado), no con el metrónomo.
             val curTol = maxOf(150.0, clickMs * 0.35)
             cursorBeat = plan.steps.first().beat; cursorHint = false
@@ -267,19 +308,24 @@ class PracticeController(
                 val k = com.pianopro.core.practice.stepForPlayedNote(plan.steps, stepMs, tn.pitch, tn.ms, curTol)
                 val ok = k >= 0 && tn.pitch in plan.steps[k].pitches && Math.abs(tn.ms - stepMs[k]) <= curTol
                 if (ok) got[k].add(tn.pitch)
+                if (k >= 0) follow.mark(plan.steps[k].beat, if (ok) tn.pitch else -1, ok)
                 return ok
             }
-            mark(played.first())
+            played.firstOrNull()?.let { mark(it) }
             var checked = 0
             var redUntil = 0.0   // el cursor se queda rojo al menos 0,9 s tras un fallo
             cursorWrong = false
             // Siguiente clic: en el siguiente pulso de la vuelta después de tu entrada
-            var nextClick = Math.ceil((stepMs.first() + 1) / clickMs) * clickMs
-            clickN = Math.round(nextClick / clickMs).toInt()
+            var nextClick = if (following) -countMs else Math.ceil((stepMs.first() + 1) / clickMs) * clickMs
+            clickN = if (following) 0 else Math.round(nextClick / clickMs).toInt()
             while (true) {
                 // Reloj con pausa: en la pausa «now» no avanza (ni clics, ni pasos comprobados, ni fin de vuelta).
                 val now = PauseClock.ms() - t0Ms
                 if (now > endMs + 400) break
+                if (!accompStarted && now >= 0) {
+                    accompStarted = true; prompt = "¡Sigue!"
+                    if (accompany) playAccomp(plan, plan.startBeat, plan.endBeat, f, inclusiveEnd = false)
+                }
                 while (true) {
                     val r = ch.tryReceive(); if (!r.isSuccess) break; val n = r.getOrThrow()
                     val tn = TimedNote(n.pitch, n.ms - t0Ms); played += tn
@@ -294,12 +340,13 @@ class PracticeController(
                     val missing = plan.steps[checked].pitches - got[checked]
                     if (missing.isNotEmpty()) {
                         redUntil = now + 900
+                        for (p in missing) follow.mark(plan.steps[checked].beat, p, false)
                         D("ritmo", "paso $checked incompleto: faltan ${missing.joinToString("+") { pitchName(it) }}")
                     }
                     checked++
                 }
                 cursorWrong = now < redUntil
-                if (clicks && now >= nextClick && now < endMs) {
+                if ((clicks || now < 0) && now >= nextClick && now < endMs) {
                     clicker.click(clickN % s.beatsPerMeasureNum == 0)
                     com.pianopro.app.ui.VisualMetro.beat(clickMs, clickN % s.beatsPerMeasureNum == 0, beatLen / 4.0)
                     clickN++; nextClick += clickMs

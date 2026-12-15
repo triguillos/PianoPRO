@@ -46,7 +46,14 @@ import org.json.JSONObject
 @Composable
 fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String> = emptyMap(), cursorBeat: Double? = null,
                cursorWrong: Boolean = false, cursorHint: Boolean = false, shadeBars: IntRange? = null, shadeHand: com.pianopro.core.model.HandSelection = com.pianopro.core.model.HandSelection.BOTH,
-               fingering: Boolean = true) {
+               fingering: Boolean = true, follow: com.pianopro.app.practice.FollowFeed? = null, followIdleBeat: Double = 0.0) {
+    // Seguimiento (solo donde hay un reloj que lo mueva, p. ej. el ensayo): 1 = el cursor avanza, 2 = la partitura se mueve
+    val followMode = if (follow != null) UiPrefs.followMode else 0
+    val sentFollow = remember { arrayOf<Int?>(null) }
+    val sentStaves = remember { arrayOf<String?>(null) }
+    val sentFColors = remember { arrayOf<String?>(null) }
+    val webRef = remember { arrayOf<WebView?>(null) }
+    val idleNow by androidx.compose.runtime.rememberUpdatedState(followIdleBeat)
     val fingerLevel = if (fingering) UiPrefs.fingeringLevel else com.pianopro.core.fingering.FingeringLevel.NONE
     val showFingers = fingerLevel != com.pianopro.core.fingering.FingeringLevel.NONE
     // Dedos corregidos a mano: al cambiar uno se vuelve a calcular y dibujar la digitación
@@ -70,6 +77,17 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
             JSONObject.quote("{\"m\":[${idx.joinToString(",")}],\"s\":[${staves.joinToString(",")}]}")
         }
     }
+    // Pentagramas cuyas notas tocas tú (se iluminan al llegar a la línea)
+    val stavesJson = remember(score, shadeHand) {
+        val two = score.hasLeftHand && score.hasRightHand
+        JSONObject.quote(when {
+            !two -> "[0]"
+            shadeHand == com.pianopro.core.model.HandSelection.RIGHT -> "[0]"
+            shadeHand == com.pianopro.core.model.HandSelection.LEFT -> "[1]"
+            else -> "[0,1]"
+        })
+    }
+    val fColors = "'${String.format("#%06X", UiPrefs.metroColor and 0xFFFFFF)}','${String.format("#%06X", UiPrefs.metroAccentColor and 0xFFFFFF)}'"
     val showCursor = UiPrefs.showCursor
     val sentShade = remember { arrayOf<String?>(null) }
     val sentVis = remember { arrayOf<Boolean?>(null) }
@@ -109,9 +127,44 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
             }.getOrNull()
         }
     }
+    // Seguimiento: el reloj del ensayo se manda a la partitura, que se anima sola (aquí solo se corrige cada 200 ms)
+    LaunchedEffect(ready, follow, followMode) {
+        if (!ready || follow == null || followMode == 0) return@LaunchedEffect
+        var lastIdle: String? = null
+        fun idle() = idleNow
+        while (true) {
+            val wv = webRef[0]
+            val c = follow.clock
+            if (wv != null) {
+                if (c == null) {
+                    val js = "followClock(${idle()},0,${idle()});"
+                    if (js != lastIdle) { lastIdle = js; wv.evaluateJavascript(js, null) }
+                } else {
+                    lastIdle = null
+                    val b = c.beatAt(com.pianopro.app.practice.PauseClock.nanos())
+                    val r = if (com.pianopro.app.practice.PauseClock.isPausedNow || b >= c.hold - 1e-9) 0.0 else c.rateAt(b)
+                    val h = if (c.hold >= 1e11) "null" else c.hold.toString()
+                    wv.evaluateJavascript("followClock($b,$r,$h);", null)
+                }
+            }
+            kotlinx.coroutines.delay(if (c == null) 300 else 200)
+        }
+    }
+    // Notas acertadas (verde) y falladas (rojo)
+    val sentMarks = remember { intArrayOf(0, -1) }   // cuántas marcas se han mandado y de qué vuelta
+    LaunchedEffect(ready, follow, followMode, follow?.version) {
+        val wv = webRef[0]
+        if (!ready || follow == null || followMode == 0 || wv == null) return@LaunchedEffect
+        if (sentMarks[1] != follow.round) { sentMarks[1] = follow.round; sentMarks[0] = 0; wv.evaluateJavascript("followClear();", null) }
+        val news = follow.marksFrom(sentMarks[0])
+        if (news.isNotEmpty()) {
+            sentMarks[0] += news.size
+            wv.evaluateJavascript(news.joinToString("") { "followMark(${it.beat},${it.pitch},${it.ok});" }, null)
+        }
+    }
     // Sigue al cursor: desplaza la pantalla cuando cambia de sistema
     LaunchedEffect(cursorTop) {
-        if (cursorTop >= 0 && cursorBeat != null) with(density) {
+        if (cursorTop >= 0 && (cursorBeat != null || followMode == 1)) with(density) {
             // Deja el sistema actual arriba y los siguientes pentagramas a la vista
             val top = maxOf(0f, (cursorTop - 16).dp.toPx())
             val span = maxOf((cursorH + 32).dp.toPx(), screenH.dp.toPx() * 0.6f)
@@ -123,6 +176,7 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
         modifier = Modifier.fillMaxWidth().height(hDp).bringIntoViewRequester(requester),
         factory = { ctx ->
             WebView(ctx).apply {
+                webRef[0] = this
                 settings.javaScriptEnabled = true
                 settings.allowFileAccess = true
                 isVerticalScrollBarEnabled = false
@@ -141,6 +195,10 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
         },
         update = { wv ->
             val x = xml
+            // El modo de seguimiento va antes que la partitura: cambia cómo se dibuja (una sola línea, notas en su pulso)
+            if (ready && sentFollow[0] != followMode) { sentFollow[0] = followMode; wv.evaluateJavascript("setFollow($followMode);", null); if (followMode == 0) cursorTop = -1 }
+            if (ready && sentStaves[0] != stavesJson) { sentStaves[0] = stavesJson; wv.evaluateJavascript("followStaves($stavesJson);", null) }
+            if (ready && sentFColors[0] != fColors) { sentFColors[0] = fColors; wv.evaluateJavascript("followColors($fColors);", null) }
             if (ready && x != null && wv.tag != x.hashCode()) {
                 wv.tag = x.hashCode()
                 sent[0] = Double.NaN
@@ -158,7 +216,8 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
             if (ready && sentVis[0] != showCursor) { sentVis[0] = showCursor; wv.evaluateJavascript("setCursorVisible($showCursor);", null); mirror.visible(showCursor) }
             // Cursor: solo se envía cuando cambia de semicorchea, para no saturar la WebView
             @Suppress("UNUSED_EXPRESSION") rendered
-            val q = cursorBeat?.let { Math.floor(it * 4 + 1e-6) / 4 } ?: -1.0
+            // Con seguimiento la línea del seguimiento hace de cursor (el atril sigue con el suyo)
+            val q = if (followMode > 0) -1.0 else cursorBeat?.let { Math.floor(it * 4 + 1e-6) / 4 } ?: -1.0
             if (ready && sent[0] != q) {
                 if (q < 0 && !(sent[0] < 0)) com.pianopro.app.debug.DebugLog.log("partitura", "cursor oculto (no hay pulso que marcar)")
                 else if (q >= 0 && (sent[0].isNaN() || sent[0] < 0)) com.pianopro.app.debug.DebugLog.log("partitura", "cursor visible en pulso $q")
@@ -275,6 +334,7 @@ object UiPrefs {
         barsPerLine = prefs!!.getInt("compases_linea", 0)
         smartLines = prefs!!.getBoolean("compases_inteligentes", false)
         keyByNote = prefs!!.getBoolean("armadura_nota_a_nota", false)
+        followMode = prefs!!.getInt("seguimiento", 0).coerceIn(0, 2)
         metroVisual = prefs!!.getBoolean("metro_visual", false)
         metroTop = prefs!!.getBoolean("metro_arriba", true)
         metroSize = prefs!!.getInt("metro_tamano", 28)
@@ -298,6 +358,10 @@ object UiPrefs {
 
     fun toggleProportional() { proportional = !proportional; prefs?.edit()?.putBoolean("proporcional", proportional)?.apply() }
     fun changeSubdivision(n: Int) { subdivision = n; prefs?.edit()?.putInt("subdivision", n)?.apply() }
+
+    /** Seguimiento en el ensayo: 0 = no, 1 = las notas quietas y el cursor avanza, 2 = las notas se mueven hacia una línea fija. */
+    var followMode by mutableIntStateOf(0); private set
+    fun changeFollowMode(m: Int) { followMode = m.coerceIn(0, 2); prefs?.edit()?.putInt("seguimiento", followMode)?.apply() }
 
     /** Armadura nota a nota: (b) o (#) entre paréntesis junto a cada nota que altera la armadura. */
     var keyByNote by mutableStateOf(false); private set

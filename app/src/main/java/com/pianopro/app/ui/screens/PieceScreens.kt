@@ -810,11 +810,26 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             if (!pr.running && !guided && worst != null) OutlinedButton(onClick = { fromBar = worst.key; toBar = worst.key; loop = true; mode = com.pianopro.app.practice.PracticeMode.WAIT }) {
                 Text("Ensayar solo el compás ${worst.key}")
             }
+            // Seguimiento: la partitura marca cuándo tocar cada nota (las notas van hacia una línea fija o el cursor avanza)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Seguimiento", fontWeight = FontWeight.Medium)
+                for ((m, name) in listOf(0 to "Normal", 1 to "Cursor que avanza", 2 to "Notas que se mueven"))
+                    FilterChip(selected = com.pianopro.app.ui.UiPrefs.followMode == m, onClick = { com.pianopro.app.ui.UiPrefs.changeFollowMode(m) }, label = { Text(name) })
+            }
+            if (com.pianopro.app.ui.UiPrefs.followMode > 0) Text(
+                (if (com.pianopro.app.ui.UiPrefs.followMode == 2) "Las notas avanzan hacia la línea azul: tócalas justo cuando la crucen. "
+                    else "La línea azul recorre la partitura al tempo: toca cada nota cuando la alcance. ") +
+                    "Se encienden al acercarse; verde si aciertas, rojo si fallas o llegas tarde. «Al ritmo» empieza con un compás de cuenta; " +
+                    "con «Esperar mis notas» la partitura se para en cada nota hasta que la tocas.",
+                style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            val shownFrom = if (guided) task.fromBar else fromBar
             ScoreOrPdf(vm, piece, score, pr.cursorBeat) {
                 // Siempre las dos manos; los compases que tocas, sombreados solo en la mano que ensayas
                 SheetMusic(score, cursorBeat = pr.cursorBeat, cursorWrong = pr.cursorWrong, cursorHint = pr.cursorHint,
                     shadeBars = if (guided) task.fromBar..task.toBar else fromBar..toBar,
-                    shadeHand = shownHand)
+                    shadeHand = shownHand, follow = pr.follow,
+                    followIdleBeat = if (shownFrom <= 1) 0.0 else score.measureStart(shownFrom))
             }
             Label("Rollo de piano")
             PianoRoll(score.filterHands(shownHand), playheadBeat = pr.cursorBeat)

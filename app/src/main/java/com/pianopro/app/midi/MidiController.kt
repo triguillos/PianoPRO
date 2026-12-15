@@ -119,6 +119,9 @@ class MidiController(private val ctx: Context) {
     private val sentAt = java.util.concurrent.ConcurrentHashMap<Int, Long>()
     fun noteOn(pitch: Int, velocity: Int) { sentAt[pitch] = System.nanoTime(); send(byteArrayOf(0x90.toByte(), pitch.toByte(), velocity.coerceIn(1, 127).toByte())) }
     fun noteOff(pitch: Int) = send(byteArrayOf(0x80.toByte(), pitch.toByte(), 0))
+    /** Nota en un canal concreto (0-15). El canal 10 de MIDI (índice 9) es el de percusión. */
+    fun noteOnCh(ch: Int, pitch: Int, velocity: Int) = send(byteArrayOf((0x90 or (ch and 15)).toByte(), pitch.toByte(), velocity.coerceIn(1, 127).toByte()))
+    fun noteOffCh(ch: Int, pitch: Int) = send(byteArrayOf((0x80 or (ch and 15)).toByte(), pitch.toByte(), 0))
     fun allNotesOff() {
         send(byteArrayOf(0xB0.toByte(), 64, 0))      // suelta el pedal
         send(byteArrayOf(0xB0.toByte(), 123, 0))     // all notes off

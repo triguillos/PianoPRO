@@ -46,7 +46,7 @@ private val HELP = listOf(
         "En el ensayo, la partitura te marca el momento exacto de cada nota, de dos formas: «Notas que se mueven» (la partitura va en una sola línea y avanza hacia una línea azul fija) o «Cursor que avanza» (las notas quietas y el cursor de siempre se desliza por la partitura al tempo). Las notas van en su pulso (el doble de distancia es el doble de tiempo), con una barra que dura lo que la nota y una rejilla de pulsos con los colores del metrónomo visual. Cada nota que te toca se enciende al acercarse, destella al llegar a la línea y se queda verde si la tocas bien o roja si fallas o llegas tarde. «Al ritmo» empieza con un compás de cuenta; con «Esperar mis notas» la partitura se para en cada nota hasta que la tocas. La velocidad se cambia en plena vuelta con − / + (esperando tus notas, al momento).",
         "Modo ensayo > «Seguimiento», encima de la partitura: Normal, Cursor que avanza o Notas que se mueven."),
     HelpTopic("Metrónomo",
-        "Metrónomo de 5 en 5 que empieza al tempo de la obra. Puedes ajustar su volumen y elegir doble tono (el primer pulso del compás suena distinto) o tono simple.",
+        "Metrónomo de 5 en 5 que empieza al tempo de la obra. Puedes ajustar su volumen, elegir doble tono (el primer pulso del compás suena distinto) o tono simple, y el sonido del clic cuando suena por el piano.",
         "Tarjeta Metrónomo en la ficha de la pieza o en el modo ensayo: interruptor, −5 / +5, Volumen y Tono."),
     HelpTopic("Metrónomo visual",
         "Una bolita recorre una barra en cada pulso, con subdivisiones, de 1 o 2 colores y con relleno opcional. Siempre visible, arriba o abajo de la partitura, también en el atril.",
@@ -88,6 +88,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.13.51" to "Elegir el sonido del clic del metrónomo cuando suena por el piano (notas agudas, metrónomo, madera, claves, baqueta o altavoz de la app).",
     "0.13.50" to "Seguimiento a tiempo con el metrónomo: se descuenta lo que tarda en dibujarse y, esperando tus notas con el metrónomo en marcha, la partitura va a su paso y llega a cada nota justo en un golpe.",
     "0.13.49" to "«Cursor que avanza»: al empezar cada vuelta la partitura se recoloca para que se vea la línea donde está el cursor.",
     "0.13.48" to "«Cursor que avanza»: ahora es el cursor de siempre (el que marca la última nota tocada) el que se desliza al tempo por la partitura.",

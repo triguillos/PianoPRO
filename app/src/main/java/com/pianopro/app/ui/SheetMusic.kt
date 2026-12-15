@@ -360,6 +360,7 @@ object UiPrefs {
         metroAccentColor = prefs!!.getInt("metro_color_acento", 0xFFE53935.toInt())
         metroVolume = prefs!!.getInt("metro_volumen", 100)
         metroAccentTone = prefs!!.getBoolean("metro_doble_tono", true)
+        metroSound = prefs!!.getString("metro_sonido", "agudo") ?: "agudo"
         fingeringLevel = prefs!!.getString("digitacion_nivel", null)
             ?.let { n -> com.pianopro.core.fingering.FingeringLevel.entries.firstOrNull { it.name == n } }
             ?: if (prefs!!.getBoolean("digitacion", true)) com.pianopro.core.fingering.FingeringLevel.FULL else com.pianopro.core.fingering.FingeringLevel.NONE
@@ -410,6 +411,9 @@ object UiPrefs {
     fun changeMetroVolume(v: Int) { metroVolume = v.coerceIn(0, 200); prefs?.edit()?.putInt("metro_volumen", metroVolume)?.apply() }
     /** Doble tono: el primer pulso del compás suena distinto (acento). Si no, tono simple: todos iguales. */
     var metroAccentTone by mutableStateOf(true); private set
+    /** Sonido del clic por el piano (ver [com.pianopro.app.audio.MetroSound]). */
+    var metroSound by mutableStateOf("agudo"); private set
+    fun changeMetroSound(id: String) { metroSound = id; prefs?.edit()?.putString("metro_sonido", id)?.apply() }
     fun changeMetroAccentTone(v: Boolean) { metroAccentTone = v; prefs?.edit()?.putBoolean("metro_doble_tono", v)?.apply() }
     fun changeMetroSub(v: Int) { metroSub = v.coerceIn(1, 4); prefs?.edit()?.putInt("metro_subdivision", metroSub)?.apply() }
     /** La barra copia las líneas de subdivisión de «Duración» cuando están puestas. */

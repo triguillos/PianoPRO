@@ -105,12 +105,28 @@ class Clicker(private val synth: Synth, private val midi: MidiController, privat
         val gain = prefs.metroVolume / 100f
         if (gain <= 0f) return
         val a = accent && prefs.metroAccentTone
-        if (toPiano && midi.canSend.value) {
-            val p = if (a) 108 else 103
-            midi.noteOn(p, Math.round((if (a) 70 else 50) * gain).coerceIn(1, 127))
-            Thread { runCatching { Thread.sleep(40) }; midi.noteOff(p) }.start()
+        val sound = MetroSound.byId(prefs.metroSound)
+        if (toPiano && midi.canSend.value && sound != MetroSound.APP) {
+            val ch = sound.channel
+            val p = if (a) sound.accentNote else sound.note
+            midi.noteOnCh(ch, p, Math.round((if (a) 70 else 50) * gain * sound.boost).coerceIn(1, 127))
+            Thread { runCatching { Thread.sleep(40) }; midi.noteOffCh(ch, p) }.start()
         } else synth.click(a, gain)
     }
+}
+
+/**
+ * Sonido del clic cuando suena por el piano. Los de percusión van por el canal 10 de MIDI (el de batería):
+ * si el piano no tiene batería, pueden no sonar o sonar como nota de piano; por eso se pueden probar todos.
+ */
+enum class MetroSound(val id: String, val label: String, val channel: Int, val note: Int, val accentNote: Int, val boost: Float = 1f) {
+    AGUDO("agudo", "Notas agudas", 0, 103, 108),
+    METRONOMO("metronomo", "Metrónomo", 9, 33, 34, 1.4f),
+    MADERA("madera", "Madera", 9, 77, 76, 1.3f),
+    CLAVES("claves", "Claves", 9, 75, 75, 1.3f),
+    BAQUETA("baqueta", "Baqueta", 9, 37, 37, 1.3f),
+    APP("app", "Altavoz de la app", 0, 0, 0);
+    companion object { fun byId(id: String?) = entries.firstOrNull { it.id == id } ?: AGUDO }
 }
 
 /** Metrónomo. */

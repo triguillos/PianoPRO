@@ -279,6 +279,14 @@ fun MetroSoundSettings(vm: MainViewModel) {
         FilterChip(selected = up.metroAccentTone, onClick = { up.changeMetroAccentTone(true) }, label = { Text("Doble (acento)") })
         FilterChip(selected = !up.metroAccentTone, onClick = { up.changeMetroAccentTone(false) }, label = { Text("Simple") })
     }
+    Text("Sonido por el piano (toca uno para oírlo; si alguno no suena, tu piano no lo tiene)", style = MaterialTheme.typography.bodySmall)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (s in com.pianopro.app.audio.MetroSound.entries)
+            FilterChip(selected = up.metroSound == s.id, onClick = {
+                up.changeMetroSound(s.id)
+                if (!vm.metronomeOn) { vm.clicker.click(true); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ vm.clicker.click(false) }, 450) }
+            }, label = { Text(s.label) })
+    }
 }
 
 /** Ajustes del metrónomo visual: activarlo, arriba o abajo, tamaño y subdivisión del pulso. */

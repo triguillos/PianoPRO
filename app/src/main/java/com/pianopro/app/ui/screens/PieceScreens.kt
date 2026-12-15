@@ -148,7 +148,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 SheetMusic(score, cursorBeat = if (playing) playState.beat else null)
             }
             Label("Rollo de piano")
-            PianoRoll(score.filterHands(vm.hands), playheadBeat = if (playing) playState.beat else null)
+            PianoRoll(remember(score, vm.hands) { score.filterHands(vm.hands) }, playheadBeat = if (playing) playState.beat else null)
             Text("Compás ${score.beatsPerMeasureNum}/${score.beatUnit} · ${score.totalMeasures()} compases · tempo objetivo ${target.roundToInt()} negras/min",
                 style = MaterialTheme.typography.bodySmall)
             SectionCard {
@@ -859,7 +859,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     followIdleBeat = if (shownFrom <= 1) 0.0 else score.measureStart(shownFrom))
             }
             Label("Rollo de piano")
-            PianoRoll(score.filterHands(shownHand), playheadBeat = pr.cursorBeat)
+            PianoRoll(remember(score, shownHand) { score.filterHands(shownHand) }, playheadBeat = pr.cursorBeat)
             SectionCard {
                 Label("Consejos para ensayar")
                 Text("• Primero cada mano por separado y despacio; cuando salga sin fallos, las dos juntas.\n" +

@@ -1,11 +1,15 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<style>html,body{margin:0;padding:0;background:#fff;overflow-x:hidden;} #score{width:100%;box-sizing:border-box;position:relative;} #msg{font-family:sans-serif;color:#888;padding:12px;font-size:14px}
+<style>html,body{margin:0;padding:0;background:#fff;overflow-x:hidden;overflow-x:clip;} #score{width:100%;box-sizing:border-box;position:relative;} #msg{font-family:sans-serif;color:#888;padding:12px;font-size:14px}
 body.moving{overflow:hidden} body.moving #score{will-change:transform}
 .fol{position:absolute;pointer-events:none}
-.fol.grid{width:0}
-.fol.grid.hit{opacity:1 !important}
-.fol.halo{border-radius:50%;opacity:0;box-sizing:border-box;border:3px solid rgba(255,150,0,.95);background:rgba(255,176,0,.16)}
+/* Lo que se anima (halos que se encienden, destellos de la rejilla) se dibuja en un lienzo propio que cubre solo el sistema
+   del cursor: así la partitura, que es lo pesado, no se vuelve a pintar en cada fotograma */
+.fol.cv{left:0;top:0;z-index:5}
+.fol.cv.fixed{position:fixed}
+/* Barras y líneas de duración debajo de la partitura (sin mezclas de color: con muchas notas frenaban todo el dibujo) */
+#score > svg.under{position:absolute;left:0;top:0;z-index:0;pointer-events:none;overflow:visible}
+.fol.halo{border-radius:50%;box-sizing:border-box;border:3px solid rgba(255,150,0,.95);background:rgba(255,176,0,.16)}
 .fol.halo.now{border-color:rgba(255,120,0,1);background:rgba(255,200,40,.3)}
 .fol.halo.ok{opacity:.9 !important;transform:none !important;border-color:rgba(46,160,70,1);background:rgba(46,175,80,.22)}
 .fol.halo.bad{opacity:.9 !important;transform:none !important;border-color:rgba(220,45,40,1);background:rgba(229,57,53,.22)}
@@ -93,7 +97,7 @@ function drawDurations(){
     var old = document.querySelectorAll('.dur'); for (var i = 0; i < old.length; i++) old[i].remove();
     if ((!propAct() && !subDiv) || !osmd || !window.__done || !osmd.GraphicSheet) return;
     var root = document.getElementById('score');
-    var u = 10 * osmd.zoom, frag = document.createDocumentFragment();
+    var u = 10 * osmd.zoom, NS = 'http://www.w3.org/2000/svg', parts = [];
     osmd.GraphicSheet.MeasureList.forEach(function(row, mi){
       if (!row) return;
       var mm = measureMap(row, -0.7); if (!mm) return;
@@ -114,10 +118,9 @@ function drawDurations(){
           var t0 = Math.ceil((off + 1e-6) / d) * d - off;
           for (var t = t0; t < dur - 1e-6; t += d) {
             if (t < 1e-6) continue;
-            var l = document.createElement('div'); l.className = 'dur';
-            l.style.cssText = 'position:absolute;pointer-events:none;width:0;border-left:' + Math.max(1.5, 0.22 * u) + 'px dashed rgba(0,150,136,0.85);' +
-              'left:' + (xAt(t) * u) + 'px;top:' + ((yTop - 0.5) * u) + 'px;height:' + ((yBot - yTop + 5) * u) + 'px;';
-            frag.appendChild(l);
+            var lx = (xAt(t) * u).toFixed(1), lw = Math.max(1.5, 0.22 * u);
+            parts.push('<line x1="' + lx + '" x2="' + lx + '" y1="' + ((yTop - 0.5) * u).toFixed(1) + '" y2="' + ((yBot + 4.5) * u).toFixed(1) +
+              '" stroke="rgba(0,150,136,0.85)" stroke-width="' + lw + '" stroke-dasharray="' + (3 * lw) + ' ' + (3 * lw) + '"/>');
           }
         }
       }
@@ -135,16 +138,18 @@ function drawDurations(){
               var x0 = a.x + 0.2, x1 = Math.min(xAt(t + n.Length.RealValue), xEnd) - 0.25;
               if (x1 < x0 + 0.6) x1 = x0 + 0.6;
               var col = n.NoteheadColorXml || n.NoteColorXml || NEUTRAL_COL;
-              var b = document.createElement('div'); b.className = 'dur';
-              b.style.cssText = 'position:absolute;pointer-events:none;mix-blend-mode:multiply;opacity:0.45;border-radius:' + (0.45 * u) + 'px;' +
-                'background:' + col + ';left:' + (x0 * u) + 'px;top:' + ((a.y - 0.42) * u) + 'px;width:' + ((x1 - x0) * u) + 'px;height:' + (0.84 * u) + 'px;';
-              frag.appendChild(b);
+              parts.push('<rect x="' + (x0 * u).toFixed(1) + '" y="' + ((a.y - 0.42) * u).toFixed(1) + '" width="' + ((x1 - x0) * u).toFixed(1) +
+                '" height="' + (0.84 * u).toFixed(1) + '" rx="' + (0.42 * u).toFixed(1) + '" fill="' + col + '" fill-opacity="0.45"/>');
             });
           });
         });
       });
     });
-    root.appendChild(frag);
+    if (!parts.length) return;
+    var sv = document.createElementNS(NS, 'svg'); sv.setAttribute('class', 'dur under');
+    sv.setAttribute('width', root.scrollWidth); sv.setAttribute('height', root.scrollHeight);
+    sv.innerHTML = parts.join('');
+    root.insertBefore(sv, root.firstChild);
   } catch(e) { console.log('durations: ' + e); if (window.Android && Android.log) Android.log('error de duraciones: ' + e); }
 }
 /**
@@ -311,8 +316,9 @@ function proportionalize(gm){
  * La app manda el reloj (pulso, velocidad y dónde esperar); aquí se anima a 60 fps.
  */
 var fKnots = [], fNotes = [], fGrid = [], fMarks = [], fStaves = [0, 1];
-var fCur = null, fCurW = 12;   // modo 1: el cursor de siempre (el de la última nota) se desliza
+var fCur = null, fCurW = 12, fCurY = '0';   // modo 1: el cursor de siempre (el de la última nota) se desliza
 var fLine = null, fDisp = null, fSys = null, fGi = 0, fRaf = 0, fRate = 0.002, fActive = [];
+var fCv = null, fCtx = null, fBox = null, fSig = null, fFlash = [], fSystems = [], fMarked = [], fMarkVer = 0;
 var fClock = { b: 0, r: 0, h: 1e12, t: 0, lo: -1e12 };
 var fBeatCol = '#1E88E5', fBarCol = '#E53935';
 var LEAD_MS = 1300, NOW_MS = 130;
@@ -337,21 +343,34 @@ function followClock(b, r, h, at, lo){
   if (!fRaf && follow) fRaf = requestAnimationFrame(fFrame);
 }
 function followMark(b, p, ok){ fMarks.push([b, p, ok]); applyMark(b, p, ok); kick(); }
-function followClear(){ fMarks = []; fNotes.forEach(function(n){ n.st = null; n.os = n.ts = null; n.el.className = 'fol halo'; n.el.style.opacity = ''; n.el.style.transform = ''; }); kick(); }
+function followClear(){ fMarks = []; fMarked = []; fNotes.forEach(function(n){ n.st = null; n.mk = false; if (n.el) { n.el.remove(); n.el = null; } }); fMarkVer++; kick(); }
+/**
+ * Nota acertada (verde) o fallada (roja). Mientras está cerca del cursor se dibuja en el lienzo; cuando el cursor
+ * se va a otro sistema se queda como un aro fijo en la partitura (todos los de ese sistema de una vez).
+ */
 function applyMark(b, p, ok){
   fNotes.forEach(function(n){
     if (Math.abs(n.b - b) > 0.02 || (p >= 0 && n.p !== p)) return;
     if (ok) n.st = 'ok'; else if (p >= 0 || n.st !== 'ok') n.st = 'bad';
-    n.el.className = 'fol halo ' + n.st; n.el.style.opacity = ''; n.el.style.transform = ''; n.os = n.ts = null;
+    if (n.el) n.el.className = 'fol halo ' + n.st;
+    else if (!n.mk) { n.mk = true; fMarked.push(n); }
   });
+  fMarkVer++;
+}
+function markDom(n, root){
+  n.el = document.createElement('div'); n.el.className = 'fol halo ' + n.st;
+  n.el.style.cssText = 'left:' + (n.x - n.r).toFixed(1) + 'px;top:' + (n.y - n.r).toFixed(1) + 'px;width:' + (2 * n.r).toFixed(1) + 'px;height:' + (2 * n.r).toFixed(1) + 'px;';
+  root.appendChild(n.el);
 }
 function kick(){ if (!fRaf && follow) fRaf = requestAnimationFrame(fFrame); }
 function fUnit(){ return 10 * osmd.zoom; }
 function buildFollow(){
   try {
     var old = document.querySelectorAll('.fol'); for (var i = 0; i < old.length; i++) old[i].remove();
-    fKnots = []; fNotes = []; fGrid = []; fLine = null; fCur = null; fSys = null; fDisp = null; fActive = [];
+    var wasCur = fCur;
+    fKnots = []; fNotes = []; fGrid = []; fLine = null; fCur = null; fSys = null; fDisp = null; fActive = []; fCv = null; fCtx = null; fBox = null; fSig = null; fFlash = []; fMarked = [];
     var root = document.getElementById('score');
+    try { var ce = osmd && osmd.cursor && osmd.cursor.cursorElement; if (ce && ce === wasCur) { ce.style.transform = ''; ce.style.willChange = ''; ce.__tf = null; } } catch(e){}
     document.body.classList.toggle('moving', follow === 2);
     root.style.transform = '';
     if (!follow || !osmd || !window.__done || !osmd.GraphicSheet) return;
@@ -365,7 +384,13 @@ function buildFollow(){
       if (!nx || nx.sys !== mm.sys) fKnots.push({ b: mm.b0 + mm.dur * 4, x: mm.xEnd, m: mm });
     });
     if (!fKnots.length) return;
-    // Rejilla de pulsos: línea tenue en cada pulso del metrónomo y más marcada al empezar cada compás
+    // Sistemas (líneas) de la partitura, de arriba abajo: el lienzo de lo animado cubre el del cursor y el siguiente
+    fSystems = [];
+    maps.forEach(function(mm){ var l = fSystems[fSystems.length - 1];
+      if (!l || l.sys !== mm.sys) fSystems.push({ sys: mm.sys, yTop: mm.yTop, yBot: mm.yBot });
+      else { l.yTop = Math.min(l.yTop, mm.yTop); l.yBot = Math.max(l.yBot, mm.yBot); } });
+    // Rejilla de pulsos: línea tenue en cada pulso del metrónomo y más marcada al empezar cada compás (un solo dibujo fijo)
+    var gparts = [];
     maps.forEach(function(mm){
       var sm = mm.sm, den = sm.ActiveTimeSignature ? sm.ActiveTimeSignature.Denominator : 4;
       var d = 1 / (den || 4), nominal = sm.ActiveTimeSignature ? sm.ActiveTimeSignature.RealValue : mm.dur;
@@ -373,13 +398,15 @@ function buildFollow(){
       var t0 = Math.ceil((off - 1e-6) / d) * d - off;
       for (var t = t0; t < mm.dur - 1e-6; t += d) {
         var b = mm.b0 + t * 4, bar = t < 1e-6 && off === 0, x = fPos(b).x;
-        var l = document.createElement('div'); l.className = 'fol grid';
-        var col = bar ? fBarCol : fBeatCol;
-        l.style.cssText = 'left:' + (x * u - (bar ? 1.5 : 1)) + 'px;top:' + ((mm.yTop - 1.5) * u) + 'px;height:' + ((mm.yBot - mm.yTop + 5.5) * u) + 'px;' +
-          'border-left:' + (bar ? 3 : 2) + 'px ' + (bar ? 'solid' : 'dotted') + ' ' + col + ';color:' + col + ';opacity:' + (bar ? 0.55 : 0.35) + ';';
-        frag.appendChild(l); fGrid.push({ b: b, el: l, col: col });
+        var col = bar ? fBarCol : fBeatCol, gx = x * u, y0 = (mm.yTop - 1.5) * u, y1 = (mm.yBot + 4) * u;
+        gparts.push('<line x1="' + gx.toFixed(1) + '" x2="' + gx.toFixed(1) + '" y1="' + y0.toFixed(1) + '" y2="' + y1.toFixed(1) + '" stroke="' + col +
+          '" stroke-opacity="' + (bar ? 0.55 : 0.35) + '" stroke-width="' + (bar ? 3 : 2) + '"' + (bar ? '' : ' stroke-dasharray="2 3"') + '/>');
+        fGrid.push({ b: b, x: gx, y0: y0, y1: y1, col: col, bar: bar });
       }
     });
+    var gsv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); gsv.setAttribute('class', 'fol gridsvg');
+    gsv.setAttribute('width', root.scrollWidth); gsv.setAttribute('height', root.scrollHeight);
+    gsv.style.cssText = 'left:0;top:0;overflow:visible;z-index:2'; gsv.innerHTML = gparts.join(''); frag.appendChild(gsv);
     // Las notas que tocas tú (los pentagramas que ensayas): un halo en cada cabeza
     osmd.GraphicSheet.MeasureList.forEach(function(row){ if (!row) return; row.forEach(function(gm, si){
       if (!gm || !gm.staffEntries || fStaves.indexOf(si) < 0) return;
@@ -391,17 +418,16 @@ function buildFollow(){
           (ve.notes || []).forEach(function(gn){
             var n = gn.sourceNote; if (!n || n.isRest() || !gn.PositionAndShape) return;
             if (n.NoteTie && n.NoteTie.StartNote && n !== n.NoteTie.StartNote) return;
-            var a = gn.PositionAndShape.AbsolutePosition, r = 1.5;
-            var h = document.createElement('div'); h.className = 'fol halo';
-            h.style.cssText += 'left:' + ((a.x + 0.6 - r) * u) + 'px;top:' + ((a.y - r) * u) + 'px;width:' + (2 * r * u) + 'px;height:' + (2 * r * u) + 'px;';
-            frag.appendChild(h);
-            fNotes.push({ b: (sb + se.relInMeasureTimestamp.RealValue) * 4, p: n.halfTone + 12, el: h, st: null });
+            var a = gn.PositionAndShape.AbsolutePosition;
+            fNotes.push({ b: (sb + se.relInMeasureTimestamp.RealValue) * 4, p: n.halfTone + 12, x: (a.x + 0.6) * u, y: a.y * u, r: 1.5 * u, el: null, st: null });
           });
         });
       });
     }); });
     fNotes.sort(function(p, q){ return p.b - q.b; });
     root.appendChild(frag);
+    fCv = document.createElement('canvas'); fCv.className = 'fol cv' + (follow === 2 ? ' fixed' : ''); fCtx = fCv.getContext('2d');
+    (follow === 2 ? document.body : root).appendChild(fCv);
     if (follow === 2) {
       fLine = document.createElement('div'); fLine.className = 'fol line fixed';
       fLine.style.width = Math.max(6, 1.6 * u) + 'px'; fLine.style.marginLeft = (-Math.max(6, 1.6 * u) / 2) + 'px';
@@ -410,7 +436,8 @@ function buildFollow(){
       // El mismo cursor de siempre, el que marca la última nota tocada, deslizándose al tempo
       var c = osmd.cursor; c.reset(); c.show(); c.update(); shown = true; curIdx = 0; stamps = null;
       fCur = c.cursorElement; fCurW = fCur.offsetWidth || parseFloat(fCur.style.width) || 12;
-      fCur.style.willChange = 'left'; styleCursor(fCur);
+      // Se desliza con transform en su propia capa: moverlo no obliga a volver a pintar la partitura de debajo
+      liftCursor(fCur); fCur.style.left = '0px'; fCur.style.top = '0px'; fCur.style.willChange = 'transform'; fCur.style.zIndex = '6'; styleCursor(fCur);
     }
     fMarks.forEach(function(m){ applyMark(m[0], m[1], m[2]); });
     kick();
@@ -445,6 +472,8 @@ function fStats(){
 function fFrame(){
   fRaf = 0; fStats();
   if (!follow || !fKnots.length || (!fLine && !fCur)) return;
+  // La partitura se volvió a dibujar (p. ej. al girar la pantalla) y el cursor es otro: se rehace el seguimiento
+  if (follow === 1 && osmd.cursor && fCur !== osmd.cursor.cursorElement) { buildFollow(); return; }
   try {
     var target = fTarget(), prev = fDisp;
     // Saltos (empezar otra vuelta, adelantarte en el modo espera): se recorren deprisa en vez de saltar
@@ -458,12 +487,13 @@ function fFrame(){
       root.style.transform = 'translate3d(' + (lineX - pos.x * u).toFixed(1) + 'px,0,0)';
     } else {
       var top = (pos.m.yTop - 2) * u, h = (pos.m.yBot - pos.m.yTop + 6.5) * u;
-      fCur.style.left = (pos.x * u - fCurW / 2).toFixed(1) + 'px';
-      fCur.style.top = top.toFixed(1) + 'px'; fCur.style.height = h.toFixed(1) + 'px';
       if (fSys !== pos.m.sys) {
-        fSys = pos.m.sys;
+        fSys = pos.m.sys; fCurY = top.toFixed(1);
+        fCur.style.height = h.toFixed(1) + 'px';
         if (window.Android && Android.onCursor) Android.onCursor(Math.round(top), Math.round(h));
       }
+      var tf = 'translate3d(' + (pos.x * u - fCurW / 2).toFixed(1) + 'px,' + fCurY + 'px,0)';
+      if (fCur.__tf !== tf) { fCur.__tf = tf; fCur.style.transform = tf; }
     }
     // Cruza un pulso de la rejilla: destella la línea del pulso y la de tocar, con su color
     if (prev !== null && fDisp >= prev && fDisp - prev < 2) {
@@ -471,34 +501,84 @@ function fFrame(){
       while (fGi < fGrid.length && fGrid[fGi].b <= fDisp + 1e-6) { flashGrid(fGrid[fGi]); fGi++; }
     } else { fGi = 0; while (fGi < fGrid.length && fGrid[fGi].b <= fDisp + 1e-6) fGi++; }
     // Notas cerca de la línea: se encienden al acercarse, destellan al cruzar y se apagan después
-    var lead = LEAD_MS * fRate, waiting = fClock.r === 0 || fTarget() >= fClock.h - 1e-6, now = [];
-    var lo = 0, hi = fNotes.length - 1, s = fNotes.length;
+    var lead = LEAD_MS * fRate, waiting = fClock.r === 0 || fTarget() >= fClock.h - 1e-6, now = [], draw = [];
+    var lo = 0, hi = fNotes.length - 1, s = fNotes.length, tNow = performance.now();
     while (lo <= hi) { var mid = (lo + hi) >> 1; if (fNotes[mid].b >= fDisp - 1.2 * lead - 2) { s = mid; hi = mid - 1; } else lo = mid + 1; }
     for (var i = s; i < fNotes.length && fNotes[i].b <= fDisp + lead; i++) {
-      var n = fNotes[i]; now.push(n); n.on = true;
+      var n = fNotes[i]; now.push(n);
       if (n.st) continue;
-      var ms = (n.b - fDisp) / fRate, cls = 'fol halo', o = 0, sc = 1;
-      if (waiting && Math.abs(n.b - fClock.h) < 0.02 && Math.abs(fDisp - fClock.h) < 0.05) cls += ' wait';
-      else if (Math.abs(ms) <= NOW_MS) { cls += ' now'; o = 1; sc = 1.45; }
+      var ms = (n.b - fDisp) / fRate, k = 0, o = 0, sc = 1;
+      if (waiting && Math.abs(n.b - fClock.h) < 0.02 && Math.abs(fDisp - fClock.h) < 0.05) {
+        var ph = 0.5 - 0.5 * Math.cos(2 * Math.PI * (tNow % 800) / 800); k = 1; o = 0.75 + 0.25 * ph; sc = 1.1 + 0.5 * ph;
+      }
+      else if (Math.abs(ms) <= NOW_MS) { k = 1; o = 1; sc = 1.45; }
       else if (ms > 0) { o = 0.12 + 0.68 * (1 - ms / LEAD_MS); sc = 0.8 + 0.3 * (1 - ms / LEAD_MS); }
       else o = Math.max(0, 0.7 * (1 + (ms + NOW_MS) / 600));
-      // Solo se toca el estilo cuando cambia de verdad (cada cambio obliga a repintar)
-      if (n.el.className !== cls) n.el.className = cls;
-      var ws = cls.indexOf('wait') >= 0, os = ws ? '' : (Math.round(o * 20) / 20).toFixed(2), ts = ws ? '' : 'scale(' + (Math.round(sc * 20) / 20).toFixed(2) + ')';
-      if (n.os !== os) { n.os = os; n.el.style.opacity = os; }
-      if (n.ts !== ts) { n.ts = ts; n.el.style.transform = ts; }
+      if (o > 0.01) draw.push([n, k, Math.round(o * 40) / 40, Math.round(sc * 40) / 40]);
     }
-    fActive.forEach(function(n){ if (!n.on && !n.st) { n.el.className = 'fol halo'; n.el.style.opacity = '0'; n.el.style.transform = ''; n.os = '0'; n.ts = ''; } });
-    now.forEach(function(n){ n.on = false; });
     fActive = now;
+    fFlash = fFlash.filter(function(f){ return f.until > tNow; });
+    fDraw(draw, follow === 2 ? lineX - pos.x * u : 0, pos);
     // Sigue animando mientras se mueve (o hay algo encendido); quieta, no gasta batería
-    if (fClock.r > 0 || Math.abs(fTarget() - fDisp) > 1e-4 || now.some(function(n){ return !n.st; })) fRaf = requestAnimationFrame(fFrame);
+    if (fClock.r > 0 || Math.abs(fTarget() - fDisp) > 1e-4 || draw.length || fFlash.length) fRaf = requestAnimationFrame(fFrame);
   } catch(e) { console.log('frame: ' + e); if (window.Android && Android.log) Android.log('error del seguimiento (animación): ' + e); }
 }
 function flashGrid(g){
-  g.el.classList.add('hit');
-  var line = fLine; if (line) line.style.background = g.col;
-  setTimeout(function(){ g.el.classList.remove('hit'); if (line) line.style.background = ''; }, 160);
+  fFlash.push({ g: g, until: performance.now() + 160 });
+  var line = fLine; if (line) { line.style.background = g.col; setTimeout(function(){ line.style.background = ''; }, 160); }
+}
+/**
+ * Dibuja lo animado (halos que se encienden, destellos de la rejilla) en el lienzo. El lienzo cubre solo el sistema del
+ * cursor y el siguiente (o la ventana, con la partitura en movimiento), y solo se redibuja si algo cambia.
+ */
+function fDraw(list, tx, pos){
+  var cv = fCv, ctx = fCtx; if (!cv || !ctx) return;
+  var dpr = window.devicePixelRatio || 1, u = fUnit(), box;
+  if (follow === 2) box = { x: -tx, y: 0, w: window.innerWidth, h: window.innerHeight };
+  else {
+    var si = 0; for (var i = 0; i < fSystems.length; i++) if (fSystems[i].sys === pos.m.sys) { si = i; break; }
+    var a = fSystems[si], b = fSystems[si + 1] || a;
+    box = { x: 0, y: Math.max(0, (a.yTop - 4) * u), w: document.getElementById('score').clientWidth, h: 0 };
+    box.h = (b.yBot + 7) * u - box.y;
+  }
+  var bk = Math.round(box.w) + 'x' + Math.round(box.h) + '@' + Math.round(box.y);
+  if (fBox !== bk) {
+    fBox = bk; fSig = null;
+    cv.width = Math.round(box.w * dpr); cv.height = Math.round(box.h * dpr);
+    cv.style.width = Math.round(box.w) + 'px'; cv.style.height = Math.round(box.h) + 'px';
+    if (follow !== 2) cv.style.top = Math.round(box.y) + 'px';
+  }
+  var sig = (follow === 2 ? tx.toFixed(1) + ';' : '') + list.map(function(d){ return d[0].b + ',' + d[0].p + ',' + d[1] + ',' + d[2] + ',' + d[3]; }).join(';') +
+    '|' + fFlash.map(function(f){ return f.g.b; }).join(',') + '|' + fMarkVer;
+  if (sig === fSig) return;
+  fSig = sig;
+  var oy = follow === 2 ? 0 : Math.round(box.y);
+  ctx.setTransform(dpr, 0, 0, dpr, (follow === 2 ? tx : 0) * dpr, -oy * dpr);
+  ctx.clearRect(-(follow === 2 ? tx : 0) - 2, oy - 2, box.w + 4, box.h + 4);
+  fFlash.forEach(function(f){
+    var g = f.g; ctx.globalAlpha = 1; ctx.strokeStyle = g.col; ctx.lineWidth = g.bar ? 4 : 3;
+    ctx.beginPath(); ctx.moveTo(g.x, g.y0); ctx.lineTo(g.x, g.y1); ctx.stroke();
+  });
+  // Notas ya marcadas: en el lienzo si caen dentro; fuera, se quedan fijas en la partitura
+  var root = document.getElementById('score'), sx = follow === 2 ? tx : 0, left = [];
+  fMarked.forEach(function(n){
+    if (n.el) return;
+    var inside = follow === 2 ? (n.x + sx > -3 * n.r) : (n.y > box.y && n.y < box.y + box.h);
+    if (!inside) { markDom(n, root); return; }
+    left.push(n);
+    ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(n.x, n.y, n.r - 1.5, 0, 2 * Math.PI);
+    ctx.fillStyle = n.st === 'ok' ? 'rgba(46,175,80,.22)' : 'rgba(229,57,53,.22)'; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = n.st === 'ok' ? 'rgb(46,160,70)' : 'rgb(220,45,40)'; ctx.stroke();
+  });
+  fMarked = left;
+  list.forEach(function(d){
+    var n = d[0], now = d[1], sc = d[3], r = n.r * sc;
+    ctx.globalAlpha = d[2];
+    ctx.beginPath(); ctx.arc(n.x, n.y, Math.max(1, r - 1.5 * sc), 0, 2 * Math.PI);
+    ctx.fillStyle = now ? 'rgba(255,200,40,.3)' : 'rgba(255,176,0,.16)'; ctx.fill();
+    ctx.lineWidth = 3 * sc; ctx.strokeStyle = now ? 'rgba(255,120,0,1)' : 'rgba(255,150,0,.95)'; ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
 }
 /**
  * Seguimiento: el tiempo repartido igual en toda la obra. Cada compás pide un ancho proporcional a lo que dura
@@ -536,6 +616,24 @@ function buildStamps(){
   while (!c.iterator.EndReached && guard < 50000) { stamps.push(c.iterator.currentTimeStamp.RealValue * 4); c.next(); guard++; }
   c.reset(); curIdx = 0;
 }
+/**
+ * El cursor, en su propia capa encima de la partitura: moverlo no obliga a volver a pintar las notas (con obras
+ * largas cada repintado costaba mucho). Pasa a transform la posición que le acaba de poner OSMD.
+ */
+function layCursor(el){
+  if (!el) return;
+  liftCursor(el);
+  var L = parseFloat(el.style.left) || 0, T = parseFloat(el.style.top) || 0;
+  el.style.left = '0px'; el.style.top = '0px'; el.style.zIndex = '6'; el.style.willChange = 'transform';
+  el.style.transform = 'translate3d(' + L + 'px,' + T + 'px,0)';
+}
+/** Saca el cursor de la página de OSMD a la partitura, encima de todo (si no, lo de encima tenía que ir en otra capa enorme). */
+function liftCursor(el){
+  var root = document.getElementById('score'); if (!el || !root) return;
+  if (el.parentNode !== root) root.appendChild(el);
+  // Al volver a dibujar la partitura OSMD crea otro cursor: el viejo se quita
+  var imgs = root.querySelectorAll(':scope > img'); for (var i = 0; i < imgs.length; i++) if (imgs[i] !== el) imgs[i].remove();
+}
 /** Mueve el cursor a la nota que suena en el pulso [beat] (en negras). beat < 0 lo oculta. */
 function cursorTo(beat){
   try {
@@ -556,6 +654,7 @@ function cursorTo(beat){
     if (el) {
       var top = Math.round(parseFloat(el.style.top) || el.offsetTop || 0);
       var h = Math.round(parseFloat(el.style.height) || el.offsetHeight || 0);
+      layCursor(el);
       if (top !== lastTop) { lastTop = top; if (window.Android && Android.onCursor) Android.onCursor(top, h); }
     }
   } catch(e) { console.log('cursor: ' + e); if (window.Android && Android.log) Android.log('error del cursor en pulso ' + beat + ': ' + e); }
@@ -580,5 +679,8 @@ document.getElementById('score').addEventListener('click', function(ev){
     if (best && bd < 9 && window.Android && Android.onNoteTap) Android.onNoteTap(best.n.halfTone + 12, best.n.getAbsoluteTimestamp().RealValue * 4, best.s);
   } catch(e) { if (window.Android && Android.log) Android.log('error al tocar una nota: ' + e); }
 });
-window.addEventListener('resize', function(){ setTimeout(function(){ if (shown && osmd) { osmd.cursor.update(); lastTop = -1; } drawShade(); drawDurations(); buildFollow(); report(); }, 200); });
+/* Solo si cambia el ancho: la WebView recibe «resize» sin cambiar de tamaño cada vez que la app recoloca la página
+   (p. ej. al bajar al siguiente sistema), y rehacer todo lo de encima de la partitura obligaba a volver a pintarla entera */
+var lastW = window.innerWidth;
+window.addEventListener('resize', function(){ if (window.innerWidth === lastW) return; lastW = window.innerWidth; setTimeout(function(){ if (shown && osmd) { osmd.cursor.update(); if (follow !== 1) layCursor(osmd.cursor.cursorElement); lastTop = -1; } drawShade(); drawDurations(); buildFollow(); report(); }, 200); });
 </script></body></html>

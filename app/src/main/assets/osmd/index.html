@@ -422,8 +422,20 @@ function fPos(b){
   return { x: p.x + (q.x - p.x) * (b - p.b) / (q.b - p.b), m: p.m };
 }
 function fTarget(){ var c = fClock; return Math.min(c.h, c.b + c.r * (performance.now() - c.t)); }
+var fStat = { t0: 0, n: 0, last: 0, max: 0, slow: 0 };
+/** Registro para depurar la fluidez: cada 5 s en movimiento, fotogramas y huecos largos entre ellos. */
+function fStats(){
+  var t = performance.now(), st = fStat;
+  if (fClock.r <= 0) { st.t0 = 0; return; }
+  if (!st.t0 || t - st.last > 500) { st.t0 = t; st.n = 0; st.max = 0; st.slow = 0; st.last = t; return; }
+  var g = t - st.last; st.last = t; st.n++; if (g > st.max) st.max = g; if (g > 34) st.slow++;
+  if (t - st.t0 > 5000) {
+    if (window.Android && Android.log) Android.log('seguimiento: ' + Math.round(st.n * 1000 / (t - st.t0)) + ' fps, hueco máx ' + Math.round(st.max) + ' ms, huecos >34 ms: ' + st.slow);
+    st.t0 = t; st.n = 0; st.max = 0; st.slow = 0;
+  }
+}
 function fFrame(){
-  fRaf = 0;
+  fRaf = 0; fStats();
   if (!follow || !fKnots.length || (!fLine && !fCur)) return;
   try {
     var target = fTarget(), prev = fDisp;

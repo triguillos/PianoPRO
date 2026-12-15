@@ -88,6 +88,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.13.49" to "«Cursor que avanza»: al empezar cada vuelta la partitura se recoloca para que se vea la línea donde está el cursor.",
     "0.13.48" to "«Cursor que avanza»: ahora es el cursor de siempre (el que marca la última nota tocada) el que se desliza al tempo por la partitura.",
     "0.13.47" to "Seguimiento más fluido (el cursor y las notas ya no van a trompicones). Velocidad ajustable en plena vuelta con − / +, también esperando tus notas.",
     "0.13.46" to "Partitura en movimiento en el ensayo: las notas avanzan hacia una línea fija o el cursor recorre la partitura al tempo, con notas en su pulso, barras de duración, rejilla de pulsos, aviso al llegar (verde o rojo) y modo espera en la línea.",

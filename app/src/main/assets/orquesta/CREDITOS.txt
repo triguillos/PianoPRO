@@ -1,0 +1,10 @@
+Modo orquesta de PianoPRO - créditos de los sonidos
+
+Instrumentos de muestras (ficheros .psf y el banco común muestras.pcm de esta carpeta):
+  extraídos de GeneralUser GS 2.0.3, de S. Christian Collins.
+  https://www.schristiancollins.com/generaluser.php
+  Licencia: uso libre, también comercial; se permite modificar el banco y su empaquetado
+  (ver LICENSE-GeneralUser-GS.txt). Extraídos con tools/extract.py (lista en tools/instrumentos.txt).
+
+Handpan, tambor de lengüetas, cuenco tibetano, gamelán, copas de cristal, supersierra y todos los
+sonidos de videojuegos retro y sintetizador que no salen de la lista anterior: síntesis propia de PianoPRO.

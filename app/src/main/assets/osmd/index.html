@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html,body{margin:0;padding:0;background:#fff;overflow-x:hidden;} #score{width:100%;box-sizing:border-box;position:relative;} #msg{font-family:sans-serif;color:#888;padding:12px;font-size:14px}</style>
+<script src="opensheetmusicdisplay.min.js"></script></head>
+<body><div id="msg">Cargando partitura…</div><div id="score"></div>
+<script>
+var osmd = null;
+var stamps = null;   // pulso (negra) de cada posición del cursor
+var curIdx = -1;     // posición actual del cursor (-1 = oculto)
+var lastTop = -1;
+var shown = false;
+var cursorVisible = true;
+var cursorWrong = false;
+var cursorHint = false;    // cursor atenuado: dónde empiezas, antes de tocar   // cursor en rojo: marca una nota fallada
+var shadeSpec = null;   // {m:[índices de compás], s:[pentagramas]}
+function report(){ var h = document.getElementById('score').scrollHeight; if (window.Android && Android.onHeight) Android.onHeight(h); }
+/** Reparto del espacio: más aire entre notas, ancho según densidad y margen con las barras. */
+function spacing(){
+  var r = osmd.EngravingRules;
+  r.VoiceSpacingMultiplierVexflow = 0.9; r.VoiceSpacingAddendVexflow = 3.5;
+  r.MeasureLeftMargin = 1.2; r.MeasureRightMargin = 1.2; r.SoftmaxFactorVexFlow = 8;
+  // Notas proporcionales: el espacio de cada nota crece con lo que dura (una blanca ocupa el doble que una negra)
+  if (propOn) { r.VoiceSpacingMultiplierVexflow = 1.0; r.VoiceSpacingAddendVexflow = 2.0; }
+}
+var lastXml = null, lastZoom = 0.75;
+function render(xml, zoom){
+  try {
+    document.getElementById('msg').style.display='none';
+    lastXml = xml; lastZoom = zoom; window.__done = false;
+    if (!osmd) osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay('score', {
+      autoResize: true, backend: 'svg', drawTitle: false, drawSubtitle: false, drawComposer: false,
+      drawPartNames: false, drawCredits: false, drawMeasureNumbers: true, drawingParameters: 'compacttight', newSystemFromXML: true,
+      followCursor: false, coloringEnabled: true,
+      cursorsOptions: [{type: 0, color: '#1E88E5', alpha: 0.45, follow: false}] });
+    stamps = null; curIdx = -1; lastTop = -1; shown = false;
+    osmd.load(xml).then(function(){ osmd.zoom = zoom || 0.75; spacing(); osmd.render(); window.__done = true; drawShade(); drawDurations(); setTimeout(report, 50); })
+      .catch(function(e){ document.getElementById('msg').style.display='block'; document.getElementById('msg').innerText = 'No se pudo dibujar la partitura: ' + e; report(); });
+  } catch(e) { document.getElementById('msg').style.display='block'; document.getElementById('msg').innerText = 'Error: ' + e; report(); }
+}
+/** Sombrea compases (índices en la partitura) de algunos pentagramas (0 = arriba). */
+function shade(json){ shadeSpec = json ? JSON.parse(json) : null; drawShade(); }
+function drawShade(){
+  try {
+    var old = document.querySelectorAll('.shade'); for (var i = 0; i < old.length; i++) old[i].remove();
+    if (!shadeSpec || !osmd || !window.__done || !osmd.GraphicSheet) return;
+    var root = document.getElementById('score');
+    var u = 10 * osmd.zoom;
+    var ml = osmd.GraphicSheet.MeasureList;
+    shadeSpec.m.forEach(function(mi){
+      var row = ml[mi]; if (!row) return;
+      shadeSpec.s.forEach(function(si){
+        var gm = row[si]; if (!gm || !gm.PositionAndShape) return;
+        var ps = gm.PositionAndShape, a = ps.AbsolutePosition;
+        var d = document.createElement('div'); d.className = 'shade';
+        d.style.cssText = 'position:absolute;pointer-events:none;background:rgba(255,183,0,0.22);border-radius:3px;' +
+          'left:' + ((a.x + ps.BorderLeft) * u) + 'px;top:' + ((a.y - 1.5) * u) + 'px;' +
+          'width:' + ((ps.BorderRight - ps.BorderLeft) * u) + 'px;height:' + (7 * u) + 'px;';
+        root.appendChild(d);
+      });
+    });
+  } catch(e) { console.log('shade: ' + e); if (window.Android && Android.log) Android.log('error del sombreado: ' + e); }
+}
+/** Duraciones a la vista: barras proporcionales detrás de cada nota y líneas de subdivisión dentro del compás. */
+var propOn = false;   // barra horizontal tan larga como lo que dura la nota
+var subDiv = 0;       // 0 = sin líneas; 1 redonda, 2 blanca, 4 negra, 8 corchea, 16 semicorchea
+function setDurations(prop, sub){
+  var changed = propOn !== !!prop; propOn = !!prop; subDiv = sub | 0;
+  // Cambia el reparto del espacio: hay que volver a dibujar la partitura
+  if (changed && lastXml && window.__done) render(lastXml, lastZoom); else drawDurations();
+}
+/* Notas sin color: barra gris neutra en las dos manos (el color queda solo para las notas que lo tienen) */
+var NEUTRAL_COL = '#7C828C';
+function drawDurations(){
+  try {
+    var old = document.querySelectorAll('.dur'); for (var i = 0; i < old.length; i++) old[i].remove();
+    if ((!propOn && !subDiv) || !osmd || !window.__done || !osmd.GraphicSheet) return;
+    var root = document.getElementById('score');
+    var u = 10 * osmd.zoom, frag = document.createDocumentFragment();
+    osmd.GraphicSheet.MeasureList.forEach(function(row, mi){
+      if (!row) return;
+      // Pulso (en redondas, dentro del compás) -> x: las notas de todos los pentagramas marcan dónde cae cada pulso
+      var sm = null, pts = {}, xEnd = null, xStart = null;
+      row.forEach(function(gm){
+        if (!gm || !gm.PositionAndShape) return;
+        sm = sm || gm.parentSourceMeasure;
+        var ps = gm.PositionAndShape, a = ps.AbsolutePosition;
+        var e = a.x + ps.BorderRight; if (xEnd === null || e < xEnd) xEnd = e;
+        var st = a.x + ps.BorderLeft + (gm.beginInstructionsWidth || 0); if (xStart === null || st > xStart) xStart = st;
+        (gm.staffEntries || []).forEach(function(se){
+          if (!se.PositionAndShape || !se.relInMeasureTimestamp) return;
+          var real = true;
+          (se.graphicalVoiceEntries || []).forEach(function(ve){ (ve.notes || []).forEach(function(gn){
+            var n = gn.sourceNote; if (n && n.isRest() && sm && Math.abs(n.Length.RealValue - sm.Duration.RealValue) < 1e-6) real = false;
+          }); });
+          if (!real) return;
+          var t = Math.round(se.relInMeasureTimestamp.RealValue * 1e6) / 1e6, x = se.PositionAndShape.AbsolutePosition.x - 0.7;
+          if (pts[t] === undefined || x < pts[t]) pts[t] = x;
+        });
+      });
+      if (!sm || xEnd === null) return;
+      var dur = sm.Duration ? sm.Duration.RealValue : 1;
+      var ts = Object.keys(pts).map(Number).sort(function(p, q){ return p - q; });
+      var map = ts.map(function(t){ return [t, pts[t]]; }).filter(function(p){ return p[0] < dur - 1e-6; });
+      if (!map.length || map[0][0] > 1e-6) map.unshift([0, xStart]);
+      map.push([dur, xEnd]);
+      function xAt(t){
+        if (t <= map[0][0]) return map[0][1];
+        for (var k = 1; k < map.length; k++) if (t <= map[k][0] + 1e-9) {
+          var p = map[k - 1], q = map[k]; return p[1] + (q[1] - p[1]) * (t - p[0]) / Math.max(1e-9, q[0] - p[0]);
+        }
+        return xEnd;
+      }
+      // Líneas de subdivisión: una sola línea que cruza de arriba abajo todos los pentagramas del sistema
+      // (mano derecha y mano izquierda unidas). La anacrusa se alinea con el final del compás.
+      if (subDiv) {
+        var yTop = null, yBot = null;
+        row.forEach(function(gm){
+          if (!gm || !gm.PositionAndShape) return;
+          var y = gm.PositionAndShape.AbsolutePosition.y;
+          if (yTop === null || y < yTop) yTop = y;
+          if (yBot === null || y > yBot) yBot = y;
+        });
+        if (yTop !== null) {
+          var d = 1 / subDiv, nominal = sm.ActiveTimeSignature ? sm.ActiveTimeSignature.RealValue : dur;
+          var off = (mi === 0 && dur < nominal - 1e-6) ? (nominal - dur) : 0;
+          var t0 = Math.ceil((off + 1e-6) / d) * d - off;
+          for (var t = t0; t < dur - 1e-6; t += d) {
+            if (t < 1e-6) continue;
+            var l = document.createElement('div'); l.className = 'dur';
+            l.style.cssText = 'position:absolute;pointer-events:none;width:0;border-left:' + Math.max(1.5, 0.22 * u) + 'px dashed rgba(0,150,136,0.85);' +
+              'left:' + (xAt(t) * u) + 'px;top:' + ((yTop - 0.5) * u) + 'px;height:' + ((yBot - yTop + 5) * u) + 'px;';
+            frag.appendChild(l);
+          }
+        }
+      }
+      row.forEach(function(gm, si){
+        if (!gm || !gm.PositionAndShape) return;
+        // Barras proporcionales: desde la cabeza de la nota hasta donde acaba (sin pasar de la barra de compás)
+        if (propOn) (gm.staffEntries || []).forEach(function(se){
+          if (!se.relInMeasureTimestamp) return;
+          var t = se.relInMeasureTimestamp.RealValue;
+          (se.graphicalVoiceEntries || []).forEach(function(ve){
+            if (ve.parentVoiceEntry && ve.parentVoiceEntry.IsGrace) return;
+            (ve.notes || []).forEach(function(gn){
+              var n = gn.sourceNote; if (!n || n.isRest() || !gn.PositionAndShape) return;
+              var a = gn.PositionAndShape.AbsolutePosition;
+              var x0 = a.x + 0.2, x1 = Math.min(xAt(t + n.Length.RealValue), xEnd) - 0.25;
+              if (x1 < x0 + 0.6) x1 = x0 + 0.6;
+              var col = n.NoteheadColorXml || n.NoteColorXml || NEUTRAL_COL;
+              var b = document.createElement('div'); b.className = 'dur';
+              b.style.cssText = 'position:absolute;pointer-events:none;mix-blend-mode:multiply;opacity:0.45;border-radius:' + (0.45 * u) + 'px;' +
+                'background:' + col + ';left:' + (x0 * u) + 'px;top:' + ((a.y - 0.42) * u) + 'px;width:' + ((x1 - x0) * u) + 'px;height:' + (0.84 * u) + 'px;';
+              frag.appendChild(b);
+            });
+          });
+        });
+      });
+    });
+    root.appendChild(frag);
+  } catch(e) { console.log('durations: ' + e); if (window.Android && Android.log) Android.log('error de duraciones: ' + e); }
+}
+/**
+ * Notas proporcionales: VexFlow reparte el sitio sobrante por igual entre las notas, así que una blanca
+ * ocupa lo mismo que una negra. Tras su reparto, movemos cada nota a la posición que le toca por su
+ * pulso dentro del compás, sin dejar que se monten (si no cabe del todo, nos quedamos lo más cerca posible).
+ */
+(function(){
+  try {
+    var P = opensheetmusicdisplay.VexFlowMeasure.prototype, orig = P.format;
+    P.format = function(t){
+      orig.apply(this, arguments);
+      if (!propOn) return;
+      try { proportionalize(this); } catch(e) { if (window.Android && Android.log) Android.log('error proporcional: ' + e); }
+    };
+    // Y cada compás pide el ancho que necesita para repartir sus notas por pulsos (como mucho 2,5 veces el normal)
+    var C = opensheetmusicdisplay.VexFlowMusicSheetCalculator.prototype, origX = C.calculateMeasureXLayout;
+    C.calculateMeasureXLayout = function(t){
+      var w = origX.apply(this, arguments);
+      if (!propOn || !(w > 0)) return w;
+      try {
+        var need = proportionalWidth(columnContexts(t || [])) / opensheetmusicdisplay.unitInPixels;
+        if (need > w) w = Math.min(need, w * 2.5);
+      } catch(e) { if (window.Android && Android.log) Android.log('error ancho proporcional: ' + e); }
+      return w;
+    };
+  } catch(e) { console.log('patch: ' + e); }
+})();
+/**
+ * Armadura nota a nota: junto a cada nota que altera la armadura (p. ej. Si, Mi y La en Mi bemol mayor) se escribe
+ * su alteración entre paréntesis, (b) o (#), como una alteración de cortesía. No se pone si la nota ya lleva una
+ * alteración escrita (becuadro, etc.) ni en la continuación de una ligadura.
+ */
+var keyNotes = false;
+function setKeyNotes(v){
+  var changed = keyNotes !== !!v; keyNotes = !!v;
+  if (changed && lastXml && window.__done) render(lastXml, lastZoom);
+}
+(function(){
+  try {
+    var O = opensheetmusicdisplay, A = O.AccidentalCalculator.prototype, orig = A.checkAccidental, NONE = O.AccidentalEnum.NONE;
+    A.checkAccidental = function(gn, pitch){
+      orig.apply(this, arguments);
+      if (!keyNotes || !pitch || !gn || !gn.sourceNote) return;
+      try {
+        var key = this.activeKeyInstruction; if (!key || !key.Key) return;
+        var n = gn.sourceNote; if (n.isRest()) return;
+        if (gn.DrawnAccidental !== undefined && gn.DrawnAccidental !== NONE) return;   // ya lleva alteración escrita
+        if (n.NoteTie && n.NoteTie.StartNote && n !== n.NoteTie.StartNote) return;     // continuación de una ligadura
+        if (!key.willAlterateNote(pitch.FundamentalNote)) return;
+        if (pitch.AccidentalHalfTones !== (key.Key > 0 ? 1 : -1)) return;              // la nota no lleva lo de la armadura
+        n.AccidentalParenthesesXml = true;
+        gn.setAccidental(pitch);
+      } catch(e) { if (window.Android && Android.log) Android.log('error armadura nota a nota: ' + e); }
+    };
+  } catch(e) { console.log('patch armadura: ' + e); }
+})();
+function tickVal(f){ return f && f.value ? f.value() : +f; }
+/** Las posiciones (tick contexts) de un compás en todos sus pentagramas, ordenadas, con el pulso en que empiezan. */
+function columnContexts(measures){
+  var ctxs = [], at = [], total = 0;
+  measures.forEach(function(m){ if (!m || !m.vfVoices) return; for (var k in m.vfVoices) { var v = m.vfVoices[k]; if (!v) continue;
+    total = Math.max(total, tickVal(v.getTotalTicks()));
+    var tick = 0;   // pulso en que empieza cada nota: la suma de lo que duran las anteriores de su voz
+    v.getTickables().forEach(function(tb){
+      var c = tb.getTickContext && tb.getTickContext();
+      if (c && ctxs.indexOf(c) < 0) { ctxs.push(c); at.push(tick); }
+      tick += tickVal(tb.getTicks());
+    });
+  } });
+  var idx = ctxs.map(function(c, i){ return i; }).sort(function(a, b){ return at[a] - at[b] || ctxs[a].getX() - ctxs[b].getX(); });
+  return { ctxs: idx.map(function(i){ return ctxs[i]; }), at: idx.map(function(i){ return at[i]; }), total: total };
+}
+function ctxWidth(c){ return c.getWidth ? c.getWidth() : 10; }
+/** Hueco mínimo antes de cada posición: el que dejó VexFlow, o el ancho de la nota anterior si es menor (nunca se montan). */
+function minGaps(ctxs, o){ return o.map(function(x, i){ return i ? Math.min(Math.max(x - o[i - 1], 0), Math.max(8, ctxWidth(ctxs[i - 1]) + 2)) : 0; }); }
+/** Ancho (px) que necesita un compás para que cada nota quede en su pulso sin montarse con la siguiente. */
+function proportionalWidth(col){
+  if (col.ctxs.length < 2 || !(col.total > 0)) return 0;
+  var o = col.ctxs.map(function(c){ return c.getX(); }), g = minGaps(col.ctxs, o), need = 0, n = col.ctxs.length;
+  for (var i = 1; i < n; i++) { var dt = col.at[i] - col.at[i - 1]; if (dt > 0) need = Math.max(need, g[i] * col.total / dt); }
+  var tl = col.at[n - 1] / col.total; if (tl < 1) need = Math.max(need, (ctxWidth(col.ctxs[n - 1]) + 4) / (1 - tl));
+  return need;
+}
+function proportionalize(gm){
+  var stave = gm.getVFStave && gm.getVFStave(); if (!stave) return;
+  var W = stave.getNoteEndX() - stave.getNoteStartX() - 10; if (!(W > 0)) return;
+  var col = columnContexts((gm.parentSourceMeasure && gm.parentSourceMeasure.VerticalMeasureList) || [gm]);
+  var ctxs = col.ctxs, at = col.at, total = col.total, n = ctxs.length;
+  if (n < 2 || !(total > 0)) return;
+  var o = ctxs.map(function(c){ return c.getX(); });
+  var p = at.map(function(t){ return W * t / total; });
+  var minGap = minGaps(ctxs, o);
+  var lastMax = Math.max(o[n - 1], W - ctxWidth(ctxs[n - 1]));
+  // Cada nota en su pulso; si no cabe, se empuja lo justo hacia la derecha y luego, si se pasa del final, hacia la izquierda
+  var q = p.slice();
+  for (var i = 1; i < n; i++) q[i] = Math.max(q[i], q[i - 1] + minGap[i]);
+  q[n - 1] = Math.min(q[n - 1], lastMax);
+  for (var i = n - 2; i >= 0; i--) q[i] = Math.min(q[i], q[i + 1] - minGap[i + 1]);
+  var ok = q[0] >= -0.5;
+  for (var i = 1; ok && i < n; i++) if (q[i] - q[i - 1] < minGap[i] - 0.5) ok = false;
+  if (ok) ctxs.forEach(function(c, i){ c.setX(q[i]); });
+}
+function styleCursor(el){ if (!el) return; el.style.opacity = !cursorVisible ? '0' : (cursorHint ? '0.3' : ''); el.style.filter = cursorWrong ? 'hue-rotate(150deg) saturate(2.5)' : ''; }
+function setCursorHint(v){ cursorHint = !!v; try { if (osmd && osmd.cursor) styleCursor(osmd.cursor.cursorElement); } catch(e){} }
+function setCursorWrong(v){ cursorWrong = !!v; try { if (osmd && osmd.cursor) styleCursor(osmd.cursor.cursorElement); } catch(e){} }
+function setCursorVisible(v){ cursorVisible = !!v; try { if (osmd && osmd.cursor && osmd.cursor.cursorElement) osmd.cursor.cursorElement.style.opacity = cursorVisible ? '' : '0'; } catch(e){} }
+function buildStamps(){
+  var c = osmd.cursor; c.reset(); stamps = []; var guard = 0;
+  while (!c.iterator.EndReached && guard < 50000) { stamps.push(c.iterator.currentTimeStamp.RealValue * 4); c.next(); guard++; }
+  c.reset(); curIdx = 0;
+}
+/** Mueve el cursor a la nota que suena en el pulso [beat] (en negras). beat < 0 lo oculta. */
+function cursorTo(beat){
+  try {
+    if (!osmd || !window.__done || !osmd.cursor) return;
+    var c = osmd.cursor;
+    if (beat < 0) { if (shown) c.hide(); shown = false; lastTop = -1; return; }
+    if (!stamps) buildStamps();
+    if (!stamps.length) return;
+    var lo = 0, hi = stamps.length - 1, k = 0;
+    while (lo <= hi) { var m = (lo + hi) >> 1; if (stamps[m] <= beat + 1e-6) { k = m; lo = m + 1; } else hi = m - 1; }
+    if (!shown) { c.reset(); c.show(); curIdx = 0; shown = true; }
+    if (k < curIdx) { c.reset(); curIdx = 0; }
+    while (curIdx < k) { c.next(); curIdx++; }
+    c.update();
+    var el = c.cursorElement;
+    styleCursor(el);
+    if (el) {
+      var top = Math.round(parseFloat(el.style.top) || el.offsetTop || 0);
+      var h = Math.round(parseFloat(el.style.height) || el.offsetHeight || 0);
+      if (top !== lastTop) { lastTop = top; if (window.Android && Android.onCursor) Android.onCursor(top, h); }
+    }
+  } catch(e) { console.log('cursor: ' + e); if (window.Android && Android.log) Android.log('error del cursor en pulso ' + beat + ': ' + e); }
+}
+/** Corregir dedos: con el modo activado, tocar una nota avisa a la app (altura MIDI, pulso en negras, pentagrama). */
+var tapEnabled = false;
+function setTapEnabled(v){ tapEnabled = !!v; }
+document.getElementById('score').addEventListener('click', function(ev){
+  if (!tapEnabled || !osmd || !window.__done || !osmd.GraphicSheet) return;
+  try {
+    var r = document.getElementById('score').getBoundingClientRect();
+    var u = 10 * osmd.zoom, px = (ev.clientX - r.left) / u, py = (ev.clientY - r.top) / u;
+    var best = null, bd = 1e9;
+    osmd.GraphicSheet.MeasureList.forEach(function(row){ if (!row) return; row.forEach(function(gm, si){
+      if (!gm || !gm.staffEntries) return;
+      gm.staffEntries.forEach(function(se){ (se.graphicalVoiceEntries || []).forEach(function(ve){ (ve.notes || []).forEach(function(gn){
+        var n = gn.sourceNote; if (!n || n.isRest() || !gn.PositionAndShape) return;
+        var a = gn.PositionAndShape.AbsolutePosition, dx = a.x + 0.6 - px, dy = a.y - py, d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = { n: n, s: si }; }
+      }); }); });
+    }); });
+    if (best && bd < 9 && window.Android && Android.onNoteTap) Android.onNoteTap(best.n.halfTone + 12, best.n.getAbsoluteTimestamp().RealValue * 4, best.s);
+  } catch(e) { if (window.Android && Android.log) Android.log('error al tocar una nota: ' + e); }
+});
+window.addEventListener('resize', function(){ setTimeout(function(){ if (shown && osmd) { osmd.cursor.update(); lastTop = -1; } drawShade(); drawDurations(); report(); }, 200); });
+</script></body></html>

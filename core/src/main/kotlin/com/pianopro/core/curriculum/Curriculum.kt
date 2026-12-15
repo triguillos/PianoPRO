@@ -1,0 +1,105 @@
+package com.pianopro.core.curriculum
+
+import com.pianopro.core.notation.Arrangement
+import com.pianopro.core.technique.TechniqueSpec
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/** De dónde sale la música de una pieza. */
+@Serializable
+sealed class PieceSource {
+    /** Partitura del Mutopia Project (dominio público): MIDI y PDF. Rutas relativas a /ftp/. */
+    @Serializable @SerialName("mutopia")
+    data class Mutopia(val id: Int, val mid: String, val pdf: String) : PieceSource() {
+        val midUrl get() = "https://www.mutopiaproject.org/ftp/$mid"
+        val pdfUrl get() = "https://www.mutopiaproject.org/ftp/$pdf"
+        val infoUrl get() = "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=$id"
+    }
+    /**
+     * Partitura real incluida en la app (carpeta assets/repertorio), tomada del conjunto PDMX
+     * (transcripciones de MuseScore de dominio público o CC0). [from]/[to] recortan un fragmento en negras.
+     * [hand] = "R" o "L" para trabajar solo la parte de una mano (primer paso antes de juntar las manos).
+     */
+    @Serializable @SerialName("repertorio")
+    data class Repertorio(val file: String, val imslp: String, val from: Double? = null, val to: Double? = null, val hand: String? = null) : PieceSource() {
+        /** Aplica recorte y mano a la partitura completa del fichero. */
+        fun apply(full: com.pianopro.core.model.Score): com.pianopro.core.model.Score {
+            val cropped = if (from != null && to != null) full.crop(from, to) else full
+            return when (hand) {
+                "R" -> cropped.filterHands(com.pianopro.core.model.HandSelection.RIGHT)
+                "L" -> cropped.filterHands(com.pianopro.core.model.HandSelection.LEFT)
+                else -> cropped
+            }
+        }
+        val assetPath get() = "repertorio/$file"
+        /** Búsqueda de la obra en IMSLP (PDF de ediciones originales). */
+        val pdfUrl get() = "https://imslp.org/index.php?search=" + java.net.URLEncoder.encode(imslp, "UTF-8")
+    }
+    /** Canción del cancionero con un arreglo generado por la app. */
+    @Serializable @SerialName("cancion")
+    data class Cancion(val songId: String, val arrangement: Arrangement, val transpose: Int = 0) : PieceSource()
+    /** Ejercicio técnico generado. */
+    @Serializable @SerialName("tecnica")
+    data class Tecnica(val spec: TechniqueSpec) : PieceSource()
+    /** Pieza importada por el alumno (modo diversión). */
+    @Serializable @SerialName("importada")
+    data class Importada(val fileName: String, val pdfUri: String? = null) : PieceSource()
+}
+
+@Serializable
+data class Piece(
+    val id: String,
+    val title: String,
+    val composer: String,
+    val source: PieceSource,
+    /** Tempo objetivo máximo (negras/min) para este nivel. Si el MIDI indica uno menor, se usa el del MIDI. */
+    val maxTempo: Double? = null,
+    val note: String? = null,
+)
+
+enum class ItemKind(val etiqueta: String) {
+    TECNICA("Técnica"),
+    CANCION("Canción"),
+    METODO("Obra"),
+    ESTUDIO("Estudio"),
+    BARROCA("Obra barroca"),
+    CLASICA("Sonatina / obra clásica"),
+    ROMANTICA("Obra romántica"),
+    MODERNA("Obra moderna"),
+    ESPANOLA("Obra española"),
+    REPASO("Repaso de fin de curso"),
+}
+
+/**
+ * Un elemento de un trimestre. El alumno elige entre [options] y debe superar [required] de ellas.
+ * Para [ItemKind.REPASO] las opciones se calculan con las obras ya superadas en el curso.
+ */
+data class Item(
+    val id: String,
+    val kind: ItemKind,
+    val title: String,
+    val options: List<Piece>,
+    val required: Int = 1,
+    val optional: Boolean = false,
+    val note: String? = null,
+)
+
+data class Step(val courseId: String, val number: Int, val title: String, val description: String, val items: List<Item>) {
+    val id get() = "$courseId-p$number"
+}
+
+data class Course(
+    val id: String,
+    val stage: String,
+    val number: Int,
+    val available: Boolean,
+    val steps: List<Step>,
+) {
+    val shortName get() = "$number.º ${if (stage == ETAPA_BASICAS) "EB" else "EP"}"
+    val longName get() = "$number.º de $stage"
+
+    companion object {
+        const val ETAPA_BASICAS = "Enseñanzas Básicas (Grado Elemental)"
+        const val ETAPA_PROFESIONALES = "Enseñanzas Profesionales"
+    }
+}

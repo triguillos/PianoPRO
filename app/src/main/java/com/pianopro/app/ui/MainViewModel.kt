@@ -1,0 +1,380 @@
+package com.pianopro.app.ui
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.pianopro.app.PianoProApp
+import com.pianopro.app.audio.Metronome
+import com.pianopro.app.audio.Output
+import com.pianopro.app.data.ScoreRepository
+import com.pianopro.app.midi.MidiIn
+import com.pianopro.core.curriculum.CurriculumData
+import com.pianopro.core.curriculum.Item
+import com.pianopro.core.curriculum.ItemKind
+import com.pianopro.core.curriculum.Piece
+import com.pianopro.core.curriculum.PieceSource
+import com.pianopro.core.eval.EvalKind
+import com.pianopro.core.eval.EvaluationResult
+import com.pianopro.core.eval.Evaluator
+import com.pianopro.core.eval.Performance
+import com.pianopro.core.eval.PerformanceRecorder
+import com.pianopro.core.eval.ScoreFollower
+import kotlinx.serialization.json.Json
+import java.io.File
+import com.pianopro.core.model.HandSelection
+import com.pianopro.core.model.Score
+import com.pianopro.core.progress.EvalRecord
+import com.pianopro.core.progress.ProgressCalculator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Pantallas de la app. */
+sealed class Screen {
+    object Home : Screen()
+    object Users : Screen()
+    object Courses : Screen()
+    data class CourseDetail(val courseId: String) : Screen()
+    data class StepS(val stepId: String) : Screen()
+    data class ItemS(val itemId: String) : Screen()
+    data class PieceS(val pieceId: String, val itemId: String) : Screen()
+    data class EvaluateS(val pieceId: String, val itemId: String) : Screen()
+    data class ResultS(val pieceId: String, val itemId: String) : Screen()
+    object Fun : Screen()
+    object Playlist : Screen()
+    data class PracticeS(val pieceId: String, val itemId: String) : Screen()
+    object Browser : Screen()
+    object History : Screen()
+    object Review : Screen()
+    object Settings : Screen()
+    object Orchestra : Screen()
+    object Accompanist : Screen()
+    object Methods : Screen()
+    object Help : Screen()
+    data class MethodDetail(val methodId: String) : Screen()
+}
+
+/** Estado de la grabación para evaluar. */
+sealed class RecState {
+    object Idle : RecState()
+    object Waiting : RecState()
+    data class Recording(val notes: Int, val seconds: Int) : RecState()
+    object Analyzing : RecState()
+}
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val pp = app as PianoProApp
+    val store = pp.store
+    val midi = pp.midi
+    val player = pp.player
+    val scores = pp.scores
+    val orchestra = pp.orchestra
+    val accompanist = pp.accompanist
+    val clicker = com.pianopro.app.audio.Clicker(pp.synth, pp.midi, pp.player)
+    private val metronome = Metronome(clicker)
+
+    // ---------------- navegación
+    val stack = mutableStateListOf<Screen>(Screen.Home)
+    val current: Screen get() = stack.last()
+    fun go(s: Screen) { playlist.stop(); player.stop(); practice.stop(); stack += s }
+    fun back(): Boolean { if (stack.size <= 1) return false; playlist.stop(); player.stop(); practice.stop(); stopRecording(cancel = true); stack.removeAt(stack.lastIndex); return true }
+    fun home() { playlist.stop(); player.stop(); practice.stop(); while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+
+    var toast by mutableStateOf<String?>(null)
+
+    // ---------------- piezas
+    fun piece(id: String): Piece? = CurriculumData.allPieces[id] ?: funPiece(id)
+
+    private fun funPiece(id: String): Piece? {
+        val fp = store.currentUser?.funPieces?.firstOrNull { "fun-${it.id}" == id } ?: return null
+        return Piece("fun-${fp.id}", fp.title, "Modo diversión", PieceSource.Importada(fp.fileName, fp.pdfUri))
+    }
+
+    fun item(id: String): Item? = if (id == FUN_ITEM) null else runCatching { CurriculumData.item(id) }.getOrNull()
+
+    fun calculator(): ProgressCalculator? = store.currentUser?.let { ProgressCalculator(it) }
+
+    /** Partitura de la pieza, ya arreglada si has elegido un grado de arreglo para ella. */
+    suspend fun loadScore(p: Piece): Score = Arrangements.apply(p, scores.load(p))
+
+    // ---------------- reproducción
+    /** Por dónde suena lo que toca la app. Por defecto, por el piano en cuanto está conectado. */
+    var output by mutableStateOf(Output.ALTAVOZ)
+    var speed by mutableStateOf(1.0)
+    var hands by mutableStateOf(HandSelection.BOTH)
+
+    fun play(p: Piece, s: Score) {
+        val out = if (output == Output.PIANO && midi.canSend.value) Output.PIANO else Output.ALTAVOZ
+        player.play(viewModelScope, p.id, s, out, speed, hands)
+    }
+    fun stop() = player.stop()
+
+    // ---------------- playlist del modo diversión
+    val playlist = com.pianopro.app.audio.PlaylistMode(pp.player)
+    /** Partitura tal y como se importó: sin arreglos (para la playlist). */
+    suspend fun loadOriginal(pieceId: String): Score = scores.load(piece(pieceId) ?: error("Canción no encontrada"))
+    fun playPlaylist(songs: List<com.pianopro.app.audio.PlaylistSong>) {
+        player.stop()
+        val fp = com.pianopro.app.ui.screens.FunPrefs
+        playlist.start(viewModelScope, songs, fp.restSeconds, shuffle = { fp.shuffle }, loop = { fp.loop }) {
+            if (output == Output.PIANO && midi.canSend.value) Output.PIANO else Output.ALTAVOZ
+        }
+    }
+
+    // ---------------- volumen y modo ensayo
+    private val prefs = app.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
+    init { UiPrefs.init(app); Arrangements.init(app); com.pianopro.app.debug.DebugLog.init(app); com.pianopro.app.atril.Atril.init(app); com.pianopro.app.ui.screens.FunPrefs.init(app) }
+    /** Volumen de lo que toca la app (10-100 %), por el altavoz y por el piano. */
+    var volume by mutableStateOf(prefs.getFloat("volumen", 0.6f).also { pp.player.volume = it })
+        private set
+    fun changeVolume(v: Float) {
+        val nv = v.coerceIn(0.1f, 1f)
+        volume = nv; player.volume = nv
+        prefs.edit().putFloat("volumen", nv).apply()
+    }
+    init {
+        viewModelScope.launch {
+            midi.canSend.collect { can -> output = if (can) Output.PIANO else Output.ALTAVOZ }
+        }
+        viewModelScope.launch {
+            androidx.compose.runtime.snapshotFlow { output }.collect { clicker.toPiano = it == Output.PIANO }
+        }
+    }
+    val practice = com.pianopro.app.practice.PracticeController(pp.player, clicker, pp.midi, viewModelScope)
+
+    // ---------------- evaluación
+    var rec by mutableStateOf<RecState>(RecState.Idle)
+    var lastResult by mutableStateOf<EvaluationResult?>(null)
+    var lastEvalHands by mutableStateOf(HandSelection.BOTH)
+    /** Partitura evaluada (ya filtrada por manos) y lo que se tocó, para la pantalla de resultado. */
+    var lastEvalScore by mutableStateOf<Score?>(null)
+    var lastPerformance by mutableStateOf<Performance?>(null)
+    var fromMemory by mutableStateOf(false)
+    var metronomeOn by mutableStateOf(false)
+    /** Velocidad del metrónomo (negras por minuto); se pone al tempo de cada obra al abrirla. */
+    var metroBpm by mutableStateOf(80)
+    private var metroKey: String? = null
+    var metroDefault by mutableStateOf(80)
+
+    fun initMetronome(key: String, defaultBpm: Double) {
+        val d = Math.round(defaultBpm).toInt()
+        if (metroKey != key) { metroKey = key; metroBpm = d }
+        metroDefault = d
+    }
+    fun changeMetronome(delta: Int) { metroBpm = (metroBpm + delta).coerceIn(30, 240) }
+    fun startMetronome(beatsPerBar: Int) = metronome.start(viewModelScope, metroBpm.toDouble(), beatsPerBar)
+    fun stopMetronome() = metronome.stop()
+    private var recorder: PerformanceRecorder? = null
+    private var follower: ScoreFollower? = null
+    /** Por dónde va el alumno en la partitura mientras se le evalúa (en negras). */
+    var followBeat by mutableStateOf<Double?>(null)
+    private var listener: ((MidiIn) -> Unit)? = null
+    private var t0Nanos = 0L
+    private var lastEventNanos = 0L
+    private var watchJob: Job? = null
+    private var evalScore: Score? = null
+    private var evalPiece: Piece? = null
+    private var evalItemId: String = ""
+
+    fun startRecording(p: Piece, itemId: String, score: Score) {
+        stopRecording(cancel = true)
+        player.stop()
+        evalPiece = p; evalItemId = itemId; evalScore = score
+        val r = PerformanceRecorder()
+        recorder = r
+        val fol = ScoreFollower(score.filterHands(hands))
+        follower = fol
+        followBeat = null   // el cursor aparece con tu primera nota y marca lo último que has tocado
+        t0Nanos = 0L
+        rec = RecState.Waiting
+        val l: (MidiIn) -> Unit = { ev ->
+            if (t0Nanos == 0L && ev is MidiIn.NoteOn) t0Nanos = ev.timeNanos
+            if (t0Nanos != 0L) {
+                val ms = (ev.timeNanos - t0Nanos) / 1e6
+                when (ev) {
+                    is MidiIn.NoteOn -> { r.noteOn(ev.pitch, ev.velocity, ms); if (ev.velocity > 0) fol.onNote(ev.pitch, ms) }
+                    is MidiIn.NoteOff -> r.noteOff(ev.pitch, ms)
+                    is MidiIn.Control -> if (ev.controller == 64) r.sustain(ev.value, ms)
+                }
+                lastEventNanos = System.nanoTime()
+            }
+        }
+        listener = l
+        midi.addListener(l)
+        val expected = score.filterHands(hands).notes.size
+        watchJob = viewModelScope.launch {
+            while (isActive) {
+                delay(100)
+                if (t0Nanos != 0L) {
+                    val secs = ((System.nanoTime() - t0Nanos) / 1e9).toInt()
+                    val n = r.noteCount()
+                    val st = RecState.Recording(n, secs)
+                    if (rec != st) rec = st
+                    fol.beat?.let { if (it != followBeat) followBeat = it }
+                    val silence = (System.nanoTime() - lastEventNanos) / 1e9
+                    // Fin automático: ha llegado al último acorde y ha soltado las teclas,
+                    // o silencio largo tras tocar casi toda la pieza, o silencio muy largo
+                    val ended = fol.reachedEnd && r.openCount() == 0 && silence > 1.2
+                    val nearEnd = fol.progress >= 0.85 && r.openCount() == 0 && silence > 2.5
+                    if (ended || nearEnd || (n >= expected * 0.9 && silence > 4.0) || (n >= 3 && silence > 10.0)) { finishRecording(); break }
+                }
+            }
+        }
+    }
+
+    fun finishRecording() {
+        val r = recorder ?: return
+        val s = evalScore ?: return
+        val p = evalPiece ?: return
+        val itemId = evalItemId
+        val endMs = if (t0Nanos == 0L) 0.0 else (System.nanoTime() - t0Nanos) / 1e6
+        stopRecording(cancel = false)
+        rec = RecState.Analyzing
+        viewModelScope.launch {
+            val perf = r.finish(endMs, fromMemory)
+            val sel = hands
+            val result = withContext(Dispatchers.Default) {
+                val kind = if (p.source is PieceSource.Tecnica) EvalKind.TECNICA else EvalKind.PIEZA
+                Evaluator.evaluate(s.filterHands(sel), perf, kind, scores.targetTempo(p, s))
+            }
+            // En piezas a dos manos, tocar una sola mano no cuenta para avanzar
+            val handsOk = sel == HandSelection.BOTH || !(s.hasLeftHand && s.hasRightHand)
+            val handsResult = if (handsOk) result else result.copy(superado = false,
+                consejos = result.consejos + "Has evaluado solo la ${sel.etiqueta.lowercase()}. Para superar la pieza tócala con las dos manos.")
+            // Un arreglo simplificado sirve para practicar, pero no cuenta para superar la pieza
+            val finalResult = if (!Arrangements.isArranged(p)) handsResult
+                else handsResult.copy(superado = false, consejos = handsResult.consejos + "Has tocado el arreglo ${Arrangements.describe(Arrangements.get(p.id))}. Para superar la pieza tócala sin arreglo.")
+            lastResult = finalResult
+            lastEvalHands = sel
+            lastEvalScore = s.filterHands(sel)
+            lastPerformance = perf
+            if (perf.notes.isNotEmpty()) {
+                val ts = System.currentTimeMillis()
+                val file = saveRecording(ts, perf)
+                store.addRecord(EvalRecord(itemId, p.id, p.title, ts, finalResult.nota, finalResult.superado,
+                    finalResult.tempoTocado, finalResult.tempoObjetivo, sel.etiqueta,
+                    "${finalResult.notasCorrectas}/${finalResult.notasEsperadas} notas · ${finalResult.calificacion}", file))
+            }
+            rec = RecState.Idle
+            stack.removeAt(stack.lastIndex)
+            stack += Screen.ResultS(p.id, itemId)
+        }
+    }
+
+    // ---------------- grabaciones
+    private val recDir: File get() = File(getApplication<Application>().filesDir, "grabaciones").apply { mkdirs() }
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private fun saveRecording(ts: Long, perf: Performance): String? = runCatching {
+        val name = "$ts.json"
+        File(recDir, name).writeText(json.encodeToString(Performance.serializer(), perf))
+        name
+    }.getOrNull()
+
+    /** Vuelve a abrir una evaluación del historial: carga lo grabado y lo corrige de nuevo. */
+    fun openRecording(r: EvalRecord) {
+        val p = piece(r.pieceId) ?: run { toast = "Esta pieza ya no está disponible"; return }
+        val f = r.grabacion?.let { File(recDir, it) }
+        if (f == null || !f.exists()) { toast = "Esta evaluación no tiene grabación guardada (solo se guardan desde la versión 0.3)."; return }
+        viewModelScope.launch {
+            runCatching {
+                val perf = json.decodeFromString(Performance.serializer(), f.readText())
+                val s = loadScore(p)
+                val sel = HandSelection.values().firstOrNull { it.etiqueta == r.manos } ?: HandSelection.BOTH
+                val res = withContext(Dispatchers.Default) {
+                    val kind = if (p.source is PieceSource.Tecnica) EvalKind.TECNICA else EvalKind.PIEZA
+                    Evaluator.evaluate(s.filterHands(sel), perf, kind, scores.targetTempo(p, s))
+                }
+                lastResult = res.copy(nota = r.nota, superado = r.superado, calificacion = Evaluator.calificacion(r.nota))
+                lastEvalHands = sel; lastEvalScore = s.filterHands(sel); lastPerformance = perf
+                go(Screen.ResultS(p.id, r.itemId))
+            }.onFailure { toast = "No se pudo abrir la grabación: ${it.message}" }
+        }
+    }
+
+    /** Reproduce lo que tocó el alumno tal cual (con sus tiempos reales). */
+    fun playPerformance(perf: Performance) {
+        val t0 = perf.notes.minOfOrNull { it.onsetMs } ?: return
+        val notes = perf.notes.map {
+            com.pianopro.core.model.ScoreNote(it.pitch, (it.onsetMs - t0) / 1000.0, maxOf(0.05, (it.offsetMs - it.onsetMs) / 1000.0), it.velocity)
+        }
+        val s = Score("Grabación", notes, listOf(com.pianopro.core.model.TempoChange(0.0, 60.0)))
+        val out = if (output == Output.PIANO && midi.canSend.value) Output.PIANO else Output.ALTAVOZ
+        player.play(viewModelScope, REC_KEY, s, out, 1.0)
+    }
+
+    fun stopRecording(cancel: Boolean) {
+        followBeat = null; follower = null
+        watchJob?.cancel(); watchJob = null
+        listener?.let { midi.removeListener(it) }; listener = null
+        if (cancel) { recorder = null; if (rec != RecState.Analyzing) rec = RecState.Idle }
+    }
+
+    /** Siguiente elemento recomendado tras una evaluación (del método de enseñanza si [itemId] es de uno, si no del programa). */
+    fun nextRecommendation(itemId: String? = null): Pair<String, Screen>? {
+        val calc = calculator() ?: return null
+        val method = itemId?.let { com.pianopro.core.curriculum.MethodsData.methodOfItem(it) }
+        val (step, item) = (if (method != null) calc.methodNext(method) else calc.nextItem()) ?: return null
+        return "${step.title}: ${item.title}" to itemScreen(item)
+    }
+
+    fun itemScreen(item: Item): Screen {
+        val single = item.options.singleOrNull()
+        return if (item.kind == ItemKind.TECNICA && single != null) Screen.PieceS(single.id, item.id) else Screen.ItemS(item.id)
+    }
+
+    // ---------------- modo diversión
+    /** Guarda un PDF descargado dentro de la app y devuelve su dirección (content://) para asociarlo a una canción. */
+    fun savePdf(name: String, bytes: ByteArray): String? = runCatching {
+        val ctx = getApplication<Application>()
+        val dir = File(ctx.filesDir, "pdfs").apply { mkdirs() }
+        val f = File(dir, java.util.UUID.randomUUID().toString() + ".pdf")
+        f.writeBytes(bytes)
+        androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f).toString()
+    }.getOrNull()
+
+    fun funPieceTitle(id: String): String? = store.currentUser?.funPieces?.firstOrNull { it.id == id }?.title
+
+    /** Importa un MIDI/MusicXML al modo diversión; devuelve el id de la canción creada (o null si falla). */
+    fun importFun(name: String, bytes: ByteArray, forcedTitle: String? = null): String? {
+        try {
+            val score = ScoreRepository.parseFile(bytes, name.lowercase(), name)
+            val ext = when {
+                String(bytes, 0, minOf(4, bytes.size), Charsets.ISO_8859_1).let { it == "MThd" || it == "RIFF" } -> "mid"
+                bytes.size > 1 && bytes[0] == 'P'.code.toByte() -> "mxl"
+                else -> "musicxml"
+            }
+            val title = forcedTitle ?: (if (score.title != name) score.title else null) ?: name.substringBeforeLast('.')
+            val fp = store.addFunPiece(title, bytes, ext, null)
+            toast = "«$title» añadida (${score.notes.size} notas)."
+            return fp.id
+        } catch (e: Exception) {
+            toast = "No se pudo leer el fichero: ${e.message}"
+            return null
+        }
+    }
+
+    /** Importa varias canciones de golpe y resume el resultado en un solo aviso. */
+    fun importFunMany(files: List<Pair<String, ByteArray>>) {
+        val failed = ArrayList<String>()
+        var ok = 0
+        for ((name, bytes) in files) {
+            if (importFun(name, bytes) != null) ok++ else failed += name
+        }
+        toast = buildString {
+            append(if (ok == 1) "1 canción añadida." else "$ok canciones añadidas.")
+            if (failed.isNotEmpty()) append(" No se pudieron leer: ${failed.joinToString(", ")}.")
+        }
+    }
+
+    override fun onCleared() { playlist.stop(); player.stop(); metronome.stop(); super.onCleared() }
+
+    companion object { const val FUN_ITEM = "fun"; const val REC_KEY = "grabacion" }
+}

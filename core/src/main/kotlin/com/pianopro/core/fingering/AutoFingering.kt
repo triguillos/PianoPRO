@@ -1,0 +1,549 @@
+package com.pianopro.core.fingering
+
+import com.pianopro.core.model.Hand
+import com.pianopro.core.model.Score
+import com.pianopro.core.model.ScoreNote
+import kotlin.math.abs
+
+/**
+ * Digitación automática (dedos 1 = pulgar … 5 = meñique) para cada mano.
+ *
+ * Método: modelo de coste de Parncutt et al. (1997), con las correcciones de Jacobs (2001), y búsqueda del
+ * camino de menor coste total con programación dinámica (Viterbi). Cada "evento" es una nota o un acorde de
+ * una mano; sus estados posibles son las formas de repartir dedos crecientes de grave a agudo (en la mano
+ * izquierda se usa la imagen en espejo, así que las mismas reglas valen para las dos manos).
+ *
+ * Costes que se suman:
+ * - Apertura entre dos dedos fuera de su zona relajada/cómoda/practicable (tabla [SPANS]).
+ * - Dedos débiles (4 y 5), 3 seguido de 4, 4 en negra junto a 3 en blanca.
+ * - Pulgar en tecla negra (sobre todo entre blancas) y meñique en negra entre blancas.
+ * - Paso del pulgar / cruce por encima del pulgar.
+ * - Mismo dedo en notas distintas seguidas, o un dedo que sigue sujetando una nota.
+ * Tras un silencio o una nota larga la mano puede recolocarse, así que las aperturas cuentan menos.
+ *
+ * Las notas que ya traen dedo ([ScoreNote.finger], de un MusicXML) se respetan y el resto se ajusta a ellas.
+ */
+object AutoFingering {
+
+    /** Zona por pareja de dedos (i<j), en semitonos de i a j: MinPrac, MinComf, MinRel, MaxRel, MaxComf, MaxPrac. */
+    private val SPANS: Map<Int, IntArray> = mapOf(
+        12 to intArrayOf(-5, -3, 1, 5, 8, 10),
+        13 to intArrayOf(-4, -2, 3, 7, 10, 12),
+        14 to intArrayOf(-3, -1, 5, 9, 12, 14),
+        15 to intArrayOf(-1, 1, 7, 10, 13, 15),
+        23 to intArrayOf(1, 1, 1, 2, 3, 5),
+        24 to intArrayOf(1, 1, 3, 4, 5, 7),
+        25 to intArrayOf(2, 2, 5, 6, 8, 10),
+        34 to intArrayOf(1, 1, 1, 2, 2, 4),
+        35 to intArrayOf(1, 1, 3, 4, 5, 7),
+        45 to intArrayOf(1, 1, 1, 2, 3, 5),
+    )
+
+    private const val FIXED_MISMATCH = 1000.0
+
+    /** Compás de la partitura: anacrusa (en negras, 0 si no hay) y longitud del compás. */
+    class Meter(val pickup: Double, val length: Double) {
+        fun bar(beat: Double): Int = if (pickup > 0 && beat < pickup - 1e-6) 0 else Math.floor((beat - pickup) / length + 1e-6).toInt() + 1
+        fun start(bar: Int): Double = if (bar == 0) 0.0 else pickup + (bar - 1) * length
+    }
+    private const val BUSY_FINGER = 60.0
+
+    private fun isBlack(pitch: Int) = ((pitch % 12) + 12) % 12 in intArrayOf(1, 3, 6, 8, 10)
+
+    /** Una nota dentro de un evento, ya en coordenadas de "mano derecha" (y crece hacia el meñique). */
+    private fun prm(n: String, d: Double) = System.getenv("P_$n")?.toDouble() ?: d
+    private val CROSS = prm("CROSS", 8.0)
+    private val TB = prm("TB", 1.5)
+    private val FB = prm("FB", 2.0)
+    private val SAME = prm("SAME", 1.0)
+    private val W4 = prm("W4", 1.0)
+    private val W5 = prm("W5", 0.25)
+    private val MIS = prm("MIS", 1.0)
+    private val REV = prm("REV", 4.0)
+    private val BACK = prm("BACK", 0.0)
+    private val FAST = prm("FAST", 3.0)
+    private val T1B = prm("T1B", 1.0)
+    private val R2 = prm("R2", 3.0)
+    private val R3 = prm("R3", 5.0)
+    private val R4 = prm("R4", 2.0)
+    private val R34 = prm("R34", 0.5)
+    private val PERIODIC_BONUS = prm("PER", 3.0)
+    private val LEAPQ = prm("LEAPQ", 0.3)
+    private val INV = prm("INV", 3.0)
+    private class N(val note: ScoreNote, val y: Int, val black: Boolean, val x: Double)
+
+    /** Posición de la tecla contando teclas blancas (las negras quedan a medio camino). */
+    private fun keyX(pitch: Int): Double {
+        val pc = ((pitch % 12) + 12) % 12
+        val oct = Math.floorDiv(pitch, 12)
+        val white = doubleArrayOf(0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0)
+        return oct * 7 + white[pc]
+    }
+
+    private class Event(val onset: Double, val notes: List<N>) {
+        val end: Double = notes.maxOf { it.note.startBeat + it.note.durationBeats }
+        lateinit var states: List<IntArray>
+        lateinit var stateCost: DoubleArray
+        /** Coste añadido para forzar la misma digitación en pasajes que se repiten (null = sin forzar). */
+        var forced: Int = -1
+    }
+
+    /** Dedo para cada nota de la partitura (las que no se pueden digitar se quedan fuera). */
+    fun compute(score: Score): Map<ScoreNote, Int> {
+        val out = HashMap<ScoreNote, Int>()
+        for (hand in Hand.entries) {
+            val notes = score.notes.filter { it.hand == hand }
+            if (notes.isNotEmpty()) out.putAll(computeHand(notes, hand, Meter(score.pickupBeats, score.measureLengthBeats)))
+        }
+        return out
+    }
+
+    /** La partitura con [ScoreNote.finger] relleno en todas las notas. */
+    fun apply(score: Score): Score {
+        val f = compute(score)
+        return score.copy(notes = score.notes.map { n -> if (n.finger != null) n else f[n]?.let { n.copy(finger = it) } ?: n })
+    }
+
+    /**
+     * Digitación de una mano. Si se da el [meter] (anacrusa y longitud del compás), los compases que se repiten
+     * igual (mismas notas y mismo ritmo) llevan la misma digitación: la que mejor encaja en todos ellos.
+     */
+    fun computeHand(notes: List<ScoreNote>, hand: Hand, meter: Meter? = null): Map<ScoreNote, Int> {
+        val sign = if (hand == Hand.RIGHT) 1 else -1
+        // Agrupa en eventos (notas que empiezan a la vez)
+        val sorted = notes.sortedWith(compareBy({ it.startBeat }, { it.pitch }))
+        val events = mutableListOf<Event>()
+        var cur = mutableListOf<ScoreNote>()
+        fun flush() {
+            if (cur.isEmpty()) return
+            val ns = cur.distinctBy { it.pitch }.map { N(it, sign * it.pitch, isBlack(it.pitch), sign * keyX(it.pitch)) }.sortedBy { it.y }
+            // Más de 5 notas en una mano: se digitan las 5 de los extremos
+            val kept = if (ns.size <= 5) ns else ns.take(2) + ns.takeLast(3)
+            events += Event(cur.first().startBeat, kept)
+            cur = mutableListOf()
+        }
+        for (n in sorted) {
+            if (cur.isNotEmpty() && n.startBeat - cur.first().startBeat > 0.06) flush()
+            cur += n
+        }
+        flush()
+        if (events.isEmpty()) return emptyMap()
+
+        for (e in events) {
+            e.states = combos(e.notes.size)
+            e.stateCost = DoubleArray(e.states.size) { si -> chordCost(e, e.states[si]) }
+        }
+
+        val solved = solve(events)
+        lastCost = solved.second
+        var path = solved.first
+        path = samePatternEachOctave(events, path, solved.second)
+        if (meter != null && meter.length > 0) path = sameMusicSameFingers(events, path, meter)
+        val result = HashMap<ScoreNote, Int>()
+        for (i in events.indices) {
+            val e = events[i]
+            e.notes.forEachIndexed { k, n -> result[n.note] = e.states[path[i]][k] }
+        }
+        // Notas repetidas dentro de un mismo acorde (misma altura) reciben el mismo dedo
+        for (n in notes) if (n !in result) {
+            val twin = notes.firstOrNull { it !== n && it.pitch == n.pitch && abs(it.startBeat - n.startBeat) <= 0.06 && it in result }
+            if (twin != null) result[n] = result[twin]!!
+        }
+        return result
+    }
+
+    /** Coste total de la última mano calculada (para pruebas). */
+    internal var lastCost = 0.0
+
+    /**
+     * Viterbi de segundo orden: el estado es la pareja (dedos del evento anterior, dedos del actual), así que además
+     * de cada paso entre dos notas se puede valorar cada grupo de tres (cambios de posición de ida y vuelta, pulgar
+     * que pasa y vuelve a pasar enseguida…). Devuelve el estado de cada evento con menor coste total, y ese coste.
+     */
+    private fun solve(events: List<Event>): Pair<IntArray, Double> {
+        fun own(e: Event, si: Int) = e.stateCost[si] + if (e.forced >= 0 && e.forced != si) FIXED_MISMATCH else 0.0
+        val n = events.size
+        if (n == 1) {
+            val e = events[0]
+            val s = e.states.indices.minBy { own(e, it) }
+            return intArrayOf(s) to own(e, s)
+        }
+        // cost[i][pa * S_i + sb]: mejor coste terminando con el evento i-1 en pa y el i en sb
+        val trans = ArrayList<Array<DoubleArray>>(n)
+        trans.add(emptyArray())
+        for (i in 1 until n) {
+            val a = events[i - 1]; val b = events[i]
+            trans.add(Array(a.states.size) { sa -> DoubleArray(b.states.size) { sb -> transitionCost(a, a.states[sa], b, b.states[sb]) } })
+        }
+        val costs = ArrayList<DoubleArray>(n)
+        val backs = ArrayList<IntArray>(n)
+        run {
+            val a = events[0]; val b = events[1]; val sbN = b.states.size
+            costs.add(DoubleArray(0)); backs.add(IntArray(0))
+            costs.add(DoubleArray(a.states.size * sbN) { k ->
+                val sa = k / sbN; val sb = k % sbN
+                own(a, sa) + trans[1][sa][sb] + own(b, sb)
+            })
+            backs.add(IntArray(a.states.size * sbN) { -1 })
+        }
+        for (i in 2 until n) {
+            val a = events[i - 2]; val b = events[i - 1]; val c = events[i]
+            val saN = a.states.size; val sbN = b.states.size; val scN = c.states.size
+            val prev = costs[i - 1]
+            val cur = DoubleArray(sbN * scN) { Double.MAX_VALUE }
+            val bk = IntArray(sbN * scN)
+            val context = tripleContext(a, b, c)
+            for (sb in 0 until sbN) for (sc in 0 until scN) {
+                val t = trans[i][sb][sc] + own(c, sc)
+                var best = Double.MAX_VALUE; var arg = 0
+                for (sa in 0 until saN) {
+                    val p = prev[sa * sbN + sb]
+                    if (p >= Double.MAX_VALUE / 2) continue
+                    val v = p + if (context) tripleCost(a, a.states[sa], b, b.states[sb], c, c.states[sc]) else 0.0
+                    if (v < best) { best = v; arg = sa }
+                }
+                if (best < Double.MAX_VALUE) { cur[sb * scN + sc] = best + t; bk[sb * scN + sc] = arg }
+            }
+            costs.add(cur); backs.add(bk)
+        }
+        val path = IntArray(n)
+        val last = costs[n - 1]
+        val lastN = events[n - 1].states.size
+        var k = last.indices.minBy { last[it] }
+        val total = last[k]
+        path[n - 1] = k % lastN; path[n - 2] = k / lastN
+        for (i in n - 1 downTo 2) {
+            val sa = backs[i][k]
+            path[i - 2] = sa
+            k = sa * events[i - 1].states.size + path[i - 1]
+        }
+        return path to total
+    }
+
+    /** Solo se valoran tres eventos juntos si van seguidos (sin un silencio ni una nota larga por medio). */
+    private fun tripleContext(a: Event, b: Event, c: Event): Boolean =
+        b.onset - a.end < 0.49 && c.onset - b.end < 0.49 && b.onset - a.onset < 1.99 && c.onset - b.onset < 1.99
+
+    /** Dónde caería el pulgar (en teclas blancas) con la mano colocada para tocar [n] con el dedo [f]. */
+    private fun handPos(n: N, f: Int): Double = n.x - (f - 1)
+
+    private fun crossDir(na: N, f1: Int, nb: N, f2: Int): Int {
+        if (f1 == f2 || na.y == nb.y || (f1 != 1 && f2 != 1)) return 0
+        val crossing = (f1 < f2) != (na.y < nb.y)
+        return if (!crossing) 0 else if (nb.y > na.y) 1 else -1
+    }
+
+    /**
+     * Reglas de tres notas seguidas (Parncutt et al., 1997, y criterio pianístico):
+     * - cambio de posición entre la 1.ª y la 3.ª nota (medio cambio si se sale de la zona cómoda, entero si se
+     *   sale de la practicable);
+     * - la mano se mueve y vuelve enseguida a donde estaba (ir y volver sin motivo);
+     * - el pulgar pasa en un sentido y enseguida en el contrario.
+     */
+    private fun tripleCost(a: Event, fa: IntArray, b: Event, fb: IntArray, c: Event, fc: IntArray): Double {
+        var cost = 0.0
+        // Mano en acordes: se mide con la nota más grave de cada evento (el bajo o el pulgar en la MD)
+        val na = a.notes[0]; val nb = b.notes[0]; val nc = c.notes[0]
+        val f1 = fa[0]; val f2 = fb[0]; val f3 = fc[0]
+        if (a.notes.size == 1 && b.notes.size == 1 && c.notes.size == 1) {
+            val d1 = crossDir(na, f1, nb, f2); val d2 = crossDir(nb, f2, nc, f3)
+            // (con un paso de pulgar por medio el cambio de posición es el propio paso, que ya cuesta)
+            if (d1 == 0 && d2 == 0 && f1 != f3 && na.y != nc.y) {
+                val lo = minOf(f1, f3); val hi = maxOf(f1, f3)
+                val d = if (f1 < f3) nc.y - na.y else na.y - nc.y
+                val t = SPANS.getValue(lo * 10 + hi)
+                if (d < t[0] || d > t[5]) cost += 2.0 else if (d < t[1] || d > t[4]) cost += 1.0
+            }
+            if (d1 != 0 && d2 != 0 && d1 != d2) cost += REV
+        }
+        // Ir y volver: la mano cambia de sitio y regresa a la posición de antes en la nota siguiente
+        val p1 = handPos(na, f1); val p2 = handPos(nb, f2); val p3 = handPos(nc, f3)
+        if (abs(p1 - p3) < 0.75 && abs(p2 - p1) >= 1.5) cost += BACK
+        return cost
+    }
+
+    /**
+     * Escalas y arpegios: un dibujo que se repite una octava más arriba (o más abajo) se toca en cada octava con los
+     * mismos dedos, como en los libros (Do mayor 123 1234 123 1234 5, arpegio 123 123 5). Para cada pasaje rápido
+     * así se prueban las digitaciones periódicas posibles y se elige la más cómoda, si no cuesta mucho más que la
+     * libre.
+     */
+    private fun samePatternEachOctave(events: List<Event>, first: IntArray, firstCost: Double): IntArray {
+        var path = first
+        var baseCost = firstCost
+        fun single(i: Int) = events[i].notes.size == 1
+        val n = events.size
+        var i = 0
+        while (i < n) {
+            var found = false
+            for (p in 3..7) {
+                // Tramo desde i en el que cada nota está una octava por encima (o por debajo) de la de p notas antes
+                fun ok(k: Int, dir: Int): Boolean {
+                    if (k + p >= n || !single(k) || !single(k + p)) return false
+                    for (m in k until k + p) if (!single(m + 1) || events[m + 1].onset - events[m].onset > 0.3 || events[m + 1].onset - events[m].end > 0.1) return false
+                    return events[k + p].notes[0].y - events[k].notes[0].y == 12 * dir
+                }
+                val dir = when { ok(i, 1) -> 1; ok(i, -1) -> -1; else -> 0 }
+                if (dir == 0) continue
+                var end = i
+                while (ok(end + 1, dir)) end++
+                // notas del tramo: i .. end + p (la última, la de la vuelta o el final, queda libre)
+                val last = end + p - 1
+                if (last - i + 1 < p + 2) continue
+                val cycles = mutableSetOf<List<Int>>()
+                for (w in i..last - p + 1) cycles += (0 until p).map { path[w + it] + 1 }.let { c -> rotateTo(c, (i - w).mod(p)) }
+                val std = when (p) {
+                    3 -> listOf(listOf(1, 2, 3), listOf(1, 2, 4), listOf(1, 3, 4))
+                    4 -> listOf(listOf(1, 2, 3, 4), listOf(1, 2, 3, 5), listOf(1, 2, 4, 5))
+                    7 -> listOf(listOf(1, 2, 3, 1, 2, 3, 4), listOf(1, 2, 3, 4, 1, 2, 3))
+                    else -> emptyList()
+                }
+                for (c in std) for (c2 in listOf(c, c.reversed())) for (r in 0 until p) cycles += rotateTo(c2, r)
+                var best: Pair<IntArray, Double>? = null
+                for (c in cycles) {
+                    if (c.toSet().size < 2) continue
+                    for (k in i..last) events[k].forced = c[(k - i) % p] - 1
+                    val r = solve(events)
+                    if (best == null || r.second < best.second) best = r
+                }
+                for (k in i..last) events[k].forced = -1
+                if (best != null && best.second <= baseCost + PERIODIC_BONUS) {
+                    path = best.first
+                    for (k in i..last) events[k].forced = path[k]
+                    baseCost = best.second
+                }
+                i = last
+                found = true
+                break
+            }
+            if (!found) i++
+        }
+        return path
+    }
+
+    private fun rotateTo(c: List<Int>, r: Int): List<Int> = c.indices.map { c[(it + r) % c.size] }
+
+    /**
+     * Compases que se repiten con las mismas notas y el mismo ritmo: se prueba cada digitación que el cálculo
+     * libre les ha dado y se aplica a todos la que deja el coste total más bajo, para que la misma música se
+     * toque siempre con los mismos dedos.
+     */
+    private fun sameMusicSameFingers(events: List<Event>, first: IntArray, meter: Meter): IntArray {
+        val byBar = events.indices.groupBy { meter.bar(events[it].onset) }
+        // Clave de un compás: posición dentro del compás, alturas y duraciones de cada evento, más la nota de antes
+        // y la de después (si el contexto cambia, la digitación puede tener que cambiar y no se fuerza)
+        // (tras un silencio o una nota larga el contexto ya no condiciona: no cuenta)
+        fun pitches(i: Int) = events.getOrNull(i)?.notes?.joinToString(",") { "${it.y}" } ?: "-"
+        fun prev(i: Int) = if (i > 0 && events[i].onset - events[i - 1].end < 0.99) pitches(i - 1) else "-"
+        fun next(i: Int) = if (i + 1 < events.size && events[i + 1].onset - events[i].end < 0.99) pitches(i + 1) else "-"
+        val groups = byBar.entries.groupBy({ (bar, idx) ->
+            val t0 = meter.start(bar)
+            prev(idx.first()) + "|" + idx.joinToString(";") { i ->
+                val e = events[i]
+                "${Math.round((e.onset - t0) * 48)}:" + e.notes.joinToString(",") { "${it.y}/${Math.round(it.note.durationBeats * 12)}" }
+            } + "|" + next(idx.last())
+        }, { it.value }).values.filter { it.size >= 2 }
+        var path = first
+        for (bars in groups) {
+            val variants = bars.map { idx -> idx.map { path[it] } }.distinct()
+            if (variants.size < 2) continue
+            var best: Pair<IntArray, Double>? = null
+            var bestVariant: List<Int>? = null
+            for (v in variants) {
+                for (idx in bars) idx.forEachIndexed { k, i -> events[i].forced = v[k] }
+                val r = solve(events)
+                if (best == null || r.second < best.second - 1e-9) { best = r; bestVariant = v }
+            }
+            for (idx in bars) idx.forEachIndexed { k, i -> events[i].forced = bestVariant!![k] }
+            path = best!!.first
+        }
+        return path
+    }
+
+    /** Todas las formas de elegir k dedos de 1..5 en orden creciente. */
+    private fun combos(k: Int): List<IntArray> {
+        val out = mutableListOf<IntArray>()
+        fun rec(start: Int, acc: IntArray, depth: Int) {
+            if (depth == k) { out += acc.copyOf(); return }
+            for (f in start..5 - (k - depth - 1)) { acc[depth] = f; rec(f + 1, acc, depth + 1) }
+        }
+        rec(1, IntArray(k), 0)
+        return out
+    }
+
+    /** Coste de una apertura entre el dedo [f1] en [y1] y el dedo [f2] en [y2] (distintos). */
+    private fun spanCost(f1: Int, y1: Int, f2: Int, y2: Int, chord: Boolean): Double {
+        val lo = minOf(f1, f2); val hi = maxOf(f1, f2)
+        val d = if (f1 < f2) y2 - y1 else y1 - y2
+        val t = SPANS.getValue(lo * 10 + hi)
+        val minPrac = t[0]; val minComf = t[1]; val minRel = t[2]; val maxRel = t[3]; val maxComf = t[4]; val maxPrac = t[5]
+        val thumb = lo == 1
+        var c = 0.0
+        if (d < minComf) c += 2.0 * (minComf - d)
+        if (d > maxComf) c += 2.0 * (d - maxComf)
+        val w = if (thumb) 1.0 else 2.0
+        // En un acorde los dedos ya están abiertos a propósito: solo cuenta salirse de la zona cómoda
+        // (Do-Mi con 2-3 es normal en un acorde, aunque como paso melódico sea una apertura)
+        if (!chord && d < minRel) c += w * (minRel - d)
+        // (pasarse un semitono, como la tercera menor Mi-Sol con 2-3 de los arpegios, es poca cosa)
+        if (!chord && d > maxRel) c += w * (d - maxRel) - if (thumb) 0.0 else 1.0
+        if (d < minPrac) c += 10.0 * (minPrac - d)
+        if (d > maxPrac) c += 10.0 * (d - maxPrac)
+        return c
+    }
+
+    /** Dedos débiles; en un acorde el 5 es un apoyo natural y el 4 es el menos independiente. */
+    private fun weak(f: Int, size: Int): Double = when {
+        f < 4 -> 0.0
+        f == 4 -> if (size == 1) W4 else 1.0
+        size == 1 -> W5
+        else -> 0.5
+    }
+
+    /** Coste propio de un evento con unos dedos: dedos fijados, dedos débiles, negras y aperturas del acorde. */
+    private fun chordCost(e: Event, fs: IntArray): Double {
+        var c = 0.0
+        e.notes.forEachIndexed { k, n ->
+            val f = fs[k]
+            n.note.finger?.let { if (it != f) c += FIXED_MISMATCH }
+            // Dedos débiles; en un acorde el 5 es un apoyo natural y el 4 es el menos independiente
+            c += weak(f, e.notes.size)
+            if (f == 1 && n.black) c += T1B
+            if (f == 5 && n.black && e.notes.size == 1) c += FB
+        }
+        for (i in 0 until e.notes.size) for (j in i + 1 until e.notes.size) {
+            // Solo las parejas vecinas cuentan entero; las demás, a la mitad (ya se cuentan por los vecinos)
+            val wgt = if (j == i + 1) 1.0 else 0.5
+            c += wgt * spanCost(fs[i], e.notes[i].y, fs[j], e.notes[j].y, chord = true)
+            // Acorde en posición natural: un dedo por tecla blanca (Do-Mi-Sol con 1-3-5 / 5-3-1)
+            if (j == i + 1) {
+                val m = maxOf(0.0, abs(abs(e.notes[j].x - e.notes[i].x) - (fs[j] - fs[i])) - 0.5)
+                // Una quinta o sexta con dedos vecinos (Sol-Re con 1-2) queda muy forzada: cuesta el doble
+                c += m + maxOf(0.0, m - 1.5)
+            }
+        }
+        // Octavas: siempre 1-5 (1-4 solo si la nota de arriba en la MD / abajo en la MI es negra)
+        val lo = e.notes.first(); val hi = e.notes.last()
+        if (e.notes.size >= 2 && hi.y - lo.y in 11..13) {
+            val outer = fs.first() == 1 && fs.last() == 5
+            val four = fs.first() == 1 && fs.last() == 4 && hi.black
+            if (!outer) c += if (four) 0.5 else 3.0
+        }
+        return c
+    }
+
+    /** Coste de tocar [nb] con el dedo [f2] justo después de [na] con el dedo [f1] (teclas distintas). */
+    private fun pairCost(na: N, f1: Int, nb: N, f2: Int, relax: Double, chordy: Boolean, ioi: Double = 1.0): Double {
+        val fast = ioi < 0.2
+        var c = 0.0
+        // Salto de más de una octava: la mano se recoloca entera, así que la apertura deja de contar mucho
+        // (en un pasaje muy rápido, un salto de más de una quinta ya obliga a mover la mano)
+        val leap = abs(nb.y - na.y) > (if (ioi < LEAPQ) 7 else 12)
+        if (f1 == f2) {
+            // Mismo dedo en otra tecla: rompe el legato (menos grave tras un silencio o en un salto)
+            // (también entre un acorde y un bajo: si el mismo dedo tiene que saltar, la mano se mueve)
+            c += relax * (if (leap) 4.0 else CROSS + SAME + 0.5 * abs(nb.y - na.y))
+            return c
+        }
+        val crossing = (f1 < f2) != (na.y < nb.y)
+        if (crossing && (f1 == 1 || f2 == 1)) {
+            // Paso del pulgar por debajo o cruce de un dedo por encima del pulgar. No se mide como apertura
+            // (Parncutt lo hace y castiga de más el 4-1 de Fa mayor): coste fijo más lo que se pase del alcance
+            // natural de cada dedo sobre el pulgar.
+            val other = if (f1 == 1) f2 else f1
+            val thumbBlack = if (f1 == 1) na.black else nb.black
+            val otherBlack = if (f1 == 1) nb.black else na.black
+            val reach = doubleArrayOf(0.0, 0.0, R2, R3, R4, 1.0)[other]
+            val dist = abs(nb.y - na.y)
+            c += CROSS
+            // En pasajes muy rápidos (fusas, semicorcheas rápidas) cada paso de pulgar es un riesgo: mejor pocos
+            if (fast) c += FAST
+            if (dist > reach) c += relax * minOf(if (leap) 4.0 else 1e9, 2.0 * (dist - reach))
+            if (other == 5) c += 4.0
+            if (thumbBlack && !otherBlack) c += 3.0
+            if (!thumbBlack && otherBlack) c -= TB
+        } else {
+            // Entre un acorde y un bajo se mide como si sonaran juntos: lo natural es que quepan en una posición
+            val span = spanCost(f1, na.y, f2, nb.y, chord = chordy)
+            c += relax * (if (leap) minOf(span, 3.0) else span)
+            // Salto con los dedos al revés (3 y luego 2 más arriba): se toca, pero se lee raro; mejor en orden
+            if (leap && crossing) c += INV
+            // Posición fija de cinco dedos: un dedo por tecla blanca (Do-Mi con 1-3, Do-Sol con 1-5…)
+            // (tras un salto de más de una octava la mano se recoloca: no hay posición que mantener)
+            if (!crossing && !leap) c += relax * MIS * minOf(4.0, maxOf(0.0, abs(abs(nb.x - na.x) - abs(f2 - f1)) - 0.5))
+        }
+        if (f1 == 3 && f2 == 4) c += R34
+        if ((f1 == 3 && !na.black && f2 == 4 && nb.black) || (f1 == 4 && na.black && f2 == 3 && !nb.black)) c += 0.5
+        // Pulgar o meñique en negra justo antes o después de una blanca
+        if (f2 == 1 && nb.black && !na.black) c += 2.0
+        if (f1 == 1 && na.black && !nb.black) c += 2.0
+        if (f2 == 5 && nb.black && !na.black) c += 2.0
+        if (f1 == 5 && na.black && !nb.black) c += 2.0
+        return c
+    }
+
+    /** Coste de pasar del evento [a] (dedos [fa]) al evento [b] (dedos [fb]). */
+    private fun transitionCost(a: Event, fa: IntArray, b: Event, fb: IntArray): Double {
+        // Tras un silencio de al menos una negra, o una nota larga, la mano puede recolocarse
+        val rest = b.onset - a.end
+        val ioi = b.onset - a.onset
+        val relax = when {
+            rest >= 0.99 -> 0.25
+            rest >= 0.49 || ioi >= 1.99 -> 0.5
+            else -> 1.0
+        }
+        val chordy = a.notes.size > 1 || b.notes.size > 1
+
+        var c = 0.0
+        var repeatedWeak = 0.0
+        var switches = 0.0
+        var anchor = Double.MAX_VALUE
+        val sameChord = b.notes.size > 1 && a.notes.size == b.notes.size && a.notes.indices.all { a.notes[it].y == b.notes[it].y }
+        // Las notas repetidas se miden contra sí mismas; el resto, según sea acorde o nota suelta (abajo)
+        for ((j, nb) in b.notes.withIndex()) {
+            val same = a.notes.indexOfFirst { it.y == nb.y }
+            if (same >= 0) {
+                // Nota repetida: mismo dedo, perfecto; cambiar de dedo es posible pero cuesta
+                // (y la nota repetida con el mismo dedo no vuelve a pagar «dedo débil»)
+                // (repetir un acorde igual con otros dedos queda raro aunque haya tiempo: ahí no se relaja)
+                // Entre un bajo y un acorde distinto (cambio de armonía) la mano se recoloca entera: cambiar el dedo
+                // de la nota común es lo natural y apenas cuesta
+                if (fa[same] != fb[j]) switches += when {
+                    sameChord -> 8.0
+                    chordy -> relax * 1.0
+                    else -> relax * 8.0
+                } else if (b.notes.size == 1) repeatedWeak += weak(fb[j], 1)
+                continue
+            }
+            if (b.notes.size > 1) {
+                // La mano cae sobre el acorde como un bloque: cuenta la nota más cómoda (la forma del acorde ya la
+                // valora chordCost)
+                anchor = minOf(anchor, a.notes.indices.minOf { i -> pairCost(a.notes[i], fa[i], nb, fb[j], relax, chordy, ioi) })
+            } else {
+                // Una nota después de un acorde: se mide desde la nota del acorde más cercana (un bajo, desde la nota
+                // grave del acorde; una melodía, desde la aguda)
+                val i = a.notes.indices.minBy { abs(a.notes[it].y - nb.y) }
+                c += pairCost(a.notes[i], fa[i], nb, fb[j], relax, chordy, ioi)
+            }
+        }
+        // Acordes u octavas paralelos (La-La, Si-Si, Do-Do con 1-5): la mano entera se desplaza con la misma forma,
+        // que es lo habitual; repetir los dedos no rompe nada
+        if (anchor < Double.MAX_VALUE && a.notes.size >= 2 && a.notes.size == b.notes.size && fa.contentEquals(fb)) {
+            val d0 = b.notes[0].y - a.notes[0].y
+            if (d0 != 0 && abs(d0) <= 7 && b.notes.indices.all { abs(b.notes[it].y - a.notes[it].y - d0) <= 1 })
+                anchor = minOf(anchor, relax * (0.5 + 0.2 * abs(d0)))
+        }
+        if (anchor < Double.MAX_VALUE) c += anchor
+        c += switches - repeatedWeak
+        // Notas de [a] que siguen sonando cuando empieza [b]: ese dedo está ocupado y la mano mantiene su forma
+        for ((i, na) in a.notes.withIndex()) {
+            val endA = na.note.startBeat + na.note.durationBeats
+            if (endA <= b.onset + 0.05) continue
+            if (b.notes.any { it.y == na.y }) continue
+            for ((j, nb) in b.notes.withIndex()) {
+                c += if (fa[i] == fb[j]) BUSY_FINGER else 0.5 * spanCost(fa[i], na.y, fb[j], nb.y, chord = true)
+            }
+        }
+        return c
+    }
+}

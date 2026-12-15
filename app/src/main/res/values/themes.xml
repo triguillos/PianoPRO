@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.PianoPRO" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#1B2A41</item>
+        <item name="android:windowBackground">#FAF8F3</item>
+    </style>
+</resources>

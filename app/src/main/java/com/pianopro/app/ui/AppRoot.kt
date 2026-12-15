@@ -1,0 +1,93 @@
+package com.pianopro.app.ui
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.pianopro.app.ui.screens.CourseScreen
+import com.pianopro.app.ui.screens.CoursesScreen
+import com.pianopro.app.ui.screens.EvaluateScreen
+import com.pianopro.app.ui.screens.FunScreen
+import com.pianopro.app.ui.screens.HistoryScreen
+import com.pianopro.app.ui.screens.HomeScreen
+import com.pianopro.app.ui.screens.ItemScreen
+import com.pianopro.app.ui.screens.PieceScreen
+import com.pianopro.app.ui.screens.ResultScreen
+import com.pianopro.app.ui.screens.ReviewScreen
+import com.pianopro.app.ui.screens.SettingsScreen
+import com.pianopro.app.ui.screens.StepScreen
+import com.pianopro.app.ui.screens.UsersScreen
+
+@Composable
+fun AppRoot(vm: MainViewModel = viewModel()) {
+    val ctx = LocalContext.current
+    // Recolectar los datos hace que la interfaz se actualice al cambiar el progreso
+    val data by vm.store.data.collectAsStateWithLifecycle()
+    BackHandler(enabled = vm.stack.size > 1) { vm.back() }
+    // Con el piano conectado, la pantalla no se apaga mientras la app está abierta (al desconectarlo o salir, vuelve a lo normal)
+    val pianoConnected by vm.midi.connected.collectAsStateWithLifecycle()
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(pianoConnected != null) {
+        view.keepScreenOn = pianoConnected != null
+        onDispose { view.keepScreenOn = false }
+    }
+    LaunchedEffect(vm.toast) { vm.toast?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show(); vm.toast = null } }
+
+    var crash by remember { mutableStateOf(java.io.File(ctx.filesDir, "crash.txt").takeIf { it.exists() }?.readText()) }
+    crash?.let { txt ->
+        val clip = LocalClipboardManager.current
+        AlertDialog(onDismissRequest = {},
+            title = { Text("La app se cerró la última vez") },
+            text = { Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                Text("Copia este informe y pégalo en el chat para que pueda corregirlo:", style = MaterialTheme.typography.bodySmall)
+                Text(txt.take(4000), style = MaterialTheme.typography.bodySmall, fontSize = 10.sp)
+            } },
+            confirmButton = { TextButton(onClick = { clip.setText(AnnotatedString(txt.take(6000))); java.io.File(ctx.filesDir, "crash.txt").delete(); crash = null; vm.toast = "Informe copiado" }) { Text("Copiar y cerrar") } },
+            dismissButton = { TextButton(onClick = { java.io.File(ctx.filesDir, "crash.txt").delete(); crash = null }) { Text("Cerrar") } })
+    }
+    com.pianopro.app.update.UpdateDialog()
+    if (data.users.isEmpty() && vm.current != Screen.Users) { UsersScreen(vm, firstRun = true); return }
+    when (val s = vm.current) {
+        Screen.Home -> HomeScreen(vm)
+        Screen.Users -> UsersScreen(vm, firstRun = data.users.isEmpty())
+        Screen.Courses -> CoursesScreen(vm)
+        is Screen.CourseDetail -> CourseScreen(vm, s.courseId)
+        is Screen.StepS -> StepScreen(vm, s.stepId)
+        is Screen.ItemS -> ItemScreen(vm, s.itemId)
+        is Screen.PieceS -> PieceScreen(vm, s.pieceId, s.itemId)
+        is Screen.EvaluateS -> EvaluateScreen(vm, s.pieceId, s.itemId)
+        is Screen.ResultS -> ResultScreen(vm, s.pieceId, s.itemId)
+        Screen.Fun -> FunScreen(vm)
+        Screen.Playlist -> com.pianopro.app.ui.screens.PlaylistScreen(vm)
+        is Screen.PracticeS -> com.pianopro.app.ui.screens.PracticeScreen(vm, s.pieceId, s.itemId)
+        Screen.Browser -> com.pianopro.app.ui.screens.BrowserScreen(vm)
+        Screen.History -> HistoryScreen(vm)
+        Screen.Review -> ReviewScreen(vm)
+        Screen.Settings -> SettingsScreen(vm)
+        Screen.Orchestra -> com.pianopro.app.ui.screens.OrchestraScreen(vm)
+        Screen.Accompanist -> com.pianopro.app.ui.screens.AccompanistScreen(vm)
+        Screen.Methods -> com.pianopro.app.ui.screens.MethodsScreen(vm)
+        Screen.Help -> com.pianopro.app.ui.screens.HelpScreen(vm)
+        is Screen.MethodDetail -> com.pianopro.app.ui.screens.MethodScreen(vm, s.methodId)
+    }
+}

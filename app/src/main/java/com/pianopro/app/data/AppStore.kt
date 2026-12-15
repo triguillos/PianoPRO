@@ -1,0 +1,111 @@
+package com.pianopro.app.data
+
+import android.content.Context
+import android.util.Base64
+import com.pianopro.core.progress.AppData
+import com.pianopro.core.progress.EvalRecord
+import com.pianopro.core.progress.ExportFile
+import com.pianopro.core.progress.FunPiece
+import com.pianopro.core.progress.LevelRef
+import com.pianopro.core.progress.ProgressJson
+import com.pianopro.core.progress.UserProfile
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.io.File
+import java.util.UUID
+
+/**
+ * Guarda los usuarios, su historial y la biblioteca del modo diversión en un fichero JSON privado.
+ */
+class AppStore(private val ctx: Context) {
+    private val file = File(ctx.filesDir, "pianopro.json")
+    val funDir: File = File(ctx.filesDir, "fun").apply { mkdirs() }
+
+    private val _data = MutableStateFlow(load())
+    val data: StateFlow<AppData> = _data
+
+    val currentUser: UserProfile? get() = _data.value.currentUser
+
+    private fun load(): AppData = runCatching { ProgressJson.decode(file.readText()) }.getOrElse { AppData() }
+
+    @Synchronized private fun update(f: (AppData) -> AppData) {
+        val nd = f(_data.value)
+        _data.value = nd
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeText(ProgressJson.encode(nd))
+        tmp.renameTo(file)
+    }
+
+    private fun updateUser(id: String, f: (UserProfile) -> UserProfile) =
+        update { d -> d.copy(users = d.users.map { if (it.id == id) f(it) else it }) }
+
+    private fun updateCurrent(f: (UserProfile) -> UserProfile) { currentUser?.let { updateUser(it.id, f) } }
+
+    // ---------------- usuarios
+    fun addUser(name: String, level: LevelRef?): UserProfile {
+        val u = UserProfile(UUID.randomUUID().toString(), name.trim().ifEmpty { "Alumno" }, System.currentTimeMillis(), level)
+        update { it.copy(users = it.users + u, currentUserId = u.id) }
+        return u
+    }
+    fun selectUser(id: String) = update { it.copy(currentUserId = id) }
+    fun renameUser(id: String, name: String) = updateUser(id) { it.copy(name = name.trim().ifEmpty { it.name }) }
+    fun deleteUser(id: String) = update { d ->
+        val rest = d.users.filter { it.id != id }
+        d.copy(users = rest, currentUserId = if (d.currentUserId == id) rest.firstOrNull()?.id else d.currentUserId)
+    }
+    fun setManualLevel(level: LevelRef?) = updateCurrent { it.copy(manualLevel = level) }
+
+    // ---------------- progreso
+    fun addRecord(r: EvalRecord) = updateCurrent { it.copy(history = it.history + r) }
+    fun setChoice(itemId: String, pieceIds: List<String>) = updateCurrent { it.copy(choices = it.choices + (itemId to pieceIds)) }
+
+    // ---------------- modo diversión
+    fun addFunPiece(title: String, bytes: ByteArray, format: String, pdfUri: String?): FunPiece {
+        val id = UUID.randomUUID().toString()
+        val fileName = "$id.$format"
+        File(funDir, fileName).writeBytes(bytes)
+        val p = FunPiece(id, title, fileName, format, pdfUri, System.currentTimeMillis())
+        updateCurrent { it.copy(funPieces = it.funPieces + p) }
+        return p
+    }
+    fun setFunPdf(id: String, pdfUri: String?) = updateCurrent { u -> u.copy(funPieces = u.funPieces.map { if (it.id == id) it.copy(pdfUri = pdfUri) else it }) }
+    fun removeFunPiece(id: String) = updateCurrent { u ->
+        u.funPieces.firstOrNull { it.id == id }?.let { File(funDir, it.fileName).delete() }
+        u.copy(funPieces = u.funPieces.filter { it.id != id })
+    }
+
+    // ---------------- exportar / importar
+    /** JSON con el historial de los usuarios indicados (incluye los ficheros del modo diversión). */
+    fun exportJson(userIds: Collection<String>): String {
+        val users = _data.value.users.filter { it.id in userIds }.map { u ->
+            u.copy(funPieces = u.funPieces.map { fp ->
+                val f = File(funDir, fp.fileName)
+                fp.copy(dataBase64 = if (f.exists()) Base64.encodeToString(f.readBytes(), Base64.NO_WRAP) else null, pdfUri = null)
+            })
+        }
+        return ProgressJson.encodeExport(ExportFile(exportedAt = System.currentTimeMillis(), users = users))
+    }
+
+    /** Importa un historial. Si el usuario ya existe (mismo identificador) se combinan los historiales. Devuelve un resumen. */
+    fun importJson(json: String): String {
+        val ex = ProgressJson.decodeExport(json)
+        var added = 0; var merged = 0
+        update { d ->
+            var users = d.users
+            for (incoming0 in ex.users) {
+                val incoming = incoming0.copy(funPieces = incoming0.funPieces.map { fp ->
+                    fp.dataBase64?.let { File(funDir, fp.fileName).writeBytes(Base64.decode(it, Base64.NO_WRAP)) }
+                    fp.copy(dataBase64 = null)
+                })
+                val existing = users.firstOrNull { it.id == incoming.id }
+                users = if (existing != null) { merged++; users.map { if (it.id == incoming.id) ProgressJson.merge(it, incoming) else it } }
+                else { added++; users + incoming }
+            }
+            d.copy(users = users, currentUserId = d.currentUserId ?: users.firstOrNull()?.id)
+        }
+        return buildString {
+            if (added > 0) append("$added usuario(s) nuevo(s). ")
+            if (merged > 0) append("$merged usuario(s) actualizado(s) combinando su historial.")
+        }.trim()
+    }
+}

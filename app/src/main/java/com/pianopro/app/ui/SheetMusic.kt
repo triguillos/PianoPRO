@@ -1,0 +1,437 @@
+package com.pianopro.app.ui
+
+import android.annotation.SuppressLint
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.pianopro.core.model.Score
+import com.pianopro.core.model.ScoreNote
+import com.pianopro.core.fingering.AutoFingering
+import com.pianopro.core.musicxml.MusicXmlWriter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/**
+ * Partitura en pentagrama dibujada con OpenSheetMusicDisplay (sin conexión, desde assets/osmd).
+ * La altura se ajusta sola al contenido.
+ *
+ * @param colors color (#RRGGBB) de algunas notas, para marcar fallos.
+ * @param fingering si es true y el interruptor «Digitación» está activado, escribe el dedo de cada nota (el de la
+ *   partitura si lo trae y, si no, el calculado por [AutoFingering]).
+ * @param cursorBeat si no es null, muestra el cursor de reproducción en ese pulso (en negras) y desplaza
+ *   la pantalla para que se vea.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String> = emptyMap(), cursorBeat: Double? = null,
+               cursorWrong: Boolean = false, cursorHint: Boolean = false, shadeBars: IntRange? = null, shadeHand: com.pianopro.core.model.HandSelection = com.pianopro.core.model.HandSelection.BOTH,
+               fingering: Boolean = true) {
+    val fingerLevel = if (fingering) UiPrefs.fingeringLevel else com.pianopro.core.fingering.FingeringLevel.NONE
+    val showFingers = fingerLevel != com.pianopro.core.fingering.FingeringLevel.NONE
+    // Dedos corregidos a mano: al cambiar uno se vuelve a calcular y dibujar la digitación
+    val overridesVersion = FingerOverrides.version
+    val editing = showFingers && UiPrefs.editFingers
+    var tapped by remember { mutableStateOf<ScoreNote?>(null) }
+    val scoreNow by androidx.compose.runtime.rememberUpdatedState(score)
+    val sentTap = remember { arrayOf<Boolean?>(null) }
+    // Compases a sombrear: índices de compás en la partitura dibujada (la anacrusa, si la hay, es el 0 y va con el compás 1)
+    val shadeJson = remember(score, shadeBars, shadeHand) {
+        if (shadeBars == null) "null" else {
+            val pick = score.pickupBeats > 0
+            val idx = shadeBars.flatMap { b -> if (pick) (if (b == 1) listOf(0, 1) else listOf(b)) else listOf(b - 1) }
+            val two = score.hasLeftHand && score.hasRightHand
+            val staves = when {
+                !two -> listOf(0)
+                shadeHand == com.pianopro.core.model.HandSelection.RIGHT -> listOf(0)
+                shadeHand == com.pianopro.core.model.HandSelection.LEFT -> listOf(1)
+                else -> listOf(0, 1)
+            }
+            JSONObject.quote("{\"m\":[${idx.joinToString(",")}],\"s\":[${staves.joinToString(",")}]}")
+        }
+    }
+    val showCursor = UiPrefs.showCursor
+    val sentShade = remember { arrayOf<String?>(null) }
+    val sentVis = remember { arrayOf<Boolean?>(null) }
+    val sentWrong = remember { arrayOf<Boolean?>(null) }
+    val sentHint = remember { arrayOf<Boolean?>(null) }
+    val sentDur = remember { arrayOf<String?>(null) }
+    val durSpec = "${UiPrefs.proportional},${UiPrefs.subdivision}"
+    val keySpec = UiPrefs.keyByNote
+    val sentKey = remember { arrayOf<Boolean?>(null) }
+    val metroSpec = "${UiPrefs.metroVisual},${UiPrefs.metroTop},${UiPrefs.metroSize},${UiPrefs.metroLength},${UiPrefs.metroTwoColors},'${String.format("#%06X", UiPrefs.metroColor and 0xFFFFFF)}','${String.format("#%06X", UiPrefs.metroAccentColor and 0xFFFFFF)}',${UiPrefs.metroFill}"
+    val sentMetro = remember { arrayOf<String?>(null) }
+    val letterColors = NoteColors.letterHex()
+    var xml by remember(score, colors, fingerLevel, overridesVersion, letterColors) { mutableStateOf<String?>(null) }
+    var heightPx by remember { mutableIntStateOf(0) }
+    var ready by remember { mutableStateOf(false) }
+    var rendered by remember { mutableIntStateOf(0) }
+    var cursorTop by remember { mutableIntStateOf(-1) }
+    var cursorH by remember { mutableIntStateOf(0) }
+    val requester = remember { BringIntoViewRequester() }
+    // Modo Atril: lo mismo que se dibuja aquí se repite en la pantalla remota
+    val mirror = remember { com.pianopro.app.atril.Atril.Mirror() }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { mirror.release() } }
+    val sent = remember { DoubleArray(1) { Double.NaN } }
+    val density = LocalDensity.current
+    val screenH = LocalConfiguration.current.screenHeightDp
+    val barsPerLine = UiPrefs.barsPerLine
+    val smartLines = UiPrefs.smartLines
+    LaunchedEffect(score, colors, fingerLevel, barsPerLine, smartLines, overridesVersion, letterColors) {
+        xml = withContext(Dispatchers.Default) {
+            runCatching {
+                // Compases por línea: automático, fijo o cortando por frases
+                val breaks = runCatching { com.pianopro.core.notation.SystemBreaks.compute(score, barsPerLine, smartLines) }.getOrDefault(emptySet())
+                // Digitación: la escrita en la partitura manda; el resto lo calcula AutoFingering
+                // Todos los modos usan la misma digitación; solo cambia cuántos dedos se escriben
+                val fingers = if (showFingers) FingeringCache.get(score, fingerLevel) else emptyMap()
+                MusicXmlWriter.write(score, colors, fingers, newSystemAt = breaks, letterColors = letterColors)
+            }.getOrNull()
+        }
+    }
+    // Sigue al cursor: desplaza la pantalla cuando cambia de sistema
+    LaunchedEffect(cursorTop) {
+        if (cursorTop >= 0 && cursorBeat != null) with(density) {
+            // Deja el sistema actual arriba y los siguientes pentagramas a la vista
+            val top = maxOf(0f, (cursorTop - 16).dp.toPx())
+            val span = maxOf((cursorH + 32).dp.toPx(), screenH.dp.toPx() * 0.6f)
+            requester.bringIntoView(Rect(0f, top, 1f, top + span))
+        }
+    }
+    val hDp = if (heightPx > 0) (heightPx + 8).dp else 220.dp
+    AndroidView(
+        modifier = Modifier.fillMaxWidth().height(hDp).bringIntoViewRequester(requester),
+        factory = { ctx ->
+            WebView(ctx).apply {
+                settings.javaScriptEnabled = true
+                settings.allowFileAccess = true
+                isVerticalScrollBarEnabled = false
+                isHorizontalScrollBarEnabled = false
+                addJavascriptInterface(object {
+                    @JavascriptInterface fun onHeight(h: Int) { post { heightPx = h; rendered++ } }
+                    @JavascriptInterface fun onCursor(top: Int, h: Int) { post { cursorH = h; cursorTop = top } }
+                    @JavascriptInterface fun log(m: String) { com.pianopro.app.debug.DebugLog.log("partitura", m) }
+                    @JavascriptInterface fun onNoteTap(midi: Int, beat: Double, staff: Int) { post { tapped = findTappedNote(scoreNow, midi, beat, staff) } }
+                }, "Android")
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) { ready = true }
+                }
+                loadUrl("file:///android_asset/osmd/index.html")
+            }
+        },
+        update = { wv ->
+            val x = xml
+            if (ready && x != null && wv.tag != x.hashCode()) {
+                wv.tag = x.hashCode()
+                sent[0] = Double.NaN
+                wv.evaluateJavascript("render(${JSONObject.quote(x)}, $zoom);", null)
+                mirror.render(x, zoom, score.title)
+                sentShade[0] = null
+            }
+            if (ready && sentShade[0] != shadeJson) { sentShade[0] = shadeJson; wv.evaluateJavascript("shade($shadeJson);", null); mirror.shade(shadeJson) }
+            if (ready && sentWrong[0] != cursorWrong) { sentWrong[0] = cursorWrong; wv.evaluateJavascript("setCursorWrong($cursorWrong);", null); mirror.wrong(cursorWrong) }
+            if (ready && sentHint[0] != cursorHint) { sentHint[0] = cursorHint; wv.evaluateJavascript("setCursorHint($cursorHint);", null); mirror.hint(cursorHint) }
+            if (ready && sentDur[0] != durSpec) { sentDur[0] = durSpec; wv.evaluateJavascript("setDurations($durSpec);", null); mirror.js("setDurations", "setDurations($durSpec);") }
+            if (ready && sentKey[0] != keySpec) { sentKey[0] = keySpec; wv.evaluateJavascript("setKeyNotes($keySpec);", null); mirror.js("setKeyNotes", "setKeyNotes($keySpec);") }
+            if (ready && sentMetro[0] != metroSpec) { sentMetro[0] = metroSpec; mirror.js("setMetro", "setMetro($metroSpec);") }
+            if (ready && sentTap[0] != editing) { sentTap[0] = editing; wv.evaluateJavascript("setTapEnabled($editing);", null) }
+            if (ready && sentVis[0] != showCursor) { sentVis[0] = showCursor; wv.evaluateJavascript("setCursorVisible($showCursor);", null); mirror.visible(showCursor) }
+            // Cursor: solo se envía cuando cambia de semicorchea, para no saturar la WebView
+            @Suppress("UNUSED_EXPRESSION") rendered
+            val q = cursorBeat?.let { Math.floor(it * 4 + 1e-6) / 4 } ?: -1.0
+            if (ready && sent[0] != q) {
+                if (q < 0 && !(sent[0] < 0)) com.pianopro.app.debug.DebugLog.log("partitura", "cursor oculto (no hay pulso que marcar)")
+                else if (q >= 0 && (sent[0].isNaN() || sent[0] < 0)) com.pianopro.app.debug.DebugLog.log("partitura", "cursor visible en pulso $q")
+                sent[0] = q
+                wv.evaluateJavascript("cursorTo($q);", null)
+                mirror.cursor(q)
+                if (q < 0) cursorTop = -1
+            }
+        },
+    )
+    tapped?.let { n -> FingerDialog(score, n) { tapped = null } }
+}
+
+/** Nota de la partitura que corresponde a un toque en el pentagrama (altura, pulso y pentagrama). */
+private fun findTappedNote(score: Score, midi: Int, beat: Double, staff: Int): ScoreNote? {
+    val two = score.hasLeftHand && score.hasRightHand
+    val hand = if (two) (if (staff == 0) com.pianopro.core.model.Hand.RIGHT else com.pianopro.core.model.Hand.LEFT)
+        else if (score.hasRightHand) com.pianopro.core.model.Hand.RIGHT else com.pianopro.core.model.Hand.LEFT
+    val same = score.notes.filter { it.pitch == midi && it.hand == hand }.ifEmpty { score.notes.filter { it.pitch == midi } }
+    // La nota que empieza ahí; si es la continuación de una ligadura, la nota que sigue sonando
+    return same.minByOrNull { Math.abs(it.startBeat - beat) }?.takeIf { Math.abs(it.startBeat - beat) < 0.06 }
+        ?: same.firstOrNull { it.startBeat <= beat + 0.06 && beat < it.startBeat + it.durationBeats }
+}
+
+private val NOTE_NAMES = listOf("Do", "Do#", "Re", "Mi♭", "Mi", "Fa", "Fa#", "Sol", "La♭", "La", "Si♭", "Si")
+
+/** Elegir el dedo de una nota (o volver al automático). La digitación de alrededor se recalcula sola. */
+@Composable
+private fun FingerDialog(score: Score, note: ScoreNote, onDone: () -> Unit) {
+    val current = FingeringCache.get(score)[note]
+    val mine = FingerOverrides.get(score, note)
+    val name = NOTE_NAMES[((note.pitch % 12) + 12) % 12] + (note.pitch / 12 - 1)
+    val hand = if (note.hand == com.pianopro.core.model.Hand.RIGHT) "mano derecha" else "mano izquierda"
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDone,
+        title = { androidx.compose.material3.Text("Dedo para $name ($hand)") },
+        text = {
+            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.Text(if (mine != null) "Ahora: $mine (puesto por ti)" else "Ahora: ${current ?: "-"} (automático)")
+                androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                    for (f in 1..5) androidx.compose.material3.FilledTonalButton(onClick = { FingerOverrides.set(score, note, f); onDone() },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), modifier = Modifier.width(44.dp)) {
+                        androidx.compose.material3.Text("$f")
+                    }
+                }
+                androidx.compose.material3.Text("El resto de dedos se recalcula para que encajen con el que elijas.",
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDone) { androidx.compose.material3.Text("Cancelar") } },
+        dismissButton = {
+            if (mine != null) androidx.compose.material3.TextButton(onClick = { FingerOverrides.set(score, note, null); onDone() }) {
+                androidx.compose.material3.Text("Volver al automático")
+            }
+        },
+    )
+}
+
+/**
+ * Dedos que has corregido tú en la app. Se guardan por mano y por obra (la obra se reconoce por sus notas, así que
+ * valen también cuando practicas una sola mano) y la digitación automática los respeta como si vinieran escritos.
+ */
+object FingerOverrides {
+    private var prefs: android.content.SharedPreferences? = null
+    /** Cambia cada vez que se corrige un dedo (para volver a dibujar). */
+    var version by mutableIntStateOf(0); private set
+
+    fun init(ctx: android.content.Context) {
+        if (prefs == null) prefs = ctx.getSharedPreferences("dedos_corregidos", android.content.Context.MODE_PRIVATE)
+    }
+
+    private fun handKey(score: Score, hand: com.pianopro.core.model.Hand): String =
+        hand.name + ":" + Integer.toHexString(score.notes.filter { it.hand == hand }
+            .map { Triple(it.pitch, Math.round(it.startBeat * 48), Math.round(it.durationBeats * 48)) }.hashCode())
+    private fun noteKey(n: ScoreNote) = "${n.pitch}@${Math.round(n.startBeat * 48)}"
+
+    private fun read(key: String): Map<String, Int> = prefs?.getString(key, null)?.split(';')?.mapNotNull { e ->
+        val i = e.indexOf('='); if (i <= 0) null else e.take(i) to (e.drop(i + 1).toIntOrNull() ?: return@mapNotNull null)
+    }?.toMap() ?: emptyMap()
+
+    fun get(score: Score, note: ScoreNote): Int? = read(handKey(score, note.hand))[noteKey(note)]
+
+    fun set(score: Score, note: ScoreNote, finger: Int?) {
+        val key = handKey(score, note.hand)
+        val m = read(key).toMutableMap()
+        if (finger == null) m.remove(noteKey(note)) else m[noteKey(note)] = finger
+        prefs?.edit()?.apply { if (m.isEmpty()) remove(key) else putString(key, m.entries.joinToString(";") { "${it.key}=${it.value}" }) }?.apply()
+        com.pianopro.app.debug.DebugLog.log("digitación", "dedo corregido: ${noteKey(note)} ${note.hand} -> ${finger ?: "automático"}")
+        version++
+    }
+
+    /** La partitura con tus dedos puestos como digitación escrita (mismas notas, en el mismo orden). */
+    fun apply(score: Score): Score {
+        val byHand = com.pianopro.core.model.Hand.entries.associateWith { read(handKey(score, it)) }
+        if (byHand.values.all { it.isEmpty() }) return score
+        return score.copy(notes = score.notes.map { n -> byHand[n.hand]?.get(noteKey(n))?.let { n.copy(finger = it) } ?: n })
+    }
+}
+
+/** Preferencias de pantalla que valen para toda la app. */
+object UiPrefs {
+    private var prefs: android.content.SharedPreferences? = null
+    /** Mostrar el cursor que marca la nota que suena en la partitura. */
+    var showCursor by mutableStateOf(true); private set
+
+    fun init(ctx: android.content.Context) {
+        if (prefs != null) return
+        prefs = ctx.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
+        FingerOverrides.init(ctx)
+        NoteColors.init(ctx)
+        showCursor = prefs!!.getBoolean("cursor", true)
+        proportional = prefs!!.getBoolean("proporcional", false)
+        subdivision = prefs!!.getInt("subdivision", 0)
+        barsPerLine = prefs!!.getInt("compases_linea", 0)
+        smartLines = prefs!!.getBoolean("compases_inteligentes", false)
+        keyByNote = prefs!!.getBoolean("armadura_nota_a_nota", false)
+        metroVisual = prefs!!.getBoolean("metro_visual", false)
+        metroTop = prefs!!.getBoolean("metro_arriba", true)
+        metroSize = prefs!!.getInt("metro_tamano", 28)
+        metroSub = prefs!!.getInt("metro_subdivision", 1)
+        metroLength = prefs!!.getInt("metro_longitud", 100)
+        metroTwoColors = prefs!!.getBoolean("metro_dos_colores", false)
+        metroFill = prefs!!.getBoolean("metro_relleno", false)
+        metroColor = prefs!!.getInt("metro_color", 0xFF1E88E5.toInt())
+        metroAccentColor = prefs!!.getInt("metro_color_acento", 0xFFE53935.toInt())
+        metroVolume = prefs!!.getInt("metro_volumen", 100)
+        metroAccentTone = prefs!!.getBoolean("metro_doble_tono", true)
+        fingeringLevel = prefs!!.getString("digitacion_nivel", null)
+            ?.let { n -> com.pianopro.core.fingering.FingeringLevel.entries.firstOrNull { it.name == n } }
+            ?: if (prefs!!.getBoolean("digitacion", true)) com.pianopro.core.fingering.FingeringLevel.FULL else com.pianopro.core.fingering.FingeringLevel.NONE
+    }
+
+    /** Notas proporcionales: cada nota lleva una barra tan larga como lo que dura (como en el rollo de piano). */
+    var proportional by mutableStateOf(false); private set
+    /** Líneas de color que dividen cada compás: 0 = no; 1 redonda, 2 blanca, 4 negra, 8 corchea, 16 semicorchea. */
+    var subdivision by mutableIntStateOf(0); private set
+
+    fun toggleProportional() { proportional = !proportional; prefs?.edit()?.putBoolean("proporcional", proportional)?.apply() }
+    fun changeSubdivision(n: Int) { subdivision = n; prefs?.edit()?.putInt("subdivision", n)?.apply() }
+
+    /** Armadura nota a nota: (b) o (#) entre paréntesis junto a cada nota que altera la armadura. */
+    var keyByNote by mutableStateOf(false); private set
+    fun toggleKeyByNote() { keyByNote = !keyByNote; prefs?.edit()?.putBoolean("armadura_nota_a_nota", keyByNote)?.apply() }
+
+    /** Metrónomo visual: barra con una bolita que recorre cada pulso del metrónomo. */
+    var metroVisual by mutableStateOf(false); private set
+    /** La barra va arriba de la partitura (true) o abajo (false); siempre fija en pantalla. */
+    var metroTop by mutableStateOf(true); private set
+    /** Alto de la barra en dp. */
+    var metroSize by mutableIntStateOf(28); private set
+    /** Partes en que se divide cada pulso cuando no hay líneas de subdivisión: 1 (ninguna), 2, 3 o 4. */
+    var metroSub by mutableIntStateOf(1); private set
+    fun toggleMetroVisual() { metroVisual = !metroVisual; prefs?.edit()?.putBoolean("metro_visual", metroVisual)?.apply() }
+    fun changeMetroTop(v: Boolean) { metroTop = v; prefs?.edit()?.putBoolean("metro_arriba", v)?.apply() }
+    fun changeMetroSize(v: Int) { metroSize = v.coerceIn(14, 96); prefs?.edit()?.putInt("metro_tamano", metroSize)?.apply() }
+    /** Longitud de la barra en % del ancho de la pantalla (siempre centrada). */
+    var metroLength by mutableIntStateOf(100); private set
+    fun changeMetroLength(v: Int) { metroLength = v.coerceIn(15, 100); prefs?.edit()?.putInt("metro_longitud", metroLength)?.apply() }
+    /** Bola de 2 colores (primer pulso del compás en [metroAccentColor]) o siempre de 1 color ([metroColor]). */
+    var metroTwoColors by mutableStateOf(false); private set
+    var metroColor by mutableIntStateOf(0xFF1E88E5.toInt()); private set
+    var metroAccentColor by mutableIntStateOf(0xFFE53935.toInt()); private set
+    /** La barra se va rellenando del color de la bola conforme avanza. */
+    var metroFill by mutableStateOf(false); private set
+    fun toggleMetroFill() { metroFill = !metroFill; prefs?.edit()?.putBoolean("metro_relleno", metroFill)?.apply() }
+    fun changeMetroTwoColors(v: Boolean) { metroTwoColors = v; prefs?.edit()?.putBoolean("metro_dos_colores", v)?.apply() }
+    fun changeMetroColor(c: Int) { metroColor = c; prefs?.edit()?.putInt("metro_color", c)?.apply() }
+    fun changeMetroAccentColor(c: Int) { metroAccentColor = c; prefs?.edit()?.putInt("metro_color_acento", c)?.apply() }
+    /** Volumen del clic del metrónomo en %: 0 = silencio, 100 = el de siempre, 200 = el doble. */
+    var metroVolume by mutableIntStateOf(100); private set
+    fun changeMetroVolume(v: Int) { metroVolume = v.coerceIn(0, 200); prefs?.edit()?.putInt("metro_volumen", metroVolume)?.apply() }
+    /** Doble tono: el primer pulso del compás suena distinto (acento). Si no, tono simple: todos iguales. */
+    var metroAccentTone by mutableStateOf(true); private set
+    fun changeMetroAccentTone(v: Boolean) { metroAccentTone = v; prefs?.edit()?.putBoolean("metro_doble_tono", v)?.apply() }
+    fun changeMetroSub(v: Int) { metroSub = v.coerceIn(1, 4); prefs?.edit()?.putInt("metro_subdivision", metroSub)?.apply() }
+    /** La barra copia las líneas de subdivisión de «Duración» cuando están puestas. */
+    val metroLinked: Boolean get() = subdivision > 0
+    /** Partes de un pulso que dura [beatWhole] redondas (0,25 = negra). */
+    fun metroSegments(beatWhole: Double): Int =
+        if (metroLinked) Math.round(subdivision * beatWhole).toInt().coerceAtLeast(1) else metroSub
+
+    fun toggleCursor() { showCursor = !showCursor; prefs?.edit()?.putBoolean("cursor", showCursor)?.apply() }
+
+    /** Compases por línea de la partitura (0 = automático, según el ancho de la pantalla). */
+    var barsPerLine by mutableStateOf(0); private set
+    /** Cortar las líneas por frases completas (con [barsPerLine] como máximo por línea). */
+    var smartLines by mutableStateOf(false); private set
+
+    fun changeBarsPerLine(n: Int) { barsPerLine = n.coerceIn(0, 16); prefs?.edit()?.putInt("compases_linea", barsPerLine)?.apply() }
+    fun toggleSmartLines() { smartLines = !smartLines; prefs?.edit()?.putBoolean("compases_inteligentes", smartLines)?.apply() }
+
+    /** Cuánta digitación (número de dedo) se escribe sobre las notas: no, básica, media o completa. */
+    var fingeringLevel by mutableStateOf(com.pianopro.core.fingering.FingeringLevel.FULL); private set
+
+    /** Modo «Corregir dedos»: tocar una nota de la partitura para elegir su dedo (no se guarda al salir). */
+    var editFingers by mutableStateOf(false)
+
+    fun nextFingeringLevel() {
+        fingeringLevel = fingeringLevel.next()
+        prefs?.edit()?.putString("digitacion_nivel", fingeringLevel.name)?.apply()
+    }
+}
+
+/** Botón para mostrar u ocultar el cursor de notas (vale para toda la app). */
+@Composable
+fun CursorToggle() {
+    androidx.compose.material3.FilterChip(selected = UiPrefs.showCursor, onClick = { UiPrefs.toggleCursor() },
+        label = { androidx.compose.material3.Text(if (UiPrefs.showCursor) "Cursor: sí" else "Cursor: no") })
+}
+
+/** Botón que cambia el modo de digitación de la partitura (vale para toda la app). */
+@Composable
+fun FingeringToggle() {
+    // Cada toque pasa al modo siguiente: no → básica → media → completa → no
+    val lv = UiPrefs.fingeringLevel
+    androidx.compose.material3.FilterChip(selected = lv != com.pianopro.core.fingering.FingeringLevel.NONE, onClick = { UiPrefs.nextFingeringLevel() },
+        label = { androidx.compose.material3.Text("Digitación: ${lv.etiqueta}") })
+    if (lv != com.pianopro.core.fingering.FingeringLevel.NONE)
+        androidx.compose.material3.FilterChip(selected = UiPrefs.editFingers, onClick = { UiPrefs.editFingers = !UiPrefs.editFingers },
+            label = { androidx.compose.material3.Text(if (UiPrefs.editFingers) "Toca una nota para cambiar su dedo" else "Corregir dedos") })
+}
+
+/**
+ * Control de compases por línea: deslizador (Auto, 1…16) y casilla «Compases inteligentes»,
+ * que hace que cada línea empiece y acabe con frases completas (las líneas pueden tener distinto número de compases).
+ * Con menos compases por línea, la partitura reparte las notas en todo el ancho y se ve más grande y holgada.
+ */
+@Composable
+fun BarsPerLineControl(modifier: Modifier = Modifier) {
+    var v by remember { mutableStateOf(UiPrefs.barsPerLine.toFloat()) }
+    androidx.compose.foundation.layout.Row(modifier, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+        val n = v.toInt()
+        androidx.compose.material3.Text(if (n == 0) "Compases por línea: auto" else "Compases por línea: $n",
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall, modifier = Modifier.width(150.dp))
+        androidx.compose.material3.Slider(value = v, onValueChange = { v = Math.round(it).toFloat() },
+            onValueChangeFinished = { UiPrefs.changeBarsPerLine(v.toInt()) },
+            valueRange = 0f..16f, steps = 15, modifier = Modifier.weight(1f))
+        androidx.compose.material3.FilterChip(selected = UiPrefs.smartLines, enabled = n > 0, onClick = { UiPrefs.toggleSmartLines() },
+            label = { androidx.compose.material3.Text("Compases inteligentes") })
+    }
+}
+
+/** Digitación ya calculada de las últimas partituras (para no repetir el cálculo al cambiar de pantalla). */
+object FingeringCache {
+    private val cache = object : LinkedHashMap<Score, Map<ScoreNote, Int>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Score, Map<ScoreNote, Int>>?) = size > 6
+    }
+
+    /** Digitación completa de una partitura con tus correcciones ya puestas como dedos escritos. */
+    @Synchronized private fun full(applied: Score): Map<ScoreNote, Int> = cache.getOrPut(applied) {
+        val auto = AutoFingering.compute(applied)
+        applied.notes.associateWith { n -> n.finger ?: auto[n] }.filterValues { it != null }.mapValues { it.value!! }
+    }
+
+    /** Digitación completa: la escrita en la partitura, tus correcciones y, donde no hay, la calculada. */
+    fun get(score: Score): Map<ScoreNote, Int> {
+        val applied = FingerOverrides.apply(score)
+        val f = full(applied)
+        return if (applied === score) f else back(score, applied, f)
+    }
+
+    /** Los dedos que se escriben en un modo: siempre un subconjunto de la digitación completa (mismos dedos). */
+    fun get(score: Score, level: com.pianopro.core.fingering.FingeringLevel): Map<ScoreNote, Int> {
+        val applied = FingerOverrides.apply(score)
+        val sel = com.pianopro.core.fingering.FingeringSelector.select(applied, full(applied), level)
+        return if (applied === score) sel else back(score, applied, sel)
+    }
+
+    /** Pasa un mapa de dedos de la partitura con correcciones a las notas originales (mismo orden). */
+    private fun back(score: Score, applied: Score, m: Map<ScoreNote, Int>): Map<ScoreNote, Int> {
+        val out = HashMap<ScoreNote, Int>()
+        score.notes.forEachIndexed { i, n -> m[applied.notes[i]]?.let { out[n] = it } }
+        return out
+    }
+}

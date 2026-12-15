@@ -1,0 +1,158 @@
+package com.pianopro.app.midi
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.midi.MidiDevice
+import android.media.midi.MidiDeviceInfo
+import android.media.midi.MidiInputPort
+import android.media.midi.MidiManager
+import android.media.midi.MidiOutputPort
+import android.media.midi.MidiReceiver
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** Evento MIDI recibido del piano. [timeNanos] usa la base de System.nanoTime(). */
+sealed class MidiIn {
+    abstract val timeNanos: Long
+    data class NoteOn(val pitch: Int, val velocity: Int, override val timeNanos: Long) : MidiIn()
+    data class NoteOff(val pitch: Int, override val timeNanos: Long) : MidiIn()
+    data class Control(val controller: Int, val value: Int, override val timeNanos: Long) : MidiIn()
+}
+
+data class MidiDeviceItem(val info: MidiDeviceInfo, val name: String)
+
+/**
+ * Conexión con un piano digital por USB (MIDI de clase estándar, como el Yamaha Arius YDP-145).
+ * Recibe lo que se toca (para evaluar) y puede enviar notas al piano (para escuchar la pieza en él).
+ */
+class MidiController(private val ctx: Context) {
+    private val manager: MidiManager? =
+        if (ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_MIDI)) ctx.getSystemService(Context.MIDI_SERVICE) as? MidiManager else null
+    private val handler = Handler(Looper.getMainLooper())
+
+    val supported: Boolean get() = manager != null
+
+    private val _devices = MutableStateFlow<List<MidiDeviceItem>>(emptyList())
+    val devices: StateFlow<List<MidiDeviceItem>> = _devices
+
+    private val _connected = MutableStateFlow<String?>(null)
+    /** Nombre del dispositivo conectado, o null. */
+    val connected: StateFlow<String?> = _connected
+
+    private val _canSend = MutableStateFlow(false)
+    val canSend: StateFlow<Boolean> = _canSend
+
+    private var device: MidiDevice? = null
+    private var inputPort: MidiInputPort? = null
+    private var outputPort: MidiOutputPort? = null
+    private val listeners = CopyOnWriteArrayList<(MidiIn) -> Unit>()
+
+    private val callback = object : MidiManager.DeviceCallback() {
+        override fun onDeviceAdded(info: MidiDeviceInfo) { refresh(); if (device == null) connect(info) }
+        override fun onDeviceRemoved(info: MidiDeviceInfo) {
+            if (device?.info?.id == info.id) disconnect()
+            refresh()
+        }
+    }
+
+    init {
+        manager?.let {
+            @Suppress("DEPRECATION")
+            it.registerDeviceCallback(callback, handler)
+            refresh()
+            _devices.value.firstOrNull()?.let { d -> connect(d.info) }
+        }
+    }
+
+    fun addListener(l: (MidiIn) -> Unit) { listeners += l }
+    fun removeListener(l: (MidiIn) -> Unit) { listeners -= l }
+
+    fun refresh() {
+        val m = manager ?: return
+        val infos: Collection<MidiDeviceInfo> = if (Build.VERSION.SDK_INT >= 33)
+            m.getDevicesForTransport(MidiManager.TRANSPORT_MIDI_BYTE_STREAM)
+        else @Suppress("DEPRECATION") m.devices.toList()
+        _devices.value = infos.filter { it.inputPortCount > 0 || it.outputPortCount > 0 }.map { MidiDeviceItem(it, nameOf(it)) }
+    }
+
+    private fun nameOf(info: MidiDeviceInfo): String {
+        val p = info.properties
+        return p.getString(MidiDeviceInfo.PROPERTY_NAME)
+            ?: listOfNotNull(p.getString(MidiDeviceInfo.PROPERTY_MANUFACTURER), p.getString(MidiDeviceInfo.PROPERTY_PRODUCT)).joinToString(" ").ifBlank { "Dispositivo MIDI" }
+    }
+
+    fun connect(info: MidiDeviceInfo) {
+        val m = manager ?: return
+        disconnect()
+        m.openDevice(info, { dev ->
+            if (dev == null) return@openDevice
+            device = dev
+            // Puerto de SALIDA del dispositivo = lo que toca el alumno
+            info.ports.firstOrNull { it.type == MidiDeviceInfo.PortInfo.TYPE_OUTPUT }?.let { pi ->
+                outputPort = dev.openOutputPort(pi.portNumber)?.also { it.connect(receiver) }
+            }
+            // Puerto de ENTRADA del dispositivo = para hacer sonar el piano
+            info.ports.firstOrNull { it.type == MidiDeviceInfo.PortInfo.TYPE_INPUT }?.let { pi ->
+                inputPort = dev.openInputPort(pi.portNumber)
+            }
+            _canSend.value = inputPort != null
+            _connected.value = nameOf(info)
+        }, handler)
+    }
+
+    fun disconnect() {
+        runCatching { outputPort?.disconnect(receiver) }
+        runCatching { outputPort?.close() }
+        runCatching { inputPort?.close() }
+        runCatching { device?.close() }
+        outputPort = null; inputPort = null; device = null
+        _connected.value = null; _canSend.value = false
+    }
+
+    // ------------------------------------------------------------ envío
+    fun send(bytes: ByteArray) { runCatching { inputPort?.send(bytes, 0, bytes.size) } }
+    /** Momento en que la app mandó cada nota al piano, para no confundirla con algo tocado por el alumno si el piano la devuelve. */
+    private val sentAt = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    fun noteOn(pitch: Int, velocity: Int) { sentAt[pitch] = System.nanoTime(); send(byteArrayOf(0x90.toByte(), pitch.toByte(), velocity.coerceIn(1, 127).toByte())) }
+    fun noteOff(pitch: Int) = send(byteArrayOf(0x80.toByte(), pitch.toByte(), 0))
+    fun allNotesOff() {
+        send(byteArrayOf(0xB0.toByte(), 64, 0))      // suelta el pedal
+        send(byteArrayOf(0xB0.toByte(), 123, 0))     // all notes off
+    }
+
+    // ------------------------------------------------------------ recepción
+    private val receiver = object : MidiReceiver() {
+        private var running = 0
+        private var pending = IntArray(2); private var count = 0
+        override fun onSend(msg: ByteArray, offset: Int, length: Int, timestamp: Long) {
+            for (i in offset until offset + length) {
+                val b = msg[i].toInt() and 0xFF
+                if (b >= 0xF8) continue                 // mensajes de tiempo real (clock, active sensing)
+                if (b >= 0x80) { running = if (b < 0xF0) b else 0; count = 0; continue }
+                if (running == 0) continue
+                pending[count++] = b
+                val need = when (running and 0xF0) { 0xC0, 0xD0 -> 1; else -> 2 }
+                if (count == need) { dispatch(running, pending[0], pending[1], timestamp); count = 0 }
+            }
+        }
+    }
+
+    private fun dispatch(status: Int, d1: Int, d2: Int, ts: Long) {
+        if ((status and 0xF0) == 0x90 && d2 > 0) {
+            val sent = sentAt[d1]
+            val now = System.nanoTime()
+            if (sent != null && now - sent < 60_000_000L) return   // eco de una nota que acaba de mandar la app
+        }
+        val ev = when (status and 0xF0) {
+            0x90 -> if (d2 > 0) MidiIn.NoteOn(d1, d2, ts) else MidiIn.NoteOff(d1, ts)
+            0x80 -> MidiIn.NoteOff(d1, ts)
+            0xB0 -> MidiIn.Control(d1, d2, ts)
+            else -> null
+        } ?: return
+        listeners.forEach { runCatching { it(ev) } }
+    }
+}

@@ -1,0 +1,142 @@
+package com.pianopro.app.audio
+
+import com.pianopro.app.midi.MidiController
+import com.pianopro.core.model.HandSelection
+import com.pianopro.core.model.Score
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+enum class Output { ALTAVOZ, PIANO }
+
+data class PlayState(val playing: Boolean = false, val pieceKey: String? = null, val beat: Double = 0.0)
+
+/** Reproduce una partitura por el altavoz (sintetizador) o por el piano conectado por USB. */
+class Player(private val synth: Synth, private val midi: MidiController) {
+    private val _state = MutableStateFlow(PlayState())
+    val state: StateFlow<PlayState> = _state
+    private var job: Job? = null
+    private var output = Output.ALTAVOZ
+    /** Volumen de lo que toca la app (0.1-1): escala la fuerza (velocity) de cada nota, también en el piano. */
+    @Volatile var volume: Float = 0.7f
+
+    private data class Ev(val ms: Double, val on: Boolean, val pitch: Int, val vel: Int)
+
+    fun play(scope: CoroutineScope, key: String, score: Score, out: Output, speed: Double, hands: HandSelection = HandSelection.BOTH): Job {
+        stop()
+        output = out
+        val s = score.filterHands(hands)
+        val evs = ArrayList<Ev>()
+        val first = s.notes.minOfOrNull { it.startBeat } ?: 0.0
+        val offset = s.beatToMs(first, speed)
+        for (n in s.notes) {
+            val on = s.beatToMs(n.startBeat, speed) - offset
+            val off = s.beatToMs(n.startBeat + n.durationBeats, speed) - offset
+            evs += Ev(on, true, n.pitch, n.velocity)
+            evs += Ev(maxOf(on + 20, off - 5), false, n.pitch, 0)
+        }
+        evs.sortWith(compareBy({ it.ms }, { if (it.on) 1 else 0 }))
+        // Para la línea de reproducción: tiempos -> pulsos
+        val beatTimes = s.notes.map { it.startBeat }.distinct().sorted().map { it to s.beatToMs(it, speed) - offset }
+        job = scope.launch(Dispatchers.Default) {
+            _state.value = PlayState(true, key, first)
+            val t0 = System.nanoTime()
+            var i = 0
+            try {
+                while (isActive && i < evs.size) {
+                    val now = (System.nanoTime() - t0) / 1e6
+                    while (i < evs.size && evs[i].ms <= now) {
+                        val e = evs[i]
+                        if (e.on) noteOn(e.pitch, e.vel) else noteOff(e.pitch)
+                        i++
+                    }
+                    _state.value = PlayState(true, key, beatAt(beatTimes, now))
+                    delay(3)
+                }
+                delay(600)
+            } finally {
+                allOff()
+                _state.value = PlayState(false, null, 0.0)
+            }
+        }
+        return job!!
+    }
+
+    private fun beatAt(bt: List<Pair<Double, Double>>, ms: Double): Double {
+        if (bt.isEmpty()) return 0.0
+        var lo = 0; var hi = bt.size - 1
+        if (ms <= bt[0].second) return bt[0].first
+        if (ms >= bt[hi].second) return bt[hi].first
+        while (hi - lo > 1) { val m = (lo + hi) / 2; if (bt[m].second <= ms) lo = m else hi = m }
+        val f = (ms - bt[lo].second) / (bt[hi].second - bt[lo].second)
+        return bt[lo].first + f * (bt[hi].first - bt[lo].first)
+    }
+
+    private fun noteOn(p: Int, v: Int) = noteOnTo(output, p, v)
+    private fun noteOff(p: Int) = noteOffTo(output, p)
+    private fun allOff() { synth.allOff(); if (output == Output.PIANO) midi.allNotesOff() }
+
+    fun scaled(v: Int): Int = Math.round(v * volume).coerceIn(1, 127)
+    /** Para el modo ensayo: tocar notas sueltas con el volumen elegido. */
+    fun noteOnTo(out: Output, p: Int, v: Int) { val sv = scaled(v); if (out == Output.PIANO) midi.noteOn(p, sv) else synth.noteOn(p, sv) }
+    fun noteOffTo(out: Output, p: Int) { if (out == Output.PIANO) midi.noteOff(p) else synth.noteOff(p) }
+    fun allOffTo(out: Output) { synth.allOff(); if (out == Output.PIANO) midi.allNotesOff() }
+
+    fun stop() { job?.cancel(); job = null }
+}
+
+/**
+ * Clic del metrónomo: por el piano (notas muy agudas y cortas, que suenan en cualquier piano digital)
+ * cuando está conectado y se ha elegido «Mi piano»; si no, por el altavoz.
+ */
+class Clicker(private val synth: Synth, private val midi: MidiController, private val player: Player) {
+    @Volatile var toPiano: Boolean = false
+    /**
+     * [accent] = primer pulso del compás. Con «Tono simple» todos los clics suenan igual.
+     * El volumen sale de Ajustes del metrónomo (0 = sin sonido; 100 % = el volumen de siempre; hasta 200 %).
+     */
+    fun click(accent: Boolean) {
+        val prefs = com.pianopro.app.ui.UiPrefs
+        val gain = prefs.metroVolume / 100f
+        if (gain <= 0f) return
+        val a = accent && prefs.metroAccentTone
+        if (toPiano && midi.canSend.value) {
+            val p = if (a) 108 else 103
+            midi.noteOn(p, Math.round((if (a) 70 else 50) * gain).coerceIn(1, 127))
+            Thread { runCatching { Thread.sleep(40) }; midi.noteOff(p) }.start()
+        } else synth.click(a, gain)
+    }
+}
+
+/** Metrónomo. */
+class Metronome(private val clicker: Clicker) {
+    private var job: Job? = null
+    fun start(scope: CoroutineScope, bpm: Double, beatsPerBar: Int) {
+        stop()
+        job = scope.launch(Dispatchers.Default) {
+            val period = 60000.0 / bpm
+            // Reloj con pausa: en la pausa del ensayo el metrónomo se congela y sigue desde el mismo punto del pulso.
+            val clock = com.pianopro.app.practice.PauseClock
+            val t0 = clock.nanos()
+            var n = 0L
+            while (isActive) {
+                clock.awaitRunning()
+                clicker.click(n % beatsPerBar == 0L)
+                com.pianopro.app.ui.VisualMetro.beat(period, n % beatsPerBar == 0L, 0.25)
+                n++
+                val target = t0 + (n * period * 1e6).toLong()
+                while (isActive) {
+                    val wait = (target - clock.nanos()) / 1_000_000
+                    if (wait <= 0) break
+                    delay(if (clock.isPausedNow) 20 else minOf(wait, 20))
+                }
+            }
+        }
+    }
+    fun stop() { if (job != null) com.pianopro.app.ui.VisualMetro.stop(); job?.cancel(); job = null }
+}

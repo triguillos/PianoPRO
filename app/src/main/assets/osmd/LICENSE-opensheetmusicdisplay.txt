@@ -1,0 +1,2 @@
+OpenSheetMusicDisplay 3.0.0 — https://github.com/opensheetmusicdisplay/opensheetmusicdisplay
+Licencia BSD-3-Clause. Copyright (c) PhonicScore / OpenSheetMusicDisplay contributors.

@@ -1,0 +1,74 @@
+package com.pianopro.app.data
+
+import android.content.Context
+import com.pianopro.core.curriculum.Piece
+import com.pianopro.core.curriculum.PieceSource
+import com.pianopro.core.midi.MidiFileReader
+import com.pianopro.core.model.Score
+import com.pianopro.core.musicxml.MusicXmlReader
+import com.pianopro.core.notation.SongBook
+import com.pianopro.core.technique.TechniqueGenerator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Obtiene la partitura (en notas) de cualquier pieza: descarga de Mutopia, genera ejercicios o lee ficheros importados. */
+class ScoreRepository(private val ctx: Context) {
+    private val cacheDir = File(ctx.filesDir, "mutopia").apply { mkdirs() }
+    private val memo = HashMap<String, Score>()
+
+    suspend fun load(piece: Piece): Score = withContext(Dispatchers.IO) {
+        memo[piece.id]?.let { return@withContext it }
+        val s = when (val src = piece.source) {
+            is PieceSource.Cancion -> SongBook.build(src.songId, src.arrangement, src.transpose)
+            is PieceSource.Tecnica -> TechniqueGenerator.build(src.spec)
+            is PieceSource.Mutopia -> {
+                val f = File(cacheDir, "${src.id}.mid")
+                if (!f.exists() || f.length() < 20) download(src.midUrl, f)
+                MidiFileReader.read(f.readBytes(), piece.title)
+            }
+            is PieceSource.Repertorio -> {
+                src.apply(MidiFileReader.read(ctx.assets.open(src.assetPath).use { it.readBytes() }, piece.title))
+            }
+            is PieceSource.Importada -> {
+                val f = File(File(ctx.filesDir, "fun"), src.fileName)
+                parseFile(f.readBytes(), src.fileName, piece.title)
+            }
+        }.copy(title = piece.title)
+        memo[piece.id] = s
+        s
+    }
+
+    fun isCached(piece: Piece): Boolean = when (val s = piece.source) {
+        is PieceSource.Mutopia -> File(cacheDir, "${s.id}.mid").exists()
+        else -> true
+    }
+
+    /** Tempo objetivo: el del MIDI, limitado por el máximo del programa para este nivel. */
+    fun targetTempo(piece: Piece, score: Score): Double = piece.maxTempo?.let { minOf(it, score.baseTempo) } ?: score.baseTempo
+
+    private fun download(url: String, dest: File) {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 15000; c.readTimeout = 20000
+        c.setRequestProperty("User-Agent", "PianoPRO/0.1 (Android)")
+        try {
+            if (c.responseCode != 200) throw java.io.IOException("Error ${c.responseCode} al descargar la partitura")
+            val bytes = c.inputStream.use { it.readBytes() }
+            dest.writeBytes(bytes)
+        } finally { c.disconnect() }
+    }
+
+    companion object {
+        /** Lee MIDI o MusicXML (.xml, .musicxml, .mxl) según el contenido. */
+        fun parseFile(bytes: ByteArray, fileName: String, title: String): Score {
+            val head = String(bytes, 0, minOf(4, bytes.size), Charsets.ISO_8859_1)
+            return when {
+                head == "MThd" || head == "RIFF" -> MidiFileReader.read(bytes, title)
+                head.startsWith("PK") || head.startsWith("<") || head.startsWith("﻿") || fileName.endsWith("xml") -> MusicXmlReader.read(bytes, title)
+                else -> throw IllegalArgumentException("Formato no reconocido. Usa un fichero MIDI (.mid) o MusicXML (.musicxml, .mxl).")
+            }
+        }
+    }
+}

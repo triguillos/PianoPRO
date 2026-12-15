@@ -1,0 +1,196 @@
+package com.pianopro.core.progress
+
+import com.pianopro.core.curriculum.Course
+import com.pianopro.core.curriculum.CurriculumData
+import com.pianopro.core.curriculum.Item
+import com.pianopro.core.curriculum.ItemKind
+import com.pianopro.core.curriculum.MethodsData
+import com.pianopro.core.curriculum.TeachingMethod
+import com.pianopro.core.curriculum.Piece
+import com.pianopro.core.curriculum.Step
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Registro de una evaluación. */
+@Serializable
+data class EvalRecord(
+    val itemId: String,
+    val pieceId: String,
+    val pieceTitle: String,
+    val timestamp: Long,
+    val nota: Double,
+    val superado: Boolean,
+    val tempoTocado: Double,
+    val tempoObjetivo: Double,
+    val manos: String,
+    val resumen: String = "",
+    /** Fichero con la grabación (lo tocado) en filesDir/grabaciones, si se guardó. */
+    val grabacion: String? = null,
+)
+
+/** Pieza importada en el modo diversión. [dataBase64] solo se rellena al exportar. */
+@Serializable
+data class FunPiece(
+    val id: String,
+    val title: String,
+    val fileName: String,
+    val format: String,
+    val pdfUri: String? = null,
+    val addedAt: Long,
+    val dataBase64: String? = null,
+)
+
+/** Nivel indicado a mano: se consideran convalidados todos los trimestres anteriores. */
+@Serializable
+data class LevelRef(val courseId: String, val step: Int)
+
+@Serializable
+data class UserProfile(
+    val id: String,
+    val name: String,
+    val createdAt: Long,
+    val manualLevel: LevelRef? = null,
+    val history: List<EvalRecord> = emptyList(),
+    /** Pieza elegida por el alumno en cada hueco (itemId -> pieceIds elegidas). */
+    val choices: Map<String, List<String>> = emptyMap(),
+    val funPieces: List<FunPiece> = emptyList(),
+)
+
+@Serializable
+data class AppData(val version: Int = 1, val users: List<UserProfile> = emptyList(), val currentUserId: String? = null) {
+    val currentUser: UserProfile? get() = users.firstOrNull { it.id == currentUserId } ?: users.firstOrNull()
+}
+
+/** Fichero de exportación del historial de uno o varios usuarios. */
+@Serializable
+data class ExportFile(val app: String = "PianoPRO", val version: Int = 1, val exportedAt: Long, val users: List<UserProfile>)
+
+object ProgressJson {
+    val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
+    fun encode(d: AppData) = json.encodeToString(AppData.serializer(), d)
+    fun decode(s: String) = json.decodeFromString(AppData.serializer(), s)
+    fun encodeExport(e: ExportFile) = json.encodeToString(ExportFile.serializer(), e)
+    fun decodeExport(s: String): ExportFile {
+        val e = json.decodeFromString(ExportFile.serializer(), s)
+        require(e.app == "PianoPRO") { "El fichero no es un historial de PianoPRO" }
+        return e
+    }
+
+    /** Une dos perfiles del mismo alumno sin duplicar evaluaciones. */
+    fun merge(a: UserProfile, b: UserProfile): UserProfile = a.copy(
+        history = (a.history + b.history).distinctBy { Triple(it.itemId, it.pieceId, it.timestamp) }.sortedBy { it.timestamp },
+        choices = b.choices + a.choices,
+        funPieces = (a.funPieces + b.funPieces).distinctBy { it.id },
+        manualLevel = a.manualLevel ?: b.manualLevel,
+    )
+}
+
+/** Estado de un elemento del programa para un alumno. */
+data class ItemState(val item: Item, val passedPieces: Set<String>, val bestGrades: Map<String, Double>, val convalidated: Boolean) {
+    val required get() = item.required
+    val done: Boolean get() = convalidated || passedPieces.size >= item.required
+    val progress: Double get() = if (convalidated) 1.0 else minOf(1.0, passedPieces.size.toDouble() / maxOf(1, item.required))
+}
+
+data class StepState(val step: Step, val items: List<ItemState>) {
+    private val counted get() = items.filter { !it.item.optional }
+    val progress: Double get() = if (counted.isEmpty()) 0.0 else counted.sumOf { it.progress } / counted.size
+    val done: Boolean get() = counted.isNotEmpty() && counted.all { it.done }
+}
+
+data class Level(val course: Course, val stepNumber: Int, val courseProgress: Double, val totalCompletedSteps: Int) {
+    val label get() = "${course.longName} · " + (course.steps.getOrNull(stepNumber - 1)?.title ?: "")
+    val shortLabel get() = "${course.shortName} · T$stepNumber"
+}
+
+/** Cálculos de progreso a partir del historial. */
+class ProgressCalculator(private val user: UserProfile) {
+
+    private val courses = CurriculumData.courses
+    private val order: List<Step> = courses.flatMap { it.steps }
+
+    private fun isConvalidated(step: Step): Boolean {
+        val lvl = user.manualLevel ?: return false
+        var target = order.indexOfFirst { it.courseId == lvl.courseId && it.number == lvl.step }
+        // Niveles guardados con el programa antiguo (5 peldaños): si ese trimestre no existe, se toma el último del curso.
+        if (target < 0) target = order.indexOfLast { it.courseId == lvl.courseId }
+        val idx = order.indexOf(step)   // -1 para las lecciones de los métodos: nunca se convalidan
+        return target >= 0 && idx >= 0 && idx < target
+    }
+
+    fun bestGrade(itemId: String, pieceId: String): Double? =
+        user.history.filter { it.itemId == itemId && it.pieceId == pieceId }.maxOfOrNull { it.nota }
+
+    /** Obras (no técnica) superadas en un curso: opciones para el repaso final. */
+    fun passedCoursePieces(courseId: String): List<Piece> {
+        val items = CurriculumData.course(courseId).steps.flatMap { it.items }.filter { it.kind != ItemKind.TECNICA && it.kind != ItemKind.REPASO }
+        val ids = items.map { it.id }.toSet()
+        val passed = user.history.filter { it.itemId in ids && it.superado }.map { it.pieceId }.toSet()
+        return items.flatMap { it.options }.filter { it.id in passed }.distinctBy { it.id }
+    }
+
+    fun optionsFor(item: Item): List<Piece> =
+        if (item.kind == ItemKind.REPASO) passedCoursePieces(item.id.substringBefore("-p")) else item.options
+
+    fun itemState(item: Item, step: Step): ItemState {
+        val recs = user.history.filter { it.itemId == item.id }
+        // En los métodos de enseñanza, una pieza superada en cualquier sitio (programa u otro método) cuenta también aquí
+        val passed = if (MethodsData.isMethodItem(item.id)) {
+            val ids = item.options.map { it.id }.toSet()
+            user.history.filter { it.superado && it.pieceId in ids }.map { it.pieceId }.toSet()
+        } else recs.filter { it.superado }.map { it.pieceId }.toSet()
+        val best = recs.groupBy { it.pieceId }.mapValues { (_, l) -> l.maxOf { it.nota } }
+        return ItemState(item, passed, best, isConvalidated(step))
+    }
+
+    fun stepState(step: Step) = StepState(step, step.items.map { itemState(it, step) })
+
+    fun courseProgress(course: Course): Double {
+        val states = course.steps.map { stepState(it) }.filter { it.step.items.isNotEmpty() }
+        return if (states.isEmpty()) 0.0 else states.sumOf { if (isConvalidated(it.step)) 1.0 else it.progress } / states.size
+    }
+
+    // ---------------- métodos de enseñanza
+    /** Progreso de un método (0-1): media de sus lecciones. */
+    fun methodProgress(m: TeachingMethod): Double =
+        if (m.lessons.isEmpty()) 0.0 else m.lessons.sumOf { stepState(it).progress } / m.lessons.size
+
+    fun completedLessons(m: TeachingMethod): Int = m.lessons.count { stepState(it).done }
+
+    /** true si el alumno ha evaluado algo de este método. */
+    fun methodStarted(m: TeachingMethod): Boolean = user.history.any { it.itemId.startsWith(m.id + "-p") }
+
+    /** Siguiente elemento del método: el primero sin completar de la primera lección sin terminar. */
+    fun methodNext(m: TeachingMethod): Pair<Step, Item>? {
+        for (l in m.lessons) {
+            val st = stepState(l)
+            val it = st.items.firstOrNull { !it.done && !it.item.optional } ?: continue
+            return l to it.item
+        }
+        return null
+    }
+
+    /** Nivel aproximado: primer trimestre no completado del programa. */
+    fun level(): Level {
+        var completed = 0
+        for (s in order) {
+            val st = stepState(s)
+            if (s.items.isEmpty()) break
+            if (isConvalidated(s) || st.done) { completed++; continue }
+            break
+        }
+        val idx = minOf(completed, order.lastIndex)
+        val step = order[idx]
+        val course = courses.first { it.id == step.courseId }
+        return Level(course, step.number, courseProgress(course), completed)
+    }
+
+    /** Siguiente cosa recomendada: primer elemento sin completar del trimestre actual. */
+    fun nextItem(): Pair<Step, Item>? {
+        val lvl = level()
+        val step = lvl.course.steps.getOrNull(lvl.stepNumber - 1) ?: return null
+        val st = stepState(step)
+        val it = st.items.firstOrNull { !it.done && !it.item.optional } ?: return null
+        return step to it.item
+    }
+}

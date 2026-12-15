@@ -1,0 +1,36 @@
+# Build y entorno
+.gradle/
+build/
+.kotlin/
+.idea/
+*.iml
+local.properties
+.env
+.env.*
+
+# Binarios y firma
+*.apk
+*.aab
+apk/
+*.keystore
+*.jks
+
+# Logs, volcados y capturas
+*.log
+logcat*.txt
+crash.txt
+debug-logs/
+tablet-dump-*/
+villancicos-dump/
+*-dump/
+*.hprof
+
+# Salidas de pruebas y datos descargados
+out-*/
+pdmx/
+notas/
+backup*/
+descargas/
+
+# Obras con derechos en EE. UU. (Mikrokosmos, 1940)
+bartok-mk-*

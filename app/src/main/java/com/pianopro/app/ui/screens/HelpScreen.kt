@@ -1,0 +1,142 @@
+package com.pianopro.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.pianopro.app.ui.MainViewModel
+import com.pianopro.app.ui.Navy
+import com.pianopro.app.ui.PScaffold
+import com.pianopro.app.ui.SectionCard
+
+/** Un apartado de la ayuda: qué hace la función y dónde se activa. */
+private class HelpTopic(val title: String, val what: String, val how: String)
+
+private val HELP = listOf(
+    HelpTopic("Usuarios y nivel",
+        "Varios alumnos en el mismo aparato, cada uno con su progreso, su nivel aproximado y su historial.",
+        "Inicio > icono de persona. Para empezar en un curso concreto: Piano y ajustes > Nivel. El historial se exporta e importa (JSON) en Piano y ajustes > Usuarios e historial."),
+    HelpTopic("Programa del conservatorio",
+        "Cursos de Enseñanzas Básicas y Profesionales divididos en trimestres, con técnica (escalas, arpegios, acordes), estudios y obras reales de dominio público. Cada curso tiene su barra de progreso y una prueba final.",
+        "Inicio > Programa. Entra en un curso, un trimestre y una pieza. En los huecos de repertorio eliges entre varias obras."),
+    HelpTopic("Escuchar una pieza",
+        "La app toca la partitura por el altavoz o por tu piano conectado, con un cursor que la sigue. Velocidad, manos separadas y volumen ajustables.",
+        "En la ficha de cualquier pieza, apartado Escuchar. «Mi piano» o «Altavoz» elige por dónde suena."),
+    HelpTopic("Evaluar tu interpretación",
+        "Con el piano conectado por USB, la app puntúa de 0 a 10 (en pasos de 0,25): notas, pulso, tempo, articulación, coordinación, dinámica y pedal. Marca los fallos compás a compás y dice qué te falta para superar la pieza (nota 7 o más y al menos el 80 % del tempo).",
+        "Ficha de la pieza > Evaluar. Empieza a grabar al tocar la primera nota y termina sola al acabar."),
+    HelpTopic("Modo ensayo",
+        "Ensaya por manos y compases o frases detectadas. «Esperar mis notas» espera a que aciertes; «Al tempo» va a ritmo y puede subir la velocidad cuando aciertas. Repite en bucle y propone los compases donde más fallas.",
+        "Ficha de la pieza > Modo ensayo. Elige mano, compases o frase y el modo."),
+    HelpTopic("Ensayo guiado",
+        "La app te lleva paso a paso por cada frase: mano derecha, izquierda, juntas despacio, juntas al ritmo y encadenada con la anterior. Con «⏸ Pausa» se congela todo. Puedes impedir que baje la velocidad cuando fallas.",
+        "Modo ensayo > pestaña Ensayo guiado. «Progresar» aparece al superar un paso."),
+    HelpTopic("Metrónomo",
+        "Metrónomo de 5 en 5 que empieza al tempo de la obra. Puedes ajustar su volumen y elegir doble tono (el primer pulso del compás suena distinto) o tono simple.",
+        "Tarjeta Metrónomo en la ficha de la pieza o en el modo ensayo: interruptor, −5 / +5, Volumen y Tono."),
+    HelpTopic("Metrónomo visual",
+        "Una bolita recorre una barra en cada pulso, con subdivisiones, de 1 o 2 colores y con relleno opcional. Siempre visible, arriba o abajo de la partitura, también en el atril.",
+        "Tarjeta Metrónomo > Metrónomo visual. Ahí eliges posición, ancho, longitud, colores y subdivisión."),
+    HelpTopic("Leer la partitura",
+        "Cursor que sigue lo que suena, digitación automática (puedes corregir dedos tocando una nota), compases por línea, colores por nota (Do a Si), notas proporcionales a su duración, líneas de subdivisión que cruzan las dos manos y armadura nota a nota.",
+        "Botones encima de la partitura: Cursor, Digitación, botón de colores (puntitos) y botón «Duración» (proporcionales, subdivisión y armadura nota a nota)."),
+    HelpTopic("Arreglador",
+        "Simplifica una canción en varios grados (de sin arreglo a profundo) o mano por mano, y puede pasarla a una tonalidad fácil. La partitura, la digitación y la evaluación usan el arreglo, pero tocar con arreglo no cuenta para superar la pieza.",
+        "Selector «Arreglo» en la ficha de la pieza."),
+    HelpTopic("Modo diversión",
+        "Tu biblioteca de canciones en MIDI o MusicXML, con su PDF asociado si quieres leer la edición original. Se reproducen, ensayan y evalúan igual que las del programa. Se ordenan por fecha o alfabéticamente.",
+        "Inicio > Modo diversión > «Importar MIDI o MusicXML»: puedes marcar varias canciones a la vez. «Asociar PDF» en cada canción."),
+    HelpTopic("Buscar y descargar partituras",
+        "Buscador que mira a la vez en varias webs de partituras (Mutopia, MuseScore, NinSheetMusic, IMSLP...) y lo junta en una lista. Lo que descargas entra solo en tu biblioteca.",
+        "Modo diversión > «Buscar y descargar partituras»."),
+    HelpTopic("Playlist",
+        "Toca seguidas las canciones que elijas, tal cual vienen en el MIDI (sin arreglos), con un descanso entre ellas. Reproducción aleatoria y continua (al acabar vuelve a empezar).",
+        "Modo diversión > «Añadir a playlist» en cada canción, y luego el botón Playlist. Los interruptores Aleatoria y Continua están arriba."),
+    HelpTopic("Métodos de enseñanza",
+        "Métodos completos (canciones fáciles, primeros pasos clásicos, Bartók...) con lecciones en orden y barra de progreso.",
+        "Inicio > Métodos de enseñanza."),
+    HelpTopic("Modo orquesta",
+        "Tu piano suena como otro instrumento: 145 sonidos con buscador (cuerdas, vientos, sintes, retro...). Puede silenciar el sonido propio del piano.",
+        "Inicio > Modo orquesta. Si se corta el sonido, «Reiniciar sonido»."),
+    HelpTopic("Acompañador",
+        "Improvisa y la app te acompaña: detecta la tonalidad, elige acordes y toca con el estilo, tempo y compás que quieras. Si dejas de tocar, espera a que vuelvas.",
+        "Inicio > Acompañador."),
+    HelpTopic("Modo atril",
+        "El móvil manda la partitura a otra pantalla (tablet u ordenador) en la misma wifi, con todos los ajustes de lectura y el metrónomo visual.",
+        "Inicio > tarjeta Modo atril: actívala y abre en el navegador de la otra pantalla la dirección que aparece. Si la wifi no deja que se vean, usa el punto de acceso del móvil."),
+    HelpTopic("Piano por USB",
+        "Conecta el piano (USB TO HOST) con un cable OTG. La app lo detecta sola, puede sonar por él y evaluarte. Con el piano conectado la pantalla no se apaga.",
+        "Piano y ajustes > Piano (MIDI por USB): Buscar, Conectar y «Probar sonido en el piano»."),
+    HelpTopic("Actualizaciones",
+        "La app puede buscar si hay una versión nueva publicada en GitHub y ofrecerte instalarla.",
+        "Piano y ajustes > «Buscar actualizaciones»."),
+)
+
+/** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
+private val CHANGES = listOf(
+    "0.13.44" to "Volumen del metrónomo y selector doble tono / tono simple. Importar varias canciones a la vez en Diversión. Playlist aleatoria y continua. Pestaña Ayuda. Líneas de subdivisión unidas entre las dos manos. Buscar actualizaciones en GitHub.",
+    "0.13.43" to "«Acerca de» muestra la versión real.",
+    "0.13.42" to "Pausa en el ensayo y opción de no bajar la velocidad al fallar. Diversión: orden alfabético o por fecha y Playlist.",
+    "0.13.38" to "La pantalla no se apaga con el piano conectado.",
+    "0.13.36 – 0.13.37" to "Notas proporcionales en gris si no tienen color, colores nota a nota (Do a Si), armadura nota a nota y metrónomo visual (longitud, colores y relleno).",
+    "0.13.34 – 0.13.35" to "El atril copia las notas proporcionales y subdivisiones y se recarga solo al actualizar.",
+    "0.13.32 – 0.13.33" to "Botón «Duración» (notas proporcionales y líneas de subdivisión). Digitación revisada en las obras de Diversión.",
+    "0.13.24 – 0.13.27" to "Modo atril para ver la partitura en otra pantalla. Aprendizaje del ensayo separado por arreglo. Arreglos con duraciones corregidas.",
+    "0.13.23" to "Colores en las notas (partitura, rollo de piano y teclas). Más grados en el arreglador.",
+    "0.13.20 – 0.13.22" to "Métodos de enseñanza, Arreglador para simplificar canciones y Acompañador para improvisar.",
+    "0.13.11 – 0.13.17" to "Modo orquesta (hasta 145 instrumentos), menos retraso, reinicio automático del sonido y partituras con compases más espaciados.",
+    "0.13.3 – 0.13.10" to "Búsqueda en varias webs a la vez, partituras desde MIDI mucho más legibles y mejoras en la digitación y en los acordes del ensayo.",
+    "0.13.0 – 0.13.2" to "Digitación automática.",
+    "0.12.x" to "El cursor del ensayo sigue tus pulsaciones, se pone rojo al fallar y botón «Progresar».",
+    "0.11.x" to "Ensayo guiado frase a frase, sombreado de los compases que ensayas y botón para quitar el cursor.",
+    "0.10.x" to "Ver tu PDF dentro de la app pasando páginas solo, música y metrónomo por el piano, descarga de MIDI + PDF a la vez, compases numerados desde 1 y seguir adelante al fallar.",
+    "0.9.x" to "Volumen, modo ensayo, metrónomo en el ensayo y detección de frases.",
+    "0.8.x" to "Navegador para buscar y descargar partituras en varias webs.",
+    "0.7.x" to "Escaneo de partituras con la cámara (retirado en la 0.13.3).",
+    "0.6.x" to "Cursos por trimestres como en el conservatorio, solo partituras reales y metrónomo.",
+    "0.2 – 0.5" to "Partitura en pantalla, cursor, fallos en color, repaso de lo superado, más contenido de 1.º y 2.º.",
+    "0.1" to "Primera versión: programa, evaluación por MIDI, modo diversión y varios usuarios.",
+)
+
+// ------------------------------------------------------------------ Ayuda
+@Composable
+fun HelpScreen(vm: MainViewModel) {
+    var tab by remember { mutableStateOf(0) }
+    val ctx = LocalContext.current
+    val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?" }
+    PScaffold(vm, "Ayuda") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("Qué puede hacer") })
+            FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("Novedades") })
+        }
+        if (tab == 0) {
+            Text("Toca un apartado para ver cómo se activa.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            for (t in HELP) {
+                var open by remember(t.title) { mutableStateOf(false) }
+                SectionCard(onClick = { open = !open }) {
+                    Text(t.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Navy)
+                    Text(t.what, style = MaterialTheme.typography.bodyMedium)
+                    if (open) Text("Cómo: " + t.how, style = MaterialTheme.typography.bodySmall, color = Color(0xFF37474F))
+                    else Text("Ver cómo activarlo ›", style = MaterialTheme.typography.bodySmall, color = Navy)
+                }
+            }
+        } else {
+            Text("Tienes instalada la versión $version.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            for ((v, txt) in CHANGES) SectionCard {
+                Text(v, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Navy)
+                Text(txt, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}

@@ -135,6 +135,11 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                         .onFailure { vm.toast = "No hay ninguna app para abrir PDF" }
                 }) { Text("Ver partitura (PDF)") }
             }
+            is PieceSource.Pop -> Text(when (src.spec.texture) {
+                com.pianopro.core.notation.PopTexture.ACORDES -> "Tú tocas el bajo con la izquierda y el acorde con la derecha" + (if (src.spec.songId != null || src.spec.melody != null) "; la app hace de banda y toca la melodía." else ".")
+                com.pianopro.core.notation.PopTexture.SOLO_MELODIA -> "Tú tocas la melodía con la derecha; la app hace de banda y toca los acordes."
+                com.pianopro.core.notation.PopTexture.MELODIA -> "Melodía con la derecha y acompañamiento con la izquierda."
+            } + " El cifrado va encima de la partitura.", style = MaterialTheme.typography.bodySmall)
             is PieceSource.Cancion -> Text("Arreglo generado por PianoPRO. Partitura abajo; en el rollo, amarillo = mano derecha y azul = mano izquierda.", style = MaterialTheme.typography.bodySmall)
             is PieceSource.Tecnica -> Text(
                 if (src.spec.type == com.pianopro.core.technique.TechniqueType.ESTUDIO) "Estudio de cinco dedos: la mano no se mueve, cada dedo se queda sobre su tecla (dedo 1 = pulgar sobre la primera nota de la posición en la derecha)."
@@ -583,7 +588,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
                 guideRound = true; guideOn = true; stageChanged = false
                 pr.start(plan, if (t.atTempo) com.pianopro.app.practice.PracticeMode.TEMPO else com.pianopro.app.practice.PracticeMode.WAIT,
-                    guideWithAccomp && twoHands && t.hand != HandSelection.BOTH, false, false, true, out, target, true)
+                    (score.backing.isNotEmpty() || (guideWithAccomp && twoHands && t.hand != HandSelection.BOTH)), false, false, true, out, target, true)
                 if (!pr.running) { guideRound = false; guideOn = false }
             }
             // Al acabar cada vuelta: el profesor la evalúa, decide el siguiente paso y, si sigue en el mismo, lanza otra vuelta.
@@ -752,6 +757,10 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                         Text("La app toca la ${if (hand == HandSelection.RIGHT) "mano izquierda" else "mano derecha"}", modifier = Modifier.weight(1f))
                         Switch(checked = accompany, onCheckedChange = { accompany = it })
                     }
+                    else if (score.backing.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("La app toca la banda (la melodía) mientras tú acompañas", modifier = Modifier.weight(1f))
+                        Switch(checked = accompany, onCheckedChange = { accompany = it })
+                    }
                     val phrases = remember(score) { com.pianopro.core.practice.PhraseFinder.find(score) }
                     if (phrases.size > 1) {
                         Text("Frases (las detecta la app)", fontWeight = FontWeight.Medium)
@@ -825,12 +834,12 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     fromBar = minBar; toBar = total
                     val plan = com.pianopro.core.practice.PracticePlan(score, hand, minBar, total)
                     val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
-                    pr.start(plan, mode, accompany && twoHands && hand != HandSelection.BOTH, loop, ramp, clicks, out, target, keepGoing)
+                    pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing)
                 }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("▶ Ensayar la obra completa", fontSize = 16.sp) }
                 Button(onClick = {
                     val plan = com.pianopro.core.practice.PracticePlan(score, hand, fromBar, toBar)
                     val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
-                    pr.start(plan, mode, accompany && twoHands && hand != HandSelection.BOTH, loop, ramp, clicks, out, target, keepGoing)
+                    pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing)
                 }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("▶ Ensayar compases $fromBar–$toBar", fontSize = 17.sp) }
             }
             if (session) {

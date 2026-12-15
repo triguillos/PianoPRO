@@ -33,7 +33,7 @@ fun MethodsScreen(vm: MainViewModel) {
         Text("Caminos para aprender a tu ritmo, sin exámenes ni cursos: elige uno y avanza lección a lección. " +
             "Puedes llevar varios a la vez y combinarlos con el programa de conservatorio. " +
             "Lo que superes en un sitio cuenta también en los demás.", style = MaterialTheme.typography.bodyMedium)
-        for (m in MethodsData.methods) {
+        for (m in MethodsData.visible) {
             val p = calc.methodProgress(m)
             val done = calc.completedLessons(m)
             SectionCard(onClick = { vm.go(Screen.MethodDetail(m.id)) }) {

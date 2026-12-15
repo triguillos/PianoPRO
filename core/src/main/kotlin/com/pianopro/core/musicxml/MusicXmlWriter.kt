@@ -121,7 +121,10 @@ object MusicXmlWriter {
         sb.append("""<?xml version="1.0" encoding="UTF-8"?>
 <score-partwise version="3.1"><work><work-title>${esc(score.title)}</work-title></work>
 <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">""")
+        val harmonyAt = score.chords.groupBy({ tk(it.beat) }, { it.text })
         bars.forEachIndexed { mi, bar ->
+            // Cifrado de este compás (posición dentro del compás -> acordes); se escribe delante de la nota que empieza ahí
+            val harm = harmonyAt.filterKeys { it >= bar.start && it < bar.end }.mapKeys { it.key - bar.start }.toMutableMap()
             sb.append("<measure number=\"${bar.number}\"${if (bar.implicit) " implicit=\"yes\"" else ""}>")
             if (mi > 0 && bar.number in newSystemAt) sb.append("<print new-system=\"yes\"/>")
             val clefChanges = staffNotes.indices.filter { si -> mi == 0 || clefsPerStaff[si][mi] != clefsPerStaff[si][mi - 1] }
@@ -154,7 +157,8 @@ object MusicXmlWriter {
                     writeUnits(sb, units, staff = si + 1, staves = staffNotes.size, voiceNo = vi + 1 + si * 4, fifths = fifths,
                         stem = if (!multi) null else if (vi == upper) "up" else "down",
                         fingerAbove = if (staffNotes.size == 2) si == 0 else staffNotes[si].firstOrNull()?.hand != Hand.LEFT,
-                        colors = colors, fingerOf = fingerOf, graceOf = graceOf, letterColors = letterColors)
+                        colors = colors, fingerOf = fingerOf, graceOf = graceOf, letterColors = letterColors,
+                        harmonies = if (vi == 0) harm else null)
                 }
             }
             if (mi == bars.lastIndex) sb.append("<barline location=\"right\"><bar-style>light-heavy</bar-style></barline>")
@@ -617,16 +621,32 @@ object MusicXmlWriter {
 
     // ---------------------------------------------------------------- escritura
 
+    /** Cifrado americano («C», «Am7», «F#sus4», «Bbmaj7»…) como elemento <harmony> de MusicXML. */
+    private fun harmonyXml(text: String): String? {
+        val m = Regex("^([A-G])([#b]?)(.*)$").find(text.trim()) ?: return null
+        val alter = when (m.groupValues[2]) { "#" -> "<root-alter>1</root-alter>"; "b" -> "<root-alter>-1</root-alter>"; else -> "" }
+        val suf = m.groupValues[3]
+        val kind = when (suf) {
+            "" -> "major"; "m" -> "minor"; "7" -> "dominant"; "maj7" -> "major-seventh"; "m7" -> "minor-seventh"
+            "sus2" -> "suspended-second"; "sus4" -> "suspended-fourth"; "dim" -> "diminished"; "dim7" -> "diminished-seventh"
+            "6" -> "major-sixth"; "m6" -> "minor-sixth"; "aug" -> "augmented"; "9" -> "dominant-ninth"
+            else -> "major"
+        }
+        return "<harmony><root><root-step>${m.groupValues[1]}</root-step>$alter</root><kind text=\"${esc(suf)}\">$kind</kind></harmony>"
+    }
+
     private fun writeUnits(
         sb: StringBuilder, units: List<Unit>, staff: Int, staves: Int, voiceNo: Int, fifths: Int, stem: String?,
         fingerAbove: Boolean, colors: Map<ScoreNote, String>, fingerOf: (ScoreNote) -> Int?,
         graceOf: Map<Chord, List<ScoreNote>> = emptyMap(), letterColors: List<String?>? = null,
+        harmonies: MutableMap<Int, List<String>>? = null,
     ) {
         // Color por nombre de nota (solo la cabeza; la plica sigue negra)
         fun letterColor(p: Int): String? = letterColors?.getOrNull(LETTERS.indexOf(spell(p, fifths).first))
         val staffTag = if (staves > 1) "<staff>$staff</staff>" else ""
         val tm = "<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>"
         for ((ui, u) in units.withIndex()) {
+            harmonies?.remove(u.pos)?.forEach { h -> harmonyXml(h)?.let { sb.append(it) } }
             if (u.forward) { sb.append("<forward><duration>${u.dur}</duration><voice>$voiceNo</voice>$staffTag</forward>"); continue }
             val type = typeOf(u)
             val typeXml = when {

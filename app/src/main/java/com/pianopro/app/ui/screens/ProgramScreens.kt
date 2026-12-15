@@ -79,6 +79,21 @@ fun HomeScreen(vm: MainViewModel) {
             Button(onClick = { vm.go(Screen.Fun) }, modifier = Modifier.weight(1f)) { Text("Modo diversión") }
         }
         Button(onClick = { vm.go(Screen.Methods) }, modifier = Modifier.fillMaxWidth()) { Text("Métodos de enseñanza") }
+        // Cursos por unidades (Piano moderno): progreso y sesión de hoy
+        for (c in com.pianopro.core.curriculum.UnitCourses.all) {
+            val p = calc.unitCourseProgress(c)
+            val started = calc.unitCourseStarted(c)
+            SectionCard(onClick = { vm.go(Screen.UnitCourseS(c.id)) }, container = if (started) MaterialTheme.colorScheme.secondaryContainer else Color.White) {
+                Label(if (started) "Tu curso" else "Curso nuevo")
+                Text(c.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
+                Text(c.subtitle, style = MaterialTheme.typography.bodySmall)
+                if (started) {
+                    Progress(p)
+                    Text("${(p * 100).toInt()} % · ${calc.completedUnits(c)} de ${c.units.size} unidades", style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = { vm.go(Screen.SessionS(c.id)) }) { Text("Sesión de hoy (${c.dailyMinutes} min)") }
+                }
+            }
+        }
         // Métodos empezados: su barra de progreso y un acceso directo
         for (m in MethodsData.methods.filter { calc.methodStarted(it) }) {
             val p = calc.methodProgress(m)

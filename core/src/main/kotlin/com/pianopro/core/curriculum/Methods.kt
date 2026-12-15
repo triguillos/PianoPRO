@@ -195,6 +195,9 @@ object MethodsData {
     /** Lista de métodos, en el orden en que aparecen en la pestaña. */
     val methods: List<TeachingMethod> = listOf(canciones, clasico, bartok)
 
+    /** Métodos que se ofrecen en la pestaña: «Piano fácil con canciones» lo sustituye el curso «Piano moderno» (sigue aquí para no perder el progreso de quien lo empezó). */
+    val visible: List<TeachingMethod> get() = methods.filter { it.id != "met-canciones" }
+
     val allLessons: List<Step> get() = methods.flatMap { it.lessons }
 
     fun method(id: String): TeachingMethod = methods.first { it.id == id }

@@ -135,7 +135,7 @@ class ProgressCalculator(private val user: UserProfile) {
     fun itemState(item: Item, step: Step): ItemState {
         val recs = user.history.filter { it.itemId == item.id }
         // En los métodos de enseñanza, una pieza superada en cualquier sitio (programa u otro método) cuenta también aquí
-        val passed = if (MethodsData.isMethodItem(item.id)) {
+        val passed = if (MethodsData.isMethodItem(item.id) || com.pianopro.core.curriculum.UnitCourses.isUnitItem(item.id)) {
             val ids = item.options.map { it.id }.toSet()
             user.history.filter { it.superado && it.pieceId in ids }.map { it.pieceId }.toSet()
         } else recs.filter { it.superado }.map { it.pieceId }.toSet()
@@ -168,6 +168,25 @@ class ProgressCalculator(private val user: UserProfile) {
             return l to it.item
         }
         return null
+    }
+
+    // ---------------- cursos por unidades (Piano moderno, Escuela)
+    fun unitCourseProgress(c: com.pianopro.core.curriculum.UnitCourse): Double =
+        c.units.let { us -> if (us.isEmpty()) 0.0 else us.sumOf { stepState(it.step).progress } / us.size }
+
+    fun completedUnits(c: com.pianopro.core.curriculum.UnitCourse): Int = c.units.count { stepState(it.step).done }
+
+    fun unitCourseStarted(c: com.pianopro.core.curriculum.UnitCourse): Boolean = user.history.any { it.itemId.startsWith(c.id + "-p") }
+
+    /** Unidad en curso: la primera sin terminar (null si el curso está terminado). */
+    fun currentUnit(c: com.pianopro.core.curriculum.UnitCourse): com.pianopro.core.curriculum.StudyUnit? =
+        c.units.firstOrNull { !stepState(it.step).done }
+
+    /** Siguiente elemento del curso: el primero sin completar de la unidad en curso. */
+    fun unitCourseNext(c: com.pianopro.core.curriculum.UnitCourse): Pair<Step, Item>? {
+        val u = currentUnit(c) ?: return null
+        val it = stepState(u.step).items.firstOrNull { !it.done && !it.item.optional } ?: return null
+        return u.step to it.item
     }
 
     /** Nivel aproximado: primer trimestre no completado del programa. */

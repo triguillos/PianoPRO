@@ -41,6 +41,9 @@ sealed class PieceSource {
     /** Ejercicio técnico generado. */
     @Serializable @SerialName("tecnica")
     data class Tecnica(val spec: TechniqueSpec) : PieceSource()
+    /** Pieza del curso «Piano moderno»: acompañamiento de un cifrado generado en un estilo (ver PopArranger). */
+    @Serializable @SerialName("pop")
+    data class Pop(val spec: com.pianopro.core.notation.PopSpec) : PieceSource()
     /** Pieza importada por el alumno (modo diversión). */
     @Serializable @SerialName("importada")
     data class Importada(val fileName: String, val pdfUri: String? = null) : PieceSource()
@@ -68,6 +71,7 @@ enum class ItemKind(val etiqueta: String) {
     MODERNA("Obra moderna"),
     ESPANOLA("Obra española"),
     REPASO("Repaso de fin de curso"),
+    ACORDES("Ejercicio de acordes"),
 }
 
 /**

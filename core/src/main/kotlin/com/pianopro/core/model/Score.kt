@@ -34,6 +34,9 @@ data class MeterChange(val beat: Double, val num: Int, val den: Int) {
     val lengthBeats: Double get() = num * 4.0 / den
 }
 
+/** Cifrado (nombre de acorde, p. ej. «Am7») que se escribe encima de la partitura a partir de [beat]. */
+data class ChordSymbol(val beat: Double, val text: String)
+
 /** Cambio de tempo: a partir de [beat], [bpm] negras por minuto. */
 data class TempoChange(val beat: Double, val bpm: Double)
 
@@ -54,6 +57,13 @@ data class Score(
     val minor: Boolean = false,
     /** Cambios de compás posteriores al inicial (vacío si el compás no cambia). */
     val meters: List<MeterChange> = emptyList(),
+    /** Cifrado americano que se escribe encima (canciones con acordes). */
+    val chords: List<ChordSymbol> = emptyList(),
+    /**
+     * «Banda»: notas que toca la app mientras el alumno toca (p. ej. la melodía cuando él acompaña con acordes).
+     * No se dibujan ni se evalúan.
+     */
+    val backing: List<ScoreNote> = emptyList(),
 ) {
     /** Longitud de un compás en negras. */
     val measureLengthBeats: Double get() = beatsPerMeasureNum * 4.0 / beatUnit
@@ -144,7 +154,10 @@ data class Score(
         val ms = meters.sortedBy { it.beat }
         val startMeter = ms.lastOrNull { it.beat <= from + 1e-6 }
         val innerMeters = ms.filter { it.beat > from + 1e-6 && it.beat < to - 1e-6 }.map { it.copy(beat = it.beat - from) }
-        return copy(notes = ns, tempos = listOf(TempoChange(0.0, startBpm)) + inner, pedal = ped, pickupBeats = 0.0,
+        val bk = backing.filter { it.startBeat >= from - 1e-6 && it.startBeat < to - 1e-6 }
+            .map { it.copy(startBeat = it.startBeat - from, durationBeats = minOf(it.durationBeats, to - it.startBeat)) }
+        val chs = chords.filter { it.beat >= from - 1e-6 && it.beat < to - 1e-6 }.map { it.copy(beat = it.beat - from) }
+        return copy(notes = ns, backing = bk, chords = chs, tempos = listOf(TempoChange(0.0, startBpm)) + inner, pedal = ped, pickupBeats = 0.0,
             beatsPerMeasureNum = startMeter?.num ?: beatsPerMeasureNum, beatUnit = startMeter?.den ?: beatUnit, meters = innerMeters)
     }
 

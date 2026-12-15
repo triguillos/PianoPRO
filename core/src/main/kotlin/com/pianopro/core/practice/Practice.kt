@@ -32,9 +32,9 @@ class PracticePlan(val score: Score, val practiced: HandSelection, fromBar: Int,
         .toSortedMap().values
         .map { g -> PracticeStep(g.first().startBeat, g.map { it.pitch }.toSet(), maxOf(1, score.measureOf(g.first().startBeat))) }
 
-    /** Notas de la otra mano (las toca la app). Vacío si se ensayan las dos manos. */
-    val accompaniment: List<ScoreNote> = if (practiced == HandSelection.BOTH) emptyList()
-        else score.notes.filter { !practiced.includes(it.hand) && inRange(it) }.sortedBy { it.startBeat }
+    /** Notas de la otra mano y de la «banda» de la partitura (las toca la app). Sin banda, vacío si se ensayan las dos manos. */
+    val accompaniment: List<ScoreNote> = ((if (practiced == HandSelection.BOTH) emptyList()
+        else score.notes.filter { !practiced.includes(it.hand) && inRange(it) }) + score.backing.filter { inRange(it) }).sortedBy { it.startBeat }
 
     val expectedNotes: Int get() = steps.sumOf { it.pitches.size }
 }

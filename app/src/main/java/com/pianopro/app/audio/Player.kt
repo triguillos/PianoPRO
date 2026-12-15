@@ -30,7 +30,7 @@ class Player(private val synth: Synth, private val midi: MidiController) {
     fun play(scope: CoroutineScope, key: String, score: Score, out: Output, speed: Double, hands: HandSelection = HandSelection.BOTH): Job {
         stop()
         output = out
-        val s = score.filterHands(hands)
+        val s = score.filterHands(hands).let { f -> if (f.backing.isEmpty()) f else f.copy(notes = f.notes + f.backing) }
         val evs = ArrayList<Ev>()
         val first = s.notes.minOfOrNull { it.startBeat } ?: 0.0
         val offset = s.beatToMs(first, speed)

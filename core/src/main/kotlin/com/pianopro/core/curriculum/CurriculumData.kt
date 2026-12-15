@@ -292,7 +292,7 @@ object CurriculumData {
         (1..6).map { placeholder(Course.ETAPA_PROFESIONALES, it, "ep") }
 
     /** Trimestres del programa y lecciones de los métodos de enseñanza (para buscar elementos y piezas por id). */
-    val allSteps: List<Step> get() = courses.flatMap { it.steps } + MethodsData.allLessons
+    val allSteps: List<Step> get() = courses.flatMap { it.steps } + MethodsData.allLessons + UnitCourses.allSteps
 
     fun course(id: String) = courses.first { it.id == id }
     fun step(id: String) = allSteps.first { it.id == id }

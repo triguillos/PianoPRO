@@ -91,6 +91,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.13.56" to "Nuevo curso «Piano moderno»: 5 niveles y 20 unidades para tocar canciones con acordes y cifrado americano, pensado para adultos con poco tiempo. Cada unidad tiene su clase (qué vas a aprender y cómo estudiarlo), ejercicios de acordes y canciones; la app hace de banda (toca la melodía mientras acompañas, o los acordes mientras tocas la melodía), el cifrado aparece encima de la partitura y hay una sesión diaria de unos 20 minutos con repaso espaciado. Estilos: bloques, pop, balada con pedal, rock, blues de 12 compases, vals y arpegio. Sustituye a «Piano fácil con canciones».",
     "0.13.55" to "Botón «Profesor» en Formación y Diversión: analiza la obra (dificultad y técnica, contexto e interpretación, tonalidad, acordes y cadencias, frases y repeticiones, ritmo y textura, escalas y arpegios con su ejercicio, puntos clave y críticos, tus fallos) y propone un plan de estudio con tempos, con botones para practicar cada pasaje.",
     "0.13.54" to "Digitación revisada obra a obra: terceras y acordes con los dedos naturales (2-4, 1-3, 1-3-5), la mano se recoloca tras notas largas en vez de forzar estiramientos o repetir dedo, las notas repetidas mantienen el dedo y menos pulgar en tecla negra dentro de acordes.",
     "0.13.53" to "Digitación más natural: tras un acorde, una nota repetida ya no cambia de dedo de forma rara; solo se recoloca la mano al llegar a un acorde distinto.",

@@ -24,6 +24,7 @@ class ScoreRepository(private val ctx: Context) {
         val s = when (val src = piece.source) {
             is PieceSource.Cancion -> SongBook.build(src.songId, src.arrangement, src.transpose)
             is PieceSource.Tecnica -> TechniqueGenerator.build(src.spec)
+            is PieceSource.Pop -> com.pianopro.core.notation.PopArranger.build(src.spec, piece.title)
             is PieceSource.Mutopia -> {
                 val f = File(cacheDir, "${src.id}.mid")
                 if (!f.exists() || f.length() < 20) download(src.midUrl, f)

@@ -59,6 +59,10 @@ sealed class Screen {
     object Methods : Screen()
     object Help : Screen()
     data class MethodDetail(val methodId: String) : Screen()
+    /** Curso por unidades (Piano moderno, Escuela), una unidad y la sesión de hoy. */
+    data class UnitCourseS(val courseId: String) : Screen()
+    data class UnitS(val stepId: String) : Screen()
+    data class SessionS(val courseId: String) : Screen()
 }
 
 /** Estado de la grabación para evaluar. */
@@ -194,6 +198,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         followBeat = null   // el cursor aparece con tu primera nota y marca lo último que has tocado
         t0Nanos = 0L
         rec = RecState.Waiting
+        startBand(score)
         val l: (MidiIn) -> Unit = { ev ->
             if (t0Nanos == 0L && ev is MidiIn.NoteOn) t0Nanos = ev.timeNanos
             if (t0Nanos != 0L) {
@@ -228,6 +233,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /**
+     * «Banda»: si la partitura la trae (p. ej. la melodía mientras el alumno acompaña con acordes), la app cuenta un compás
+     * con cuatro golpes suaves y la toca a tempo para que el alumno toque con ella.
+     */
+    private var bandOn = false
+    private fun startBand(score: Score) {
+        if (score.backing.isEmpty()) return
+        val bar = score.measureLengthBeats
+        val beats = score.beatsPerMeasureNum
+        val step = bar / beats
+        val count = (0 until beats).map { com.pianopro.core.model.ScoreNote(if (it == 0) 96 else 91, it * step, 0.15, 70) }
+        val band = score.backing.map { it.copy(startBeat = it.startBeat + bar) }
+        val s = score.copy(notes = count + band, backing = emptyList())
+        val out = if (output == Output.PIANO && midi.canSend.value) Output.PIANO else Output.ALTAVOZ
+        bandOn = true
+        player.play(viewModelScope, REC_KEY, s, out, 1.0)
+    }
+    private fun stopBand() { if (bandOn) { bandOn = false; player.stop() } }
 
     fun finishRecording() {
         val r = recorder ?: return
@@ -311,6 +335,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun stopRecording(cancel: Boolean) {
+        stopBand()
         followBeat = null; follower = null
         watchJob?.cancel(); watchJob = null
         listener?.let { midi.removeListener(it) }; listener = null
@@ -321,7 +346,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun nextRecommendation(itemId: String? = null): Pair<String, Screen>? {
         val calc = calculator() ?: return null
         val method = itemId?.let { com.pianopro.core.curriculum.MethodsData.methodOfItem(it) }
-        val (step, item) = (if (method != null) calc.methodNext(method) else calc.nextItem()) ?: return null
+        val unitCourse = itemId?.let { com.pianopro.core.curriculum.UnitCourses.courseOfItem(it) }
+        val (step, item) = (when {
+            unitCourse != null -> calc.unitCourseNext(unitCourse)
+            method != null -> calc.methodNext(method)
+            else -> calc.nextItem()
+        }) ?: return null
         return "${step.title}: ${item.title}" to itemScreen(item)
     }
 

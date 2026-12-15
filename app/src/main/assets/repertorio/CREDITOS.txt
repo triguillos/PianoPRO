@@ -3,10 +3,6 @@ Repertorio incluido en PianoPRO
 Fuente: PDMX (Public Domain MusicXML), Long et al., 2024, Zenodo 10.5281/zenodo.15571083, licencia CC BY 4.0.
 Cada partitura es una transcripción de MuseScore publicada como dominio público o CC0.
 
-bartok-mk-unisono.mid  <-  Six Unison Melodies  (cc-zero; ./data/2/17/QmceQ6WiBd5AFuLkhCut6DeBM8idNzAW6ZsYymtDXbgNeH.json)
-bartok-mk-puntillo.mid  <-  Dotted Notes  (cc-zero; ./data/16/25/QmYir4UrBiXZtPmJiEw6CxGEpMKqtTm2zH9TobRN7rMgdU.json)
-bartok-mk-terceras.mid  <-  Thirds against a Single Voice  (cc-zero; ./data/17/30/QmZLbRpKaUSbBbxHDkRB21uZKxMda6hNv1DPk5cJvCvwGX.json)
-bartok-mk-gaitas.mid  <-  Duet for Pipes  (cc-zero; ./data/11/24/QmTHmBK1QspdMrVDfhFPjn6NTTt9t6yzJt91UhEV5yJTXM.json)
 czerny-recreacion-1.mid  <-  Czerny 100 Progressive Recreations No 1  (cc-zero; ./data/8/13/QmQcJu4RamxNqFo6aPnvg5cjvwtb9cnpphWjqHx1moCfaC.json)
 czerny-recreacion-2.mid  <-  Czerny 100 Progressive Recreations No 2  (cc-zero; ./data/3/16/QmdD7gkFEvdZBMkV9ooyPULRXVgr2pp1R5fTdyKLpKsM7W.json)
 czerny-recreacion-3.mid  <-  100 Progressive Recreations No 3  (cc-zero; ./data/7/5/QmP6mzoeTj9T8qXhhg1sQ8BZvxUpHmKWjNbR2dx2YmkAWG.json)
@@ -72,11 +68,6 @@ gurlitt-82-b.mid  <-  aus der Sammlung Op.82.  (cc-zero; ./data/6/21/QmNgyL9ZcLd
 gurlitt-sonatina.mid  <-  Sonatina, C. Gurlitt  (cc-zero; ./data/13/29/QmVK4gcjHfrLd24KVX82mzzNM9ACraY2rgb5QewMDRRurt.json)
 gurlitt-lied-meer.mid  <-  Lied vom Meer  (publicdomain; ./data/10/53/QmSX9cLKhDwR24SV9oDgVpGmFwFQfutZEs9PJMe6EiHVQF.json)
 gurlitt-nordische.mid  <-  Nordische Klänge  (cc-zero; ./data/3/22/QmdGRy3xe1gBRRGasFRdPvfHk7W6RF7oC3EW2asEDdPvLw.json)
-bartok-mk-danza34.mid  <-  Dance in 3/4 Time (Mikrokosmos Sz.107)  (cc-zero; ./data/1/27/QmbJ3fuHVipGSiySV96UVr17qYXXonkfsMy5YJPTdMtU45.json)
-bartok-mk-variaciones.mid  <-  Variations (Mikrokosmos Sz.107)  (cc-zero; ./data/1/45/QmbT8yuVpizRVix7W3CLgcgQVjbCrsUSe1n8Resm6zPydc.json)
-bartok-mk-intermezzo.mid  <-  Intermezzo (Mikrokosmos Sz.107)  (cc-zero; ./data/3/34/QmdNM1U8JDgVfMT2Tko5a7SK5SH9AtVZR8RY5Hnp1wGVMR.json)
-bartok-mk-sincopa.mid  <-  Syncopation (1) (Mikrokosmos Sz.107)  (cc-zero; ./data/6/21/QmNgwJXvh8TrwwSWiwE1ATTk2wCUy92vL6Ft377U3AUuV1.json) [la pista de percusión no se usa]
-bartok-mk-cromatica.mid  <-  Chromatic Invention (1) (Mikrokosmos Sz.107)  (cc-zero; ./data/15/40/QmXrdyU5yR3G9JWKnsBpDxvBjQLHLcn9hEtPJMiEdmW7zo.json)
 telemann-gavota.mid  <-  "Gavota", G. P. Telemann  (cc-zero; ./data/13/34/QmVNTZdNyUZvgsJ6WVWezZKDSFMVMk7zyLQqLM4cf9Dpzy.json)
 handel-gavota-sol.mid  <-  Gavotte, G. F. Händel, Sol mayor  (publicdomain; ./data/11/55/QmTYN4oA4ao4nLeZwBkmMNgKzosX5hN8NbeTFWgT8BroBb.json)
 beethoven-escocesa.mid  <-  Ecossaise, Beethoven, Sol mayor (WoO 23)  (publicdomain; ./data/14/53/QmWXDUoiLfghByR3qqFuwHqBAd7jhYCAM55sC4RApE434e.json)

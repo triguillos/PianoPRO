@@ -168,39 +168,28 @@ object MethodsData {
     }
 
     // ------------------------------------------------------------------ 3. Bartók
-    private const val MK = "B. Bartók (Mikrokosmos)"
-    private const val MKS = "Mikrokosmos Bartók"
     private val bartok = method(
         "met-bartok", "Bartók para empezar",
-        "Mikrokosmos y Para niños",
-        "Bartók escribió el Mikrokosmos para enseñar a su hijo: empieza con las dos manos tocando la misma melodía y " +
-            "va soltándolas poco a poco. Se completa con canciones populares húngaras y eslovacas de «Para niños».",
+        "Para niños y 10 piezas fáciles",
+        "Canciones populares húngaras y eslovacas que Bartók armonizó para los niños, de las más sencillas " +
+            "a danzas más vivas, y para terminar la Danza de los mozos eslovacos.",
         "Para quien quiere un camino moderno y con sonidos distintos a los clásicos.",
         "Transcripciones CC0 del conjunto PDMX (Bartók es de dominio público en España desde 2016).",
     ) {
         val cd = CurriculumData
-        lesson("Melodías al unísono",
-            "Las dos manos tocan la misma melodía a una octava de distancia, sin mover la posición.",
-            tecnica(TechniqueType.CINCO_DEDOS, "C", TechniqueHands.MJ, 60.0),
-            choose(ItemKind.MODERNA, "Melodías al unísono", cd.mkMelodias.map { cd.lento(it, 72.0) }, 3))
-        lesson("Las manos se separan",
-            "Cada mano empieza a hacer algo distinto: puntillos, terceras, síncopas.",
-            choose(ItemKind.MODERNA, "Mikrokosmos", listOf(
-                cd.mkPuntillo, cd.mkTerceras, cd.mkGaitas,
-                rep("bartok-mk-sincopa", "Síncopa", MK, MKS, 88.0),
-                rep("bartok-mk-danza34", "Danza en 3/4", MK, MKS, 112.0)), 3))
         lesson("Para niños (I)",
             "Canciones populares húngaras armonizadas por Bartók, de las más sencillas.",
+            tecnica(TechniqueType.CINCO_DEDOS, "C", TechniqueHands.MJ, 60.0),
             choose(ItemKind.MODERNA, "Para niños", listOf(cd.bfc1, cd.bfc2, cd.bfc9, cd.bfc26, cd.bfc17), 2))
-        lesson("Mikrokosmos: más independencia",
-            "Piezas un poco más largas, con más movimiento y algún cromatismo.",
-            choose(ItemKind.MODERNA, "Mikrokosmos", listOf(
-                rep("bartok-mk-intermezzo", "Intermezzo", MK, MKS, 100.0),
-                rep("bartok-mk-variaciones", "Variaciones", MK, MKS, 96.0),
-                rep("bartok-mk-cromatica", "Invención cromática", MK, MKS, 66.0)), 2))
         lesson("Para niños (II)",
-            "Para terminar, danzas y canciones más vivas.",
-            choose(ItemKind.MODERNA, "Para niños", listOf(cd.bfc10, cd.bfc11, cd.bfc15, cd.bfc19, cd.bfc22, cd.bfc8, cd.bfc23), 2))
+            "Danzas y canciones más vivas.",
+            choose(ItemKind.MODERNA, "Para niños", listOf(cd.bfc10, cd.bfc11, cd.bfc15, cd.bfc19, cd.bfc22), 2))
+        lesson("Para niños (III)",
+            "Piezas algo más largas, con más movimiento en las dos manos.",
+            choose(ItemKind.MODERNA, "Para niños", listOf(cd.bfc8, cd.bfc23, cd.bfc4, cd.bfc18, cd.bfc27), 2))
+        lesson("Danza eslovaca",
+            "Para terminar, una de las «10 piezas fáciles».",
+            choose(ItemKind.MODERNA, "Danza eslovaca", listOf(cd.bartokEslovaca), 1))
     }
 
     /** Lista de métodos, en el orden en que aparecen en la pestaña. */

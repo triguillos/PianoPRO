@@ -29,7 +29,6 @@ object CurriculumData {
     private const val CZERNY = "C. Czerny"
     private const val BURG = "J. F. F. Burgmüller"
     private const val SCHU = "R. Schumann"
-    private const val MK = "B. Bartók (Mikrokosmos)"
 
     val czerny821 = (1..10).map { n ->
         val id = listOf(2060, 2061, 2062, 2063, 2066, 2067, 2068, 2069, 2072, 2073)[n - 1]
@@ -117,12 +116,10 @@ object CurriculumData {
     internal fun rep(file: String, title: String, composer: String, imslp: String, tempo: Double, note: String? = null, from: Double? = null, to: Double? = null, idSuffix: String = "") =
         Piece("rep-$file$idSuffix", title, composer, PieceSource.Repertorio("$file.mid", imslp, from, to), tempo, note)
 
-    val mkPuntillo = rep("bartok-mk-puntillo", "Notas con puntillo", "B. Bartók (Mikrokosmos)", "Mikrokosmos Bartók", 100.0)
-    val mkTerceras = rep("bartok-mk-terceras", "Terceras contra una sola voz", "B. Bartók (Mikrokosmos)", "Mikrokosmos Bartók", 96.0)
-    val mkGaitas = rep("bartok-mk-gaitas", "Dúo para gaitas", "B. Bartók (Mikrokosmos)", "Mikrokosmos Bartók", 72.0)
     val czRec1 = rep("czerny-recreacion-1", "Recreación progresiva n.º 1", "C. Czerny (100 recreaciones progresivas)", "Czerny 100 progressive", 100.0)
     val czRec2 = rep("czerny-recreacion-2", "Recreación progresiva n.º 2", "C. Czerny (100 recreaciones progresivas)", "Czerny 100 progressive", 100.0)
     val czRec3 = rep("czerny-recreacion-3", "Recreación progresiva n.º 3", "C. Czerny (100 recreaciones progresivas)", "Czerny 100 progressive", 100.0)
+    val gurlittSonatina = rep("gurlitt-sonatina", "Pequeña sonatina", "C. Gurlitt", "Gurlitt", 100.0)
     val beyer38 = rep("beyer-38", "Ejercicio n.º 38 (Escuela preparatoria Op. 101)", "F. Beyer", "Beyer Vorschule Op.101", 100.0)
     val cz139n1 = rep("czerny-139-1", "Estudio progresivo n.º 1, Op. 139", "C. Czerny", "Czerny Op.139", 100.0)
     val cz139n2 = rep("czerny-139-2", "Estudio progresivo n.º 2, Op. 139", "C. Czerny", "Czerny Op.139", 100.0)
@@ -175,13 +172,6 @@ object CurriculumData {
     val spindlerCanc = rep("spindler-cancion", "Canción sin palabras", "F. Spindler", "Spindler", 90.0)
     val gurlittSueno = rep("gurlitt-traumerei", "Ensueño (Träumerei)", "C. Gurlitt", "Gurlitt", 100.0)
 
-    /** Mikrokosmos: las melodías al unísono vienen en un solo fichero; se separan por fragmentos. */
-    private val unisonoCortes = listOf(0.0, 36.0, 72.0, 108.0, 160.0, 196.0, 252.0, 400.0)
-    val mkMelodias = (1..7).map { k ->
-        rep("bartok-mk-unisono", "Melodía al unísono ($k de 7)", MK, "Mikrokosmos Bartók", 96.0,
-            "Las dos manos tocan la misma melodía a una octava de distancia, sin mover la posición.", unisonoCortes[k - 1], unisonoCortes[k], "-$k")
-    }
-
     // Beyer, Escuela preparatoria Op. 101: los primeros números son para la mano derecha sola
     // (la otra línea del fichero es el acompañamiento del profesor, que no se usa).
     private fun beyerMD(n: Int, file: String) = rep(file, "Ejercicio n.º $n (Escuela preparatoria Op. 101)", "F. Beyer", "Beyer Vorschule Op.101", 66.0,
@@ -220,24 +210,23 @@ object CurriculumData {
     // ------------------------------------------------------------------ 1.º curso (EB)
     // Programaciones oficiales de 1.º de Enseñanzas Básicas (p. ej. CPM de Getafe, Guadalajara, Montoro):
     // curso dividido en tres trimestres, con técnica (posiciones fijas, escala de Do, acordes), estudios
-    // (Czerny, Beyer, Duvernoy, Lemoine) y obras (Mikrokosmos y Para niños de Bartók, Cuadernos de los Mozart...).
+    // (Czerny, Beyer, Duvernoy, Lemoine) y obras (Para niños de Bartók, Cuadernos de los Mozart...).
     private val c1 = "eb1"
     private val curso1 = Course(c1, Course.ETAPA_BASICAS, 1, true, listOf(
-        Step(c1, 1, "1.er trimestre", "De los ejercicios de cinco dedos a las primeras obras, poco a poco: primero piezas reales con la mano derecha sola, luego con la izquierda, después las dos manos tocando lo mismo y al final melodía con acompañamiento. Nunca hay que mover la mano.", listOf(
+        Step(c1, 1, "1.er trimestre", "De los ejercicios de cinco dedos a las primeras obras, poco a poco: primero piezas reales con la mano derecha sola, luego con la izquierda y al final las dos manos juntas: melodía con acompañamiento. Nunca hay que mover la mano.", listOf(
             tec(c1, 1, 1, CINCO_DEDOS, "C", MD, tempo = 60.0),
-            slot(c1, 1, 1, ItemKind.METODO, listOf(beyer8, beyer9, beyer10, mano(mkMelodias[0], "R", 60.0), mano(mkMelodias[1], "R", 60.0), mano(czRec1, "R", 72.0), mano(czRec2, "R", 72.0)), 4, "Paso 1 · Mano derecha sola"),
+            slot(c1, 1, 1, ItemKind.METODO, listOf(beyer8, beyer9, beyer10, mano(czRec1, "R", 72.0), mano(czRec2, "R", 72.0), mano(beyer38, "R", 72.0)), 4, "Paso 1 · Mano derecha sola"),
             tec(c1, 1, 2, CINCO_DEDOS, "C", MI, tempo = 60.0),
-            slot(c1, 1, 2, ItemKind.METODO, listOf(mano(mkMelodias[0], "L", 60.0), mano(mkMelodias[1], "L", 60.0), mano(mkMelodias[2], "L", 60.0), mano(czRec1, "L", 72.0), mano(czRec2, "L", 72.0), mano(beyer38, "L", 72.0)), 3, "Paso 2 · Mano izquierda sola"),
+            slot(c1, 1, 2, ItemKind.METODO, listOf(mano(czRec1, "L", 72.0), mano(czRec2, "L", 72.0), mano(beyer38, "L", 72.0), mano(gurlittSonatina, "L", 72.0)), 3, "Paso 2 · Mano izquierda sola"),
             tec(c1, 1, 3, CINCO_DEDOS, "C", MJ, tempo = 60.0),
-            slot(c1, 1, 3, ItemKind.MODERNA, mkMelodias.map { lento(it, 72.0) }, 3, "Paso 3 · Las dos manos tocan lo mismo (Mikrokosmos)"),
-            slot(c1, 1, 4, ItemKind.ESTUDIO, listOf(lento(czRec1, 84.0), lento(czRec2, 84.0), lento(beyer38, 84.0), mkPuntillo), 2, "Paso 4 · Melodía y acompañamiento"),
+            slot(c1, 1, 4, ItemKind.ESTUDIO, listOf(lento(czRec1, 84.0), lento(czRec2, 84.0), lento(beyer38, 84.0), gurlittSonatina), 2, "Paso 3 · Las dos manos: melodía y acompañamiento"),
         )),
         Step(c1, 2, "2.º trimestre", "Cambios de posición, primeras extensiones y paso del pulgar. Escala de Do y posición de Sol. Primeras danzas.", listOf(
             tec(c1, 2, 1, CINCO_DEDOS, "G", MD, tempo = 76.0),
             tec(c1, 2, 2, CINCO_DEDOS, "G", MI, tempo = 76.0),
             tec(c1, 2, 3, ESCALA, "C", MD, tempo = 72.0),
             tec(c1, 2, 4, ESCALA, "C", MI, tempo = 72.0),
-            slot(c1, 2, 1, ItemKind.ESTUDIO, listOf(czRec3, cz139n2, cz139n1, mkTerceras, mkGaitas), 3, "Estudios"),
+            slot(c1, 2, 1, ItemKind.ESTUDIO, listOf(czRec3, cz139n2, cz139n1), 2, "Estudios"),
             slot(c1, 2, 2, ItemKind.CLASICA, listOf(lmBurlesca, diabLandler, streabbogVals, mozartKV2), 2, "Obras clásicas y danzas"),
             slot(c1, 2, 3, ItemKind.MODERNA, listOf(bfc1, bfc26, bfc9), 1, "Obra moderna"),
         )),

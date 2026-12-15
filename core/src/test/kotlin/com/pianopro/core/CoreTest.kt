@@ -311,7 +311,7 @@ class CurriculumTest {
 class RenderSamples {
     @Test fun samples() {
         val dir = java.io.File("../app/src/main/assets/repertorio")
-        for (f in listOf("bach-anh122", "bartok-mk-puntillo", "czerny-recreacion-1", "duvernoy-176-02"))
+        for (f in listOf("bach-anh122", "bartok-pn-01", "czerny-recreacion-1", "duvernoy-176-02"))
             java.io.File("/tmp/s_$f.musicxml").writeText(com.pianopro.core.musicxml.MusicXmlWriter.write(MidiFileReader.read(java.io.File(dir, "$f.mid").readBytes(), f)))
     }
 }

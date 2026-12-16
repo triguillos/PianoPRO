@@ -76,7 +76,10 @@ object PdmxCatalog {
         entries?.let { return it }
         // El índice (títulos y autores, ≈1 MB) va dentro de la app; las partituras se descargan al elegirlas.
         val list = ArrayList<Entry>(33000)
-        GZIPInputStream(ctx.assets.open("catalogo-pdmx/catalogo.tsv.gz")).bufferedReader(Charsets.UTF_8).useLines { lines ->
+        // Al compilar, Android descomprime los .gz de assets y les quita la extensión: se acepta cualquiera de las dos formas.
+        val input = runCatching { ctx.assets.open("catalogo-pdmx/catalogo.tsv") }.getOrNull()
+            ?: GZIPInputStream(ctx.assets.open("catalogo-pdmx/catalogo.tsv.gz"))
+        input.bufferedReader(Charsets.UTF_8).useLines { lines ->
             for (line in lines.drop(1)) {
                 val c = line.split('\t')
                 if (c.size < 10) continue
@@ -127,7 +130,8 @@ object PdmxCatalog {
         error("la partitura no está en el catálogo")
     }
 
-    private fun level(d: Int) = when (d) { 0 -> "muy fácil"; 1 -> "fácil"; 2 -> "media"; else -> "difícil" }
+    /** Nivel que puso quien la subió a MuseScore (0 = sin indicar). */
+    private fun level(d: Int) = when (d) { 1 -> "fácil"; 2 -> "media"; 3 -> "difícil"; else -> null }
     private fun duration(s: Int) = if (s <= 0) null else "%d:%02d".format(s / 60, s % 60)
 }
 
@@ -194,7 +198,7 @@ private fun searchMutopia(q: String): List<FreeHit> {
         val instr = Regex("<td>(for [^<]*)</td>").find(chunk)?.groupValues?.get(1)?.let { unhtml(it) }.orEmpty()
         val piano = instr.contains("piano", ignoreCase = true)
         FreeHit("Mutopia", unhtml(title), listOf(by, instr).filter { it.isNotBlank() }.joinToString(" · "), piano,
-            "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=$id", (if (piano) 100.0 else 50.0) - i * 0.1)
+            "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=$id", (if (piano) 13.0 else 8.0) - i * 0.4)
     }
 }
 
@@ -223,7 +227,7 @@ private fun searchImslp(q: String): List<FreeHit> {
     return (0 until arr.length()).map { arr.getJSONObject(it) }.mapIndexed { i, o ->
         val title = o.optString("title")
         FreeHit("IMSLP", title, "Se abre en el navegador: elige el MIDI o el PDF en la ficha", false,
-            "https://imslp.org/wiki/" + android.net.Uri.encode(title.replace(' ', '_'), "_(),'"), 10.0 - i * 0.1)
+            "https://imslp.org/wiki/" + android.net.Uri.encode(title.replace(' ', '_'), "_(),'"), 9.0 - i * 0.4)
     }
 }
 

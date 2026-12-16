@@ -116,8 +116,13 @@ class MidiController(private val ctx: Context) {
     // ------------------------------------------------------------ envío
     fun send(bytes: ByteArray) { runCatching { inputPort?.send(bytes, 0, bytes.size) } }
     /** Momento en que la app mandó cada nota al piano, para no confundirla con algo tocado por el alumno si el piano la devuelve. */
-    private val sentAt = java.util.concurrent.ConcurrentHashMap<Int, Long>()
-    fun noteOn(pitch: Int, velocity: Int) { sentAt[pitch] = System.nanoTime(); send(byteArrayOf(0x90.toByte(), pitch.toByte(), velocity.coerceIn(1, 127).toByte())) }
+    /** Última nota que la app ha mandado al piano en cada tecla: cuándo y con qué fuerza (para reconocer su eco). */
+    private val sentAt = java.util.concurrent.ConcurrentHashMap<Int, Pair<Long, Int>>()
+    fun noteOn(pitch: Int, velocity: Int) {
+        val v = velocity.coerceIn(1, 127)
+        sentAt[pitch] = System.nanoTime() to v
+        send(byteArrayOf(0x90.toByte(), pitch.toByte(), v.toByte()))
+    }
     fun noteOff(pitch: Int) = send(byteArrayOf(0x80.toByte(), pitch.toByte(), 0))
     /** Nota en un canal concreto (0-15). El canal 10 de MIDI (índice 9) es el de percusión. */
     fun noteOnCh(ch: Int, pitch: Int, velocity: Int) = send(byteArrayOf((0x90 or (ch and 15)).toByte(), pitch.toByte(), velocity.coerceIn(1, 127).toByte()))
@@ -146,9 +151,11 @@ class MidiController(private val ctx: Context) {
 
     private fun dispatch(status: Int, d1: Int, d2: Int, ts: Long) {
         if ((status and 0xF0) == 0x90 && d2 > 0) {
+            // Eco de una nota que acaba de mandar la app: misma tecla, enseguida y con la misma fuerza exacta.
+            // Si el alumno toca a la vez la misma tecla que la banda, su nota llega con otra fuerza y sí cuenta.
             val sent = sentAt[d1]
             val now = System.nanoTime()
-            if (sent != null && now - sent < 60_000_000L) return   // eco de una nota que acaba de mandar la app
+            if (sent != null && now - sent.first < 60_000_000L && kotlin.math.abs(d2 - sent.second) <= 1) { sentAt.remove(d1, sent); return }
         }
         val ev = when (status and 0xF0) {
             0x90 -> if (d2 > 0) MidiIn.NoteOn(d1, d2, ts) else MidiIn.NoteOff(d1, ts)

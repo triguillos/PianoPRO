@@ -65,7 +65,6 @@ class PracticeController(
     private val accompJobs = mutableListOf<Job>()
     private var listener: ((MidiIn) -> Unit)? = null
     private var out = Output.ALTAVOZ
-    private val sentAt = ConcurrentHashMap<Int, Long>()
     private val sounding = ConcurrentHashMap.newKeySet<Int>()
 
     fun start(plan: PracticePlan, mode: PracticeMode, accompany: Boolean, loop: Boolean, ramp: Boolean, clicks: Boolean, output: Output, targetTempo: Double, continueOnError: Boolean = true) {
@@ -80,11 +79,11 @@ class PracticeController(
         val l: (MidiIn) -> Unit = { ev ->
             // En pausa no se analiza nada de lo que tocas.
             if (ev is MidiIn.NoteOn && ev.velocity > 0 && !PauseClock.isPausedNow) {
-                // Si el piano devolviera las notas que le manda la app, no se cuentan como tuyas.
-                val sent = sentAt[ev.pitch]
+                // El eco de las notas que la app manda al piano ya lo descarta MidiController (misma fuerza exacta):
+                // aquí no se filtra por tecla, para no perder tus notas cuando coinciden con las del acompañamiento.
                 val t = if (ev.timeNanos > 0) ev.timeNanos else System.nanoTime()
                 // Tiempo en el reloj con pausa: lo que duraron las pausas no cuenta como retraso.
-                if (sent == null || t - sent > 80_000_000L) ch.trySend(TimedNote(ev.pitch, PauseClock.toPausedBase(t) / 1e6))
+                ch.trySend(TimedNote(ev.pitch, PauseClock.toPausedBase(t) / 1e6))
             }
         }
         listener = l
@@ -179,7 +178,6 @@ class PracticeController(
     }
 
     private fun sound(n: ScoreNote, plan: PracticePlan, f: Double) {
-        sentAt[n.pitch] = System.nanoTime()
         if (n.pitch in sounding) player.noteOffTo(out, n.pitch)
         player.noteOnTo(out, n.pitch, n.velocity)
         sounding += n.pitch

@@ -532,6 +532,9 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             val target = vm.scores.targetTempo(piece, score)
             val total = maxOf(1, score.totalMeasures())
             val twoHands = score.hasLeftHand && score.hasRightHand
+            // Ejercicios de Piano moderno: lo que se enseña es a menudo el ritmo, así que no se ensayan a paso de tortuga.
+            // Como mínimo, el 75 % del tempo (o 60 negras por minuto si la pieza ya es lenta).
+            val minSpeed = if (piece.source is com.pianopro.core.curriculum.PieceSource.Pop) (60.0 / target).coerceIn(0.75, 1.0) else 0.0
             // Cómo quedó el ensayo la última vez (se guarda por obra)
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val guidePrefs = remember { ctx.getSharedPreferences("ensayo_guiado", android.content.Context.MODE_PRIVATE) }
@@ -551,9 +554,12 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             var ramp by remember(pieceId) { mutableStateOf(sv(7)?.toBoolean() ?: true) }
             var clicks by remember(pieceId) { mutableStateOf(sv(8)?.toBoolean() ?: true) }
             var keepGoing by remember(pieceId) { mutableStateOf(sv(9)?.toBoolean() ?: true) }
-            LaunchedEffect(pieceId) { sv(10)?.toDoubleOrNull()?.let { pr.speed = it.coerceIn(0.3, 1.2) } }
+            LaunchedEffect(pieceId) {
+                sv(10)?.toDoubleOrNull()?.let { pr.speed = it.coerceIn(0.3, 1.2) }
+                if (pr.speed < minSpeed) pr.speed = minSpeed
+            }
             // Velocidad del modo espera (vale para todas las obras); se puede cambiar también en plena vuelta
-            LaunchedEffect(Unit) { pr.changeWaitSpeed(guidePrefs.getInt("velocidadEspera", 60) / 100.0) }
+            LaunchedEffect(pieceId) { pr.changeWaitSpeed(maxOf(guidePrefs.getInt("velocidadEspera", 60) / 100.0, minSpeed)) }
             fun setWaitSpeed(v: Double) {
                 pr.changeWaitSpeed(v); guidePrefs.edit().putInt("velocidadEspera", (pr.waitSpeed * 100).roundToInt()).apply()
                 // Esperando tus notas, la partitura va al paso del metrónomo si suena: los dos cambian juntos
@@ -564,7 +570,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             val allPhrases = remember(score) { com.pianopro.core.practice.PhraseFinder.find(score) }
             val coach = remember(score) {
                 com.pianopro.core.practice.GuidedCoach(allPhrases, total, score.hasLeftHand, score.hasRightHand,
-                    startSpeed = guidePrefs.getInt("inicio", 40) / 100.0, phraseSpeed = guidePrefs.getInt("objetivo", 60) / 100.0,
+                    startSpeed = maxOf(guidePrefs.getInt("inicio", 40) / 100.0, minSpeed), phraseSpeed = maxOf(guidePrefs.getInt("objetivo", 60) / 100.0, minSpeed),
                     slowDownOnMistakes = guidePrefs.getBoolean("bajarAlFallar", true))
                     .also { it.restore(guidePrefs.getString(progKey, null)) }
             }
@@ -684,8 +690,10 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     var goalPct by remember { mutableIntStateOf(guidePrefs.getInt("objetivo", 60)) }
                     fun saveTempos() {
                         guidePrefs.edit().putInt("inicio", startPct).putInt("objetivo", goalPct).apply()
-                        coach.startSpeed = startPct / 100.0; coach.phraseSpeed = goalPct / 100.0; coachMsg = coach.instruction(); coachTick++
+                        coach.startSpeed = maxOf(startPct / 100.0, minSpeed); coach.phraseSpeed = maxOf(goalPct / 100.0, minSpeed); coachMsg = coach.instruction(); coachTick++
                     }
+                    if (minSpeed > 0) Text("En Piano moderno el ritmo es parte de la lección: este ejercicio se ensaya como mínimo al ${(minSpeed * 100).roundToInt()} % del tempo (${(target * minSpeed).roundToInt()} negras por minuto).",
+                        style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     Text("Tempo de cada frase: empieza al $startPct % y la doy por buena al $goalPct %. Con la obra completa al $goalPct %, subimos hasta el 100 %.",
                         style = MaterialTheme.typography.bodySmall)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

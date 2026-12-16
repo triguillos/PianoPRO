@@ -24,6 +24,7 @@ class ScoreRepository(private val ctx: Context) {
         val s = when (val src = piece.source) {
             is PieceSource.Cancion -> SongBook.build(src.songId, src.arrangement, src.transpose)
             is PieceSource.Tecnica -> TechniqueGenerator.build(src.spec)
+            is PieceSource.Oido -> throw IllegalStateException("Los ejercicios de oído no tienen partitura")
             is PieceSource.Pop -> src.spec.funFile?.let { file ->
                 // Canción importada: melodía y cifrado sacados del fichero (el cifrado revisado viene en la especificación)
                 val orig = parseFile(File(File(ctx.filesDir, "fun"), file).readBytes(), file, piece.title)

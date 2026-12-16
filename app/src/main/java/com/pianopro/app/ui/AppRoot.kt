@@ -83,7 +83,15 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         is Screen.CourseDetail -> CourseScreen(vm, s.courseId)
         is Screen.StepS -> StepScreen(vm, s.stepId)
         is Screen.ItemS -> ItemScreen(vm, s.itemId)
-        is Screen.PieceS -> PieceScreen(vm, s.pieceId, s.itemId)
+        is Screen.PieceS -> {
+            val p = vm.piece(s.pieceId)
+            when {
+                // Ejercicios de oído y «tu canción» de Piano moderno: no tienen partitura propia
+                p?.source is com.pianopro.core.curriculum.PieceSource.Oido -> com.pianopro.app.ui.screens.EarScreen(vm, p, s.itemId)
+                s.pieceId.startsWith("pop-tuya-") -> FunScreen(vm)
+                else -> PieceScreen(vm, s.pieceId, s.itemId)
+            }
+        }
         is Screen.EvaluateS -> EvaluateScreen(vm, s.pieceId, s.itemId)
         is Screen.ResultS -> ResultScreen(vm, s.pieceId, s.itemId)
         Screen.Fun -> FunScreen(vm)

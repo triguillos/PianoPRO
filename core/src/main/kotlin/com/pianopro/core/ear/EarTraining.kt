@@ -1,0 +1,163 @@
+package com.pianopro.core.ear
+
+import kotlinx.serialization.Serializable
+import kotlin.math.abs
+import kotlin.random.Random
+
+/** Tipo de ejercicio de oído y ritmo. */
+@Serializable
+enum class EarKind(val label: String) {
+    /** Suena un acorde: ¿mayor, menor, séptima…? */
+    CALIDAD("Reconocer acordes"),
+    /** Tras la cadencia de Do mayor suena un acorde: ¿qué grado es (I, IV, V, vi…)? */
+    GRADOS("Reconocer grados"),
+    /** La app toca un ritmo y tú lo repites. */
+    RITMO("Repetir ritmos"),
+    /** La app toca unas notas y tú las repites. */
+    MELODIA("Repetir melodías"),
+}
+
+/**
+ * Ejercicio de oído del curso. [options]: los tipos de acorde (CALIDAD: "", "m", "7"…), los grados (GRADOS: "I", "IV"…),
+ * las figuras (RITMO: "w", "h", "q", "e", "rq"…) o las notas (MELODIA: "C4", "D4"…) que pueden salir.
+ * [length]: compases del ritmo o notas de la melodía. Se supera con [pass] aciertos de [rounds].
+ */
+@Serializable
+data class EarSpec(
+    val kind: EarKind,
+    val options: List<String>,
+    val rounds: Int = 10,
+    val length: Int = 1,
+    val tempo: Double = 80.0,
+    val pass: Int = 8,
+)
+
+/** Lo que suena en una pregunta: notas (en pulsos, a [EarSpec.tempo]) y la respuesta correcta. */
+data class EarNote(val pitch: Int, val beat: Double, val beats: Double)
+
+data class EarQuestion(
+    /** Lo que suena antes (cadencia de referencia o claqueta de entrada). */
+    val intro: List<EarNote>,
+    val notes: List<EarNote>,
+    /** Respuesta correcta (CALIDAD / GRADOS / MELODIA: texto; RITMO: los ataques, en pulsos desde el primero). */
+    val answer: String,
+    val onsets: List<Double> = emptyList(),
+    /** Notas de la respuesta en MELODIA. */
+    val pitches: List<Int> = emptyList(),
+)
+
+object EarTraining {
+    private val QUALITY = mapOf(
+        "" to intArrayOf(0, 4, 7), "m" to intArrayOf(0, 3, 7), "7" to intArrayOf(0, 4, 7, 10), "maj7" to intArrayOf(0, 4, 7, 11),
+        "m7" to intArrayOf(0, 3, 7, 10), "sus4" to intArrayOf(0, 5, 7), "sus2" to intArrayOf(0, 2, 7), "dim" to intArrayOf(0, 3, 6),
+    )
+    private val DEGREE = mapOf(
+        "I" to (0 to ""), "ii" to (2 to "m"), "iii" to (4 to "m"), "IV" to (5 to ""), "V" to (7 to ""), "vi" to (9 to "m"),
+        "V7" to (7 to "7"), "ii7" to (2 to "m7"), "Imaj7" to (0 to "maj7"),
+    )
+    private val DEGREE_CHORD = mapOf("I" to "C", "ii" to "Dm", "iii" to "Em", "IV" to "F", "V" to "G", "vi" to "Am", "V7" to "G7", "ii7" to "Dm7", "Imaj7" to "Cmaj7")
+
+    fun label(kind: EarKind, option: String): String = when (kind) {
+        EarKind.CALIDAD -> when (option) {
+            "" -> "Mayor"; "m" -> "Menor"; "7" -> "Séptima (7)"; "maj7" -> "Mayor 7 (maj7)"; "m7" -> "Menor 7 (m7)"
+            "sus4" -> "Sus4"; "sus2" -> "Sus2"; "dim" -> "Disminuido"; else -> option
+        }
+        EarKind.GRADOS -> "$option (${DEGREE_CHORD[option] ?: "?"})"
+        else -> option
+    }
+
+    /** Duración en pulsos de una figura de ritmo ("q", "h.", "e", "rq"…) y si es silencio. */
+    private fun figure(f: String): Pair<Double, Boolean> {
+        val rest = f.startsWith("r")
+        val code = f.removePrefix("r")
+        val base = when (code.first()) { 'w' -> 4.0; 'h' -> 2.0; 'q' -> 1.0; 'e' -> 0.5; 's' -> 0.25; else -> 1.0 }
+        return (if (code.endsWith(".")) base * 1.5 else base) to rest
+    }
+
+    private fun closeChord(root: Int, iv: IntArray) = iv.map { root + it }
+
+    /** Cadencia I–IV–V–I de Do mayor (referencia para los grados). */
+    private fun cadence(): List<EarNote> {
+        val chords = listOf(listOf(48, 60, 64, 67), listOf(53, 60, 65, 69), listOf(55, 59, 62, 67), listOf(48, 60, 64, 67))
+        return chords.flatMapIndexed { i, c -> c.map { EarNote(it, i * 1.0, 0.9) } }
+    }
+
+    fun question(spec: EarSpec, rnd: Random, previous: EarQuestion? = null): EarQuestion {
+        repeat(6) {
+            val q = make(spec, rnd)
+            if (previous == null || q.answer != previous.answer || spec.options.size <= 1) return q
+        }
+        return make(spec, rnd)
+    }
+
+    private fun make(spec: EarSpec, rnd: Random): EarQuestion = when (spec.kind) {
+        EarKind.CALIDAD -> {
+            val q = spec.options.random(rnd)
+            val root = 53 + rnd.nextInt(12)
+            val pitches = closeChord(root, QUALITY[q] ?: QUALITY.getValue(""))
+            // Arpegiado y luego junto
+            val arp = pitches.mapIndexed { i, p -> EarNote(p, i * 0.5, 0.5) }
+            val t = pitches.size * 0.5 + 0.25
+            EarQuestion(emptyList(), arp + pitches.map { EarNote(it, t, 2.0) } + EarNote(root - 12, t, 2.0), q)
+        }
+        EarKind.GRADOS -> {
+            val d = spec.options.random(rnd)
+            val (off, qual) = DEGREE[d] ?: (0 to "")
+            val root = 48 + off
+            val upper = closeChord(60 + off, QUALITY.getValue(qual)).map { if (it > 72) it - 12 else it }.sorted()
+            EarQuestion(cadence(), (upper + root).map { EarNote(it, 0.0, 2.0) }, d)
+        }
+        EarKind.RITMO -> {
+            val bars = maxOf(1, spec.length)
+            val onsets = mutableListOf<Double>()
+            val notes = mutableListOf<EarNote>()
+            var t = 0.0
+            val figs = spec.options.map { it to figure(it) }
+            for (b in 0 until bars) {
+                var left = 4.0
+                var first = true
+                while (left > 1e-6) {
+                    // El primer pulso de cada compás siempre suena (si no, no hay forma de saber dónde empieza)
+                    val fit = figs.filter { it.second.first <= left + 1e-6 && !(first && it.second.second) }
+                        .ifEmpty { listOf("q" to (minOf(1.0, left) to false)) }
+                    // Figuras cortas en grupos que no crucen el pulso
+                    val ok = fit.filter { val d = it.second.first; d >= 1.0 || ((4.0 - left) % 1.0 + d) <= 1.0 + 1e-6 }.ifEmpty { fit }
+                    val (_, fd) = ok.random(rnd)
+                    val (d, rest) = fd
+                    if (!rest) { onsets += t; notes += EarNote(72, t, d * 0.9) }
+                    t += d; left -= d; first = false
+                }
+            }
+            EarQuestion(clicks(4), notes, onsets.joinToString(","), onsets)
+        }
+        EarKind.MELODIA -> {
+            val pool = spec.options.map { com.pianopro.core.notation.SimpleNotation.pitchOf(it) }.sorted()
+            val n = maxOf(2, spec.length)
+            val seq = mutableListOf(pool.first())   // empieza siempre en la nota de casa
+            while (seq.size < n) {
+                val last = seq.last()
+                // Pasos cortos (como en una canción): a una o dos notas de distancia, casi nunca más
+                val near = pool.filter { it != last && abs(pool.indexOf(it) - pool.indexOf(last)) <= 2 }
+                seq += (if (near.isNotEmpty() && rnd.nextInt(5) > 0) near else pool.filter { it != last }).random(rnd)
+            }
+            EarQuestion(emptyList(), seq.mapIndexed { i, p -> EarNote(p, i * 1.0, 0.9) }, seq.joinToString(","), pitches = seq)
+        }
+    }
+
+    /** Claqueta de entrada de [beats] golpes (el primero más agudo). */
+    fun clicks(beats: Int): List<EarNote> = (0 until beats).map { EarNote(if (it == 0) 96 else 91, it.toDouble(), 0.1) }
+
+    /**
+     * Corrige un ritmo repetido: [played] son los ataques del alumno en pulsos (el primero se alinea con el del modelo).
+     * Vale si toca el mismo número de notas y ninguna se desvía más de [tol] pulsos.
+     */
+    fun rhythmOk(expected: List<Double>, played: List<Double>, tol: Double = 0.22): Boolean {
+        if (expected.size != played.size || expected.isEmpty()) return false
+        val shift = played.first() - expected.first()
+        // Se admite que lo toque un poco más rápido o lento en conjunto (hasta un 15 %)
+        val span = expected.last() - expected.first()
+        val pSpan = played.last() - played.first()
+        val scale = if (span > 0.5 && pSpan > 0.0) (pSpan / span).coerceIn(0.85, 1.15) else 1.0
+        return expected.indices.all { i -> abs((played[i] - shift - expected.first()) / scale + expected.first() - expected[i]) <= tol }
+    }
+}

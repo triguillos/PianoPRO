@@ -9,6 +9,7 @@ enum class SessionKind(val label: String) {
     CALENTAMIENTO("Calentamiento"),
     REPASO("Repaso"),
     NUEVO("Trabajo nuevo"),
+    OIDO("Oído y ritmo"),
     IMPROVISAR("Improvisación"),
 }
 
@@ -58,7 +59,10 @@ object SessionPlanner {
 
         // Repaso espaciado: de lo ya superado en el curso (fuera de la unidad actual), lo que más tiempo lleva esperando
         val unitPrefix = unit?.let { it.id + "-" }
-        val passed = user.history.filter { it.superado && it.itemId.startsWith(course.id + "-p") && (unitPrefix == null || !it.itemId.startsWith(unitPrefix)) }
+        // (solo canciones y ejercicios a tempo: ni los pasos al 60-80 %, ni el oído, ni tus canciones)
+        val noReview = course.units.flatMap { u -> u.step.items.filter { it.kind == ItemKind.OIDO || it.kind == ItemKind.TU_CANCION }.map { it.id } }.toSet()
+        val passed = user.history.filter { it.superado && it.itemId.startsWith(course.id + "-p") && (unitPrefix == null || !it.itemId.startsWith(unitPrefix)) &&
+            it.itemId !in noReview && !com.pianopro.core.curriculum.isSlowStage(it.pieceId) }
         val candidates = passed.groupBy { it.pieceId }.map { (pieceId, recs) ->
             val days = recs.map { it.timestamp / DAY }.distinct().size
             val last = user.history.filter { it.pieceId == pieceId }.maxOf { it.timestamp }
@@ -77,13 +81,26 @@ object SessionPlanner {
 
         if (unit != null) {
             val st = calc.stepState(unit.step)
-            val next = st.items.firstOrNull { !it.done && !it.item.optional && it.item.kind != ItemKind.ACORDES && it.item.kind != ItemKind.TECNICA }
-                ?: st.items.firstOrNull { !it.done && !it.item.optional }
+            // Oído: unos minutos cada día hasta superarlo
+            val ear = st.items.firstOrNull { !it.done && it.item.kind == ItemKind.OIDO }
+            if (ear != null) out += SessionTask(SessionKind.OIDO, ear.item.title, ear.item.note ?: "Escucha y responde.", 3, unit.id,
+                ear.item.id, ear.item.options.singleOrNull()?.id, done = today.any { it.itemId == ear.item.id })
+            val skip = setOf(ItemKind.ACORDES, ItemKind.TECNICA, ItemKind.OIDO)
+            val next = st.items.firstOrNull { !it.done && !it.item.optional && it.item.kind !in skip }
+                ?: st.items.firstOrNull { !it.done && !it.item.optional && it.item.kind != ItemKind.OIDO }
             if (next != null) {
                 val used = out.sumOf { it.minutes }
-                out += SessionTask(SessionKind.NUEVO, next.item.title,
-                    "Ensáyala con el ensayo guiado y, cuando te salga, evalúala. Si te atascas en unos compases, trabaja solo esos.",
-                    maxOf(6, unit.minutes + 5 - used), unit.id, next.item.id, next.item.options.singleOrNull()?.id,
+                // Canción por escalones: el primer paso sin superar (60 %, luego 80 %, luego a tempo)
+                val staged = next.item.required > 1 && next.item.required == next.item.options.size
+                val pieceId = next.item.options.singleOrNull()?.id ?: if (staged) next.item.options.firstOrNull { it.id !in next.passedPieces }?.id else null
+                val detail = when (next.item.kind) {
+                    ItemKind.TU_CANCION -> "Abre Diversión, elige una canción tuya y pulsa «Piano moderno»: tócala en el estilo de la unidad."
+                    ItemKind.PRIMERA_VISTA -> "Léela un minuto en silencio y evalúala sin ensayar: así se entrena la lectura."
+                    else -> if (staged) "Paso a paso: primero al 60 %, luego al 80 % y por fin a tempo. Ensaya con el ensayo guiado y evalúa cuando te salga."
+                        else "Ensáyala con el ensayo guiado y, cuando te salga, evalúala. Si te atascas en unos compases, trabaja solo esos."
+                }
+                out += SessionTask(SessionKind.NUEVO, pieceId?.let { id -> next.item.options.first { it.id == id }.title } ?: next.item.title, detail,
+                    maxOf(6, unit.minutes + 5 - used), unit.id, next.item.id, pieceId,
                     done = today.any { it.itemId == next.item.id })
             }
             if (unit.lesson.action == LessonAction.ACOMPANADOR) out += SessionTask(SessionKind.IMPROVISAR, "Improvisa con el acompañador",

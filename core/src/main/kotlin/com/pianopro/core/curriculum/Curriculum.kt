@@ -44,6 +44,9 @@ sealed class PieceSource {
     /** Pieza del curso «Piano moderno»: acompañamiento de un cifrado generado en un estilo (ver PopArranger). */
     @Serializable @SerialName("pop")
     data class Pop(val spec: com.pianopro.core.notation.PopSpec) : PieceSource()
+    /** Ejercicio de oído o de ritmo (no tiene partitura: lo corrige su propia pantalla). */
+    @Serializable @SerialName("oido")
+    data class Oido(val spec: com.pianopro.core.ear.EarSpec) : PieceSource()
     /** Pieza importada por el alumno (modo diversión). */
     @Serializable @SerialName("importada")
     data class Importada(val fileName: String, val pdfUri: String? = null) : PieceSource()
@@ -72,6 +75,11 @@ enum class ItemKind(val etiqueta: String) {
     ESPANOLA("Obra española"),
     REPASO("Repaso de fin de curso"),
     ACORDES("Ejercicio de acordes"),
+    OIDO("Oído y ritmo"),
+    PRIMERA_VISTA("Prueba a primera vista"),
+    /** Aplicar lo de la unidad a una canción propia del modo diversión (no tiene opciones: vale cualquier «mysong~»). */
+    TU_CANCION("Tu canción"),
+    EXAMEN("Examen del nivel"),
 }
 
 /**

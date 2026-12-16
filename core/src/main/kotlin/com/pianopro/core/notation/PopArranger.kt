@@ -20,6 +20,9 @@ enum class PopStyle(val label: String, val meter: Int? = null) {
     BLUES("Blues"),
     VALS("Vals", meter = 3),
     ARPEGIO("Arpegio"),
+    BAJO_ALTERNO("Bajo alterno"),
+    REGGAE("Reggae"),
+    HABANERA("Habanera (latino)"),
 }
 
 /** Qué toca el alumno. */
@@ -58,6 +61,15 @@ data class PopSpec(
     val funFile: String? = null,
     /** Con canción importada: acordes simplificados (sin séptimas). */
     val simple: Boolean = false,
+    /** Dos compases de introducción (los dos últimos acordes de la canción) antes de la melodía. */
+    val intro: Boolean = false,
+    /** Final de tres compases: IV–V–I (iv–V–i en menor) sobre el último acorde. */
+    val ending: Boolean = false,
+    /**
+     * «Lead sheet»: la partitura trae solo la melodía y el cifrado; el alumno acompaña con la izquierda a su manera
+     * y se evalúa solo la melodía (la app no tiene en cuenta lo que toques por debajo de ella).
+     */
+    val lead: Boolean = false,
 )
 
 /** Canciones originales de PianoPRO para el curso de piano moderno (melodía y cifrado propios). */
@@ -96,7 +108,7 @@ object PopSongs {
             "C | C | C | F | C | C | C | G | G | C | C7 | F | C | C | G | C | C", 84.0, beatsPerMeasure = 3),
     )
 
-    fun find(id: String): Song? = songs.firstOrNull { it.id == id }
+    fun find(id: String): Song? = songs.firstOrNull { it.id == id } ?: ModernSongs.songs.firstOrNull { it.id == id }
     fun song(id: String): Song = find(id) ?: SongBook.song(id)
 }
 
@@ -194,8 +206,22 @@ object PopArranger {
         val melodyText = spec.melody ?: song?.melody
         val bars = if (melodyText != null || spec.repeat <= 1) once else (1..spec.repeat).flatMap { once }
         // Final: el primer acorde de la progresión, en un compás entero (solo en los ejercicios sin melodía)
-        val allBars = if (melodyText == null && spec.repeat > 1) bars + listOf(listOf(once.first().first())) else bars
-        val melody = melodyText?.let { SimpleNotation.parse(it, Hand.RIGHT, bar, velocity = 84).map { n -> n.copy(pitch = n.pitch + spec.transpose) } } ?: emptyList()
+        var allBars = if (melodyText == null && spec.repeat > 1) bars + listOf(listOf(once.first().first())) else bars
+        var melody = melodyText?.let { SimpleNotation.parse(it, Hand.RIGHT, bar, velocity = 84).map { n -> n.copy(pitch = n.pitch + spec.transpose) } } ?: emptyList()
+        if (spec.intro) {
+            // Intro: los dos últimos acordes distintos de la canción, que llevan de vuelta al principio
+            val introBars = once.takeLast(2).map { listOf(it.last()) }
+            allBars = introBars + allBars
+            melody = melody.map { it.copy(startBeat = it.startBeat + introBars.size * bar) }
+        }
+        if (spec.ending) {
+            val lastSym = allBars.last().last()
+            val c = parseChord(lastSym)
+            val minor = c.quality.startsWith("m") && !c.quality.startsWith("maj")
+            fun name(pc: Int, q: String) = NAMES_SHARP[pc.mod(12)] + q
+            // El último compás se queda como estaba; se añaden IV–V–I (o iv–V–i) y el acorde final
+            allBars = allBars + listOf(listOf(name(c.pc + 5, if (minor) "m" else "")), listOf(name(c.pc + 7, "7")), listOf(name(c.pc, if (minor) "m" else "")))
+        }
         return arrange(spec, title.ifBlank { song?.title ?: "Acordes" }, meter, allBars, melody, progText, spec.keyFifths)
     }
 
@@ -253,7 +279,7 @@ object PopArranger {
                 notes += melody
                 if (spec.band) backing = accomp.map { it.copy(velocity = (it.velocity * 0.75).toInt(), finger = null) }
             }
-            PopTexture.MELODIA -> notes += melody + accomp
+            PopTexture.MELODIA -> notes += if (spec.lead) melody else melody + accomp
         }
         val end = allBars.size * bar
         return Score(
@@ -269,6 +295,7 @@ object PopArranger {
     }
 
     private fun n(p: Int, t: Double, d: Double, v: Int, h: Hand, f: Int? = null) = ScoreNote(p, t, d, v, h, f)
+    private val NAMES_SHARP = arrayOf("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
 
     /** Alumno: bajo con la izquierda y acorde con la derecha [rv], según el estilo. */
     private fun chordPattern(style: PopStyle, c: ChordName, rv: IntArray, st: Double, len: Double, last: Boolean, changed: Boolean): List<ScoreNote> {
@@ -316,9 +343,38 @@ object PopArranger {
                 var t = 0.0; var i = 0
                 while (t < len - 1e-6) { val k = order[i % order.size]; out += n(rv[k], st + t, 0.5, if (i == 0) 72 else 62, Hand.RIGHT, if (changed && i < rv.size) rhFingers(rv)[k] else null); t += 0.5; i++ }
             }
+            PopStyle.BAJO_ALTERNO -> {
+                // Bajo en el 1 (fundamental) y en el 3 (quinta, más grave); acorde en los pulsos débiles
+                var t = 0.0; var i = 0
+                while (t < len - 1e-6) {
+                    if (i % 2 == 0) out += n(if (i % 4 == 0) b else fifthBelow(b), st + t, 1.0, 70, Hand.LEFT, if (t == 0.0 && changed) 5 else if (i == 2 && changed) 4 else null)
+                    else rh(t, 1.0, 64, i == 1)
+                    t += 1.0; i++
+                }
+            }
+            PopStyle.REGGAE -> {
+                // Bajo en el 1 y el 3; el acorde corto en el 2 y el 4 (el «skank»)
+                var t = 0.0; var i = 0
+                while (t < len - 1e-6) {
+                    if (i % 2 == 0) bassNote(t, 1.0)
+                    else rh(t, 0.5, 74, i == 1)
+                    t += 1.0; i++
+                }
+            }
+            PopStyle.HABANERA -> {
+                // Bajo de habanera: negra con puntillo, corchea, negra, negra (fundamental, quinta, fundamental, quinta)
+                if (len >= 4.0 - 1e-6) {
+                    out += n(b, st, 1.5, 72, Hand.LEFT, if (changed) 5 else null); out += n(b + 7, st + 1.5, 0.5, 62, Hand.LEFT, if (changed) 2 else null)
+                    out += n(b + 12, st + 2.0, 1.0, 66, Hand.LEFT, if (changed) 1 else null); out += n(b + 7, st + 3.0, 1.0, 62, Hand.LEFT)
+                    rh(0.0, 1.5, 72, true); rh(1.5, 1.0, 66); rh(3.0, 1.0, 66)
+                } else { bassNote(0.0, len); var t = 0.0; while (t < len - 1e-6) { rh(t, 1.0, 66, t == 0.0); t += 1.0 } }
+            }
         }
         return out
     }
+
+    /** La quinta del bajo, por debajo de él (como el bajo de las canciones populares), sin bajar de Do2. */
+    private fun fifthBelow(b: Int) = if (b - 5 >= 36) b - 5 else b + 7
 
     /** Alumno con la melodía en la derecha: la izquierda acompaña con el acorde [lv] (y el bajo), según el estilo. */
     private fun leftPattern(style: PopStyle, c: ChordName, lv: IntArray, st: Double, len: Double, last: Boolean, changed: Boolean): List<ScoreNote> {
@@ -353,6 +409,27 @@ object PopArranger {
                 val order = intArrayOf(0, 2, 1, 2)
                 var t = 0.0; var i = 0
                 while (t < len - 1e-6) { out += n(lv[order[i % 4]], st + t, 0.5, if (i == 0) 62 else 54, Hand.LEFT, if (changed && i < 3) lhFingers(lv)[order[i]] else null); t += 0.5; i++ }
+            }
+            PopStyle.BAJO_ALTERNO -> {
+                var t = 0.0; var i = 0
+                while (t < len - 1e-6) {
+                    if (i % 2 == 0) out += n(if (i % 4 == 0) b else fifthBelow(b), st + t, 1.0, 64, Hand.LEFT, if (t == 0.0 && changed) 5 else null)
+                    else lh(t, 1.0, 52)
+                    t += 1.0; i++
+                }
+            }
+            PopStyle.REGGAE -> {
+                var t = 0.0; var i = 0
+                while (t < len - 1e-6) {
+                    if (i % 2 == 0) out += n(b, st + t, 1.0, 64, Hand.LEFT, if (t == 0.0 && changed) 5 else null) else lh(t, 0.5, 54)
+                    t += 1.0; i++
+                }
+            }
+            PopStyle.HABANERA -> {
+                if (len >= 4.0 - 1e-6) {
+                    out += n(b, st, 1.5, 64, Hand.LEFT, if (changed) 5 else null); out += n(b + 7, st + 1.5, 0.5, 56, Hand.LEFT, if (changed) 2 else null)
+                    out += n(b + 12, st + 2.0, 1.0, 60, Hand.LEFT, if (changed) 1 else null); out += n(b + 7, st + 3.0, 1.0, 56, Hand.LEFT)
+                } else { out += n(b, st, 1.0, 64, Hand.LEFT, if (changed) 5 else null); var t = 1.0; while (t < len - 1e-6) { lh(t, 1.0, 54); t += 1.0 } }
             }
         }
         return out

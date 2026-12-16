@@ -135,7 +135,8 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                         .onFailure { vm.toast = "No hay ninguna app para abrir PDF" }
                 }) { Text("Ver partitura (PDF)") }
             }
-            is PieceSource.Pop -> Text(when (src.spec.texture) {
+            is PieceSource.Oido -> {}
+            is PieceSource.Pop -> Text(if (src.spec.lead) "Lead sheet: la partitura trae la melodía y el cifrado. Tú tocas la melodía y acompañas con la izquierda a tu manera leyendo los acordes; la app evalúa solo la melodía." else when (src.spec.texture) {
                 com.pianopro.core.notation.PopTexture.ACORDES -> "Tú tocas el bajo con la izquierda y el acorde con la derecha" + (if (src.spec.songId != null || src.spec.melody != null || src.spec.funFile != null) "; la app hace de banda y toca la melodía." else ".")
                 com.pianopro.core.notation.PopTexture.SOLO_MELODIA -> "Tú tocas la melodía con la derecha; la app hace de banda y toca los acordes."
                 com.pianopro.core.notation.PopTexture.MELODIA -> "Melodía con la derecha y acompañamiento con la izquierda."

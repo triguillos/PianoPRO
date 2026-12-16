@@ -236,7 +236,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         t0Nanos = 0L
         rec = RecState.Waiting
         startBand(score)
-        val l: (MidiIn) -> Unit = { ev ->
+        // «Lead sheet» de Piano moderno: se evalúa la melodía; lo que toques por debajo (tu acompañamiento) no cuenta
+        val leadSplit = (p.source as? PieceSource.Pop)?.spec?.takeIf { it.lead }?.let { (score.notes.minOfOrNull { n -> n.pitch } ?: 60) - 2 }
+        val l: (MidiIn) -> Unit = l@{ ev ->
+            if (leadSplit != null && ((ev is MidiIn.NoteOn && ev.pitch < leadSplit) || (ev is MidiIn.NoteOff && ev.pitch < leadSplit))) return@l
             if (t0Nanos == 0L && ev is MidiIn.NoteOn) t0Nanos = ev.timeNanos
             if (t0Nanos != 0L) {
                 val ms = (ev.timeNanos - t0Nanos) / 1e6

@@ -218,6 +218,7 @@ fun ItemScreen(vm: MainViewModel, itemId: String) {
         when {
             item.kind == ItemKind.REPASO && options.isEmpty() -> Text("Aún no has superado obras en este curso. Cuando las superes aparecerán aquí para el repaso final.")
             item.kind == ItemKind.REPASO -> Text("Como en un examen de fin de curso: vuelve a tocar ${item.required} de las obras que ya superaste y vuelve a superarlas.")
+            item.required > 1 && item.required == options.size -> Text("Por escalones de tempo: supera primero el paso al 60 %, luego el del 80 % y por fin a tempo. Cada paso cuenta.")
             options.size > 1 -> Text("Escucha las ${options.size} propuestas y elige ${if (item.required == 1) "la que más te guste" else "las ${item.required} que más te gusten"}. Necesitas superar ${item.required}.")
         }
         Text("Superadas: ${st.passedPieces.size} de ${item.required}", style = MaterialTheme.typography.bodySmall)
@@ -241,7 +242,7 @@ fun ItemScreen(vm: MainViewModel, itemId: String) {
                     Button(onClick = {
                         if (!isChosen && item.kind != ItemKind.REPASO) vm.store.setChoice(itemId, (chosen + p.id).takeLast(maxOf(1, item.required)))
                         vm.go(Screen.PieceS(p.id, itemId))
-                    }) { Text(if (isChosen || passed || item.kind == ItemKind.REPASO) "Abrir" else "Elegir esta") }
+                    }) { Text(if (isChosen || passed || item.kind == ItemKind.REPASO || item.required == options.size) "Abrir" else "Elegir esta") }
                 }
             }
         }

@@ -26,7 +26,9 @@ class ModernCourseTest {
         for ((id, ps) in pieces.groupBy { it.id }) assertTrue(ps.map { it.source }.distinct().size == 1, "id $id con piezas distintas")
         val others = CurriculumData.courses.flatMap { it.steps } .flatMap { it.items }.flatMap { it.options }.map { it.id }.toSet()
         assertTrue(pieces.none { it.id in others })
+        println("${c.units.size} unidades, ${items.size} elementos, ${pieces.distinctBy { it.id }.size} piezas")
         for (p in pieces.distinctBy { it.id }) {
+            if (p.source is PieceSource.Oido || p.id.startsWith("pop-tuya-")) continue
             val spec = (p.source as PieceSource.Pop).spec
             val s = PopArranger.build(spec, p.title)
             assertTrue(s.notes.isNotEmpty(), p.id)
@@ -38,7 +40,7 @@ class ModernCourseTest {
             assertEquals(s.chords.size, harm, "${p.id}: cifrado sin escribir")
             java.io.File("build/pop-xml").mkdirs(); java.io.File("build/pop-xml/${p.id}.xml").writeText(xml)
         }
-        for (s in PopSongs.songs) assertEquals(
+        for (s in PopSongs.songs + com.pianopro.core.notation.ModernSongs.songs) assertEquals(
             PopArranger.parseProgression(s.chords).size,
             com.pianopro.core.notation.SimpleNotation.parse(s.melody, Hand.RIGHT, s.beatsPerMeasure.toDouble()).let { ns ->
                 Math.ceil(ns.maxOf { it.startBeat + it.durationBeats } / s.beatsPerMeasure - 1e-6).toInt() }, "compases de ${s.id}")
@@ -62,10 +64,16 @@ class ModernCourseTest {
         assertEquals(SessionKind.CLASE, t0.first().kind)
         // Supera la unidad 11 hace 3 días: hoy toca repasar algo de ella
         val u11 = c.units.first()
-        val hist = u11.step.items.map { EvalRecord(it.id, it.options.first().id, it.options.first().title, now - 3 * day, 8.0, true, 80.0, 80.0, "Ambas manos") }
+        val hist = u11.step.items.flatMap { it -> it.options.map { o -> EvalRecord(it.id, o.id, o.title, now - 3 * day, 8.0, true, 80.0, 80.0, "Ambas manos") } }
         val t1 = SessionPlanner.plan(u0.copy(history = hist), c, now, now - 1000)
         println(t1.map { "${it.kind}: ${it.title} (${it.minutes} min)" })
         assertTrue(t1.any { it.kind == SessionKind.REPASO })
         assertTrue(t1.any { it.kind == SessionKind.NUEVO && it.stepId == c.units[1].id })
+        // En la unidad 12, la canción por escalones empieza por el paso al 60 %
+        val u12 = c.units[1]
+        val hist2 = hist + u12.step.items.filter { it.kind != com.pianopro.core.curriculum.ItemKind.CANCION }.flatMap { it -> it.options.map { o -> EvalRecord(it.id, o.id, o.title, now - day, 8.0, true, 80.0, 80.0, "Ambas manos") } }
+        val t2 = SessionPlanner.plan(u0.copy(history = hist2), c, now, now - 1000)
+        println(t2.map { "${it.kind}: ${it.title} -> ${it.pieceId}" })
+        assertTrue(t2.any { it.kind == SessionKind.NUEVO && it.pieceId?.endsWith("-t60") == true })
     }
 }

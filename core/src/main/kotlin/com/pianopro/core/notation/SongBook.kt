@@ -15,6 +15,9 @@ data class Song(
     val tempo: Double,
     val beatsPerMeasure: Int = 4,
     val beatUnit: Int = 4,
+    /** Armadura (quintas: 1 = un sostenido, -1 = un bemol) y modo, para escribir la partitura en su tonalidad. */
+    val keyFifths: Int = 0,
+    val minor: Boolean = false,
 )
 
 /** Formas de arreglar una melodía según el nivel. */

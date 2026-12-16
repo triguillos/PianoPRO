@@ -7,9 +7,11 @@ import com.pianopro.core.curriculum.UnitCourse
 enum class SessionKind(val label: String) {
     CLASE("Clase"),
     CALENTAMIENTO("Calentamiento"),
+    RUTINA("Rutina de técnica"),
     REPASO("Repaso"),
     NUEVO("Trabajo nuevo"),
     OIDO("Oído y ritmo"),
+    LECTURA("Lectura"),
     IMPROVISAR("Improvisación"),
 }
 
@@ -47,20 +49,34 @@ object SessionPlanner {
                 if (started) "Vuelve a leerla si algo no te queda claro." else "Lee la clase antes de tocar: qué vas a aprender y cómo estudiarlo.",
                 if (started) 2 else 5, unit.id, done = started && today.any { it.itemId.startsWith(unit.id + "-") })
 
-            // Calentamiento: el ejercicio de la unidad (o el último de las anteriores)
-            val warm = unit.step.items.firstOrNull { it.kind == ItemKind.ACORDES || it.kind == ItemKind.TECNICA }
-                ?: course.units.take(unitIdx).flatMap { it.step.items }.lastOrNull { it.kind == ItemKind.ACORDES || it.kind == ItemKind.TECNICA }
-            if (warm != null) {
-                val wStep = course.units.first { u -> u.step.items.any { it.id == warm.id } }
-                out += SessionTask(SessionKind.CALENTAMIENTO, warm.title, "Despacio y sin tensión, para despertar las manos.", 4, wStep.id,
-                    warm.id, warm.options.singleOrNull()?.id, done = today.any { it.itemId == warm.id })
+            // Calentamiento: primero la técnica nueva de la unidad (hasta superarla) y después la rutina diaria:
+            // la técnica de todo lo estudiado hasta ahora (escalas, cinco dedos, acordes…), que no se «termina» nunca y va rotando cada día.
+            val warmKinds = setOf(ItemKind.ACORDES, ItemKind.TECNICA)
+            val stNow = calc.stepState(unit.step)
+            val warmDone = stNow.items.filter { it.done }.map { it.item.id }.toSet()
+            val newWarm = unit.step.items.firstOrNull { it.kind in warmKinds && it.id !in warmDone && !it.optional }
+            if (newWarm != null) {
+                out += SessionTask(SessionKind.CALENTAMIENTO, newWarm.title, "La técnica nueva de la unidad: despacio y sin tensión, hasta que te salga limpia.", 4, unit.id,
+                    newWarm.id, newWarm.options.singleOrNull()?.id, done = today.any { it.itemId == newWarm.id })
+            }
+            val pool = course.units.take(unitIdx + 1).flatMap { u -> u.step.items.filter { it.kind in warmKinds && !it.optional && it.options.size == 1 }.map { u to it } }
+                .filter { it.second.id != newWarm?.id }
+                .filter { (u, it) -> u.id != unit.id || it.id in warmDone }
+            if (pool.isNotEmpty()) {
+                val day = (now / DAY).toInt()
+                val n = if (newWarm != null) 1 else 2
+                val picks = (0 until minOf(n, pool.size)).map { pool[(day * n + it).mod(pool.size)] }.distinct()
+                for ((u, it) in picks) out += SessionTask(SessionKind.RUTINA, it.title,
+                    "Rutina diaria de técnica: ya la superaste, pero como las escalas de un pianista no se deja nunca. Tócala bien, sin prisa: cada día te tocará otra.",
+                    3, u.id, it.id, it.options.single().id, done = today.any { r -> r.pieceId == it.options.single().id && r.timestamp >= startOfDay })
             }
         }
 
         // Repaso espaciado: de lo ya superado en el curso (fuera de la unidad actual), lo que más tiempo lleva esperando
         val unitPrefix = unit?.let { it.id + "-" }
         // (solo canciones y ejercicios a tempo: ni los pasos al 60-80 %, ni el oído, ni tus canciones)
-        val noReview = course.units.flatMap { u -> u.step.items.filter { it.kind == ItemKind.OIDO || it.kind == ItemKind.TU_CANCION }.map { it.id } }.toSet()
+        val noReview = course.units.flatMap { u -> u.step.items.filter { it.kind == ItemKind.OIDO || it.kind == ItemKind.TU_CANCION ||
+            it.kind == ItemKind.TECNICA || it.kind == ItemKind.LECTURA || it.kind == ItemKind.PRIMERA_VISTA || it.kind == ItemKind.ACORDES && it.options.firstOrNull()?.id?.startsWith("pop-tec") == true }.map { it.id } }.toSet()
         val passed = user.history.filter { it.superado && it.itemId.startsWith(course.id + "-p") && (unitPrefix == null || !it.itemId.startsWith(unitPrefix)) &&
             it.itemId !in noReview && !com.pianopro.core.curriculum.isSlowStage(it.pieceId) }
         val candidates = passed.groupBy { it.pieceId }.map { (pieceId, recs) ->
@@ -85,9 +101,18 @@ object SessionPlanner {
             val ear = st.items.firstOrNull { !it.done && it.item.kind == ItemKind.OIDO }
             if (ear != null) out += SessionTask(SessionKind.OIDO, ear.item.title, ear.item.note ?: "Escucha y responde.", 3, unit.id,
                 ear.item.id, ear.item.options.singleOrNull()?.id, done = today.any { it.itemId == ear.item.id })
-            val skip = setOf(ItemKind.ACORDES, ItemKind.TECNICA, ItemKind.OIDO)
+            // Lectura: unos minutos cada día con la siguiente lectura de la unidad
+            val reading = st.items.firstOrNull { !it.done && !it.item.optional && it.item.kind == ItemKind.LECTURA }
+            if (reading != null) {
+                val stagedR = reading.item.required > 1 && reading.item.required == reading.item.options.size
+                val rp = reading.item.options.singleOrNull()?.id ?: if (stagedR) reading.item.options.firstOrNull { it.id !in reading.passedPieces }?.id else null
+                out += SessionTask(SessionKind.LECTURA, rp?.let { id -> reading.item.options.first { it.id == id }.title } ?: reading.item.title,
+                    "Antes de tocar, nombra las notas del primer compás de cada mano y busca lo que se repite. Despacio y sin pararte.", 5, unit.id,
+                    reading.item.id, rp, done = today.any { it.itemId == reading.item.id })
+            }
+            val skip = setOf(ItemKind.ACORDES, ItemKind.TECNICA, ItemKind.OIDO, ItemKind.LECTURA)
             val next = st.items.firstOrNull { !it.done && !it.item.optional && it.item.kind !in skip }
-                ?: st.items.firstOrNull { !it.done && !it.item.optional && it.item.kind != ItemKind.OIDO }
+                ?: st.items.firstOrNull { !it.done && !it.item.optional && it.item.kind != ItemKind.OIDO && it.item.kind != ItemKind.LECTURA }
             if (next != null) {
                 val used = out.sumOf { it.minutes }
                 // Canción por escalones: el primer paso sin superar (60 %, luego 80 %, luego a tempo)

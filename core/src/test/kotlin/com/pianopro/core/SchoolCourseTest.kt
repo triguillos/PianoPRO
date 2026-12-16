@@ -1,0 +1,92 @@
+package com.pianopro.core
+
+import com.pianopro.core.curriculum.ItemKind
+import com.pianopro.core.curriculum.ModernCourse
+import com.pianopro.core.curriculum.Piece
+import com.pianopro.core.curriculum.PieceSource
+import com.pianopro.core.curriculum.SchoolCourse
+import com.pianopro.core.curriculum.StudyTime
+import com.pianopro.core.curriculum.UnitCourse
+import com.pianopro.core.midi.MidiFileReader
+import com.pianopro.core.model.Score
+import com.pianopro.core.musicxml.MusicXmlWriter
+import com.pianopro.core.notation.PopArranger
+import com.pianopro.core.notation.SongBook
+import com.pianopro.core.notation.WrittenPiece
+import com.pianopro.core.technique.TechniqueGenerator
+import com.pianopro.core.progress.EvalRecord
+import com.pianopro.core.progress.SessionKind
+import com.pianopro.core.progress.SessionPlanner
+import com.pianopro.core.progress.UserProfile
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class SchoolCourseTest {
+    private val c = SchoolCourse.course
+
+    private fun scoreOf(p: Piece): Score? = when (val s = p.source) {
+        is PieceSource.Escrita -> WrittenPiece.build(s.spec, p.title)
+        is PieceSource.Tecnica -> TechniqueGenerator.build(s.spec)
+        is PieceSource.Cancion -> SongBook.build(s.songId, s.arrangement, s.transpose)
+        is PieceSource.Pop -> if (s.spec.songId == null && s.spec.melody == null && s.spec.chords.isBlank()) null else PopArranger.build(s.spec, p.title)
+        is PieceSource.Repertorio -> s.apply(MidiFileReader.read(java.io.File("../app/src/main/assets/${s.assetPath}").readBytes(), p.title))
+        else -> null
+    }
+
+    @Test fun piezasCorrectas() {
+        val items = c.units.flatMap { it.step.items }
+        assertEquals(items.size, items.map { it.id }.toSet().size, "ids de elementos repetidos")
+        val pieces = items.flatMap { it.options }
+        for ((id, ps) in pieces.groupBy { it.id }) assertTrue(ps.map { it.source to it.maxTempo }.distinct().size == 1, "id $id con piezas distintas")
+        println("${c.units.size} unidades (${c.countLabel()}), ${items.size} elementos, ${pieces.distinctBy { it.id }.size} piezas")
+        java.io.File("build/esc-xml").mkdirs()
+        for (p in pieces.distinctBy { it.id }) {
+            if (p.source is PieceSource.Oido) continue
+            val s = scoreOf(p) ?: error("sin partitura: ${p.id}")
+            assertTrue(s.notes.isNotEmpty(), p.id)
+            assertTrue(s.notes.all { it.pitch in 28..100 }, p.id)
+            if (p.source is PieceSource.Escrita) {
+                val xml = MusicXmlWriter.write(s)
+                java.io.File("build/esc-xml/${p.id}.xml").writeText(xml)
+            }
+        }
+    }
+
+    private fun report(course: UnitCourse, perWeek: Double) {
+        val est = StudyTime.estimate(course) { p -> runCatching { scoreOf(p) }.getOrNull() }
+        var total = 0.0
+        for (e in est) {
+            total += e.minutes
+            println("TIEMPO ${course.id} ${e.unitId} ${e.title.take(40).padEnd(40)} ${e.minutes.toInt()} min (${"%.1f".format(e.minutes / perWeek)} sem) " +
+                e.parts.entries.joinToString { "${it.key.name.lowercase()} ${it.value.toInt()}" })
+        }
+        println("TIEMPO ${course.id} TOTAL ${total.toInt()} min = ${"%.1f".format(total / perWeek)} semanas de ${perWeek.toInt()} min")
+    }
+
+    @Test fun tiempoDeEstudio() {
+        // 5 sesiones a la semana, menos un 15 % para el repaso espaciado
+        report(c, 5 * c.dailyMinutes * 0.85)
+        report(ModernCourse.course, 5 * ModernCourse.course.dailyMinutes * 0.85)
+        val est = StudyTime.estimate(c) { p -> runCatching { scoreOf(p) }.getOrNull() }
+        for (e in est) assertTrue(e.minutes >= 5 * c.dailyMinutes * 0.85 * 0.9, "${e.unitId} se queda corta: ${e.minutes.toInt()} min")
+    }
+
+    @Test fun sesionConRutina() {
+        val now = 1_800_000_000_000L; val day = 24L * 3600 * 1000
+        val u11 = c.units[0]
+        val hist = u11.step.items.filter { !it.optional }.flatMap { it -> it.options.map { o -> EvalRecord(it.id, o.id, o.title, now - 3 * day, 8.0, true, 80.0, 80.0, "Ambas manos") } }
+        val u0 = UserProfile("u", "Ana", 0, history = hist)
+        val t = SessionPlanner.plan(u0, c, now, now - 1000)
+        println(t.map { "${it.kind}: ${it.title} (${it.minutes} min)" })
+        assertTrue(t.any { it.kind == SessionKind.CALENTAMIENTO && it.stepId == c.units[1].id })
+        assertTrue(t.any { it.kind == SessionKind.RUTINA && it.stepId == u11.id })
+        assertTrue(t.any { it.kind == SessionKind.LECTURA })
+        // Al día siguiente, otra técnica de la rutina (rota)
+        val hist2 = hist + c.units[1].step.items.filter { it.kind == ItemKind.TECNICA }.flatMap { it -> it.options.map { o -> EvalRecord(it.id, o.id, o.title, now - day, 8.0, true, 80.0, 80.0, "Ambas manos") } }
+        val a = SessionPlanner.plan(u0.copy(history = hist2), c, now, now - 1000).filter { it.kind == SessionKind.RUTINA }.map { it.pieceId }
+        val b = SessionPlanner.plan(u0.copy(history = hist2), c, now + day, now + day - 1000).filter { it.kind == SessionKind.RUTINA }.map { it.pieceId }
+        println("rutina hoy $a, mañana $b")
+        assertEquals(2, a.size); assertTrue(a != b)
+    }
+}

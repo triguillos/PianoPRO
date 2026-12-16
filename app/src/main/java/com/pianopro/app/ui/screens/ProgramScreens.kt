@@ -89,7 +89,7 @@ fun HomeScreen(vm: MainViewModel) {
                 Text(c.subtitle, style = MaterialTheme.typography.bodySmall)
                 if (started) {
                     Progress(p)
-                    Text("${(p * 100).toInt()} % · ${calc.completedUnits(c)} de ${c.units.size} unidades", style = MaterialTheme.typography.bodySmall)
+                    Text("${(p * 100).toInt()} % · ${c.countLabel(calc.completedUnits(c))}", style = MaterialTheme.typography.bodySmall)
                     Button(onClick = { vm.go(Screen.SessionS(c.id)) }) { Text("Sesión de hoy (${c.dailyMinutes} min)") }
                 }
             }

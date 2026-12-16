@@ -184,7 +184,7 @@ class ProgressCalculator(private val user: UserProfile) {
     fun unitCourseProgress(c: com.pianopro.core.curriculum.UnitCourse): Double =
         c.units.let { us -> if (us.isEmpty()) 0.0 else us.sumOf { stepState(it.step).progress } / us.size }
 
-    fun completedUnits(c: com.pianopro.core.curriculum.UnitCourse): Int = c.units.count { stepState(it.step).done }
+    fun completedUnits(c: com.pianopro.core.curriculum.UnitCourse): Int = c.units.count { !it.isExam && stepState(it.step).done }
 
     fun unitCourseStarted(c: com.pianopro.core.curriculum.UnitCourse): Boolean = user.history.any { it.itemId.startsWith(c.id + "-p") }
 

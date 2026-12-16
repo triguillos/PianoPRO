@@ -24,6 +24,7 @@ class ScoreRepository(private val ctx: Context) {
         val s = when (val src = piece.source) {
             is PieceSource.Cancion -> SongBook.build(src.songId, src.arrangement, src.transpose)
             is PieceSource.Tecnica -> TechniqueGenerator.build(src.spec)
+            is PieceSource.Escrita -> com.pianopro.core.notation.WrittenPiece.build(src.spec, piece.title)
             is PieceSource.Oido -> throw IllegalStateException("Los ejercicios de oído no tienen partitura")
             is PieceSource.Pop -> src.spec.funFile?.let { file ->
                 // Canción importada: melodía y cifrado sacados del fichero (el cifrado revisado viene en la especificación)

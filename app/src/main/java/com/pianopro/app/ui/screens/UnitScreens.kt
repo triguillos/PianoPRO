@@ -53,7 +53,7 @@ fun UnitCourseScreen(vm: MainViewModel, courseId: String) {
             Label(c.subtitle, Gold)
             Text(c.title, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
             Progress(p)
-            Text("${(p * 100).toInt()} % del curso · ${calc.completedUnits(c)} de ${c.units.size} unidades",
+            Text("${(p * 100).toInt()} % del curso · ${c.countLabel(calc.completedUnits(c))}",
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFDCE3EE))
         }
         Text(c.description)

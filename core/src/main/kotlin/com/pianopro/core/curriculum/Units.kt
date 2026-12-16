@@ -24,6 +24,8 @@ data class Lesson(
 
 data class StudyUnit(val step: Step, val lesson: Lesson, val minutes: Int = 15) {
     val id get() = step.id
+    /** true si es un examen de nivel (no cuenta como unidad en los totales). */
+    val isExam get() = step.items.any { it.kind == ItemKind.EXAMEN }
 }
 
 data class UnitLevel(val number: Int, val title: String, val goal: String, val weeks: String, val units: List<StudyUnit>)
@@ -40,6 +42,11 @@ data class UnitCourse(
     val levels: List<UnitLevel>,
 ) {
     val units: List<StudyUnit> get() = levels.flatMap { it.units }
+    /** Texto con el número de unidades y exámenes, p. ej. «26 unidades y 5 exámenes». */
+    fun countLabel(done: Int? = null): String {
+        val n = units.count { !it.isExam }; val e = units.count { it.isExam }
+        return (if (done != null) "$done de " else "") + "$n unidades" + if (e > 0) " y $e ${if (e == 1) "examen" else "exámenes"}" else ""
+    }
     fun unit(stepId: String): StudyUnit? = units.firstOrNull { it.id == stepId }
     fun levelOf(stepId: String): UnitLevel? = levels.firstOrNull { l -> l.units.any { it.id == stepId } }
 }
@@ -58,11 +65,21 @@ internal class UnitBuilder(private val courseId: String) {
     /** [n] = número estable de la unidad (p. ej. 11 = nivel 1, unidad 1). */
     fun unit(n: Int, title: String, summary: String, lesson: Lesson, minutes: Int = 15, vararg items: (String) -> Item) {
         val stepId = "$courseId-p$n"
-        val keys = "abcdefghijklmnop"
+        val keys = "abcdefghijklmnopqrstuvwx"
         current += StudyUnit(Step(courseId, n, title, summary, items.mapIndexed { i, f -> f("$stepId-${keys[i]}") }), lesson, minutes)
     }
 
     fun exercise(piece: Piece, note: String? = null): (String) -> Item = { id -> Item(id, ItemKind.ACORDES, piece.title, listOf(piece), note = note ?: piece.note) }
+    fun warmup(piece: Piece, note: String? = null): (String) -> Item = { id -> Item(id, ItemKind.TECNICA, piece.title, listOf(piece), note = note ?: piece.note) }
+    fun piece(kind: ItemKind, piece: Piece, note: String? = null): (String) -> Item = { id -> Item(id, kind, piece.title, listOf(piece), note = note ?: piece.note) }
+    /** Una obra por escalones de tempo (60, 80 y 100 %), con el tipo de elemento que se quiera. */
+    fun stagedAs(kind: ItemKind, piece: Piece, note: String? = null): (String) -> Item = { id ->
+        Item(id, kind, piece.title, stagedPieces(piece), 3, note = note ?: piece.note)
+    }
+    /** Elementos opcionales de cualquier tipo. */
+    fun optional(kind: ItemKind, title: String, options: List<Piece>, note: String? = null): (String) -> Item = { id ->
+        Item(id, kind, title, options, 1, optional = true, note = note ?: "Opcionales: no hace falta tocarlas para pasar de unidad.")
+    }
     fun song(piece: Piece, note: String? = null): (String) -> Item = { id -> Item(id, ItemKind.CANCION, piece.title, listOf(piece), note = note ?: piece.note) }
     fun choose(kind: ItemKind, title: String, options: List<Piece>, required: Int, note: String? = null): (String) -> Item = { id ->
         Item(id, kind, "$title (elige $required de ${options.size})", options, required, note = note)
@@ -98,12 +115,19 @@ internal class UnitBuilder(private val courseId: String) {
 
 /** Las tres piezas de una canción por escalones (60 %, 80 % y 100 % del tempo). */
 fun stagedPieces(piece: Piece): List<Piece> {
-    val src = piece.source as? PieceSource.Pop ?: return listOf(piece)
-    val full = src.spec.tempo
+    val full = when (val s = piece.source) {
+        is PieceSource.Pop -> s.spec.tempo
+        is PieceSource.Escrita -> s.spec.tempo
+        else -> piece.maxTempo ?: return listOf(piece)
+    }
     fun at(pct: Int): Piece {
         val t = Math.round(full * pct / 100.0).toDouble()
-        return piece.copy(id = "${piece.id}-t$pct", title = "${piece.title} · al $pct %",
-            source = PieceSource.Pop(src.spec.copy(tempo = t)), maxTempo = t)
+        val src = when (val s = piece.source) {
+            is PieceSource.Pop -> PieceSource.Pop(s.spec.copy(tempo = t))
+            is PieceSource.Escrita -> PieceSource.Escrita(s.spec.copy(tempo = t))
+            else -> s
+        }
+        return piece.copy(id = "${piece.id}-t$pct", title = "${piece.title} · al $pct %", source = src, maxTempo = t)
     }
     return listOf(at(60), at(80), piece.copy(title = "${piece.title} · a tempo (100 %)"))
 }
@@ -112,7 +136,7 @@ fun stagedPieces(piece: Piece): List<Piece> {
 fun isSlowStage(pieceId: String) = pieceId.endsWith("-t60") || pieceId.endsWith("-t80")
 
 object UnitCourses {
-    val all: List<UnitCourse> by lazy { listOf(ModernCourse.course) }
+    val all: List<UnitCourse> by lazy { listOf(SchoolCourse.course, ModernCourse.course) }
 
     fun course(id: String): UnitCourse? = all.firstOrNull { it.id == id }
     fun courseOfStep(stepId: String): UnitCourse? = all.firstOrNull { c -> c.units.any { it.id == stepId } }

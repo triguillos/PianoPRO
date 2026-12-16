@@ -90,7 +90,7 @@ object SongBook {
             "C | C | F | C | F | C | F | C | G | C", 100.0),
     )
 
-    fun song(id: String): Song = songs.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Canción '$id' no existe")
+    fun song(id: String): Song = songs.firstOrNull { it.id == id } ?: ModernSongs.songs.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Canción '$id' no existe")
 
     /** Notas (MIDI) que usa la melodía, ya transportada. */
     fun melodyPitches(songId: String, transpose: Int = 0): List<Int> {

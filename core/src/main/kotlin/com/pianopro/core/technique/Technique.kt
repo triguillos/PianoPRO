@@ -224,7 +224,8 @@ object TechniqueGenerator {
         }
         return Score(
             title = spec.title,
-            notes = notes.sortedWith(compareBy({ it.startBeat }, { it.pitch })),
+            // Digitación clásica escrita (la de los libros de escalas), no la calculada
+            notes = ClassicalFingering.apply(spec, notes, pc(spec.key), scale).sortedWith(compareBy({ it.startBeat }, { it.pitch })),
             tempos = listOf(TempoChange(0.0, spec.tempo)),
             beatsPerMeasureNum = 4, beatUnit = 4,
             keyFifths = fifths(spec.key), minor = spec.key.endsWith("m"),

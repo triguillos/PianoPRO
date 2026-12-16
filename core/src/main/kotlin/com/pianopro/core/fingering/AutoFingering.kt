@@ -99,7 +99,7 @@ object AutoFingering {
         val out = HashMap<ScoreNote, Int>()
         for (hand in Hand.entries) {
             val notes = score.notes.filter { it.hand == hand }
-            if (notes.isNotEmpty()) out.putAll(computeHand(notes, hand, Meter(score.pickupBeats, score.measureLengthBeats)))
+            if (notes.isNotEmpty()) out.putAll(computeHand(notes, hand, Meter(score.pickupBeats, score.measureLengthBeats), score.keyFifths, score.minor))
         }
         return out
     }
@@ -114,7 +114,7 @@ object AutoFingering {
      * Digitación de una mano. Si se da el [meter] (anacrusa y longitud del compás), los compases que se repiten
      * igual (mismas notas y mismo ritmo) llevan la misma digitación: la que mejor encaja en todos ellos.
      */
-    fun computeHand(notes: List<ScoreNote>, hand: Hand, meter: Meter? = null): Map<ScoreNote, Int> {
+    fun computeHand(notes: List<ScoreNote>, hand: Hand, meter: Meter? = null, keyFifths: Int? = null, keyMinor: Boolean = false): Map<ScoreNote, Int> {
         val sign = if (hand == Hand.RIGHT) 1 else -1
         // Agrupa en eventos (notas que empiezan a la vez)
         val sorted = notes.sortedWith(compareBy({ it.startBeat }, { it.pitch }))
@@ -145,6 +145,7 @@ object AutoFingering {
             e.states = combos(e.notes.size)
             e.stateCost = DoubleArray(e.states.size) { si -> chordCost(e, e.states[si]) }
         }
+        classicalRuns(events, hand, keyFifths, keyMinor)
 
         val solved = solve(events)
         lastCost = solved.second
@@ -167,6 +168,90 @@ object AutoFingering {
             if (near != null) result[n] = result[near]!!
         }
         return result
+    }
+
+    /** Peso de la digitación de libro en los pasajes de escala, arpegio o cromática (por nota que se aparte). */
+    private val PREF = prm("PREF", 3.0)
+    private val SAME_STEP = prm("SAMESTEP", 6.0)
+    /** Lo más que se acepta empeorar el coste total por tocar igual los compases que se repiten. */
+    private val SAME_MUSIC_MAX = prm("SAMEMUSIC", 6.0)
+
+    /**
+     * Pasajes de escala, de arpegio o cromáticos dentro de una obra: se les da preferencia a los dedos de los libros
+     * de escalas (los de [com.pianopro.core.technique.ClassicalFingering]) en la tonalidad del pasaje. Es una
+     * preferencia, no una obligación: al principio y al final del pasaje el contexto puede pedir otra cosa.
+     */
+    private fun classicalRuns(events: List<Event>, hand: Hand, keyFifths: Int?, keyMinor: Boolean) {
+        val right = hand == Hand.RIGHT
+        val cf = com.pianopro.core.technique.ClassicalFingering
+        fun single(i: Int) = events[i].notes.size == 1
+        fun pitch(i: Int) = events[i].notes[0].note.pitch
+        fun linked(a: Int, b: Int, steps: IntRange): Boolean {
+            val ea = events[a]; val eb = events[b]
+            return single(b) && abs(pitch(b) - pitch(a)) in steps && eb.onset - ea.onset <= 0.51 && eb.onset - ea.end <= 0.1
+        }
+        /**
+         * Preferencia por los dedos de libro en los tramos que van en un mismo sentido y tienen más de cinco notas
+         * (los que obligan a pasar el pulgar). Un dibujo que sube y baja dentro de una posición de cinco dedos no
+         * se toca como escala: ahí decide el cálculo. Las notas de los extremos cuentan a medias, y el final de un
+         * tramo que sigue hacia el mismo lado (con un salto o una nota larga) queda libre.
+         */
+        fun prefer(r: IntRange, minLen: Int = 6, fingersOf: (List<ScoreNote>) -> Map<ScoreNote, Int>) {
+            var a = r.first
+            while (a < r.last) {
+                val dir = Integer.signum(pitch(a + 1) - pitch(a))
+                var b = a + 1
+                while (b + 1 <= r.last && Integer.signum(pitch(b + 1) - pitch(b)) == dir) b++
+                if (b - a + 1 >= minLen) {
+                    val fs = fingersOf((a..b).map { events[it].notes[0].note })
+                    // ¿el tramo sigue más allá de b hacia el mismo lado?
+                    val nb = b + 1
+                    val goesOn = nb < events.size && events[nb].onset - events[b].onset <= 2.01 &&
+                        Integer.signum(events[nb].notes.last().note.pitch - pitch(b)) == dir && (b == r.last)
+                    for (k in a..b) {
+                        val f = fs[events[k].notes[0].note]?.takeIf { it in 1..5 } ?: continue
+                        val w = when {
+                            k == b && goesOn -> 0.0
+                            k == a || k == b -> PREF * 0.5
+                            else -> PREF
+                        }
+                        if (w == 0.0) continue
+                        val e = events[k]
+                        for (si in e.states.indices) if (e.states[si][0] != f) e.stateCost[si] += w
+                    }
+                }
+                a = b
+            }
+        }
+        // Escalas (pasos de tono o semitono) y cromáticas: la tonalidad se busca con todo el pasaje
+        var i = 0
+        while (i < events.size) {
+            if (!single(i)) { i++; continue }
+            var j = i
+            while (j + 1 < events.size && linked(j, j + 1, 1..2)) j++
+            val r = i..j
+            val ps = r.map { pitch(it) }
+            if (r.count() >= 6) {
+                if (r.drop(1).all { abs(pitch(it) - pitch(it - 1)) == 1 }) prefer(r) { cf.chromaticRun(it, right) }
+                else cf.scaleKey(ps, keyFifths, keyMinor)?.let { (t, minor, mel) -> prefer(r) { cf.scaleRun(it, t, minor, mel, right) } }
+            }
+            i = j + 1
+        }
+        // Arpegios en estado fundamental (terceras y cuartas, más de una octava, las tres notas de un acorde)
+        i = 0
+        while (i < events.size) {
+            if (!single(i)) { i++; continue }
+            var j = i
+            while (j + 1 < events.size && linked(j, j + 1, 3..5)) j++
+            val r = i..j
+            val ps = r.map { pitch(it) }
+            if (r.count() >= 5 && ps.max() - ps.min() >= 12) {
+                cf.triad(ps.map { Math.floorMod(it, 12) }.toSet())?.let { (root, minor) ->
+                    prefer(r, 5) { seg -> if (Math.floorMod(seg.minOf { it.pitch }, 12) == root) cf.arpeggioRun(seg, root, minor, right) else emptyMap() }
+                }
+            }
+            i = j + 1
+        }
     }
 
     /** Coste total de la última mano calculada (para pruebas). */
@@ -364,6 +449,9 @@ object AutoFingering {
         for (bars in groups) {
             val variants = bars.map { idx -> idx.map { path[it] } }.distinct()
             if (variants.size < 2) continue
+            // Coste sin forzar este grupo: si igualar los compases obliga a algo feo (el mismo dedo en dos notas
+            // vecinas, un paso de pulgar de más…) se deja cada compás con su digitación
+            val free = solve(events).second
             var best: Pair<IntArray, Double>? = null
             var bestVariant: List<Int>? = null
             for (v in variants) {
@@ -371,8 +459,12 @@ object AutoFingering {
                 val r = solve(events)
                 if (best == null || r.second < best.second - 1e-9) { best = r; bestVariant = v }
             }
+            if (best!!.second > free + SAME_MUSIC_MAX) {
+                for (idx in bars) for (i in idx) events[i].forced = -1
+                continue
+            }
             for (idx in bars) idx.forEachIndexed { k, i -> events[i].forced = bestVariant!![k] }
-            path = best!!.first
+            path = best.first
         }
         return path
     }
@@ -481,6 +573,8 @@ object AutoFingering {
             // (también entre un acorde y un bajo: si el mismo dedo tiene que saltar, la mano se mueve)
             // (tras un silencio cuesta menos, pero repetir el mismo dedo en notas cercanas sigue leyéndose raro)
             c += (if (leap) relax * 4.0 else maxOf(relax, SAMEREL) * (CROSS + SAME + 0.5 * abs(nb.y - na.y)))
+            // Dos notas vecinas (tono o semitono) seguidas con el mismo dedo: en legato no se hace nunca
+            if (abs(nb.y - na.y) <= 2 && relax >= 0.5) c += SAME_STEP
             return c
         }
         val crossing = (f1 < f2) != (na.y < nb.y)

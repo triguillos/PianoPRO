@@ -56,6 +56,9 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** Página con la que se abre el navegador la próxima vez (p. ej. una obra de IMSLP elegida en el buscador). */
+var browserStartUrl: String? = null
+
 /** Webs de descarga libre y legal con MIDI o MusicXML (sobre todo de piano). */
 private val SITES = listOf(
     "MuseScore" to "https://musescore.com/sheetmusic",
@@ -178,7 +181,8 @@ fun BrowserScreen(vm: MainViewModel) {
                     }
                 }
             }
-            loadUrl(SITES.first().second)
+            loadUrl(browserStartUrl ?: SITES.first().second)
+            browserStartUrl = null
         }
     }
     DisposableEffect(Unit) { onDispose { multi.cancel(); web.stopLoading(); web.destroy() } }
@@ -491,6 +495,7 @@ enum class ScoreFileKind {
             val head = String(b, 0, minOf(b.size, 400), Charsets.ISO_8859_1)
             return when {
                 head.startsWith("MThd") || head.startsWith("RIFF") -> SCORE
+                com.pianopro.core.musicxml.MscxReader.looksLikeMuseScore(b) -> SCORE
                 head.startsWith("PK") && (name.lowercase().endsWith(".mxl") || String(b, 0, minOf(b.size, 2000), Charsets.ISO_8859_1).contains("META-INF")) -> SCORE
                 head.startsWith("%PDF") -> PDF
                 head.contains("<?xml") || head.contains("<score-partwise") || head.contains("<!DOCTYPE score") ->

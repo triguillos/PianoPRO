@@ -1,16 +1,74 @@
 package com.pianopro.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.mutableStateListOf
 import com.pianopro.app.ui.AppRoot
 import com.pianopro.app.ui.PianoTheme
+
+/** Ficheros que llegan con «Compartir» o «Abrir con» y que aún no se han importado. */
+object IncomingFiles {
+    val pending = mutableStateListOf<Pair<String, ByteArray>>()
+    var failed: String? = null
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) receive(intent)
         setContent { PianoTheme { AppRoot() } }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    /** Lee aquí mismo los ficheros compartidos (el permiso para leerlos solo dura mientras vive esta pantalla). */
+    private fun receive(intent: Intent?) {
+        intent ?: return
+        val uris: List<Uri> = when (intent.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            Intent.ACTION_SEND -> listOfNotNull(stream(intent))
+            Intent.ACTION_SEND_MULTIPLE -> streams(intent)
+            else -> emptyList()
+        }
+        if (uris.isEmpty()) return
+        Thread {
+            val files = uris.mapNotNull { uri ->
+                runCatching {
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
+                    if (bytes.size > 30_000_000) return@runCatching null
+                    displayName(uri) to bytes
+                }.getOrNull()
+            }
+            runOnUiThread {
+                if (files.isEmpty()) IncomingFiles.failed = "No se pudo leer el fichero compartido."
+                IncomingFiles.pending.addAll(files)
+            }
+        }.start()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun stream(intent: Intent): Uri? =
+        if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else intent.getParcelableExtra(Intent.EXTRA_STREAM)
+
+    @Suppress("DEPRECATION")
+    private fun streams(intent: Intent): List<Uri> =
+        (if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)).orEmpty()
+
+    private fun displayName(uri: Uri): String =
+        runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "cancion"
 }

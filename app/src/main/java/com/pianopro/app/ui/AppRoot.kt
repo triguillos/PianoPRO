@@ -66,6 +66,15 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             dismissButton = { TextButton(onClick = { java.io.File(ctx.filesDir, "crash.txt").delete(); crash = null }) { Text("Cerrar") } })
     }
     com.pianopro.app.update.UpdateDialog()
+    // Canciones recibidas con «Compartir» / «Abrir con»: entran en el modo diversión del usuario actual
+    val incoming = com.pianopro.app.IncomingFiles.pending
+    LaunchedEffect(incoming.size, data.currentUser?.id) {
+        com.pianopro.app.IncomingFiles.failed?.let { vm.toast = it; com.pianopro.app.IncomingFiles.failed = null }
+        if (incoming.isEmpty() || data.currentUser == null) return@LaunchedEffect
+        val files = incoming.toList(); incoming.clear()
+        if (files.size == 1) vm.importFun(files[0].first, files[0].second) else vm.importFunMany(files)
+        if (vm.current != Screen.Fun) vm.go(Screen.Fun)
+    }
     if (data.users.isEmpty() && vm.current != Screen.Users) { UsersScreen(vm, firstRun = true); return }
     when (val s = vm.current) {
         Screen.Home -> HomeScreen(vm)
@@ -81,6 +90,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         Screen.Playlist -> com.pianopro.app.ui.screens.PlaylistScreen(vm)
         is Screen.PracticeS -> com.pianopro.app.ui.screens.PracticeScreen(vm, s.pieceId, s.itemId)
         Screen.Browser -> com.pianopro.app.ui.screens.BrowserScreen(vm)
+        Screen.FreeScores -> com.pianopro.app.ui.screens.FreeScoresScreen(vm)
         Screen.History -> HistoryScreen(vm)
         Screen.Review -> ReviewScreen(vm)
         Screen.Settings -> SettingsScreen(vm)

@@ -76,8 +76,9 @@ class ScoreRepository(private val ctx: Context) {
             val head = String(bytes, 0, minOf(4, bytes.size), Charsets.ISO_8859_1)
             return when {
                 head == "MThd" || head == "RIFF" -> MidiFileReader.read(bytes, title)
+                com.pianopro.core.musicxml.MscxReader.looksLikeMuseScore(bytes) -> com.pianopro.core.musicxml.MscxReader.read(bytes, title)
                 head.startsWith("PK") || head.startsWith("<") || head.startsWith("﻿") || fileName.endsWith("xml") -> MusicXmlReader.read(bytes, title)
-                else -> throw IllegalArgumentException("Formato no reconocido. Usa un fichero MIDI (.mid) o MusicXML (.musicxml, .mxl).")
+                else -> throw IllegalArgumentException("Formato no reconocido. Usa un fichero MIDI (.mid), MusicXML (.musicxml, .mxl) o de MuseScore (.mscz).")
             }
         }
     }

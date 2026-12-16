@@ -51,6 +51,7 @@ sealed class Screen {
     object Playlist : Screen()
     data class PracticeS(val pieceId: String, val itemId: String) : Screen()
     object Browser : Screen()
+    object FreeScores : Screen()
     object History : Screen()
     object Review : Screen()
     object Settings : Screen()
@@ -414,6 +415,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val score = ScoreRepository.parseFile(bytes, name.lowercase(), name)
             val ext = when {
                 String(bytes, 0, minOf(4, bytes.size), Charsets.ISO_8859_1).let { it == "MThd" || it == "RIFF" } -> "mid"
+                com.pianopro.core.musicxml.MscxReader.looksLikeMuseScore(bytes) -> if (bytes[0] == 'P'.code.toByte()) "mscz" else "mscx"
                 bytes.size > 1 && bytes[0] == 'P'.code.toByte() -> "mxl"
                 else -> "musicxml"
             }

@@ -77,8 +77,8 @@ object ReadingGenerator {
         val rp = rhPool.map { SimpleNotation.pitchOf(it) }
         val lp = lhPool.map { SimpleNotation.pitchOf(it) }
         val melodyPool = if (hands == ReadingHands.MI || hands == ReadingHands.MELODIA_MI) lp else rp
-        val endsLong = rhythms.filter { r -> r.split(" ").last().let { it.startsWith("h") || it.startsWith("w") } }.ifEmpty { listOf(if (beats == 3) "h." else "w") }
-        val finalBar = if (beats == 3) "h." else listOf("w", "h h").first { it in rhythms || it == "w" }
+        val endsLong = rhythms.filter { r -> r.split(" ").last().let { it.startsWith("h") || it.startsWith("w") } }.ifEmpty { listOf(whole(beats)) }
+        val finalBar = if (beats != 4) whole(beats) else listOf("w", "h h").first { it in rhythms || it == "w" }
 
         // Ritmos: compases 1-2 = motivo, que se repite en 5-6; 4 y 8 acaban con nota larga
         // Los ritmos nuevos de la unidad ([focus]) salen a menudo, y siempre en los compases 2 y 3 de cada frase
@@ -141,12 +141,12 @@ object ReadingGenerator {
             val root = pool[0]
             val fifth = pool[minOf(4, pool.lastIndex)]
             val c = chordOf(b)
-            if (b == bars - 1 && kind != ReadingHands.QUINTAS) return nameOf(root) + (if (beats == 3) "h." else "w")
+            if (b == bars - 1 && kind != ReadingHands.QUINTAS) return nameOf(root) + (whole(beats))
             return when (kind) {
-                ReadingHands.BORDON -> nameOf(if (c == 0) root else fifth) + (if (beats == 3) "h." else "w")
-                ReadingHands.BLANCAS -> if (beats == 3) nameOf(if (c == 0) root else fifth) + "h. "
+                ReadingHands.BORDON -> nameOf(if (c == 0) root else fifth) + (whole(beats))
+                ReadingHands.BLANCAS -> if (beats != 4) nameOf(if (c == 0) root else fifth) + whole(beats) + " "
                     else if (c == 0) "${nameOf(root)}h ${nameOf(if (five) fifth else root)}h" else "${nameOf(fifth)}h ${nameOf(pool[1])}h"
-                ReadingHands.QUINTAS -> (if (c == 0) "${nameOf(root)}+${nameOf(fifth)}" else "${nameOf(pool[1])}+${nameOf(fifth)}") + (if (beats == 3) "h." else "w")
+                ReadingHands.QUINTAS -> (if (c == 0) "${nameOf(root)}+${nameOf(fifth)}" else "${nameOf(pool[1])}+${nameOf(fifth)}") + (whole(beats))
                 else -> restBar(beats)
             }.trim()
         }
@@ -156,11 +156,13 @@ object ReadingGenerator {
             ReadingHands.ALTERNAS -> line(rp) { (it / 2) % 2 == 0 } to line(lp) { (it / 2) % 2 == 1 }
             ReadingHands.BORDON, ReadingHands.BLANCAS, ReadingHands.QUINTAS -> line(rp) { true } to (0 until bars).joinToString(" | ") { bass(lp, it, hands) }
             ReadingHands.MELODIA_MI -> (0 until bars).joinToString(" | ") { b ->
-                val c = chordOf(b); nameOf(if (c == 0) rp[minOf(2, rp.lastIndex)] else rp[minOf(1, rp.lastIndex)]) + (if (beats == 3) "h." else "w")
+                val c = chordOf(b); nameOf(if (c == 0) rp[minOf(2, rp.lastIndex)] else rp[minOf(1, rp.lastIndex)]) + (whole(beats))
             } to line(lp) { true }
         }
         return WrittenSpec(rh, lh, beats, tempo, keyFifths, minor)
     }
 
-    private fun restBar(beats: Int) = if (beats == 3) "rh." else "rw"
+    private fun restBar(beats: Int) = "r" + whole(beats)
+    /** Una nota que llena el compás: redonda (4/4), blanca con puntillo (3/4) o blanca (2/4). */
+    private fun whole(beats: Int) = when (beats) { 2 -> "h"; 3 -> "h."; else -> "w" }
 }

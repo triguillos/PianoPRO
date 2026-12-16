@@ -178,6 +178,7 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
         Label("Pregunta ${round + 1} de ${spec.rounds} · aciertos: $correct (necesitas ${spec.pass})")
         val howTo = when (spec.kind) {
             EarKind.CALIDAD -> "Escucha el acorde (primero nota a nota, luego junto) y elige qué tipo es."
+            EarKind.INTERVALO -> "Suenan dos notas, primero una tras otra y luego juntas. ¿Qué intervalo forman? Cántalo por dentro: la distancia se reconoce mejor cantando."
             EarKind.GRADOS -> "Primero suena la cadencia de Do mayor (Do–Fa–Sol–Do) para situarte; después, un acorde. ¿Qué grado es?"
             EarKind.RITMO -> "Cuatro golpes de entrada y el ritmo. Cuando acabe, repítelo en cualquier tecla del piano o con el botón grande, al mismo tempo."
             EarKind.MELODIA -> "Escucha las notas (la primera es siempre Do) y repítelas en el piano o con los botones."
@@ -189,7 +190,7 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
             else if (listening) Text("Tu turno", color = OkGreen, fontWeight = FontWeight.Bold)
         }
         when (spec.kind) {
-            EarKind.CALIDAD, EarKind.GRADOS -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            EarKind.CALIDAD, EarKind.GRADOS, EarKind.INTERVALO -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (o in spec.options) {
                     val isAnswer = answered != null && o == question.answer
                     Button(onClick = {

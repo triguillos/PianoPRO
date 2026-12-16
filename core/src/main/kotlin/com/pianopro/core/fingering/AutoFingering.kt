@@ -161,6 +161,11 @@ object AutoFingering {
             val twin = notes.firstOrNull { it !== n && it.pitch == n.pitch && abs(it.startBeat - n.startBeat) <= 0.06 && it in result }
             if (twin != null) result[n] = result[twin]!!
         }
+        // Acordes de más de cinco notas en una mano: las de en medio toman el dedo de la nota digitada más cercana
+        for (n in notes) if (n !in result) {
+            val near = notes.filter { it in result && abs(it.startBeat - n.startBeat) <= 0.06 }.minByOrNull { abs(it.pitch - n.pitch) }
+            if (near != null) result[n] = result[near]!!
+        }
         return result
     }
 

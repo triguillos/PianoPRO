@@ -7,7 +7,7 @@ import com.pianopro.core.model.TempoChange
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class TechniqueType { CINCO_DEDOS, ESCALA, ESCALA_CONTRARIA, ARPEGIO, ACORDES, ESTUDIO }
+enum class TechniqueType { CINCO_DEDOS, ESCALA, ESCALA_CONTRARIA, ARPEGIO, ACORDES, ESTUDIO, CROMATICA, ARPEGIO_7 }
 
 /** Cómo tocan las dos manos en un estudio de cinco dedos. */
 @Serializable
@@ -50,12 +50,15 @@ data class TechniqueSpec(
             TechniqueType.ARPEGIO -> "Arpegio"
             TechniqueType.ACORDES -> "Acordes I-IV-I-V-I"
             TechniqueType.ESTUDIO -> "Estudio"
+            TechniqueType.CROMATICA -> "Escala cromática"
+            TechniqueType.ARPEGIO_7 -> "Arpegio de séptima de dominante"
         }
         val manos = when (hands) { TechniqueHands.MD -> "mano derecha"; TechniqueHands.MI -> "mano izquierda"; TechniqueHands.MJ -> "manos juntas" }
-        val oct = if (type == TechniqueType.ESCALA || type == TechniqueType.ARPEGIO || type == TechniqueType.ESCALA_CONTRARIA) " · $octaves ${if (octaves == 1) "octava" else "octavas"}" else ""
+        val oct = if (type == TechniqueType.ESCALA || type == TechniqueType.ARPEGIO || type == TechniqueType.ESCALA_CONTRARIA || type == TechniqueType.CROMATICA || type == TechniqueType.ARPEGIO_7) " · $octaves ${if (octaves == 1) "octava" else "octavas"}" else ""
         val fig = if (noteValue < 1.0) " · corcheas" else ""
         val st = if (staccato) " · staccato" else ""
-        return "$tipo en ${keyName(key)}$oct · $manos$fig$st"
+        val en = if (type == TechniqueType.CROMATICA) "desde ${keyName(key).removeSuffix(" mayor").removeSuffix(" menor")}" else if (type == TechniqueType.ARPEGIO_7) "de ${keyName(key)}" else "en ${keyName(key)}"
+        return "$tipo $en$oct · $manos$fig$st"
     }
 }
 
@@ -63,7 +66,7 @@ fun keyName(key: String): String {
     val minor = key.endsWith("m")
     val k = key.removeSuffix("m")
     val n = when (k) { "C" -> "Do"; "D" -> "Re"; "E" -> "Mi"; "F" -> "Fa"; "G" -> "Sol"; "A" -> "La"; "B" -> "Si"
-        "Bb" -> "Si♭"; "Eb" -> "Mi♭"; "Ab" -> "La♭"; "F#" -> "Fa#"; "C#" -> "Do#"; else -> k }
+        "Bb" -> "Si♭"; "Eb" -> "Mi♭"; "Ab" -> "La♭"; "Db" -> "Re♭"; "Gb" -> "Sol♭"; "F#" -> "Fa#"; "C#" -> "Do#"; "G#" -> "Sol#"; "D#" -> "Re#"; else -> k }
     return if (minor) "$n menor" else "$n mayor"
 }
 
@@ -116,13 +119,29 @@ object TechniqueGenerator {
             }
             TechniqueType.ESCALA -> {
                 val rel = scaleUpDown(spec.octaves)
-                if (spec.hands != TechniqueHands.MI) emit(rel, rhRoot(spec.key), Hand.RIGHT)
-                if (spec.hands != TechniqueHands.MD) emit(rel, lhRoot(spec.key), Hand.LEFT)
+                if (spec.hands != TechniqueHands.MI) emit(rel, rhRoot(spec.key) - if (spec.octaves >= 3) 12 else 0, Hand.RIGHT)
+                if (spec.hands != TechniqueHands.MD) emit(rel, lhRoot(spec.key) - if (spec.octaves >= 3 && lhRoot(spec.key) >= 48) 12 else 0, Hand.LEFT)
             }
             TechniqueType.ARPEGIO -> {
                 val rel = arpUpDown(spec.octaves)
-                if (spec.hands != TechniqueHands.MI) emit(rel, rhRoot(spec.key), Hand.RIGHT)
-                if (spec.hands != TechniqueHands.MD) emit(rel, lhRoot(spec.key), Hand.LEFT)
+                if (spec.hands != TechniqueHands.MI) emit(rel, rhRoot(spec.key) - if (spec.octaves >= 3) 12 else 0, Hand.RIGHT)
+                if (spec.hands != TechniqueHands.MD) emit(rel, lhRoot(spec.key) - if (spec.octaves >= 3 && lhRoot(spec.key) >= 48) 12 else 0, Hand.LEFT)
+            }
+            TechniqueType.CROMATICA -> {
+                val up = (0..12 * spec.octaves).toList()
+                val rel = up + up.dropLast(1).reversed()
+                if (spec.hands != TechniqueHands.MI) emit(rel, rhRoot(spec.key) - if (spec.octaves >= 3) 12 else 0, Hand.RIGHT)
+                if (spec.hands != TechniqueHands.MD) emit(rel, lhRoot(spec.key) - if (spec.octaves >= 3 && lhRoot(spec.key) >= 48) 12 else 0, Hand.LEFT)
+            }
+            TechniqueType.ARPEGIO_7 -> {
+                // Séptima de dominante de la tonalidad: empieza en la dominante (en Do: Sol-Si-Re-Fa)
+                val sev = intArrayOf(0, 4, 7, 10)
+                val up = (0 until spec.octaves * 4).map { i -> sev[i % 4] + 12 * (i / 4) } + listOf(12 * spec.octaves)
+                val rel = up + up.dropLast(1).reversed()
+                val dom = (pc(spec.key) + 7) % 12
+                val r = 60 + dom - (if (dom > 7) 12 else 0) - (if (spec.octaves >= 3) 12 else 0)
+                if (spec.hands != TechniqueHands.MI) emit(rel, r, Hand.RIGHT)
+                if (spec.hands != TechniqueHands.MD) emit(rel, r - (if (spec.octaves >= 3) 12 else 24), Hand.LEFT)
             }
             TechniqueType.ESCALA_CONTRARIA -> {
                 val up = scaleUpDown(spec.octaves)

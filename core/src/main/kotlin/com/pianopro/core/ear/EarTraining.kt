@@ -15,6 +15,8 @@ enum class EarKind(val label: String) {
     RITMO("Repetir ritmos"),
     /** La app toca unas notas y tú las repites. */
     MELODIA("Repetir melodías"),
+    /** Suenan dos notas (seguidas y luego juntas): ¿qué intervalo es? */
+    INTERVALO("Reconocer intervalos"),
 }
 
 /**
@@ -49,8 +51,10 @@ data class EarQuestion(
 object EarTraining {
     private val QUALITY = mapOf(
         "" to intArrayOf(0, 4, 7), "m" to intArrayOf(0, 3, 7), "7" to intArrayOf(0, 4, 7, 10), "maj7" to intArrayOf(0, 4, 7, 11),
-        "m7" to intArrayOf(0, 3, 7, 10), "sus4" to intArrayOf(0, 5, 7), "sus2" to intArrayOf(0, 2, 7), "dim" to intArrayOf(0, 3, 6),
+        "m7" to intArrayOf(0, 3, 7, 10), "sus4" to intArrayOf(0, 5, 7), "sus2" to intArrayOf(0, 2, 7), "dim" to intArrayOf(0, 3, 6), "aug" to intArrayOf(0, 4, 8), "dim7" to intArrayOf(0, 3, 6, 9),
     )
+    /** Intervalos: semitonos. */
+    private val INTERVAL = mapOf("2m" to 1, "2M" to 2, "3m" to 3, "3M" to 4, "4J" to 5, "4A" to 6, "5J" to 7, "6m" to 8, "6M" to 9, "7m" to 10, "7M" to 11, "8J" to 12)
     private val DEGREE = mapOf(
         "I" to (0 to ""), "ii" to (2 to "m"), "iii" to (4 to "m"), "IV" to (5 to ""), "V" to (7 to ""), "vi" to (9 to "m"),
         "V7" to (7 to "7"), "ii7" to (2 to "m7"), "Imaj7" to (0 to "maj7"),
@@ -60,7 +64,11 @@ object EarTraining {
     fun label(kind: EarKind, option: String): String = when (kind) {
         EarKind.CALIDAD -> when (option) {
             "" -> "Mayor"; "m" -> "Menor"; "7" -> "Séptima (7)"; "maj7" -> "Mayor 7 (maj7)"; "m7" -> "Menor 7 (m7)"
-            "sus4" -> "Sus4"; "sus2" -> "Sus2"; "dim" -> "Disminuido"; else -> option
+            "sus4" -> "Sus4"; "sus2" -> "Sus2"; "dim" -> "Disminuido"; "aug" -> "Aumentado"; "dim7" -> "Séptima disminuida"; else -> option
+        }
+        EarKind.INTERVALO -> when (option) {
+            "2m" -> "2.ª menor"; "2M" -> "2.ª mayor"; "3m" -> "3.ª menor"; "3M" -> "3.ª mayor"; "4J" -> "4.ª justa"; "4A" -> "Tritono"
+            "5J" -> "5.ª justa"; "6m" -> "6.ª menor"; "6M" -> "6.ª mayor"; "7m" -> "7.ª menor"; "7M" -> "7.ª mayor"; "8J" -> "Octava"; else -> option
         }
         EarKind.GRADOS -> "$option (${DEGREE_CHORD[option] ?: "?"})"
         else -> option
@@ -106,6 +114,13 @@ object EarTraining {
             val root = 48 + off
             val upper = closeChord(60 + off, QUALITY.getValue(qual)).map { if (it > 72) it - 12 else it }.sorted()
             EarQuestion(cadence(), (upper + root).map { EarNote(it, 0.0, 2.0) }, d)
+        }
+        EarKind.INTERVALO -> {
+            val q = spec.options.random(rnd)
+            val low = 53 + rnd.nextInt(12)
+            val high = low + (INTERVAL[q] ?: 7)
+            // Primero melódico (subiendo) y luego armónico
+            EarQuestion(emptyList(), listOf(EarNote(low, 0.0, 0.9), EarNote(high, 1.0, 0.9), EarNote(low, 2.25, 2.0), EarNote(high, 2.25, 2.0)), q)
         }
         EarKind.RITMO -> {
             val bars = maxOf(1, spec.length)

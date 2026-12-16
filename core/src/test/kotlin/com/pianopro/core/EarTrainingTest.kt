@@ -37,12 +37,13 @@ class EarTrainingTest {
                 EarKind.GRADOS -> EarSpec(k, listOf("I", "IV", "V", "vi"))
                 EarKind.RITMO -> EarSpec(k, listOf("q", "h"))
                 EarKind.MELODIA -> EarSpec(k, listOf("C4", "D4", "E4", "F4", "G4"), length = 4)
+                EarKind.INTERVALO -> EarSpec(k, listOf("2m", "3M", "5J", "8J"))
             }
             repeat(50) {
                 val q = EarTraining.question(spec, rnd)
                 assertTrue(q.notes.isNotEmpty())
                 if (k == EarKind.MELODIA) { assertEquals(4, q.pitches.size); assertEquals(60, q.pitches.first()) }
-                if (k == EarKind.CALIDAD || k == EarKind.GRADOS) assertTrue(q.answer in spec.options)
+                if (k == EarKind.CALIDAD || k == EarKind.GRADOS || k == EarKind.INTERVALO) assertTrue(q.answer in spec.options)
             }
         }
     }

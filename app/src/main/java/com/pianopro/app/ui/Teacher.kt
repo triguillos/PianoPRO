@@ -66,7 +66,7 @@ object TeacherLink {
     private val techPieces = HashMap<String, com.pianopro.core.curriculum.Piece>()
     fun techPiece(id: String) = techPieces[id]
     fun openExercise(spec: com.pianopro.core.technique.TechniqueSpec): String {
-        val id = "tec-profesor-" + listOf(spec.type, spec.key, spec.hands, spec.octaves, spec.noteValue).joinToString("-")
+        val id = "tec-profesor-" + listOf(spec.type, spec.key, spec.hands, spec.octaves, spec.noteValue, spec.pattern, spec.mode, spec.staccato).joinToString("-")
         techPieces[id] = com.pianopro.core.curriculum.Piece(id, spec.title, "Ejercicio técnico", com.pianopro.core.curriculum.PieceSource.Tecnica(spec))
         return id
     }
@@ -96,6 +96,38 @@ private object AnalysisCache {
     }
     @Synchronized fun get(key: Pair<Score, Int>) = cache[key]
     @Synchronized fun put(key: Pair<Score, Int>, a: PieceAnalysis) { cache[key] = a }
+}
+
+/**
+ * «El profesor recomienda»: ejercicios técnicos relacionados con la obra (su escala, su posición, su dificultad rítmica…),
+ * con un botón para hacer cada uno. Sale en la ficha de la obra y en el ensayo, también fuera de los cursos.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RecommendedExercises(piece: com.pianopro.core.curriculum.Piece, score: Score, targetBpm: Double, onExercise: (com.pianopro.core.technique.TechniqueSpec) -> Unit) {
+    val src = piece.source
+    if (src is com.pianopro.core.curriculum.PieceSource.Tecnica || src is com.pianopro.core.curriculum.PieceSource.Oido || src is com.pianopro.core.curriculum.PieceSource.Escrita) return
+    val key = score to Math.round(targetBpm).toInt()
+    val recs by produceState<List<com.pianopro.core.analysis.Recommendation>?>(null, score, targetBpm) {
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                val a = AnalysisCache.get(key) ?: PieceAnalyzer.analyze(score, targetBpm).also { AnalysisCache.put(key, it) }
+                com.pianopro.core.analysis.ExerciseAdvisor.recommend(score, a, targetBpm)
+            }.getOrNull()
+        }
+    }
+    val list = recs ?: return
+    if (list.isEmpty()) return
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFF8E1)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("🎓  El profesor recomienda antes de tocarla", fontWeight = FontWeight.Bold, color = Navy)
+        for (r in list) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(r.spec.title, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                Text(r.why, fontSize = 13.sp, color = Color(0xFF555555))
+            }
+            androidx.compose.material3.OutlinedButton(onClick = { onExercise(r.spec) }) { Text("Hacerlo") }
+        }
+    }
 }
 
 /** Botón «Profesor» de la barra de arriba. */

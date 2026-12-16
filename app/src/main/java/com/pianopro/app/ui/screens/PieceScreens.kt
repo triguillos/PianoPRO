@@ -160,6 +160,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     vm.go(Screen.PracticeS(piece.id, itemId))
                 }, onDismiss = { teacher = false })
             OutlinedButton(onClick = { teacher = true }, modifier = Modifier.fillMaxWidth()) { Text("🎓  Profesor: análisis de la obra y cómo abordarla") }
+            com.pianopro.app.ui.RecommendedExercises(piece, score, target) { spec -> vm.go(Screen.PieceS(com.pianopro.app.ui.TeacherLink.openExercise(spec), MainViewModel.FUN_ITEM)) }
             SectionCard { MetronomeBar(vm, piece.id, target, score.beatsPerMeasureNum) }
             ScoreOrPdf(vm, piece, score, if (playing) playState.beat else null) {
                 SheetMusic(score, cursorBeat = if (playing) playState.beat else null)
@@ -884,6 +885,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             if (!pr.running && !guided && worst != null) OutlinedButton(onClick = { fromBar = worst.key; toBar = worst.key; loop = true; mode = com.pianopro.app.practice.PracticeMode.WAIT }) {
                 Text("Ensayar solo el compás ${worst.key}")
             }
+            if (!pr.running) com.pianopro.app.ui.RecommendedExercises(piece, score, target) { spec -> pr.stop(); vm.go(Screen.PieceS(com.pianopro.app.ui.TeacherLink.openExercise(spec), MainViewModel.FUN_ITEM)) }
             // Seguimiento: la partitura marca cuándo tocar cada nota (las notas van hacia una línea fija o el cursor avanza)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {

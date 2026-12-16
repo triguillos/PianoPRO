@@ -89,4 +89,17 @@ class SchoolCourseTest {
         println("rutina hoy $a, mañana $b")
         assertEquals(2, a.size); assertTrue(a != b)
     }
+
+    @Test fun rutinaRelacionada() {
+        val now = 1_800_000_000_000L; val day = 24L * 3600 * 1000
+        val u33 = c.units.indexOfFirst { it.id == "esc-p33" }
+        val hist = c.units.take(u33).flatMap { u -> u.step.items.filter { !it.optional }.flatMap { it -> it.options.map { o -> EvalRecord(it.id, o.id, o.title, now - 3 * day, 8.0, true, 80.0, 80.0, "Ambas manos") } } } +
+            c.units[u33].step.items.filter { it.kind == ItemKind.TECNICA }.flatMap { it -> it.options.map { o -> EvalRecord(it.id, o.id, o.title, now - day, 8.0, true, 80.0, 80.0, "Ambas manos") } }
+        val u = UserProfile("u", "Ana", 0, history = hist)
+        for (d in 0..3) {
+            val r = SessionPlanner.plan(u, c, now + d * day, now + d * day - 1000).filter { it.kind == SessionKind.RUTINA }.map { it.title }
+            println("unidad 33, día $d: $r")
+            assertTrue(r.any { it.contains("Escala") })
+        }
+    }
 }

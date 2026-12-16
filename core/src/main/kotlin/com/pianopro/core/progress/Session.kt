@@ -63,11 +63,29 @@ object SessionPlanner {
                 .filter { it.second.id != newWarm?.id }
                 .filter { (u, it) -> u.id != unit.id || it.id in warmDone }
             if (pool.isNotEmpty()) {
+                // Lo más relacionado con la unidad primero: la misma tonalidad, el mismo tipo de ejercicio y, si ya las conoces, una escala
                 val day = (now / DAY).toInt()
                 val n = if (newWarm != null) 1 else 2
-                val picks = (0 until minOf(n, pool.size)).map { pool[(day * n + it).mod(pool.size)] }.distinct()
+                fun spec(i: com.pianopro.core.curriculum.Item) = (i.options.single().source as? com.pianopro.core.curriculum.PieceSource.Tecnica)?.spec
+                val unitSpecs = unit.step.items.filter { it.kind in warmKinds && it.options.size == 1 }.mapNotNull { spec(it) }
+                val keys = unitSpecs.map { it.key }.toSet()
+                val types = unitSpecs.map { it.type }.toSet()
+                fun score(i: com.pianopro.core.curriculum.Item): Int {
+                    val sp = spec(i) ?: return 0
+                    return (if (sp.key in keys) 2 else 0) + (if (sp.type in types) 2 else 0) + (if (sp.type == com.pianopro.core.technique.TechniqueType.ESCALA) 1 else 0)
+                }
+                val ranked = pool.sortedWith(compareByDescending<Pair<com.pianopro.core.curriculum.StudyUnit, com.pianopro.core.curriculum.Item>> { score(it.second) }
+                    .thenByDescending { course.units.indexOf(it.first) })
+                val picks = mutableListOf<Pair<com.pianopro.core.curriculum.StudyUnit, com.pianopro.core.curriculum.Item>>()
+                // 1) una escala siempre que haya alguna (rota entre las más relacionadas con la unidad)
+                val scales = ranked.filter { spec(it.second)?.type == com.pianopro.core.technique.TechniqueType.ESCALA }
+                if (scales.isNotEmpty()) { val top = scales.filter { score(it.second) == score(scales[0].second) }; picks += top[day.mod(top.size)] }
+                // 2) el resto, rotando entre lo más relacionado (las cuatro primeras), sin repetir
+                val rest = ranked.filter { it !in picks }.take(4)
+                var k = 0
+                while (picks.size < n && k < rest.size) { picks += rest[(day + k).mod(rest.size)]; k++ }
                 for ((u, it) in picks) out += SessionTask(SessionKind.RUTINA, it.title,
-                    "Rutina diaria de técnica: ya la superaste, pero como las escalas de un pianista no se deja nunca. Tócala bien, sin prisa: cada día te tocará otra.",
+                    "Rutina diaria de técnica, escogida según la unidad: ya la superaste, pero como las escalas de un pianista no se deja nunca. Tócala bien, sin prisa.",
                     3, u.id, it.id, it.options.single().id, done = today.any { r -> r.pieceId == it.options.single().id && r.timestamp >= startOfDay })
             }
         }

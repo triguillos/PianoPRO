@@ -29,7 +29,7 @@ object SchoolEB4 {
     const val ID = "esc4"
     private val k = SchoolKit(ID, "4.º de Enseñanzas Básicas")
     private val cd = CurriculumData
-    private const val MIN = 45
+    private const val MIN = 60
     private const val BACH = "J. S. Bach"
     private const val CZ = "C. Czerny (Escuela de la velocidad, Op. 299)"
 
@@ -40,7 +40,7 @@ object SchoolEB4 {
             ID, "Escuela PianoPRO · 4.º de Enseñanzas Básicas",
             "Cuarto curso: el programa de la prueba de acceso a las Enseñanzas Profesionales",
             "El último curso de las Enseñanzas Básicas, el que prepara la prueba de acceso al grado profesional. Tres trimestres de cuatro unidades " +
-                "(unas dos semanas cada una, en sesiones de unos 45 minutos) y un examen al final de cada trimestre; el último es un simulacro de la prueba de acceso. " +
+                "(unas dos o tres semanas cada una, con una hora de estudio al día) y un examen al final de cada trimestre; el último es un simulacro de la prueba de acceso. " +
                 "Escalas de cuatro octavas en todas las tonalidades hasta cinco alteraciones, arpegios de tres y cuatro notas, la cromática de cuatro octavas " +
                 "y la Escuela de la velocidad de Czerny. Repertorio: Invenciones a dos voces de Bach, Rameau y Scarlatti; la Sonata facile de Mozart, " +
                 "Beethoven (Op. 49 n.º 2) y Haydn; Escenas de niños de Schumann, Grieg, Mendelssohn, Tchaikovsky, preludios de Chopin, Liszt, Brahms, " +

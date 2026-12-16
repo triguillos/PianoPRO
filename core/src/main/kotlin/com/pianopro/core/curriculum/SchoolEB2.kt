@@ -32,7 +32,7 @@ object SchoolEB2 {
     const val ID = "esc2"
     private val k = SchoolKit(ID, "2.º de Enseñanzas Básicas")
     private val cd = CurriculumData
-    private const val MIN = 35
+    private const val MIN = 40
 
     val course: UnitCourse by lazy {
         val b = UnitBuilder(ID)
@@ -40,7 +40,7 @@ object SchoolEB2 {
         UnitCourse(
             ID, "Escuela PianoPRO · 2.º de Enseñanzas Básicas",
             "Segundo curso: las dos manos juntas, el pedal y las primeras sonatinas",
-            "El segundo curso de las Enseñanzas Básicas. Tres trimestres de cuatro unidades (unas dos semanas cada una, en sesiones de unos 35 minutos) " +
+            "El segundo curso de las Enseñanzas Básicas. Tres trimestres de cuatro unidades (unas dos semanas cada una, en sesiones de unos 40 minutos) " +
                 "y un examen al final de cada trimestre. Las escalas pasan a tocarse con las dos manos y llegan hasta tres alteraciones (La mayor, Si♭ y Mi♭ mayor, " +
                 "Si y Sol menor); aparecen los arpegios de dos octavas, la escala cromática, el pedal de resonancia, el compás de 6/8, la síncopa y la música a dos voces. " +
                 "Repertorio: estudios de Duvernoy, Lemoine y Czerny; Bach y Händel; la Sonatina Op. 36 n.º 1 de Clementi, Haydn y Beethoven; " +
@@ -53,6 +53,7 @@ object SchoolEB2 {
     }
 
     private fun UnitBuilder.build() = with(k) {
+        extrasRequired = 1
         val nordische = rep("gurlitt-nordische", "Sonidos nórdicos (Nordische Klänge)", "C. Gurlitt", "Gurlitt", 100.0)
         val menuetLa = mut(168, "Minueto en La menor (Colección Aylesford)", "G. F. Händel", 80.0)
         val impertinence = mut(154, "Impertinence, HWV 494", "G. F. Händel", 96.0, "G. F. Händel: una pieza a dos voces llena de humor. Cada voz, con su propia articulación.")
@@ -221,7 +222,7 @@ object SchoolEB2 {
                 obra(cd.duv15, 94.0, "J.-B. Duvernoy: estudio a dos voces."),
                 listOf(ItemKind.BARROCA to impertinence,
                     ItemKind.ROMANTICA to obra(cd.sch9, 96.0, "R. Schumann: Canción popular. Contraste entre la parte A, enérgica, y la B, cantabile.")),
-                listOf(gavotte151, obra(cd.bfc10, 132.0)),
+                listOf(obra(cd.bfc10, 132.0), gavotte151),
             )
             examen(29, "Examen del segundo trimestre",
                 "Escalas, un estudio, dos obras, primera vista y oído.",

@@ -114,6 +114,9 @@ internal class SchoolKit(private val p: String, private val courseName: String) 
      * Una unidad con el orden de una clase: técnica (calentamiento que vuelve en la rutina), tres lecturas (y opcionales), oído,
      * un estudio y las obras por escalones de tempo (60, 80 y 100 %), una prueba a primera vista y obras opcionales.
      */
+    /** Cuántas de las obras «opcionales» de cada unidad pasan a ser obligatorias (para cursos con más tiempo de estudio diario). */
+    var extrasRequired = 0
+
     fun UnitBuilder.unidad(n: Int, title: String, summary: String, lesson: Lesson, minutes: Int, tecnica: List<Piece>, r: Reading, oido: Piece,
                            estudio: Piece, obras: List<Pair<ItemKind, Piece>>, extras: List<Piece> = emptyList(), vistaHands: ReadingHands? = null) {
         val items = mutableListOf<(String) -> Item>()
@@ -123,8 +126,12 @@ internal class SchoolKit(private val p: String, private val courseName: String) 
         items += stagedAs(ItemKind.ESTUDIO, estudio)
         obras.forEach { items += stagedAs(it.first, it.second) }
         staged += estudio.id; staged += obras.map { it.second.id }
+        val more = extras.take(extrasRequired)
+        more.forEach { items += stagedAs(ItemKind.METODO, it) }
+        staged += more.map { it.id }
         items += vista(n, r.copy(tempo = r.tempo - 6), vistaHands ?: r.hands.last())
-        if (extras.isNotEmpty()) items += optional(ItemKind.METODO, "Más obras, si quieres", extras)
+        val rest = extras.drop(extrasRequired)
+        if (rest.isNotEmpty()) items += optional(ItemKind.METODO, "Más obras, si quieres", rest)
         unit(n, title, summary, lesson, minutes, *items.toTypedArray())
     }
 

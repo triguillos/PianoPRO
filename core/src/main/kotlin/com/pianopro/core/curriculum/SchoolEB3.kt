@@ -33,7 +33,7 @@ object SchoolEB3 {
     const val ID = "esc3"
     private val k = SchoolKit(ID, "3.º de Enseñanzas Básicas")
     private val cd = CurriculumData
-    private const val MIN = 40
+    private const val MIN = 45
     private const val BURG = "F. Burgmüller (25 estudios fáciles Op. 100)"
     private const val SCH = "R. Schumann"
 
@@ -43,7 +43,7 @@ object SchoolEB3 {
         UnitCourse(
             ID, "Escuela PianoPRO · 3.º de Enseñanzas Básicas",
             "Tercer curso: pequeños preludios de Bach, sonatinas completas y el estudio de carácter",
-            "El tercer curso de las Enseñanzas Básicas. Tres trimestres de cuatro unidades (unas dos semanas cada una, en sesiones de unos 40 minutos) " +
+            "El tercer curso de las Enseñanzas Básicas. Tres trimestres de cuatro unidades (unas dos semanas cada una, en sesiones de unos 45 minutos) " +
                 "y un examen al final de cada trimestre. Escalas y arpegios con las dos manos hasta cuatro alteraciones, la escala menor melódica, " +
                 "el arpegio de séptima de dominante, la cromática con las dos manos y los ornamentos. Los estudios de Burgmüller Op. 100 son el eje técnico del curso; " +
                 "el repertorio, los pequeños preludios de Bach y las suites de Händel, sonatinas completas de Kuhlau, Haydn y Beethoven, " +

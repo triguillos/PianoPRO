@@ -136,7 +136,7 @@ fun stagedPieces(piece: Piece): List<Piece> {
 fun isSlowStage(pieceId: String) = pieceId.endsWith("-t60") || pieceId.endsWith("-t80")
 
 object UnitCourses {
-    val all: List<UnitCourse> by lazy { listOf(SchoolCourse.course, SchoolEB1.course, SchoolEB2.course, SchoolEB3.course, SchoolEB4.course, ModernCourse.course) }
+    val all: List<UnitCourse> by lazy { listOf(SchoolCourse.course, SchoolEB1.course, SchoolEB2.course, SchoolEB3.course, SchoolEB4.course, SchoolEP1.course, SchoolEP2.course, SchoolEP3.course, SchoolEP4.course, SchoolEP5.course, SchoolEP6.course, ModernCourse.course) }
 
     fun course(id: String): UnitCourse? = all.firstOrNull { it.id == id }
     fun courseOfStep(stepId: String): UnitCourse? = all.firstOrNull { c -> c.units.any { it.id == stepId } }

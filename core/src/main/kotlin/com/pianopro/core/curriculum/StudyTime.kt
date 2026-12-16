@@ -11,7 +11,8 @@ import com.pianopro.core.model.Score
  *  - cada evaluación es tocarla entera; se cuentan 3 intentos por paso;
  *  - una pieza por escalones (60/80/100 %) se aprende una vez y se evalúa en cada paso;
  *  - técnica: aprenderla + 3 min en cada sesión de la semana como calentamiento (solo la primera de la unidad);
- *  - oído: 0,4 min por pregunta, 3 intentos; clase: 12 min; primera vista: 2 min de lectura + 1 intento.
+ *  - oído: 0,4 min por pregunta, 3 intentos; clase: 12 min; primera vista: 2 min de lectura + 1 intento;
+ *  - una pieza ya aprendida en una unidad anterior (p. ej. en un examen) no se vuelve a aprender: solo se toca.
  * Las opcionales no se cuentan. Es una estimación, no una medida: sirve para comparar unidades y detectar las que se quedan cortas.
  */
 object StudyTime {
@@ -28,7 +29,10 @@ object StudyTime {
     fun playMinutes(score: Score, tempo: Double): Double = score.endBeat / tempo
 
     /** [scoreOf] devuelve la partitura de una pieza (null si no se puede, p. ej. de oído). */
-    fun estimate(course: UnitCourse, sessionsPerWeek: Int = 5, scoreOf: (Piece) -> Score?): List<UnitEstimate> = course.units.map { u ->
+    fun estimate(course: UnitCourse, sessionsPerWeek: Int = 5, scoreOf: (Piece) -> Score?): List<UnitEstimate> {
+      val known = HashSet<String>()
+      fun base(id: String) = id.removeSuffix("-t60").removeSuffix("-t80")
+      return course.units.map { u ->
         val parts = linkedMapOf<ItemKind, Double>()
         fun add(k: ItemKind, m: Double) { parts[k] = (parts[k] ?: 0.0) + m }
         add(ItemKind.REPASO, 12.0)   // la clase (se anota aparte para no inventar otro tipo)
@@ -47,7 +51,8 @@ object StudyTime {
                     for (p in chosen) {
                         val s = scoreOf(p) ?: continue
                         val tempo = p.maxTempo?.let { t -> minOf(t, s.baseTempo) } ?: s.baseTempo
-                        val learn = if (learned && staged) 0.0 else learnMinutes(s)
+                        val learn = if ((learned && staged) || base(p.id) in known) 0.0 else learnMinutes(s)
+                        known += base(p.id)
                         learned = true
                         val m = when (it.kind) {
                             ItemKind.PRIMERA_VISTA -> 2.0 + playMinutes(s, tempo)
@@ -61,5 +66,6 @@ object StudyTime {
             }
         }
         UnitEstimate(u.id, u.step.title, parts.values.sum(), parts)
+      }
     }
 }

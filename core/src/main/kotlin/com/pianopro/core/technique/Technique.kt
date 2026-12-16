@@ -7,7 +7,16 @@ import com.pianopro.core.model.TempoChange
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class TechniqueType { CINCO_DEDOS, ESCALA, ESCALA_CONTRARIA, ARPEGIO, ACORDES, ESTUDIO, CROMATICA, ARPEGIO_7 }
+enum class TechniqueType { CINCO_DEDOS, ESCALA, ESCALA_CONTRARIA, ARPEGIO, ACORDES, ESTUDIO, CROMATICA, ARPEGIO_7,
+    /** Escala en octavas (cada mano toca la escala doblada a la octava). */
+    ESCALA_OCTAVAS,
+    /** Escala en terceras dobles (cada mano, dos notas a la vez). */
+    ESCALA_TERCERAS,
+    /** Escala con las manos a distancia de décima (la derecha una décima por encima). */
+    ESCALA_DECIMAS,
+    /** Arpegio de séptima disminuida sobre la sensible (en Do: Si-Re-Fa-La♭). */
+    ARPEGIO_DIS7,
+}
 
 /** Cómo tocan las dos manos en un estudio de cinco dedos. */
 @Serializable
@@ -52,12 +61,16 @@ data class TechniqueSpec(
             TechniqueType.ESTUDIO -> "Estudio"
             TechniqueType.CROMATICA -> "Escala cromática"
             TechniqueType.ARPEGIO_7 -> "Arpegio de séptima de dominante"
+            TechniqueType.ESCALA_OCTAVAS -> "Escala en octavas"
+            TechniqueType.ESCALA_TERCERAS -> "Escala en terceras"
+            TechniqueType.ESCALA_DECIMAS -> "Escala en décimas"
+            TechniqueType.ARPEGIO_DIS7 -> "Arpegio de séptima disminuida"
         }
         val manos = when (hands) { TechniqueHands.MD -> "mano derecha"; TechniqueHands.MI -> "mano izquierda"; TechniqueHands.MJ -> "manos juntas" }
-        val oct = if (type == TechniqueType.ESCALA || type == TechniqueType.ARPEGIO || type == TechniqueType.ESCALA_CONTRARIA || type == TechniqueType.CROMATICA || type == TechniqueType.ARPEGIO_7) " · $octaves ${if (octaves == 1) "octava" else "octavas"}" else ""
+        val oct = if (type == TechniqueType.ESCALA || type == TechniqueType.ARPEGIO || type == TechniqueType.ESCALA_CONTRARIA || type == TechniqueType.CROMATICA || type == TechniqueType.ARPEGIO_7 || type == TechniqueType.ESCALA_OCTAVAS || type == TechniqueType.ESCALA_TERCERAS || type == TechniqueType.ESCALA_DECIMAS || type == TechniqueType.ARPEGIO_DIS7) " · $octaves ${if (octaves == 1) "octava" else "octavas"}" else ""
         val fig = if (noteValue < 1.0) " · corcheas" else ""
         val st = if (staccato) " · staccato" else ""
-        val en = if (type == TechniqueType.CROMATICA) "desde ${keyName(key).removeSuffix(" mayor").removeSuffix(" menor")}" else if (type == TechniqueType.ARPEGIO_7) "de ${keyName(key)}" else "en ${keyName(key)}"
+        val en = if (type == TechniqueType.CROMATICA) "desde ${keyName(key).removeSuffix(" mayor").removeSuffix(" menor")}" else if (type == TechniqueType.ARPEGIO_7 || type == TechniqueType.ARPEGIO_DIS7) "de ${keyName(key)}" else "en ${keyName(key)}"
         return "$tipo $en$oct · $manos$fig$st"
     }
 }
@@ -140,6 +153,37 @@ object TechniqueGenerator {
                 val rel = up + up.dropLast(1).reversed()
                 val dom = (pc(spec.key) + 7) % 12
                 val r = 60 + dom - (if (dom > 7) 12 else 0) - (if (spec.octaves >= 3) 12 else 0)
+                if (spec.hands != TechniqueHands.MI) emit(rel, r, Hand.RIGHT)
+                if (spec.hands != TechniqueHands.MD) emit(rel, r - (if (spec.octaves >= 3) 12 else 24), Hand.LEFT)
+            }
+            TechniqueType.ESCALA_OCTAVAS -> {
+                val rel = scaleUpDown(spec.octaves)
+                val rr = rhRoot(spec.key) - if (spec.octaves >= 2) 12 else 0
+                val lr = lhRoot(spec.key) - if (spec.octaves >= 2 && lhRoot(spec.key) >= 48) 12 else 0
+                if (spec.hands != TechniqueHands.MI) { emit(rel, rr, Hand.RIGHT); emit(rel.map { it + 12 }, rr, Hand.RIGHT) }
+                if (spec.hands != TechniqueHands.MD) { emit(rel, lr - 12, Hand.LEFT); emit(rel, lr, Hand.LEFT) }
+            }
+            TechniqueType.ESCALA_TERCERAS -> {
+                // Grado n y grado n+2 a la vez
+                fun deg(i: Int) = scale[((i % 7) + 7) % 7] + 12 * Math.floorDiv(i, 7)
+                val idx = (0..spec.octaves * 7).toList().let { it + it.dropLast(1).reversed() }
+                val low = idx.map { deg(it) }; val high = idx.map { deg(it + 2) }
+                if (spec.hands != TechniqueHands.MI) { emit(low, rhRoot(spec.key), Hand.RIGHT); emit(high, rhRoot(spec.key), Hand.RIGHT) }
+                if (spec.hands != TechniqueHands.MD) { emit(low, lhRoot(spec.key), Hand.LEFT); emit(high, lhRoot(spec.key), Hand.LEFT) }
+            }
+            TechniqueType.ESCALA_DECIMAS -> {
+                fun deg(i: Int) = scale[((i % 7) + 7) % 7] + 12 * Math.floorDiv(i, 7)
+                val idx = (0 until spec.octaves * 7).toList().let { it + listOf(spec.octaves * 7) }.let { it + it.dropLast(1).reversed() }
+                val lr = lhRoot(spec.key) - if (spec.octaves >= 3 && lhRoot(spec.key) >= 48) 12 else 0
+                if (spec.hands != TechniqueHands.MD) emit(idx.map { deg(it) }, lr, Hand.LEFT)
+                if (spec.hands != TechniqueHands.MI) emit(idx.map { deg(it + 9) }, lr, Hand.RIGHT)
+            }
+            TechniqueType.ARPEGIO_DIS7 -> {
+                val dim = intArrayOf(0, 3, 6, 9)
+                val up = (0 until spec.octaves * 4).map { i -> dim[i % 4] + 12 * (i / 4) } + listOf(12 * spec.octaves)
+                val rel = up + up.dropLast(1).reversed()
+                val lt = (pc(spec.key) + 11) % 12
+                val r = 60 + lt - (if (lt > 7) 12 else 0) - (if (spec.octaves >= 3) 12 else 0)
                 if (spec.hands != TechniqueHands.MI) emit(rel, r, Hand.RIGHT)
                 if (spec.hands != TechniqueHands.MD) emit(rel, r - (if (spec.octaves >= 3) 12 else 24), Hand.LEFT)
             }

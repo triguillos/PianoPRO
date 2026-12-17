@@ -14,8 +14,10 @@ android {
         applicationId = "com.pianopro.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 101
-        versionName = "0.13.70"
+        versionCode = 102
+        versionName = "0.13.71"
+        // Solo móviles y tablets reales (la librería de videollamada trae código nativo por arquitectura)
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     buildTypes {
@@ -59,5 +61,7 @@ dependencies {
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("androidx.work:work-runtime-ktx:2.10.2")
+    // Videollamada en Amigos (WebRTC)
+    implementation("io.getstream:stream-webrtc-android:1.3.10")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

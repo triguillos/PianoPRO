@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -60,6 +64,27 @@ fun FriendsScreen(vm: MainViewModel) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var sendTo by remember { mutableStateOf<Friend?>(null) }
+    // Llamada al tocar juntos: se pide permiso de micro (y cámara) justo antes de invitar
+    var callKind by remember { mutableStateOf(com.pianopro.app.social.CallKind.VIDEO) }
+    var pendingStart by remember { mutableStateOf<Pair<Friend, LiveMode>?>(null) }
+    val callPerms = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        val (f, m) = pendingStart ?: return@rememberLauncherForActivityResult
+        pendingStart = null
+        val mic = res[android.Manifest.permission.RECORD_AUDIO] == true || hasPerm(ctx, android.Manifest.permission.RECORD_AUDIO)
+        val cam = res[android.Manifest.permission.CAMERA] == true || hasPerm(ctx, android.Manifest.permission.CAMERA)
+        val k = when {
+            !mic -> com.pianopro.app.social.CallKind.NONE
+            callKind == com.pianopro.app.social.CallKind.VIDEO && !cam -> com.pianopro.app.social.CallKind.AUDIO
+            else -> callKind
+        }
+        if (k != callKind) vm.toast = "Sin permiso de ${if (!mic) "micrófono" else "cámara"}: la sesión va ${if (k == com.pianopro.app.social.CallKind.NONE) "sin llamada" else "solo con voz"}."
+        app.live.start(f, m, k)
+    }
+    fun startLive(f: Friend, m: LiveMode) {
+        if (callKind == com.pianopro.app.social.CallKind.NONE) { app.live.start(f, m); return }
+        pendingStart = f to m
+        callPerms.launch(callPermissions(callKind))
+    }
     // Permiso de notificaciones (Android 13+), pedido una vez al entrar con la cuenta
     val notifPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
     androidx.compose.runtime.LaunchedEffect(me?.uid) {
@@ -87,6 +112,8 @@ fun FriendsScreen(vm: MainViewModel) {
         }
 
         live?.let { LiveCard(it, onEnd = { app.live.end() }, onClose = { app.live.dismiss() }) }
+        val call by app.live.call.collectAsStateWithLifecycle()
+        call?.let { if (live?.phase == "live") CallPanel(it) }
 
         // ---------------- canciones recibidas
         if (inbox.isNotEmpty()) SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
@@ -123,6 +150,13 @@ fun FriendsScreen(vm: MainViewModel) {
         val mine = friends.filter { it.isFriend }
         SectionCard {
             Label("Tus amigos")
+            if (friends.any { it.isFriend }) {
+                Text("Al tocar juntos:", style = MaterialTheme.typography.bodySmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (k in com.pianopro.app.social.CallKind.entries)
+                        androidx.compose.material3.FilterChip(selected = callKind == k, onClick = { callKind = k }, label = { Text(k.label) })
+                }
+            }
             if (mine.isEmpty()) Text("Todavía no tienes amigos añadidos. Escribe abajo el Gmail de tu alumna, tu profesor o un amigo.", style = MaterialTheme.typography.bodySmall)
             for (f in mine) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -135,9 +169,9 @@ fun FriendsScreen(vm: MainViewModel) {
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { sendTo = f }) { Text("Enviar canción") }
-                        OutlinedButton(enabled = live == null, onClick = { app.live.start(f, LiveMode.LISTEN) }) { Text("Escucharle") }
-                        OutlinedButton(enabled = live == null, onClick = { app.live.start(f, LiveMode.SHOW) }) { Text("Que me escuche") }
-                        Button(enabled = live == null, onClick = { app.live.start(f, LiveMode.DUO) }) { Text("A 4 manos") }
+                        OutlinedButton(enabled = live == null, onClick = { startLive(f, LiveMode.LISTEN) }) { Text("Escucharle") }
+                        OutlinedButton(enabled = live == null, onClick = { startLive(f, LiveMode.SHOW) }) { Text("Que me escuche") }
+                        Button(enabled = live == null, onClick = { startLive(f, LiveMode.DUO) }) { Text("A 4 manos") }
                     }
                     if (!f.online) Text("Para tocar juntos, ${f.name} tiene que tener PianoPRO abierto. Las canciones le llegarán aunque no lo esté.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
@@ -244,9 +278,78 @@ fun LiveInviteDialog(vm: MainViewModel) {
         LiveMode.SHOW -> "${inv.fromName} quiere que le escuches: lo que toque sonará también en tu piano."
         LiveMode.DUO -> "${inv.fromName} te invita a tocar a 4 manos: lo que toquéis los dos sonará en los dos pianos."
     }
+    val ctx = LocalContext.current
+    fun go(withCall: Boolean) {
+        app.live.dismiss(); app.live.accept(inv, withCall)
+        if (vm.current != com.pianopro.app.ui.Screen.Friends) vm.go(com.pianopro.app.ui.Screen.Friends)
+    }
+    val perms = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
+        go(withCall = hasPerm(ctx, android.Manifest.permission.RECORD_AUDIO))
+    }
+    val withCall = inv.call != com.pianopro.app.social.CallKind.NONE
     AlertDialog(onDismissRequest = {},
         title = { Text("Invitación de ${inv.fromName}") },
-        text = { Text(text) },
-        confirmButton = { Button(onClick = { app.live.dismiss(); app.live.accept(inv); if (vm.current != com.pianopro.app.ui.Screen.Friends) vm.go(com.pianopro.app.ui.Screen.Friends) }) { Text("Aceptar") } },
-        dismissButton = { TextButton(onClick = { scope.launch { app.social.dismissInvite(inv, accepted = false) } }) { Text("Ahora no") } })
+        text = { Text(text + when (inv.call) {
+            com.pianopro.app.social.CallKind.VIDEO -> " Con videollamada."
+            com.pianopro.app.social.CallKind.AUDIO -> " Con llamada de voz."
+            else -> ""
+        }) },
+        confirmButton = { Button(onClick = { if (withCall) perms.launch(callPermissions(inv.call)) else go(false) }) { Text("Aceptar") } },
+        dismissButton = {
+            Row {
+                if (withCall) TextButton(onClick = { go(false) }) { Text("Sin llamada") }
+                TextButton(onClick = { scope.launch { app.social.dismissInvite(inv, accepted = false) } }) { Text("Ahora no") }
+            }
+        })
+}
+
+private fun hasPerm(ctx: android.content.Context, p: String) =
+    androidx.core.content.ContextCompat.checkSelfPermission(ctx, p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+private fun callPermissions(k: com.pianopro.app.social.CallKind) =
+    if (k == com.pianopro.app.social.CallKind.VIDEO) arrayOf(android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.CAMERA)
+    else arrayOf(android.Manifest.permission.RECORD_AUDIO)
+
+/** Vídeo del otro en grande, tu cámara en pequeño y los botones de micro y cámara. */
+@Composable
+private fun CallPanel(call: com.pianopro.app.social.VideoCall) {
+    val st by call.state.collectAsStateWithLifecycle()
+    SectionCard(container = Color.Black) {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(280.dp)) {
+            // Vídeo del otro
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { c -> org.webrtc.SurfaceViewRenderer(c).apply {
+                    init(call.egl.eglBaseContext, null)
+                    setScalingType(org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+                } },
+                update = { r -> if (st.remoteVideo) call.attachRemote(r); call.onRemoteVideo = { t -> r.post { t?.addSink(r) } } },
+                onRelease = { r -> call.detachRemote(r); r.release() },
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (!st.remoteVideo) Text(if (st.connected) "Sin vídeo del otro lado" else "Conectando la llamada…",
+                color = Color.White, modifier = Modifier.align(Alignment.Center))
+            // Tu cámara
+            call.localVideo?.let { local ->
+                if (st.camOn) androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { c -> org.webrtc.SurfaceViewRenderer(c).apply {
+                        init(call.egl.eglBaseContext, null); setMirror(true); setZOrderMediaOverlay(true)
+                        setScalingType(org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                        local.addSink(this)
+                    } },
+                    onRelease = { r -> runCatching { local.removeSink(r) }; r.release() },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).width(90.dp).height(120.dp),
+                )
+            }
+        }
+        st.error?.let { Text(it, color = Color(0xFFFFCDD2), style = MaterialTheme.typography.bodySmall) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { call.setMic(!st.micOn) }) { Text(if (st.micOn) "Silenciar micro" else "Activar micro", color = Color.White) }
+            if (call.localVideo != null) {
+                OutlinedButton(onClick = { call.setCamera(!st.camOn) }) { Text(if (st.camOn) "Apagar cámara" else "Encender cámara", color = Color.White) }
+                OutlinedButton(onClick = { call.switchCamera() }) { Text("Girar cámara", color = Color.White) }
+            }
+        }
+        Text("Consejo: si oís el piano repetido por la llamada, bajad el volumen del móvil o silenciad el micro mientras tocáis.",
+            color = Color(0xFFBDBDBD), style = MaterialTheme.typography.bodySmall)
+    }
 }

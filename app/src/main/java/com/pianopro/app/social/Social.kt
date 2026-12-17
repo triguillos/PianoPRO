@@ -46,7 +46,13 @@ enum class LiveMode(val id: String) {
 }
 
 /** Invitación a tocar que te llega de un amigo. */
-data class LiveInvite(val session: String, val fromUid: String, val fromName: String, val mode: LiveMode, val atMs: Long)
+data class LiveInvite(val session: String, val fromUid: String, val fromName: String, val mode: LiveMode, val atMs: Long, val call: CallKind = CallKind.NONE)
+
+/** Llamada durante la sesión: ninguna, solo voz o vídeo. */
+enum class CallKind(val id: String, val label: String) {
+    NONE("none", "Sin llamada"), AUDIO("audio", "Con voz"), VIDEO("video", "Con vídeo");
+    companion object { fun of(id: String?) = entries.firstOrNull { it.id == id } ?: NONE }
+}
 
 /**
  * Cuenta de Google, amigos, canciones compartidas e invitaciones, guardado en Firebase (Realtime Database).
@@ -134,7 +140,7 @@ class Social(private val ctx: Context) {
             val now = System.currentTimeMillis()
             _invites.value = s.children.mapNotNull { c ->
                 val m = LiveMode.of(c.str("mode")) ?: return@mapNotNull null
-                LiveInvite(c.key ?: return@mapNotNull null, c.str("from"), c.str("fromName"), m, c.long("at"))
+                LiveInvite(c.key ?: return@mapNotNull null, c.str("from"), c.str("fromName"), m, c.long("at"), CallKind.of(c.str("call")))
             }.filter { now - it.atMs < 10 * 60_000 }     // las invitaciones de hace más de 10 minutos ya no valen
             Notifier.invites(ctx, _invites.value)
         })
@@ -202,12 +208,12 @@ class Social(private val ctx: Context) {
 
     // ------------------------------------------------------------------ sesiones en directo
     /** Crea una sesión con [friendUid] y le manda la invitación. Devuelve el id de la sesión. */
-    suspend fun invite(friendUid: String, mode: LiveMode): String {
+    suspend fun invite(friendUid: String, mode: LiveMode, call: CallKind = CallKind.NONE): String {
         val me = _me.value ?: error("Inicia sesión primero.")
         val ref = db.child("sessions").push()
         val sid = ref.key!!
-        ref.setValue(mapOf("a" to me.uid, "b" to friendUid, "mode" to mode.id, "state" to "invited", "at" to ServerValue.TIMESTAMP)).await()
-        db.child("invites").child(friendUid).child(sid).setValue(mapOf("from" to me.uid, "fromName" to me.name, "mode" to mode.id, "at" to ServerValue.TIMESTAMP)).await()
+        ref.setValue(mapOf("a" to me.uid, "b" to friendUid, "mode" to mode.id, "call" to call.id, "state" to "invited", "at" to ServerValue.TIMESTAMP)).await()
+        db.child("invites").child(friendUid).child(sid).setValue(mapOf("from" to me.uid, "fromName" to me.name, "mode" to mode.id, "call" to call.id, "at" to ServerValue.TIMESTAMP)).await()
         return sid
     }
 

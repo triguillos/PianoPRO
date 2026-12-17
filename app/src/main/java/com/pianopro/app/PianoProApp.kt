@@ -19,7 +19,7 @@ class PianoProApp : Application() {
     /** Cuenta de Google y amigos (se crea al usarse: sin conexión la app arranca igual). */
     val social by lazy { com.pianopro.app.social.Social(this) }
     /** Tocar a distancia con un amigo (modo escucha y 4 manos). */
-    val live by lazy { com.pianopro.app.social.LiveSessions(social, midi, synth) }
+    val live by lazy { com.pianopro.app.social.LiveSessions(this, social, midi, synth) }
 
     override fun onCreate() {
         super.onCreate()

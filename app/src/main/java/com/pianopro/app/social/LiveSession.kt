@@ -33,6 +33,7 @@ data class LiveState(
     /** Retraso aproximado de ida (la mitad del ida y vuelta), en ms. */
     val delayMs: Int? = null,
     val message: String? = null,
+    val call: CallKind = CallKind.NONE,
 ) {
     val sends get() = mode.sends(inviter)
     val receives get() = mode.receives(inviter)
@@ -43,7 +44,7 @@ data class LiveState(
  * lo que se toca aquí se envía (si el modo lo pide) y lo que llega del otro suena en este piano
  * (o por el altavoz si no hay piano conectado). El piano propio sigue sonando como siempre.
  */
-class LiveSessions(private val social: Social, private val midi: MidiController, private val synth: Synth) {
+class LiveSessions(private val ctx: android.content.Context, private val social: Social, private val midi: MidiController, private val synth: Synth) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow<LiveState?>(null)
     val state: StateFlow<LiveState?> = _state
@@ -52,14 +53,18 @@ class LiveSessions(private val social: Social, private val midi: MidiController,
     private var sid: String? = null
     private var listeners = ArrayList<Pair<DatabaseReference, Any>>()
     private var localListener: ((MidiIn) -> Unit)? = null
+    private val _call = MutableStateFlow<VideoCall?>(null)
+    /** Videollamada en curso (null si la sesión es sin llamada). */
+    val call: StateFlow<VideoCall?> = _call
+    private var peer: String? = null
 
     /** Invitar a un amigo. */
-    fun start(friend: Friend, mode: LiveMode) {
+    fun start(friend: Friend, mode: LiveMode, callKind: CallKind = CallKind.NONE) {
         end()
-        _state.value = LiveState(friend.name, mode, inviter = true, phase = "waiting")
+        _state.value = LiveState(friend.name, mode, inviter = true, phase = "waiting", call = callKind)
         scope.launch {
             runCatching {
-                val id = social.invite(friend.uid, mode)
+                val id = social.invite(friend.uid, mode, callKind)
                 sid = id
                 watchSession(id, friend.uid, inviter = true, mode)
             }.onFailure { fail("No se pudo invitar: ${it.message}") }
@@ -67,15 +72,15 @@ class LiveSessions(private val social: Social, private val midi: MidiController,
     }
 
     /** Aceptar una invitación recibida. */
-    fun accept(inv: LiveInvite) {
+    fun accept(inv: LiveInvite, withCall: Boolean = true) {
         end()
-        _state.value = LiveState(inv.fromName, inv.mode, inviter = false, phase = "connecting")
+        _state.value = LiveState(inv.fromName, inv.mode, inviter = false, phase = "connecting", call = if (withCall) inv.call else CallKind.NONE)
         scope.launch {
             runCatching {
                 social.dismissInvite(inv, accepted = true)
                 sid = inv.session
                 watchSession(inv.session, inv.fromUid, inviter = false, inv.mode)
-                social.sessionRef(inv.session).child("state").setValue("accepted").await()
+                social.sessionRef(inv.session).updateChildren(mapOf("state" to "accepted", "call" to (if (withCall) inv.call.id else CallKind.NONE.id))).await()
             }.onFailure { fail("No se pudo conectar: ${it.message}") }
         }
     }
@@ -83,6 +88,7 @@ class LiveSessions(private val social: Social, private val midi: MidiController,
     fun end() {
         val id = sid
         link?.close(); link = null
+        _call.value?.close(); _call.value = null
         localListener?.let { midi.removeListener(it) }; localListener = null
         listeners.forEach { (r, l) -> when (l) { is ValueEventListener -> r.removeEventListener(l); is ChildEventListener -> r.removeEventListener(l) } }
         listeners.clear()
@@ -120,6 +126,7 @@ class LiveSessions(private val social: Social, private val midi: MidiController,
             if (!connected && st == "accepted" && s.child("cand").hasChild(peerUid)) {
                 connected = true
                 begin(l, peerCand, mode, inviter)
+                startCall(ref, me.uid, peerUid, inviter, s.child("call").getValue(String::class.java))
             }
         }
         ref.addValueEventListener(sessionListener); listeners += ref to sessionListener
@@ -146,6 +153,17 @@ class LiveSessions(private val social: Social, private val midi: MidiController,
         l.connect(peerCand)
     }
 
+    /** Videollamada: la hace solo si los dos la quieren (quien acepta puede entrar sin cámara ni micro). */
+    private fun startCall(ref: DatabaseReference, me: String, peerUid: String, inviter: Boolean, requested: String?) {
+        val mine = _state.value?.call ?: CallKind.NONE
+        if (CallKind.of(requested) == CallKind.NONE || mine == CallKind.NONE) return
+        val vc = VideoCall(ctx, ref, me, peerUid, caller = inviter)
+        _call.value = vc
+        android.os.Handler(android.os.Looper.getMainLooper()).post { vc.start(withCamera = mine == CallKind.VIDEO && hasPermission(android.Manifest.permission.CAMERA)) }
+    }
+
+    private fun hasPermission(p: String) = androidx.core.content.ContextCompat.checkSelfPermission(ctx, p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
     /** Hace sonar en este piano una nota del otro (o por el altavoz si no hay piano). */
     private fun play(e: LiveEvent) {
         val piano = midi.connected.value != null && midi.canSend.value
@@ -161,6 +179,7 @@ class LiveSessions(private val social: Social, private val midi: MidiController,
         if (s.phase == "ended") return
         val id = sid
         link?.close(); link = null
+        _call.value?.close(); _call.value = null
         localListener?.let { midi.removeListener(it) }; localListener = null
         listeners.forEach { (r, l) -> if (l is ValueEventListener) r.removeEventListener(l) else if (l is ChildEventListener) r.removeEventListener(l) }
         listeners.clear(); sid = null

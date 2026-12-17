@@ -55,6 +55,7 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
     private var localAudio: AudioTrack? = null
     @Volatile var remoteVideo: VideoTrack? = null; private set
     private val listeners = ArrayList<Pair<DatabaseReference, Any>>()
+    @Volatile var closed = false; private set
     private var remoteSet = false
     private val pendingIce = ArrayList<IceCandidate>()
     private val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -64,6 +65,7 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
     var onRemoteVideo: (VideoTrack?) -> Unit = {}
 
     fun start(withCamera: Boolean) {
+        if (closed) return
         runCatching { setup(withCamera) }.onFailure { _state.value = _state.value.copy(error = "No se pudo iniciar la llamada: ${it.message}") }
     }
 
@@ -164,11 +166,25 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
 
     fun switchCamera() { capturer?.switchCamera(null) }
 
+    /**
+     * Terminar sin bloquear la pantalla: primero se desenganchan los visores (la pantalla deja de mostrar la llamada),
+     * y medio segundo después se liberan cámara, conexión y vídeo en otro hilo. Liberarlo todo de golpe en el hilo
+     * de la pantalla la dejaba congelada, y soltar el contexto de vídeo mientras un visor aún lo usaba cerraba la app.
+     */
+    fun closeLater() {
+        onRemoteVideo = {}
+        Thread({ runCatching { Thread.sleep(600) }; close() }, "PianoPRO-fin-llamada").start()
+    }
+
+    @Synchronized
     fun close() {
+        if (closed) return
+        closed = true
         listeners.forEach { (r, l) -> when (l) { is ValueEventListener -> r.removeEventListener(l); is ChildEventListener -> r.removeEventListener(l) } }
         listeners.clear()
         runCatching { capturer?.stopCapture() }
         runCatching { capturer?.dispose() }
+        runCatching { pc?.close() }
         runCatching { pc?.dispose() }
         runCatching { videoSource?.dispose() }
         runCatching { helper?.dispose() }
@@ -177,7 +193,6 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
         capturer = null; pc = null; factory = null; localVideo = null; remoteVideo = null
         audio.mode = oldMode
         @Suppress("DEPRECATION") run { audio.isSpeakerphoneOn = oldSpeaker }
-        onRemoteVideo(null)
     }
 
     private val observer = object : PeerConnection.Observer {
@@ -229,6 +244,6 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
     }
 
     /** Para enganchar un visor sin preocuparse de si el vídeo ya ha llegado. */
-    fun attachRemote(sink: VideoSink) { remoteVideo?.addSink(sink) }
-    fun detachRemote(sink: VideoSink) { runCatching { remoteVideo?.removeSink(sink) } }
+    fun attachRemote(sink: VideoSink) { if (!closed) runCatching { remoteVideo?.addSink(sink) } }
+    fun detachRemote(sink: VideoSink) { if (!closed) runCatching { remoteVideo?.removeSink(sink) } }
 }

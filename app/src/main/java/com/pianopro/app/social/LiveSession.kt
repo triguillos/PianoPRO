@@ -87,8 +87,8 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
 
     fun end() {
         val id = sid
-        link?.close(); link = null
-        _call.value?.close(); _call.value = null
+        link?.let { l -> Thread { l.close() }.start() }; link = null   // fuera del hilo de la pantalla: cerrar la red puede tardar
+        releaseCall()
         localListener?.let { midi.removeListener(it) }; localListener = null
         listeners.forEach { (r, l) -> when (l) { is ValueEventListener -> r.removeEventListener(l); is ChildEventListener -> r.removeEventListener(l) } }
         listeners.clear()
@@ -99,6 +99,13 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
             ref.child("relay").removeValue()
         }
         _state.value = null
+    }
+
+    /** Quita la llamada de la pantalla ya, y la libera un poco después en segundo plano (cuando los visores ya no la usan). */
+    private fun releaseCall() {
+        val c = _call.value ?: return
+        _call.value = null
+        c.closeLater()
     }
 
     fun dismiss() { if (_state.value?.phase == "ended") _state.value = null }
@@ -178,8 +185,8 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         val s = _state.value ?: return
         if (s.phase == "ended") return
         val id = sid
-        link?.close(); link = null
-        _call.value?.close(); _call.value = null
+        link?.let { l -> Thread { l.close() }.start() }; link = null   // fuera del hilo de la pantalla: cerrar la red puede tardar
+        releaseCall()
         localListener?.let { midi.removeListener(it) }; localListener = null
         listeners.forEach { (r, l) -> if (l is ValueEventListener) r.removeEventListener(l) else if (l is ChildEventListener) r.removeEventListener(l) }
         listeners.clear(); sid = null

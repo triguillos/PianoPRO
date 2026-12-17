@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.pianopro.app.ui.AppRoot
@@ -26,7 +27,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) receive(intent)
-        setContent { PianoTheme { AppRoot() } }
+        setContent {
+            PianoTheme {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                    AppRoot()
+                    // Videollamada de Amigos en una ventanita flotante cuando se va a otra pantalla
+                    com.pianopro.app.ui.screens.FloatingCall()
+                }
+            }
+        }
     }
 
     override fun onResume() { super.onResume(); com.pianopro.app.social.Notifier.appVisible = true }

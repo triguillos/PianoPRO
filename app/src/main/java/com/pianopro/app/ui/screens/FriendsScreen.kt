@@ -1,6 +1,12 @@
 package com.pianopro.app.ui.screens
 
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -322,7 +328,7 @@ private fun CallPanel(call: com.pianopro.app.social.VideoCall) {
                     init(call.egl.eglBaseContext, null)
                     setScalingType(org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FIT)
                 } },
-                update = { r -> if (st.remoteVideo) call.attachRemote(r); call.onRemoteVideo = { t -> r.post { t?.addSink(r) } } },
+                update = { r -> if (st.remoteVideo) call.attachRemote(r); call.onRemoteVideo = { t -> r.post { if (!call.closed) runCatching { t?.addSink(r) } } } },
                 onRelease = { r -> call.detachRemote(r); r.release() },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -351,5 +357,59 @@ private fun CallPanel(call: com.pianopro.app.social.VideoCall) {
         }
         Text("Consejo: si oís el piano repetido por la llamada, bajad el volumen del móvil o silenciad el micro mientras tocáis.",
             color = Color(0xFFBDBDBD), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/**
+ * Ventanita flotante con el vídeo del otro mientras hay videollamada y se está en otra pantalla de la app
+ * (una partitura, el modo diversión…). Empieza abajo a la derecha, se puede arrastrar, y al tocarla se vuelve a Amigos.
+ */
+@Composable
+fun FloatingCall(vm: MainViewModel = androidx.lifecycle.viewmodel.compose.viewModel()) {
+    val app = LocalContext.current.applicationContext as PianoProApp
+    val call by app.live.call.collectAsStateWithLifecycle()
+    val live by app.live.state.collectAsStateWithLifecycle()
+    val c = call ?: return
+    if (live?.phase != "live" || vm.current == com.pianopro.app.ui.Screen.Friends) return
+    val st by c.state.collectAsStateWithLifecycle()
+    var dx by remember { mutableStateOf(0f) }
+    var dy by remember { mutableStateOf(0f) }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val w = 110.dp; val h = 150.dp
+        // Límites para no sacarla de la pantalla (se mueve desde la esquina inferior derecha)
+        val maxX = with(density) { (maxWidth - w).toPx() }
+        val maxY = with(density) { (maxHeight - h - 56.dp).toPx() }
+        androidx.compose.foundation.layout.Box(
+            Modifier.align(Alignment.BottomEnd).padding(bottom = 56.dp)
+                .offset { androidx.compose.ui.unit.IntOffset(dx.toInt(), dy.toInt()) }
+                .width(w).height(h)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                .background(Color.Black),
+        ) {
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { ctx -> org.webrtc.SurfaceViewRenderer(ctx).apply {
+                    init(c.egl.eglBaseContext, null); setZOrderMediaOverlay(true)
+                    setScalingType(org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                } },
+                update = { r -> if (st.remoteVideo) c.attachRemote(r); c.onRemoteVideo = { t -> r.post { if (!c.closed) runCatching { t?.addSink(r) } } } },
+                onRelease = { r -> c.detachRemote(r); r.release() },
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (!st.remoteVideo) Text(live?.friendName ?: "", color = Color.White, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.align(Alignment.Center).padding(4.dp))
+            if (!st.micOn) Text("Micro silenciado", color = Color.White, style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.align(Alignment.BottomCenter).background(Color(0x99000000)).padding(2.dp))
+            // Capa transparente encima del vídeo para arrastrar y tocar (el visor de vídeo no se queda los toques)
+            androidx.compose.foundation.layout.Box(Modifier.matchParentSize()
+                .pointerInput(maxX, maxY) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        dx = (dx + drag.x).coerceIn(-maxX, 0f)
+                        dy = (dy + drag.y).coerceIn(-maxY, 0f)
+                    }
+                }
+                .pointerInput(Unit) { detectTapGestures { vm.go(com.pianopro.app.ui.Screen.Friends) } })
+        }
     }
 }

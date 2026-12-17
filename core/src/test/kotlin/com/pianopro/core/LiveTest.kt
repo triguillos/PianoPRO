@@ -4,6 +4,7 @@ import com.pianopro.core.remote.*
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.*
+import com.pianopro.core.remote.ClockSync
 
 /** Tocar a distancia: paquetes, pérdidas, notas colgadas, STUN y dos conexiones reales por UDP en el mismo equipo. */
 class LiveTest {
@@ -86,6 +87,37 @@ class LiveTest {
         a.connect(listOf("127.0.0.1:1")); b.connect(listOf("127.0.0.1:1"))   // direcciones que no llevan a nada
         a.send(0x90, 72, 90); Thread.sleep(100)
         assertEquals(listOf(72), got.toList())
+        a.close(); b.close()
+    }
+}
+
+class LiveClockTest {
+    @Test fun clockSyncKeepsBestSample() {
+        val c = ClockSync()
+        // El otro va 5000 ms adelantado. Medida mala (ida y vuelta 200 ms, asimétrica) y luego una buena (20 ms).
+        c.sample(sentMs = 1000, peerMs = 6180, recvMs = 1200)
+        c.sample(sentMs = 2000, peerMs = 7010, recvMs = 2020)
+        kotlin.test.assertEquals(5000L, c.offsetMs)
+        kotlin.test.assertEquals(10_000L, c.toLocal(15_000))
+    }
+
+    @Test fun metroArrivesInLocalClock() {
+        val skew = 3_000L
+        val a = com.pianopro.core.remote.LiveLink(9, 1, null)
+        val b = com.pianopro.core.remote.LiveLink(9, 2, null, clock = { System.currentTimeMillis() + skew })
+        val ca = a.prepare(false).map { "127.0.0.1:" + it.substringAfterLast(':') }.distinct()
+        val cb = b.prepare(false).map { "127.0.0.1:" + it.substringAfterLast(':') }.distinct()
+        var got: Long? = null; var gotBpm = 0
+        b.onMetro = { on, bpm, _, start -> if (on) { got = start; gotBpm = bpm } }
+        a.connect(cb); b.connect(ca)
+        Thread.sleep(1500)   // pings para el reloj común
+        var aStart = 0L
+        a.onMetro = { _, _, _, s -> aStart = s }
+        a.setMetro(true, 90, 4)
+        Thread.sleep(300)
+        kotlin.test.assertEquals(90, gotBpm)
+        // El primer pulso es el mismo instante real en los dos: en el reloj de b, la hora de a + 3000
+        kotlin.test.assertTrue(kotlin.math.abs(got!! - (aStart + skew)) < 15, "diferencia ${got!! - (aStart + skew)} ms")
         a.close(); b.close()
     }
 }

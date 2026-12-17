@@ -117,7 +117,7 @@ fun FriendsScreen(vm: MainViewModel) {
             return@PScaffold
         }
 
-        live?.let { LiveCard(it, onEnd = { app.live.end() }, onClose = { app.live.dismiss() }) }
+        live?.let { LiveCard(it, onEnd = { app.live.end() }, onClose = { app.live.dismiss() }, onMetro = { on, bpm, beats -> app.live.setMetro(on, bpm, beats) }) }
         val call by app.live.call.collectAsStateWithLifecycle()
         call?.let { if (live?.phase == "live") CallPanel(it) }
 
@@ -237,8 +237,9 @@ fun FriendsScreen(vm: MainViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LiveCard(s: LiveState, onEnd: () -> Unit, onClose: () -> Unit) {
+private fun LiveCard(s: LiveState, onEnd: () -> Unit, onClose: () -> Unit, onMetro: (Boolean, Int, Int) -> Unit) {
     SectionCard(container = Navy) {
         Label(when (s.mode) { LiveMode.DUO -> "A 4 manos"; else -> "Modo escucha" }, Color(0xFFE8C766))
         val what = when {
@@ -264,6 +265,24 @@ private fun LiveCard(s: LiveState, onEnd: () -> Unit, onClose: () -> Unit) {
                 d <= 60 -> "Retraso notable: mejor obras lentas, o que uno lleve el pulso y el otro le siga."
                 else -> "Retraso alto: para tocar a la vez se notará; el modo escucha funciona bien."
             }, color = Color(0xFFDCE3EE), style = MaterialTheme.typography.bodySmall)
+        }
+        // Metrónomo común a 4 manos: lo enciende o cambia cualquiera de los dos y suena a la vez en los dos móviles
+        if (s.phase == "live" && s.mode == LiveMode.DUO) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.Switch(checked = s.metroOn, onCheckedChange = { onMetro(it, s.metroBpm, s.metroBeats) })
+                Text("Metrónomo común", color = Color.White, modifier = Modifier.weight(1f))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (d in listOf(-10, -1)) TextButton(onClick = { onMetro(s.metroOn, (s.metroBpm + d).coerceIn(30, 240), s.metroBeats) }) { Text("$d", color = Color.White) }
+                Text("♩ = ${s.metroBpm}", color = Color.White, fontWeight = FontWeight.Bold)
+                for (d in listOf(1, 10)) TextButton(onClick = { onMetro(s.metroOn, (s.metroBpm + d).coerceIn(30, 240), s.metroBeats) }) { Text("+$d", color = Color.White) }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (b in listOf(2, 3, 4, 6)) androidx.compose.material3.FilterChip(selected = s.metroBeats == b,
+                    onClick = { onMetro(s.metroOn, s.metroBpm, b) }, label = { Text("$b/4", color = Color.White) })
+            }
+            Text("Suena a la vez en los dos pianos, ajustado al retraso de la conexión. Cualquiera de los dos puede cambiarlo.",
+                color = Color(0xFFBDBDBD), style = MaterialTheme.typography.bodySmall)
         }
         if (s.phase == "ended") Button(onClick = onClose) { Text("Cerrar") }
         else Button(onClick = onEnd, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828))) { Text("Terminar") }
@@ -353,6 +372,7 @@ private fun CallPanel(call: com.pianopro.app.social.VideoCall) {
             if (call.localVideo != null) {
                 OutlinedButton(onClick = { call.setCamera(!st.camOn) }) { Text(if (st.camOn) "Apagar cámara" else "Encender cámara", color = Color.White) }
                 OutlinedButton(onClick = { call.switchCamera() }) { Text("Girar cámara", color = Color.White) }
+                OutlinedButton(onClick = { call.setAutoFrame(!st.autoFrame) }) { Text(if (st.autoFrame) "Encuadre automático: sí" else "Encuadre automático: no", color = Color.White) }
             }
         }
         Text("Consejo: si oís el piano repetido por la llamada, bajad el volumen del móvil o silenciad el micro mientras tocáis.",

@@ -25,6 +25,13 @@ sealed class LivePacket {
     /** Abrir el camino directo entre los dos móviles (cada uno manda Hello al otro hasta que le llega uno). */
     data class Hello(override val session: Int, val from: Int) : LivePacket()
     data class Bye(override val session: Int) : LivePacket()
+    /** Respuesta a [Ping] con la hora del que responde: sirve para medir el retraso y para tener un reloj común. */
+    data class Clock(override val session: Int, val sentMs: Long, val peerMs: Long) : LivePacket()
+    /**
+     * Metrónomo común: [on], tempo, pulsos por compás y el momento del primer pulso en el reloj de quien lo manda.
+     * [rev] crece con cada cambio, para que los paquetes repetidos o atrasados no deshagan uno más nuevo.
+     */
+    data class Metro(override val session: Int, val rev: Int, val on: Boolean, val bpm: Int, val beats: Int, val startMs: Long) : LivePacket()
 }
 
 object LiveCodec {
@@ -51,6 +58,8 @@ object LiveCodec {
             is LivePacket.Pong -> b.put(3).putInt(p.session).putLong(p.sentMs)
             is LivePacket.Hello -> b.put(4).putInt(p.session).putInt(p.from)
             is LivePacket.Bye -> b.put(5).putInt(p.session)
+            is LivePacket.Clock -> b.put(6).putInt(p.session).putLong(p.sentMs).putLong(p.peerMs)
+            is LivePacket.Metro -> b.put(7).putInt(p.session).putInt(p.rev).put(if (p.on) 1 else 0).putShort(p.bpm.toShort()).put(p.beats.toByte()).putLong(p.startMs)
         }
         return b.array().copyOf(b.position())
     }
@@ -81,9 +90,35 @@ object LiveCodec {
             3 -> LivePacket.Pong(session, b.getLong())
             4 -> LivePacket.Hello(session, b.getInt())
             5 -> LivePacket.Bye(session)
+            6 -> LivePacket.Clock(session, b.getLong(), b.getLong())
+            7 -> LivePacket.Metro(session, b.getInt(), b.get().toInt() != 0, b.getShort().toInt(), b.get().toInt(), b.getLong())
             else -> null
         }
     }.getOrNull()
+}
+
+/**
+ * Reloj común: diferencia entre el reloj del otro y el propio, medida con los Ping/Clock.
+ * Se queda con la medida de menor ida y vuelta, que es la más fiable (el error es como mucho la mitad de esa ida y vuelta).
+ */
+class ClockSync {
+    @Volatile var offsetMs: Long? = null; private set
+    @Volatile var bestRttMs: Long = Long.MAX_VALUE; private set
+    private var samples = 0
+
+    /** [sentMs] y [recvMs] en el reloj propio; [peerMs] la hora del otro al responder. */
+    @Synchronized
+    fun sample(sentMs: Long, peerMs: Long, recvMs: Long) {
+        val rtt = recvMs - sentMs
+        if (rtt < 0) return
+        samples++
+        // Cada 30 medidas se relaja el mínimo, por si la red cambia (otra wifi, datos…)
+        if (samples % 30 == 0) bestRttMs = bestRttMs * 3 / 2
+        if (rtt <= bestRttMs) { bestRttMs = rtt; offsetMs = peerMs - (sentMs + rtt / 2) }
+    }
+
+    /** Pasa una hora del reloj del otro al propio. */
+    fun toLocal(peerMs: Long): Long = peerMs - (offsetMs ?: 0L)
 }
 
 /** Lado que envía: numera los eventos y guarda los últimos para repetirlos en cada paquete. */

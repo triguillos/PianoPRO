@@ -14,8 +14,8 @@ android {
         applicationId = "com.pianopro.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 104
-        versionName = "0.13.73"
+        versionCode = 105
+        versionName = "0.13.74"
         // Solo móviles y tablets reales (la librería de videollamada trae código nativo por arquitectura)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -63,5 +63,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.2")
     // Videollamada en Amigos (WebRTC)
     implementation("io.getstream:stream-webrtc-android:1.3.10")
+    // Encuadre automático de la cara en la videollamada (detección en el propio móvil, sin internet)
+    implementation("com.google.mlkit:face-detection:16.1.7")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

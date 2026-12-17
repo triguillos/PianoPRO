@@ -34,6 +34,10 @@ data class LiveState(
     val delayMs: Int? = null,
     val message: String? = null,
     val call: CallKind = CallKind.NONE,
+    /** Metrónomo común (solo a 4 manos). */
+    val metroOn: Boolean = false,
+    val metroBpm: Int = 80,
+    val metroBeats: Int = 4,
 ) {
     val sends get() = mode.sends(inviter)
     val receives get() = mode.receives(inviter)
@@ -44,7 +48,10 @@ data class LiveState(
  * lo que se toca aquí se envía (si el modo lo pide) y lo que llega del otro suena en este piano
  * (o por el altavoz si no hay piano conectado). El piano propio sigue sonando como siempre.
  */
-class LiveSessions(private val ctx: android.content.Context, private val social: Social, private val midi: MidiController, private val synth: Synth) {
+class LiveSessions(private val ctx: android.content.Context, private val social: Social, private val midi: MidiController, private val synth: Synth,
+                   player: com.pianopro.app.audio.Player) {
+    private val clicker = com.pianopro.app.audio.Clicker(synth, midi, player)
+    @Volatile private var metroThread: Thread? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow<LiveState?>(null)
     val state: StateFlow<LiveState?> = _state
@@ -89,6 +96,7 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         val id = sid
         link?.let { l -> Thread { l.close() }.start() }; link = null   // fuera del hilo de la pantalla: cerrar la red puede tardar
         releaseCall()
+        metroThread?.interrupt(); metroThread = null
         localListener?.let { midi.removeListener(it) }; localListener = null
         listeners.forEach { (r, l) -> when (l) { is ValueEventListener -> r.removeEventListener(l); is ChildEventListener -> r.removeEventListener(l) } }
         listeners.clear()
@@ -99,6 +107,38 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
             ref.child("relay").removeValue()
         }
         _state.value = null
+    }
+
+    /** Enciende, cambia o apaga el metrónomo común (suena a la vez en los dos móviles). */
+    fun setMetro(on: Boolean, bpm: Int, beats: Int) {
+        val l = link
+        if (l == null) { runMetro(false, bpm, beats, 0); return }
+        l.setMetro(on, bpm.coerceIn(30, 240), beats.coerceIn(1, 12))
+    }
+
+    /** Toca los clics en los instantes acordados: el primero en [startMs] (reloj de este móvil) y luego cada pulso. */
+    private fun runMetro(on: Boolean, bpm: Int, beats: Int, startMs: Long) {
+        metroThread?.interrupt(); metroThread = null
+        _state.value = _state.value?.copy(metroOn = on, metroBpm = bpm, metroBeats = beats)
+        if (!on) return
+        clicker.toPiano = midi.canSend.value
+        val period = 60000.0 / bpm
+        metroThread = Thread({
+            var n = 0L
+            // Si llega tarde (el primer pulso ya pasó), se engancha al siguiente pulso del mismo compás común
+            val now0 = System.currentTimeMillis()
+            if (now0 > startMs) n = ((now0 - startMs) / period).toLong() + 1
+            try {
+                while (!Thread.currentThread().isInterrupted) {
+                    val at = startMs + (n * period).toLong()
+                    var wait = at - System.currentTimeMillis()
+                    if (wait > 3) Thread.sleep(wait - 2)
+                    while (System.currentTimeMillis() < at) Thread.onSpinWait()
+                    clicker.click(accent = n % beats == 0L)
+                    n++
+                }
+            } catch (_: InterruptedException) {}
+        }, "PianoPRO-metronomo-comun").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
     }
 
     /** Quita la llamada de la pantalla ya, y la libera un poco después en segundo plano (cuando los visores ya no la usan). */
@@ -143,6 +183,7 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         _state.value = _state.value?.copy(phase = "live")
         l.onState = { route, rtt -> _state.value = _state.value?.copy(route = route, delayMs = rtt?.let { it / 2 }) }
         l.onPeerLeft = { fail("${_state.value?.friendName} ha terminado la sesión.") }
+        l.onMetro = { on, bpm, beats, start -> runMetro(on, bpm, beats, start) }
         if (mode.receives(inviter)) {
             l.onEvent = { e -> play(e) }
             l.onRelease = { msgs -> msgs.forEach { (st, d1, d2) -> play(LiveEvent(0, 0, st, d1, d2)) } }
@@ -187,6 +228,7 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         val id = sid
         link?.let { l -> Thread { l.close() }.start() }; link = null   // fuera del hilo de la pantalla: cerrar la red puede tardar
         releaseCall()
+        metroThread?.interrupt(); metroThread = null
         localListener?.let { midi.removeListener(it) }; localListener = null
         listeners.forEach { (r, l) -> if (l is ValueEventListener) r.removeEventListener(l) else if (l is ChildEventListener) r.removeEventListener(l) }
         listeners.clear(); sid = null

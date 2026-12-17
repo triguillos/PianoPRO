@@ -40,7 +40,9 @@ import org.webrtc.audio.JavaAudioDeviceModule
  *   sessions/{id}/call/ice/{uid}/{n}        caminos de red de cada uno
  */
 class VideoCall(private val ctx: Context, private val ref: DatabaseReference, private val myUid: String, private val peerUid: String, private val caller: Boolean) {
-    data class State(val connected: Boolean = false, val micOn: Boolean = true, val camOn: Boolean = true, val remoteVideo: Boolean = false, val error: String? = null)
+    data class State(val connected: Boolean = false, val micOn: Boolean = true, val camOn: Boolean = true, val remoteVideo: Boolean = false, val error: String? = null,
+                     /** Encuadre automático de la cara en tu vídeo. */
+                     val autoFrame: Boolean = true)
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
@@ -56,6 +58,7 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
     @Volatile var remoteVideo: VideoTrack? = null; private set
     private val listeners = ArrayList<Pair<DatabaseReference, Any>>()
     @Volatile var closed = false; private set
+    private val framer = FaceFramer()
     private var remoteSet = false
     private val pendingIce = ArrayList<IceCandidate>()
     private val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -142,6 +145,7 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
         val cap = en.createCapturer(name, null) ?: return null
         val h = SurfaceTextureHelper.create("PianoPRO-camara", egl.eglBaseContext)
         val src = f.createVideoSource(false)
+        src.setVideoProcessor(framer)
         cap.initialize(h, ctx, src.capturerObserver)
         cap.startCapture(640, 480, 24)
         capturer = cap; helper = h; videoSource = src
@@ -166,6 +170,8 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
 
     fun switchCamera() { capturer?.switchCamera(null) }
 
+    fun setAutoFrame(on: Boolean) { framer.enabled = on; _state.value = _state.value.copy(autoFrame = on) }
+
     /**
      * Terminar sin bloquear la pantalla: primero se desenganchan los visores (la pantalla deja de mostrar la llamada),
      * y medio segundo después se liberan cámara, conexión y vídeo en otro hilo. Liberarlo todo de golpe en el hilo
@@ -184,6 +190,7 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
         listeners.clear()
         runCatching { capturer?.stopCapture() }
         runCatching { capturer?.dispose() }
+        framer.close()
         runCatching { pc?.close() }
         runCatching { pc?.dispose() }
         runCatching { videoSource?.dispose() }

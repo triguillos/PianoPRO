@@ -40,6 +40,11 @@ class LiveLink(
     var onRelease: (List<Triple<Int, Int, Int>>) -> Unit = {}
     var onState: (route: LiveRoute, rttMs: Int?) -> Unit = { _, _ -> }
     var onPeerLeft: () -> Unit = {}
+    /** Metrónomo común: encendido, tempo, pulsos por compás y momento del primer pulso en el reloj de este móvil. */
+    var onMetro: (on: Boolean, bpm: Int, beats: Int, startLocalMs: Long) -> Unit = { _, _, _, _ -> }
+
+    val clockSync = ClockSync()
+    @Volatile private var metroRev = 0
 
     @Volatile var route = LiveRoute.CONNECTING; private set
     @Volatile var rttMs: Int? = null; private set
@@ -87,7 +92,7 @@ class LiveLink(
                     candidates.forEach { sendUdp(hello, it) }
                     if (tick == 30 && relay != null) setRoute(LiveRoute.RELAY)
                 }
-                if (tick % 10 == 0) sendAny(LiveCodec.encode(LivePacket.Ping(session, clock())))
+                if (tick % 10 == 0 || (tick < 30 && tick % 3 == 0)) sendAny(LiveCodec.encode(LivePacket.Ping(session, clock())))
                 if (clock() - lastHeardMs > 4000 && !held.isEmpty()) onRelease(held.releaseAll())
             }
         }, 0, 100, TimeUnit.MILLISECONDS)
@@ -100,6 +105,22 @@ class LiveLink(
         sendAny(p)
         // Si este paquete se pierde y no se toca nada más, la repetición lo cubre (las notas ya llegadas no se repiten)
         timer?.schedule({ sender.repeat()?.let { sendAny(LiveCodec.encode(it)) } }, 40, TimeUnit.MILLISECONDS)
+    }
+
+    /**
+     * Enciende, cambia o apaga el metrónomo común. Empieza [leadMs] después (para que le dé tiempo a llegar al otro)
+     * y suena a la vez en los dos móviles gracias al reloj común. También avisa a [onMetro] en este móvil.
+     */
+    fun setMetro(on: Boolean, bpm: Int, beats: Int, leadMs: Long = 700) {
+        if (closed) return
+        val start = clock() + leadMs
+        val rev = synchronized(this) { metroRev += 1; metroRev }
+        val bytes = LiveCodec.encode(LivePacket.Metro(session, rev, on, bpm, beats, start))
+        sendAny(bytes)
+        // Repetido por si se pierde (el número de cambio evita aplicarlo dos veces)
+        timer?.schedule({ sendAny(bytes) }, 60, TimeUnit.MILLISECONDS)
+        timer?.schedule({ sendAny(bytes) }, 250, TimeUnit.MILLISECONDS)
+        onMetro(on, bpm, beats, start)
     }
 
     fun close() {
@@ -135,8 +156,17 @@ class LiveLink(
                 }
             }
             is LivePacket.Midi -> receiver.accept(p).forEach { e -> held.track(e); onEvent(e) }
-            is LivePacket.Ping -> reply(LiveCodec.encode(LivePacket.Pong(session, p.sentMs)), from)
+            is LivePacket.Ping -> reply(LiveCodec.encode(LivePacket.Clock(session, p.sentMs, clock())), from)
             is LivePacket.Pong -> { rttMs = (clock() - p.sentMs).toInt().coerceAtLeast(0); onState(route, rttMs) }
+            is LivePacket.Clock -> {
+                val now = clock()
+                clockSync.sample(p.sentMs, p.peerMs, now)
+                rttMs = (now - p.sentMs).toInt().coerceAtLeast(0); onState(route, rttMs)
+            }
+            is LivePacket.Metro -> if (p.rev > metroRev) {
+                metroRev = p.rev
+                onMetro(p.on, p.bpm, p.beats, clockSync.toLocal(p.startMs))
+            }
             is LivePacket.Bye -> { onRelease(held.releaseAll()); onPeerLeft() }
         }
     }

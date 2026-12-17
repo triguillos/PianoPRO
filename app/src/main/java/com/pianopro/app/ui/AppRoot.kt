@@ -68,6 +68,13 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     com.pianopro.app.update.UpdateDialog()
     // Invitaciones de amigos a tocar (solo si ya se ha entrado en Amigos alguna vez)
     if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) com.pianopro.app.ui.screens.LiveInviteDialog(vm)
+    // Notificación de Amigos tocada: ir a Amigos
+    val openFriends = com.pianopro.app.IncomingFiles.openFriends
+    LaunchedEffect(openFriends, data.currentUser?.id) {
+        if (!openFriends || data.currentUser == null) return@LaunchedEffect
+        com.pianopro.app.IncomingFiles.openFriends = false
+        if (vm.current != Screen.Friends) vm.go(Screen.Friends)
+    }
     // Canciones recibidas con «Compartir» / «Abrir con»: entran en el modo diversión del usuario actual
     val incoming = com.pianopro.app.IncomingFiles.pending
     LaunchedEffect(incoming.size, data.currentUser?.id) {

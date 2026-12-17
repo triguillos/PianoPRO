@@ -96,6 +96,7 @@ class Social(private val ctx: Context) {
     fun signOut() {
         _me.value?.let { db.child("users").child(it.uid).child("online").setValue(false) }
         stopWatching(); auth.signOut(); _me.value = null
+        Notifier.unschedule(ctx)
         _friends.value = emptyList(); _inbox.value = emptyList(); _invites.value = emptyList()
     }
 
@@ -120,11 +121,14 @@ class Social(private val ctx: Context) {
             }
             friendRaw.keys.retainAll(seen)
             publishFriends()
+            val list = friendRaw.values.toList()
+            Notifier.sent(ctx, list); Notifier.requests(ctx, list); Notifier.accepted(ctx, list)
         })
         watch(db.child("inbox").child(uid), value { s ->
             _inbox.value = s.children.mapNotNull { c ->
                 SharedSong(c.key ?: return@mapNotNull null, c.str("from"), c.str("fromName"), c.str("title"), c.str("fileName"), c.long("at"))
             }.sortedByDescending { it.atMs }
+            Notifier.songs(ctx, _inbox.value)
         })
         watch(db.child("invites").child(uid), value { s ->
             val now = System.currentTimeMillis()
@@ -132,7 +136,9 @@ class Social(private val ctx: Context) {
                 val m = LiveMode.of(c.str("mode")) ?: return@mapNotNull null
                 LiveInvite(c.key ?: return@mapNotNull null, c.str("from"), c.str("fromName"), m, c.long("at"))
             }.filter { now - it.atMs < 10 * 60_000 }     // las invitaciones de hace más de 10 minutos ya no valen
+            Notifier.invites(ctx, _invites.value)
         })
+        Notifier.schedule(ctx)
     }
 
     private fun publishFriends() {
@@ -208,6 +214,7 @@ class Social(private val ctx: Context) {
     suspend fun dismissInvite(i: LiveInvite, accepted: Boolean) {
         val me = _me.value ?: return
         db.child("invites").child(me.uid).child(i.session).removeValue()
+        Notifier.cancelInvite(ctx, i.session)
         if (!accepted) db.child("sessions").child(i.session).child("state").setValue("declined").await()
     }
 

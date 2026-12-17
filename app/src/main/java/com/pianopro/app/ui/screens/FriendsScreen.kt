@@ -60,6 +60,13 @@ fun FriendsScreen(vm: MainViewModel) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var sendTo by remember { mutableStateOf<Friend?>(null) }
+    // Permiso de notificaciones (Android 13+), pedido una vez al entrar con la cuenta
+    val notifPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+    androidx.compose.runtime.LaunchedEffect(me?.uid) {
+        if (me != null && android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            notifPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
 
     PScaffold(vm, "Amigos") {
         val user = me

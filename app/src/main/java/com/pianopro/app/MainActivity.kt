@@ -8,6 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.pianopro.app.ui.AppRoot
 import com.pianopro.app.ui.PianoTheme
 
@@ -15,6 +17,8 @@ import com.pianopro.app.ui.PianoTheme
 object IncomingFiles {
     val pending = mutableStateListOf<Pair<String, ByteArray>>()
     var failed: String? = null
+    /** Se ha tocado una notificación de Amigos: abrir esa pantalla. */
+    var openFriends by androidx.compose.runtime.mutableStateOf(false)
 }
 
 class MainActivity : ComponentActivity() {
@@ -25,6 +29,9 @@ class MainActivity : ComponentActivity() {
         setContent { PianoTheme { AppRoot() } }
     }
 
+    override fun onResume() { super.onResume(); com.pianopro.app.social.Notifier.appVisible = true }
+    override fun onPause() { com.pianopro.app.social.Notifier.appVisible = false; super.onPause() }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         receive(intent)
@@ -33,6 +40,7 @@ class MainActivity : ComponentActivity() {
     /** Lee aquí mismo los ficheros compartidos (el permiso para leerlos solo dura mientras vive esta pantalla). */
     private fun receive(intent: Intent?) {
         intent ?: return
+        if (intent.getStringExtra(com.pianopro.app.social.Notifier.EXTRA_OPEN) == com.pianopro.app.social.Notifier.OPEN_FRIENDS) { IncomingFiles.openFriends = true; return }
         val uris: List<Uri> = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             Intent.ACTION_SEND -> listOfNotNull(stream(intent))

@@ -177,6 +177,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                         label = { Text(if (canSend) "Mi piano" else "Mi piano (no conectado)") })
                 }
                 HandChips(vm, score)
+                VirtuosoSwitch(playing)
                 VolumeSlider(vm)
                 Text("Velocidad: ${(vm.speed * 100).roundToInt()} % (${(target * vm.speed).roundToInt()} negras/min)")
                 Slider(value = vm.speed.toFloat(), onValueChange = { vm.speed = (it * 20).roundToInt() / 20.0 }, valueRange = 0.4f..1.2f, steps = 15)
@@ -485,6 +486,26 @@ private fun LegendDot(c: Color, t: String) {
 
 @Suppress("unused") private val keep = listOf(Gold)
 
+
+/**
+ * Interruptor del «Pianista virtuoso»: la app interpreta la obra como un pianista en vez de leer el MIDI al pie de la letra.
+ * [playing] = está sonando: el cambio se nota al volver a darle a Reproducir (o en la siguiente canción de la playlist).
+ */
+@Composable
+fun VirtuosoSwitch(playing: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("🎹 Pianista virtuoso", fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+            Text(
+                if (playing && com.pianopro.app.ui.UiPrefs.virtuoso != virtuosoAtStart.value) "Se aplica en la próxima reproducción"
+                else "Toca como un pianista: fraseo, rubato, matices, pedal y pequeñas imprecisiones humanas. Nunca suena dos veces igual.",
+                style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.Gray)
+        }
+        Switch(com.pianopro.app.ui.UiPrefs.virtuoso, { com.pianopro.app.ui.UiPrefs.changeVirtuoso(it) })
+    }
+    if (!playing) virtuosoAtStart.value = com.pianopro.app.ui.UiPrefs.virtuoso
+}
+private val virtuosoAtStart = androidx.compose.runtime.mutableStateOf(false)
 
 /** Volumen de lo que toca la app (también lo que se manda al piano). */
 @Composable

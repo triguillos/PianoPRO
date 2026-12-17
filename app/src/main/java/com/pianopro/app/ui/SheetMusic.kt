@@ -343,6 +343,7 @@ object UiPrefs {
         FingerOverrides.init(ctx)
         NoteColors.init(ctx)
         showCursor = prefs!!.getBoolean("cursor", true)
+        virtuoso = prefs!!.getBoolean("pianista_virtuoso", false)
         proportional = prefs!!.getBoolean("proporcional", false)
         subdivision = prefs!!.getInt("subdivision", 0)
         barsPerLine = prefs!!.getInt("compases_linea", 0)
@@ -365,6 +366,13 @@ object UiPrefs {
             ?.let { n -> com.pianopro.core.fingering.FingeringLevel.entries.firstOrNull { it.name == n } }
             ?: if (prefs!!.getBoolean("digitacion", true)) com.pianopro.core.fingering.FingeringLevel.FULL else com.pianopro.core.fingering.FingeringLevel.NONE
     }
+
+    /**
+     * «Pianista virtuoso»: al escuchar una obra o la playlist, la app no la toca con exactitud de máquina
+     * sino como un pianista (fraseo, rubato, matices, pedal y pequeñas imprecisiones), distinta cada vez.
+     */
+    var virtuoso by mutableStateOf(false); private set
+    fun changeVirtuoso(v: Boolean) { virtuoso = v; prefs?.edit()?.putBoolean("pianista_virtuoso", v)?.apply() }
 
     /** Notas proporcionales: cada nota lleva una barra tan larga como lo que dura (como en el rollo de piano). */
     var proportional by mutableStateOf(false); private set

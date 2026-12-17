@@ -153,7 +153,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun play(p: Piece, s: Score) {
         val out = if (output == Output.PIANO && midi.canSend.value) Output.PIANO else Output.ALTAVOZ
-        player.play(viewModelScope, p.id, s, out, speed, hands)
+        player.play(viewModelScope, p.id, s, out, speed, hands, virtuoso = com.pianopro.app.ui.UiPrefs.virtuoso)
     }
     fun stop() = player.stop()
 
@@ -164,7 +164,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun playPlaylist(songs: List<com.pianopro.app.audio.PlaylistSong>) {
         player.stop()
         val fp = com.pianopro.app.ui.screens.FunPrefs
-        playlist.start(viewModelScope, songs, fp.restSeconds, shuffle = { fp.shuffle }, loop = { fp.loop }) {
+        playlist.start(viewModelScope, songs, fp.restSeconds, shuffle = { fp.shuffle }, loop = { fp.loop }, virtuoso = { com.pianopro.app.ui.UiPrefs.virtuoso }) {
             if (output == Output.PIANO && midi.canSend.value) Output.PIANO else Output.ALTAVOZ
         }
     }

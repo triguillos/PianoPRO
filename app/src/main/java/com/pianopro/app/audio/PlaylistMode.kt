@@ -30,6 +30,7 @@ data class PlaylistState(
 /**
  * Modo playlist: toca las canciones una detrás de otra tal y como vienen en el MIDI/MusicXML
  * (velocidad normal, las dos manos, sin arreglos), con un descanso entre ellas.
+ * Con el «Pianista virtuoso» cada canción se interpreta como lo haría un pianista (se lee al empezar cada una).
  */
 class PlaylistMode(private val player: Player) {
     private val _state = MutableStateFlow(PlaylistState())
@@ -43,7 +44,7 @@ class PlaylistMode(private val player: Player) {
      * [shuffle] = orden aleatorio (se baraja en cada vuelta); [loop] = continua: al terminar vuelve a empezar.
      * Se leen en cada vuelta, así que se pueden cambiar mientras suena.
      */
-    fun start(scope: CoroutineScope, songs: List<PlaylistSong>, restSeconds: Int, shuffle: () -> Boolean = { false }, loop: () -> Boolean = { false }, output: () -> Output) {
+    fun start(scope: CoroutineScope, songs: List<PlaylistSong>, restSeconds: Int, shuffle: () -> Boolean = { false }, loop: () -> Boolean = { false }, virtuoso: () -> Boolean = { false }, output: () -> Output) {
         stop()
         if (songs.isEmpty()) return
         val myGen = ++gen
@@ -71,7 +72,7 @@ class PlaylistMode(private val player: Player) {
                             _state.value = _state.value.copy(error = "No se pudo cargar «${song.title}»")
                             null
                         } ?: continue
-                        val j = player.play(this, KEY, score, output(), 1.0, HandSelection.BOTH)
+                        val j = player.play(this, KEY, score, output(), 1.0, HandSelection.BOTH, virtuoso())
                         songJob = j
                         j.join()   // al terminar (o al pulsar «Siguiente») el reproductor suelta todas las notas
                         songJob = null

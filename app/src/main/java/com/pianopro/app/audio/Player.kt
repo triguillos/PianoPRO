@@ -3,6 +3,8 @@ package com.pianopro.app.audio
 import com.pianopro.app.midi.MidiController
 import com.pianopro.core.model.HandSelection
 import com.pianopro.core.model.Score
+import com.pianopro.core.perform.PerfKind
+import com.pianopro.core.perform.Virtuoso
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,25 +28,47 @@ class Player(private val synth: Synth, private val midi: MidiController) {
     @Volatile var volume: Float = 0.7f
 
     private data class Ev(val ms: Double, val on: Boolean, val pitch: Int, val vel: Int)
+    private companion object { const val PEDAL = -1 }
 
-    fun play(scope: CoroutineScope, key: String, score: Score, out: Output, speed: Double, hands: HandSelection = HandSelection.BOTH): Job {
+    /**
+     * [virtuoso] = «Pianista virtuoso»: en vez de la lectura exacta del MIDI, una interpretación humana
+     * (fraseo, rubato, matices, pedal e imprecisiones) que se sortea de nuevo cada vez.
+     */
+    fun play(scope: CoroutineScope, key: String, score: Score, out: Output, speed: Double, hands: HandSelection = HandSelection.BOTH, virtuoso: Boolean = false): Job {
         stop()
         output = out
         val s = score.filterHands(hands).let { f -> if (f.backing.isEmpty()) f else f.copy(notes = f.notes + f.backing) }
-        val evs = ArrayList<Ev>()
         val first = s.notes.minOfOrNull { it.startBeat } ?: 0.0
-        val offset = s.beatToMs(first, speed)
-        for (n in s.notes) {
-            val on = s.beatToMs(n.startBeat, speed) - offset
-            val off = s.beatToMs(n.startBeat + n.durationBeats, speed) - offset
-            evs += Ev(on, true, n.pitch, n.velocity)
-            evs += Ev(maxOf(on + 20, off - 5), false, n.pitch, 0)
+        /** Prepara los sucesos (la interpretación del virtuoso tarda algo en calcularse: se hace fuera del hilo principal). */
+        fun prepare(): Pair<List<Ev>, List<Pair<Double, Double>>> {
+            val evs = ArrayList<Ev>()
+            val beatTimes: List<Pair<Double, Double>>
+            if (virtuoso) {
+                val plan = Virtuoso.perform(s, speed, pedalOnInstrument = out == Output.PIANO)
+                for (e in plan.events) evs += when (e.kind) {
+                    PerfKind.ON -> Ev(e.ms, true, e.pitch, e.value)
+                    PerfKind.OFF -> Ev(e.ms, false, e.pitch, 0)
+                    PerfKind.PEDAL -> Ev(e.ms, false, PEDAL, e.value)
+                }
+                beatTimes = plan.beatTimes
+            } else {
+                val offset = s.beatToMs(first, speed)
+                for (n in s.notes) {
+                    val on = s.beatToMs(n.startBeat, speed) - offset
+                    val off = s.beatToMs(n.startBeat + n.durationBeats, speed) - offset
+                    evs += Ev(on, true, n.pitch, n.velocity)
+                    evs += Ev(maxOf(on + 20, off - 5), false, n.pitch, 0)
+                }
+                evs.sortWith(compareBy({ it.ms }, { if (it.on) 1 else 0 }))
+                // Para la línea de reproducción: tiempos -> pulsos
+                beatTimes = s.notes.map { it.startBeat }.distinct().sorted().map { it to s.beatToMs(it, speed) - offset }
+            }
+            return evs to beatTimes
         }
-        evs.sortWith(compareBy({ it.ms }, { if (it.on) 1 else 0 }))
-        // Para la línea de reproducción: tiempos -> pulsos
-        val beatTimes = s.notes.map { it.startBeat }.distinct().sorted().map { it to s.beatToMs(it, speed) - offset }
+        val usesPedal = virtuoso && out == Output.PIANO
         job = scope.launch(Dispatchers.Default) {
             _state.value = PlayState(true, key, first)
+            val (evs, beatTimes) = prepare()
             val t0 = System.nanoTime()
             var i = 0
             try {
@@ -52,7 +76,7 @@ class Player(private val synth: Synth, private val midi: MidiController) {
                     val now = (System.nanoTime() - t0) / 1e6
                     while (i < evs.size && evs[i].ms <= now) {
                         val e = evs[i]
-                        if (e.on) noteOn(e.pitch, e.vel) else noteOff(e.pitch)
+                        if (e.pitch == PEDAL) pedal(e.vel) else if (e.on) noteOn(e.pitch, e.vel) else noteOff(e.pitch)
                         i++
                     }
                     _state.value = PlayState(true, key, beatAt(beatTimes, now))
@@ -60,6 +84,7 @@ class Player(private val synth: Synth, private val midi: MidiController) {
                 }
                 delay(600)
             } finally {
+                if (usesPedal) midi.send(byteArrayOf(0xB0.toByte(), 64, 0))   // que el piano no se quede con el pedal pisado
                 allOff()
                 _state.value = PlayState(false, null, 0.0)
             }
@@ -80,6 +105,8 @@ class Player(private val synth: Synth, private val midi: MidiController) {
     private fun noteOn(p: Int, v: Int) = noteOnTo(output, p, v)
     private fun noteOff(p: Int) = noteOffTo(output, p)
     private fun allOff() { synth.allOff(); if (output == Output.PIANO) midi.allNotesOff() }
+    /** Pedal de resonancia (CC 64) en el piano conectado. */
+    private fun pedal(v: Int) { if (output == Output.PIANO) midi.send(byteArrayOf(0xB0.toByte(), 64, v.coerceIn(0, 127).toByte())) }
 
     fun scaled(v: Int): Int = Math.round(v * volume).coerceIn(1, 127)
     /** Para el modo ensayo: tocar notas sueltas con el volumen elegido. */

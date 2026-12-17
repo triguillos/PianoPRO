@@ -133,6 +133,7 @@ fun PlaylistScreen(vm: MainViewModel) {
             }
             Switch(FunPrefs.loop, { FunPrefs.changeLoop(it) })
         }
+        VirtuosoSwitch(st.running)
 
         if (st.running) {
             SectionCard(container = Color(0xFFFFF5DC)) {

@@ -12,17 +12,20 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-/** Qué hace un suceso de la interpretación: tocar o soltar una tecla, o mover el pedal de resonancia. */
-enum class PerfKind { ON, OFF, PEDAL }
+/**
+ * Qué hace un suceso de la interpretación: tocar o soltar una tecla, mover el pedal de resonancia
+ * o el pedal izquierdo (una corda, SOFT; solo lo usa el modo PRO).
+ */
+enum class PerfKind { ON, OFF, PEDAL, SOFT }
 
-/** Un suceso en el tiempo: [value] es la fuerza (ON) o la posición del pedal 0-127 (PEDAL). */
+/** Un suceso en el tiempo: [value] es la fuerza (ON) o la posición del pedal 0-127 (PEDAL, SOFT; 1-126 = medio pedal). */
 data class PerfEvent(val ms: Double, val kind: PerfKind, val pitch: Int, val value: Int)
 
 /**
  * Interpretación ya calculada: sucesos ordenados en el tiempo y, para la línea de reproducción,
  * en qué milisegundo cae cada pulso donde empieza alguna nota.
  */
-class VirtuosoPlan(val events: List<PerfEvent>, val beatTimes: List<Pair<Double, Double>>, val firstBeat: Double)
+class VirtuosoPlan(val events: List<PerfEvent>, val beatTimes: List<Pair<Double, Double>>, val firstBeat: Double, val label: String? = null)
 
 /**
  * «Pianista virtuoso»: en lugar de tocar el MIDI con exactitud de máquina, lo interpreta como un pianista.

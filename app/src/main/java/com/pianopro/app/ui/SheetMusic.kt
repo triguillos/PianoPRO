@@ -13,6 +13,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -344,6 +345,10 @@ object UiPrefs {
         NoteColors.init(ctx)
         showCursor = prefs!!.getBoolean("cursor", true)
         virtuoso = prefs!!.getBoolean("pianista_virtuoso", false)
+        virtuosoPro = prefs!!.getBoolean("pianista_virtuoso_pro", false)
+        proStyle = prefs!!.getString("virtuoso_estilo", "auto") ?: "auto"
+        proPianist = prefs!!.getString("virtuoso_pianista", "elena") ?: "elena"
+        proPassion = prefs!!.getFloat("virtuoso_expresion", com.pianopro.core.perform.Pianists.byId(proPianist).passion.toFloat())
         proportional = prefs!!.getBoolean("proporcional", false)
         subdivision = prefs!!.getInt("subdivision", 0)
         barsPerLine = prefs!!.getInt("compases_linea", 0)
@@ -373,6 +378,30 @@ object UiPrefs {
      */
     var virtuoso by mutableStateOf(false); private set
     fun changeVirtuoso(v: Boolean) { virtuoso = v; prefs?.edit()?.putBoolean("pianista_virtuoso", v)?.apply() }
+
+    /** Nivel del virtuoso: false = Normal (el de siempre), true = PRO (forma, armonía, estilo, personalidad y detalles). */
+    var virtuosoPro by mutableStateOf(false); private set
+    fun changeVirtuosoPro(v: Boolean) { virtuosoPro = v; prefs?.edit()?.putBoolean("pianista_virtuoso_pro", v)?.apply() }
+    /** Estilo del PRO (id de ProStyle; «auto» = lo elige según la obra). */
+    var proStyle by mutableStateOf("auto"); private set
+    fun changeProStyle(id: String) { proStyle = id; prefs?.edit()?.putString("virtuoso_estilo", id)?.apply() }
+    /** Pianista del PRO (id de Pianists). Al cambiarlo, la expresión vuelve a la suya. */
+    var proPianist by mutableStateOf("elena"); private set
+    fun changeProPianist(id: String) {
+        proPianist = id
+        proPassion = com.pianopro.core.perform.Pianists.byId(id).passion.toFloat()
+        prefs?.edit()?.putString("virtuoso_pianista", id)?.putFloat("virtuoso_expresion", proPassion)?.apply()
+    }
+    /** Expresión del PRO: 0 contenido, 1 apasionado. */
+    var proPassion by mutableFloatStateOf(0.45f); private set
+    fun changeProPassion(v: Float) { proPassion = v.coerceIn(0f, 1f); prefs?.edit()?.putFloat("virtuoso_expresion", proPassion)?.apply() }
+
+    /** Configuración del PRO si está elegido (si no, null = virtuoso normal). */
+    fun proConfig(): com.pianopro.core.perform.ProConfig? = if (!virtuosoPro) null else com.pianopro.core.perform.ProConfig(
+        style = com.pianopro.core.perform.ProStyle.byId(proStyle),
+        passion = proPassion.toDouble(),
+        pianist = com.pianopro.core.perform.Pianists.byId(proPianist),
+    )
 
     /** Notas proporcionales: cada nota lleva una barra tan larga como lo que dura (como en el rollo de piano). */
     var proportional by mutableStateOf(false); private set

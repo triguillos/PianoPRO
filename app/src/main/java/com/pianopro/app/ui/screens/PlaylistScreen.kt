@@ -252,7 +252,8 @@ fun PlaylistScreen(vm: MainViewModel) {
             }
             Switch(FunPrefs.loop, { FunPrefs.changeLoop(it) })
         }
-        VirtuosoSwitch(st.running)
+        val vLabel by vm.player.virtuosoLabel.collectAsStateWithLifecycle()
+        VirtuosoSwitch(st.running, vLabel)
 
         if (st.running) {
             SectionCard(container = Color(0xFFFFF5DC)) {

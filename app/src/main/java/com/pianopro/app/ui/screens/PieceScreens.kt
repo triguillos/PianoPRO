@@ -177,7 +177,8 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                         label = { Text(if (canSend) "Mi piano" else "Mi piano (no conectado)") })
                 }
                 HandChips(vm, score)
-                VirtuosoSwitch(playing)
+                val vLabel by vm.player.virtuosoLabel.collectAsStateWithLifecycle()
+                VirtuosoSwitch(playing, vLabel)
                 VolumeSlider(vm)
                 Text("Velocidad: ${(vm.speed * 100).roundToInt()} % (${(target * vm.speed).roundToInt()} negras/min)")
                 Slider(value = vm.speed.toFloat(), onValueChange = { vm.speed = (it * 20).roundToInt() / 20.0 }, valueRange = 0.4f..1.2f, steps = 15)
@@ -488,24 +489,58 @@ private fun LegendDot(c: Color, t: String) {
 
 
 /**
- * Interruptor del «Pianista virtuoso»: la app interpreta la obra como un pianista en vez de leer el MIDI al pie de la letra.
+ * «Pianista virtuoso»: Apagado (lee el MIDI al pie de la letra), Normal (el pianista de siempre) o PRO
+ * (entiende la forma, la armonía y el estilo; con pianistas, expresión y detalles finos).
  * [playing] = está sonando: el cambio se nota al volver a darle a Reproducir (o en la siguiente canción de la playlist).
+ * [label] = estilo y pianista de lo que suena en modo PRO.
  */
 @Composable
-fun VirtuosoSwitch(playing: Boolean = false) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("🎹 Pianista virtuoso", fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-            Text(
-                if (playing && com.pianopro.app.ui.UiPrefs.virtuoso != virtuosoAtStart.value) "Se aplica en la próxima reproducción"
-                else "Toca como un pianista: fraseo, rubato, matices, pedal y pequeñas imprecisiones humanas. Nunca suena dos veces igual.",
-                style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.Gray)
+fun VirtuosoSwitch(playing: Boolean = false, label: String? = null) {
+    val prefs = com.pianopro.app.ui.UiPrefs
+    val level = if (!prefs.virtuoso) 0 else if (prefs.virtuosoPro) 2 else 1
+    val gray = androidx.compose.ui.graphics.Color.Gray
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("🎹 Pianista virtuoso", fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = level == 0, onClick = { prefs.changeVirtuoso(false) }, label = { Text("Apagado") })
+            FilterChip(selected = level == 1, onClick = { prefs.changeVirtuoso(true); prefs.changeVirtuosoPro(false) }, label = { Text("Normal") })
+            FilterChip(selected = level == 2, onClick = { prefs.changeVirtuoso(true); prefs.changeVirtuosoPro(true) }, label = { Text("PRO") })
         }
-        Switch(com.pianopro.app.ui.UiPrefs.virtuoso, { com.pianopro.app.ui.UiPrefs.changeVirtuoso(it) })
+        Text(
+            when {
+                playing && level != virtuosoAtStart.value -> "Se aplica en la próxima reproducción"
+                level == 0 -> "Suena tal cual está escrito en el MIDI."
+                level == 1 -> "Toca como un pianista: fraseo, rubato, matices, pedal y pequeñas imprecisiones humanas. Nunca suena dos veces igual."
+                else -> "Además entiende la obra: frases, repeticiones y clímax, la armonía (disonancias, cadencias, acordes sorpresa), el estilo, " +
+                    "medio pedal, una corda, voces interiores y adornos. En la playlist su ánimo cambia de canción en canción."
+            },
+            style = MaterialTheme.typography.bodySmall, color = gray)
+        if (level == 2) {
+            Text("Pianista", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (p in com.pianopro.core.perform.Pianists.all)
+                    FilterChip(selected = prefs.proPianist == p.id, onClick = { prefs.changeProPianist(p.id) }, label = { Text(p.name) })
+            }
+            Text(com.pianopro.core.perform.Pianists.byId(prefs.proPianist).description, style = MaterialTheme.typography.bodySmall, color = gray)
+            Text("Estilo", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (st in com.pianopro.core.perform.ProStyle.entries)
+                    FilterChip(selected = prefs.proStyle == st.id, onClick = { prefs.changeProStyle(st.id) }, label = { Text(st.label) })
+            }
+            Text(com.pianopro.core.perform.ProStyle.byId(prefs.proStyle).description, style = MaterialTheme.typography.bodySmall, color = gray)
+            Text("Expresión: ${when { prefs.proPassion < 0.3f -> "contenida"; prefs.proPassion < 0.7f -> "equilibrada"; else -> "apasionada" }}",
+                style = MaterialTheme.typography.labelMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Contenido", style = MaterialTheme.typography.bodySmall, color = gray)
+                Slider(value = prefs.proPassion, onValueChange = { prefs.changeProPassion(it) }, valueRange = 0f..1f, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+                Text("Apasionado", style = MaterialTheme.typography.bodySmall, color = gray)
+            }
+            if (playing && label != null) Text("Sonando: $label", style = MaterialTheme.typography.bodySmall)
+        }
     }
-    if (!playing) virtuosoAtStart.value = com.pianopro.app.ui.UiPrefs.virtuoso
+    if (!playing) virtuosoAtStart.value = level
 }
-private val virtuosoAtStart = androidx.compose.runtime.mutableStateOf(false)
+private val virtuosoAtStart = androidx.compose.runtime.mutableIntStateOf(0)
 
 /** Volumen de lo que toca la app (también lo que se manda al piano). */
 @Composable

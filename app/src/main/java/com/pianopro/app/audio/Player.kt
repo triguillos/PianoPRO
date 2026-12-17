@@ -4,7 +4,9 @@ import com.pianopro.app.midi.MidiController
 import com.pianopro.core.model.HandSelection
 import com.pianopro.core.model.Score
 import com.pianopro.core.perform.PerfKind
+import com.pianopro.core.perform.Mood
 import com.pianopro.core.perform.Virtuoso
+import com.pianopro.core.perform.VirtuosoPro
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,7 +32,11 @@ class Player(private val synth: Synth, private val midi: MidiController) {
     @Volatile var paused: Boolean = false
 
     private data class Ev(val ms: Double, val on: Boolean, val pitch: Int, val vel: Int)
-    private companion object { const val PEDAL = -1 }
+    private companion object { const val PEDAL = -1; const val SOFT = -2 }
+    /** Estilo y pianista de la última interpretación PRO (para enseñarlo en pantalla); null si no era PRO. */
+    val virtuosoLabel = MutableStateFlow<String?>(null)
+    /** Ánimo de la playlist: evoluciona de canción en canción mientras se toca seguida. */
+    private var mood = Mood()
 
     /**
      * [virtuoso] = «Pianista virtuoso»: en vez de la lectura exacta del MIDI, una interpretación humana
@@ -47,11 +53,18 @@ class Player(private val synth: Synth, private val midi: MidiController) {
             val evs = ArrayList<Ev>()
             val beatTimes: List<Pair<Double, Double>>
             if (virtuoso) {
-                val plan = Virtuoso.perform(s, speed, pedalOnInstrument = out == Output.PIANO)
+                // Normal = el pianista de siempre; PRO = entiende la forma, la armonía y el estilo (ver VirtuosoPro)
+                val pro = com.pianopro.app.ui.UiPrefs.proConfig()
+                val plan = if (pro != null) {
+                    if (key == PlaylistMode.KEY) mood = mood.next() else mood = Mood()
+                    VirtuosoPro.perform(s, speed, pedalOnInstrument = out == Output.PIANO, config = pro.copy(mood = mood))
+                } else Virtuoso.perform(s, speed, pedalOnInstrument = out == Output.PIANO)
+                virtuosoLabel.value = plan.label
                 for (e in plan.events) evs += when (e.kind) {
                     PerfKind.ON -> Ev(e.ms, true, e.pitch, e.value)
                     PerfKind.OFF -> Ev(e.ms, false, e.pitch, 0)
                     PerfKind.PEDAL -> Ev(e.ms, false, PEDAL, e.value)
+                    PerfKind.SOFT -> Ev(e.ms, false, SOFT, e.value)
                 }
                 beatTimes = plan.beatTimes
             } else {
@@ -66,6 +79,7 @@ class Player(private val synth: Synth, private val midi: MidiController) {
                 // Para la línea de reproducción: tiempos -> pulsos
                 beatTimes = s.notes.map { it.startBeat }.distinct().sorted().map { it to s.beatToMs(it, speed) - offset }
             }
+            if (!virtuoso) virtuosoLabel.value = null
             return evs to beatTimes
         }
         val usesPedal = virtuoso && out == Output.PIANO
@@ -81,7 +95,7 @@ class Player(private val synth: Synth, private val midi: MidiController) {
                     if (paused) {
                         if (pausedAt == 0L) {
                             pausedAt = System.nanoTime()
-                            if (usesPedal) midi.send(byteArrayOf(0xB0.toByte(), 64, 0))
+                            if (usesPedal) { midi.send(byteArrayOf(0xB0.toByte(), 64, 0)); midi.send(byteArrayOf(0xB0.toByte(), 67, 0)) }
                             allOff()   // en pausa no se queda ninguna nota sonando
                         }
                         delay(20); continue
@@ -90,7 +104,12 @@ class Player(private val synth: Synth, private val midi: MidiController) {
                     val now = (System.nanoTime() - t0 - pausedTotal) / 1e6
                     while (i < evs.size && evs[i].ms <= now) {
                         val e = evs[i]
-                        if (e.pitch == PEDAL) pedal(e.vel) else if (e.on) noteOn(e.pitch, e.vel) else noteOff(e.pitch)
+                        when {
+                            e.pitch == PEDAL -> pedal(e.vel)
+                            e.pitch == SOFT -> softPedal(e.vel)
+                            e.on -> noteOn(e.pitch, e.vel)
+                            else -> noteOff(e.pitch)
+                        }
                         i++
                     }
                     _state.value = PlayState(true, key, beatAt(beatTimes, now))
@@ -98,7 +117,10 @@ class Player(private val synth: Synth, private val midi: MidiController) {
                 }
                 delay(600)
             } finally {
-                if (usesPedal) midi.send(byteArrayOf(0xB0.toByte(), 64, 0))   // que el piano no se quede con el pedal pisado
+                if (usesPedal) {   // que el piano no se quede con los pedales pisados
+                    midi.send(byteArrayOf(0xB0.toByte(), 64, 0))
+                    midi.send(byteArrayOf(0xB0.toByte(), 67, 0))
+                }
                 allOff()
                 _state.value = PlayState(false, null, 0.0)
             }
@@ -121,6 +143,8 @@ class Player(private val synth: Synth, private val midi: MidiController) {
     private fun allOff() { synth.allOff(); if (output == Output.PIANO) midi.allNotesOff() }
     /** Pedal de resonancia (CC 64) en el piano conectado. */
     private fun pedal(v: Int) { if (output == Output.PIANO) midi.send(byteArrayOf(0xB0.toByte(), 64, v.coerceIn(0, 127).toByte())) }
+    /** Pedal izquierdo, una corda (CC 67), que usa el modo PRO en los pianísimos. */
+    private fun softPedal(v: Int) { if (output == Output.PIANO) midi.send(byteArrayOf(0xB0.toByte(), 67, v.coerceIn(0, 127).toByte())) }
 
     fun scaled(v: Int): Int = Math.round(v * volume).coerceIn(1, 127)
     /** Para el modo ensayo: tocar notas sueltas con el volumen elegido. */

@@ -10,8 +10,12 @@ $version = [regex]::Match($gradle, 'versionName\s*=\s*"([^"]+)"').Groups[1].Valu
 if (-not $version) { throw "No encuentro versionName en app\build.gradle.kts" }
 $tag = "v$version"
 
-gh release view $tag --repo $Repo 2>$null | Out-Null
-if ($LASTEXITCODE -eq 0) { throw "La versión $tag ya está publicada: sube versionCode y versionName antes." }
+# En Windows PowerShell 5.1 el stderr de gh ("release not found") se convierte en error y, con Stop, corta el script.
+$ErrorActionPreference = "Continue"
+gh release view $tag --repo $Repo 2>&1 | Out-Null
+$existe = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = "Stop"
+if ($existe) { throw "La versión $tag ya está publicada: sube versionCode y versionName antes." }
 
 .\gradlew.bat assembleRelease
 if ($LASTEXITCODE -ne 0) { throw "La compilación ha fallado" }

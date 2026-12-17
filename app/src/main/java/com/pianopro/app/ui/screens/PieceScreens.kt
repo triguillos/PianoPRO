@@ -518,10 +518,12 @@ fun VirtuosoSwitch(playing: Boolean = false, label: String? = null) {
         if (level == 2) {
             Text("Pianista", style = MaterialTheme.typography.labelMedium)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = prefs.proPianist == "auto", onClick = { prefs.changeProPianist("auto") }, label = { Text("Automático") })
                 for (p in com.pianopro.core.perform.Pianists.all)
                     FilterChip(selected = prefs.proPianist == p.id, onClick = { prefs.changeProPianist(p.id) }, label = { Text(p.name) })
             }
-            Text(com.pianopro.core.perform.Pianists.byId(prefs.proPianist).description, style = MaterialTheme.typography.bodySmall, color = gray)
+            Text(if (prefs.proPianist == "auto") "Elige el pianista que mejor encaja con la obra: Lucas en lo romántico, Marta en barroco y pop, Teo en impresionista y jazz, Elena en clásico y vals."
+                else com.pianopro.core.perform.Pianists.byId(prefs.proPianist).description, style = MaterialTheme.typography.bodySmall, color = gray)
             Text("Estilo", style = MaterialTheme.typography.labelMedium)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (st in com.pianopro.core.perform.ProStyle.entries)

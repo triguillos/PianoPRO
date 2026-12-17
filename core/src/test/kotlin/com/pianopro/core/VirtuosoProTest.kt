@@ -142,6 +142,12 @@ class VirtuosoProTest {
         assertTrue(spread(1.0) > spread(0.0) * 1.3, "contraste: apasionado ${spread(1.0)}, contenido ${spread(0.0)}")
     }
 
+    @Test fun pianistaAutomatico() {
+        val plan = VirtuosoPro.perform(waltz("Nocturno"), seed = 1, config = ProConfig(autoPianist = true))
+        assertEquals("Romántico · Lucas", plan.label)
+        assertEquals("Vals · Elena", VirtuosoPro.perform(waltz(), seed = 1, config = ProConfig(autoPianist = true)).label)
+    }
+
     @Test fun animoDeLaPlaylist() {
         var m = Mood()
         val r = kotlin.random.Random(1)

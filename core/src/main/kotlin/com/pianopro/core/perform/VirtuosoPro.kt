@@ -47,6 +47,14 @@ object Pianists {
         Pianist("teo", "Teo", "Libre e imaginativo: saca voces interiores, arpegia y cambia cada vez más", 0.65, 1.15, 1.1, 18.0, 1.05, 1.0, 0.0),
     )
     fun byId(id: String?) = all.firstOrNull { it.id == id } ?: all.first()
+
+    /** Pianista que mejor encaja con cada estilo (para «Automático»). */
+    fun forStyle(st: ProStyle): Pianist = byId(when (st) {
+        ProStyle.ROMANTICO -> "lucas"
+        ProStyle.BARROCO, ProStyle.POP -> "marta"
+        ProStyle.IMPRESIONISTA, ProStyle.JAZZ -> "teo"
+        else -> "elena"
+    })
 }
 
 /**
@@ -66,6 +74,8 @@ data class ProConfig(
     val passion: Double = 0.5,
     val pianist: Pianist = Pianists.all.first(),
     val mood: Mood = Mood(),
+    /** Pianista automático: se escoge según el estilo de la obra ([pianist] no cuenta). */
+    val autoPianist: Boolean = false,
 )
 
 /** Lo que el pianista PRO entiende de la obra antes de tocarla (también sirve para los tests). */
@@ -133,7 +143,7 @@ object VirtuosoPro {
         val an = analyze(score, config.style)
         val style = an.style
         val sp = params(style)
-        val pianist = config.pianist
+        val pianist = if (config.autoPianist) Pianists.forStyle(style) else config.pianist
         val passion = (config.passion + config.mood.energy * 0.15).coerceIn(0.0, 1.0)
         val freedom = pianist.freedom
 

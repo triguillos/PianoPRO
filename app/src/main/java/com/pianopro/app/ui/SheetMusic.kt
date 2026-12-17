@@ -347,8 +347,8 @@ object UiPrefs {
         virtuoso = prefs!!.getBoolean("pianista_virtuoso", false)
         virtuosoPro = prefs!!.getBoolean("pianista_virtuoso_pro", false)
         proStyle = prefs!!.getString("virtuoso_estilo", "auto") ?: "auto"
-        proPianist = prefs!!.getString("virtuoso_pianista", "elena") ?: "elena"
-        proPassion = prefs!!.getFloat("virtuoso_expresion", com.pianopro.core.perform.Pianists.byId(proPianist).passion.toFloat())
+        proPianist = prefs!!.getString("virtuoso_pianista", "auto") ?: "auto"
+        proPassion = prefs!!.getFloat("virtuoso_expresion", defaultPassion(proPianist))
         proportional = prefs!!.getBoolean("proporcional", false)
         subdivision = prefs!!.getInt("subdivision", 0)
         barsPerLine = prefs!!.getInt("compases_linea", 0)
@@ -385,11 +385,12 @@ object UiPrefs {
     /** Estilo del PRO (id de ProStyle; «auto» = lo elige según la obra). */
     var proStyle by mutableStateOf("auto"); private set
     fun changeProStyle(id: String) { proStyle = id; prefs?.edit()?.putString("virtuoso_estilo", id)?.apply() }
-    /** Pianista del PRO (id de Pianists). Al cambiarlo, la expresión vuelve a la suya. */
-    var proPianist by mutableStateOf("elena"); private set
+    /** Pianista del PRO (id de Pianists, o «auto» = el que mejor encaja con el estilo de la obra). Al cambiarlo, la expresión vuelve a la suya. */
+    var proPianist by mutableStateOf("auto"); private set
+    private fun defaultPassion(id: String) = if (id == "auto") 0.5f else com.pianopro.core.perform.Pianists.byId(id).passion.toFloat()
     fun changeProPianist(id: String) {
         proPianist = id
-        proPassion = com.pianopro.core.perform.Pianists.byId(id).passion.toFloat()
+        proPassion = defaultPassion(id)
         prefs?.edit()?.putString("virtuoso_pianista", id)?.putFloat("virtuoso_expresion", proPassion)?.apply()
     }
     /** Expresión del PRO: 0 contenido, 1 apasionado. */
@@ -401,6 +402,7 @@ object UiPrefs {
         style = com.pianopro.core.perform.ProStyle.byId(proStyle),
         passion = proPassion.toDouble(),
         pianist = com.pianopro.core.perform.Pianists.byId(proPianist),
+        autoPianist = proPianist == "auto",
     )
 
     /** Notas proporcionales: cada nota lleva una barra tan larga como lo que dura (como en el rollo de piano). */

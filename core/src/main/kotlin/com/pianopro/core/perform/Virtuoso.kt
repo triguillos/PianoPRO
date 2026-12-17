@@ -35,8 +35,8 @@ class VirtuosoPlan(val events: List<PerfEvent>, val beatTimes: List<Pair<Double,
  *   el bajo con algo de peso. La melodía se adelanta unos milisegundos al resto del acorde (como hacen los pianistas).
  * - **Inexactitud humana**: pequeñas desviaciones de tiempo y de fuerza, acordes muy abiertos arpegiados,
  *   legato que solapa ligeramente las notas de la melodía y un pulso que respira.
- * - **Pedal**: usa el pedal del MIDI si lo trae (cambiándolo justo después de cada nota, como el pedal sincopado);
- *   si no lo trae y la obra lo admite, pone pedal armónico donde no emborrone.
+ * - **Pedal**: pedal armónico sincopado que se cambia con cada bajo, cada compás y antes de mezclar notas que chocan
+ *   (semitonos, notas de paso de la melodía, graves); si el MIDI trae pedal, solo se pone donde el MIDI lo pide.
  *
  * Todo se sortea de nuevo en cada interpretación: nunca suena dos veces igual.
  * Si el MIDI ya trae matices propios (fuerzas variadas), se respetan y solo se añade la mitad de la expresión.
@@ -234,20 +234,20 @@ object Virtuoso {
         }
 
         // ---------- pedal
+        // Cambios de pedal como un pianista: se levanta justo DESPUÉS de tocar las notas nuevas (borra la armonía
+        // anterior sin cortar la nueva) y se vuelve a pisar unas decenas de milisegundos más tarde (pedal sincopado).
+        val onsetMs = HashMap<Long, Double>()
+        for (x in played) { val k = Math.round(x.note.startBeat * 96); onsetMs[k] = min(onsetMs[k] ?: Double.MAX_VALUE, x.on) }
+        fun attack(beat: Double) = onsetMs[Math.round(beat * 96)] ?: ms(beat)
         val pedalSpans = ArrayList<Pair<Double, Double>>()   // en ms: bajar, subir
-        val changeDelay = { 45.0 + rnd.nextDouble() * 40 }
-        if (score.pedal.isNotEmpty()) {
-            for (s in score.pedal.sortedBy { it.startBeat }) {
-                val down = ms(s.startBeat) + changeDelay()
-                val up = ms(s.endBeat) + 8 + rnd.nextDouble() * 12
-                if (up > down + 30) pedalSpans += down to up
-            }
-        } else autoPedal(score, notes, melodyLine, useHands, density, firstBar, lastBar)?.let { segs ->
-            for ((a, z) in segs) {
-                val down = ms(a) + changeDelay()
-                val up = ms(z) + 8 + rnd.nextDouble() * 12
-                if (up > down + 60) pedalSpans += down to up
-            }
+        val beatSpans = harmonicPedal(score, notes, melody, useHands, density, baseMs)
+        for ((k, sp) in beatSpans.withIndex()) {
+            val (a, z) = sp
+            val down = attack(a) + 50 + rnd.nextDouble() * 35
+            // Si el siguiente pedal empieza donde acaba este, se levanta tras el ataque de las notas nuevas
+            val joined = k + 1 < beatSpans.size && abs(beatSpans[k + 1].first - z) < EPS
+            val up = if (joined) attack(z) + 12 + rnd.nextDouble() * 15 else ms(z) - 10 + rnd.nextDouble() * 20
+            if (up > down + 80) pedalSpans += down to up
         }
 
         // ---------- sucesos
@@ -283,54 +283,80 @@ object Virtuoso {
     }
 
     /**
-     * Pedal armónico cuando el MIDI no lo trae: se cambia en cada compás (o en cada mitad si cambia el bajo)
-     * y se deja sin pedal donde emborronaría: pasajes rápidos por grados, picados, silencios y obras muy rápidas.
-     * Devuelve tramos en pulsos o null si la obra no lo admite.
+     * Pedal armónico. Un pedal dura como mucho un compás y se cambia, además, cada vez que llegaría a mezclar
+     * notas que chocan: un bajo nuevo, una nota a semitono de alguna de las que ya están sonando con el pedal,
+     * un paso de la melodía por grados conjuntos (nota de paso) o cualquier nota grave nueva (por debajo del Mi 3,
+     * donde todo enturbia). Los tramos que quedarían muy cortos se tocan sin pedal, solo con los dedos.
+     *
+     * Si el MIDI trae pedal, se usa como permiso (solo hay pedal donde el MIDI lo pone), pero se limpia
+     * igualmente con estas reglas: muchos MIDI dejan el pedal pisado compases enteros o toda la obra.
+     * Sin pedal en el MIDI, no se pone en obras muy rápidas ni en las de mucho picado.
+     * Devuelve tramos (en pulsos) ordenados.
      */
-    private fun autoPedal(score: Score, notes: List<ScoreNote>, melody: List<ScoreNote>, useHands: Boolean, density: Double, firstBar: Int, lastBar: Int): List<Pair<Double, Double>>? {
-        if (density > 7.5) return null
-        // Mucho picado (notas cortas respecto a su distancia a la siguiente) = obra sin pedal
-        var shortCount = 0; var total = 0
-        for (k in 0 until melody.size - 1) {
-            val ioi = melody[k + 1].startBeat - melody[k].startBeat
-            if (ioi <= 1e-6) continue
-            total++
-            if (melody[k].durationBeats < ioi * 0.6) shortCount++
-        }
-        if (total > 0 && shortCount > total * 0.35) return null
-        val out = ArrayList<Pair<Double, Double>>()
-        for (bar in firstBar..lastBar) {
-            val a = score.measureStart(bar)
-            val z = score.measureStart(bar + 1)
-            val len = z - a
-            val halves = if (len >= 4 - 1e-6) listOf(a, a + len / 2, z) else listOf(a, z)
-            val segs = ArrayList<Pair<Double, Double>>()
-            for (h in 0 until halves.size - 1) segs += halves[h] to halves[h + 1]
-            // Si el bajo y la armonía no cambian a mitad de compás, un solo pedal
-            val merged = if (segs.size == 2 && pcs(notes, segs[0], useHands) == pcs(notes, segs[1], useHands)) listOf(a to z) else segs
-            for ((s, e) in merged) {
-                val inside = notes.filter { it.startBeat >= s - 1e-6 && it.startBeat < e - 1e-6 }
-                if (inside.isEmpty()) continue
-                // ¿Escala rápida en la melodía? Sin pedal en ese tramo
-                val mel = melody.filter { it.startBeat >= s - 1e-6 && it.startBeat < e - 1e-6 }
-                var steps = 0
-                for (k in 0 until mel.size - 1) {
-                    val d = abs(mel[k + 1].pitch - mel[k].pitch)
-                    if (d in 1..2 && mel[k + 1].startBeat - mel[k].startBeat < 0.6) steps++
-                }
-                if (steps >= 3) continue
-                // No alargar más allá de lo que suena: si el tramo acaba en silencio, el pedal sube con la última nota
-                val lastEnd = inside.maxOf { it.startBeat + it.durationBeats }
-                out += s to min(e, max(lastEnd, s + 0.5))
+    private fun harmonicPedal(score: Score, notes: List<ScoreNote>, melody: Set<ScoreNote>, useHands: Boolean, density: Double, baseMs: (Double) -> Double): List<Pair<Double, Double>> {
+        val zones: List<Pair<Double, Double>> = if (score.pedal.isNotEmpty()) {
+            score.pedal.map { it.startBeat to it.endBeat }.filter { it.second > it.first + EPS }.sortedBy { it.first }
+        } else {
+            if (density > 7.5) return emptyList()
+            val mel = melody.sortedBy { it.startBeat }
+            var shortCount = 0; var total = 0
+            for (k in 0 until mel.size - 1) {
+                val ioi = mel[k + 1].startBeat - mel[k].startBeat
+                if (ioi <= EPS) continue
+                total++
+                if (mel[k].durationBeats < ioi * 0.6) shortCount++
             }
+            if (total > 0 && shortCount > total * 0.35) return emptyList()
+            listOf(notes.first().startBeat to notes.maxOf { it.startBeat + it.durationBeats })
         }
-        return out.ifEmpty { null }
+        val groups = notes.groupBy { Math.round(it.startBeat * 96) }.toSortedMap().values.toList()
+        val out = ArrayList<Pair<Double, Double>>()
+        for ((za, zz) in zones) {
+            var start = -1.0                     // pulso donde se pisó el pedal actual (-1 = sin pedal)
+            val pcs = HashSet<Int>()             // clases de altura que suenan con este pedal
+            var bassPc = -1
+            var bassLow = 999
+            val lows = HashSet<Int>()
+            var lastMel: Int? = null
+            var lastEnd = 0.0                    // hasta dónde suena lo último tocado con este pedal
+            var bar = -1
+            fun close(at: Double) {
+                if (start >= 0) {
+                    val end = min(at, max(lastEnd, start + 0.25))
+                    // tramos muy cortos: sin pedal (no compensa y es lo que más se nota si se hace mal)
+                    if (baseMs(end) - baseMs(start) >= 300) out += start to end
+                }
+                start = -1.0
+            }
+            for (g in groups) {
+                val t = g.first().startBeat
+                if (t < za - EPS) continue
+                if (t >= zz - EPS) break
+                val b = score.measureOf(t + EPS)
+                val gPcs = g.map { it.pitch % 12 }.toSet()
+                val bassNote = (if (useHands) g.filter { it.hand == Hand.LEFT } else g).minByOrNull { it.pitch }
+                val melNote = g.filter { it in melody }.maxByOrNull { it.pitch }
+                var change = start < 0 || b != bar
+                if (!change && t > lastEnd + 0.5) change = true                                  // silencio largo
+                if (!change && bassNote != null && bassNote.pitch <= bassLow + 4 && bassNote.pitch % 12 != bassPc) change = true  // bajo nuevo
+                if (!change && gPcs.any { p -> pcs.any { q -> (p - q + 12) % 12 == 1 || (q - p + 12) % 12 == 1 } }) change = true
+                if (!change && melNote != null && lastMel != null && abs(melNote.pitch - lastMel!!) in 1..2) change = true
+                if (!change && g.any { it.pitch < 52 && it.pitch !in lows }) change = true
+                if (change) {
+                    close(t)
+                    // Silencio antes de esta nota: no se pisa sobre el vacío; se pisa al tocar
+                    start = t; pcs.clear(); lows.clear(); bassPc = -1; bassLow = 999; lastMel = null; lastEnd = t; bar = b
+                }
+                pcs += gPcs
+                g.filter { it.pitch < 52 }.forEach { lows += it.pitch }
+                if (bassNote != null && bassNote.pitch < bassLow) { bassLow = bassNote.pitch; bassPc = bassNote.pitch % 12 }
+                if (melNote != null) lastMel = melNote.pitch
+                lastEnd = max(lastEnd, g.maxOf { it.startBeat + it.durationBeats })
+            }
+            close(min(zz, lastEnd))
+        }
+        return out
     }
-
-    /** Notas (clases de altura) del acompañamiento en un tramo, para saber si cambia la armonía. */
-    private fun pcs(notes: List<ScoreNote>, seg: Pair<Double, Double>, useHands: Boolean): Set<Int> =
-        notes.filter { it.startBeat >= seg.first - 1e-6 && it.startBeat < seg.second - 1e-6 && (!useHands || it.hand == Hand.LEFT) }
-            .let { l -> val low = l.minOfOrNull { it.pitch }; l.map { it.pitch % 12 }.toSet() + (low?.let { setOf(100 + it % 12) } ?: emptySet()) }
 
     private fun similarity(a: List<Int>, b: List<Int>): Double {
         if (a.isEmpty() || b.isEmpty()) return 0.0

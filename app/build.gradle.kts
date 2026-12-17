@@ -14,8 +14,8 @@ android {
         applicationId = "com.pianopro.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 100
-        versionName = "0.13.69"
+        versionCode = 101
+        versionName = "0.13.70"
     }
 
     buildTypes {

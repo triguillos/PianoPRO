@@ -112,4 +112,27 @@ class VirtuosoTest {
             }
         }
     }
+
+    @Test fun elPedalNoEmborrona() {
+        // MIDI con el pedal pisado toda la obra (pasa a menudo): el virtuoso lo cambia al menos en cada compás
+        val s = waltz().let { it.copy(pedal = listOf(com.pianopro.core.model.PedalSpan(0.0, it.endBeat))) }
+        val plan = Virtuoso.perform(s, pedalOnInstrument = true, seed = 5)
+        val ped = plan.events.filter { it.kind == PerfKind.PEDAL }
+        assertTrue(ped.size >= 2 * 16, "pocos cambios de pedal: ${ped.size / 2}")
+        val bar = plan.beatTimes.toMap().let { it[3.0]!! - it[0.0]!! }
+        for (k in ped.indices step 2) assertTrue(ped[k + 1].ms - ped[k].ms < bar * 1.3, "pedal demasiado largo")
+        // Con pedal, en el altavoz no suenan a la vez dos notas de la melodía vecinas por grados
+        val sp = Virtuoso.perform(s, pedalOnInstrument = false, seed = 5).events
+        val open = HashMap<Int, Double>()
+        for (e in sp) when (e.kind) {
+            PerfKind.ON -> open[e.pitch] = e.ms
+            PerfKind.OFF -> {
+                val from = open.remove(e.pitch)!!
+                // ninguna vecina por grados de la melodía empezó más de 100 ms antes de soltar esta
+                if (e.pitch >= 70) for ((q, t) in open) if (q >= 70 && kotlin.math.abs(q - e.pitch) in 1..2 && t > from)
+                    assertTrue(e.ms - t < 100, "melodía emborronada: ${e.pitch} sigue sonando ${(e.ms - t).toInt()} ms con $q")
+            }
+            else -> {}
+        }
+    }
 }

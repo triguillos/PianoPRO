@@ -59,6 +59,7 @@ sealed class Screen {
     object Accompanist : Screen()
     object Methods : Screen()
     object Help : Screen()
+    object Friends : Screen()
     data class MethodDetail(val methodId: String) : Screen()
     /** Curso por unidades (Piano moderno, Escuela), una unidad y la sesión de hoy. */
     data class UnitCourseS(val courseId: String) : Screen()

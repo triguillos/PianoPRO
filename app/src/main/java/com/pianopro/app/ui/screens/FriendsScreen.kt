@@ -1,0 +1,245 @@
+package com.pianopro.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pianopro.app.PianoProApp
+import com.pianopro.app.social.Friend
+import com.pianopro.app.social.LiveMode
+import com.pianopro.app.social.LiveState
+import com.pianopro.app.ui.Dot
+import com.pianopro.app.ui.Label
+import com.pianopro.app.ui.MainViewModel
+import com.pianopro.app.ui.Navy
+import com.pianopro.app.ui.PScaffold
+import com.pianopro.app.ui.SectionCard
+import com.pianopro.core.remote.LiveRoute
+import kotlinx.coroutines.launch
+
+/** Amigos: cuenta de Google, solicitudes, canciones compartidas y tocar a distancia (escuchar o a 4 manos). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FriendsScreen(vm: MainViewModel) {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext as PianoProApp
+    val social = app.social
+    val me by social.me.collectAsStateWithLifecycle()
+    val friends by social.friends.collectAsStateWithLifecycle()
+    val inbox by social.inbox.collectAsStateWithLifecycle()
+    val live by app.live.state.collectAsStateWithLifecycle()
+    val data by vm.store.data.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var sendTo by remember { mutableStateOf<Friend?>(null) }
+
+    PScaffold(vm, "Amigos") {
+        val user = me
+        if (user == null) {
+            SectionCard {
+                Text("Toca con tus amigos o tu profesor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
+                Text("Entra con tu cuenta de Google para añadir amigos por su correo, enviaros canciones y tocar a distancia: " +
+                    "escuchar lo que toca el otro en tu propio piano, o tocar a 4 manos cada uno en su casa.", style = MaterialTheme.typography.bodyMedium)
+                Button(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        runCatching { social.signIn(ctx) }.onFailure { vm.toast = "No se pudo entrar: ${it.message ?: it.javaClass.simpleName}" }
+                        busy = false
+                    }
+                }) { Text(if (busy) "Entrando…" else "Entrar con Google") }
+            }
+            return@PScaffold
+        }
+
+        live?.let { LiveCard(it, onEnd = { app.live.end() }, onClose = { app.live.dismiss() }) }
+
+        // ---------------- canciones recibidas
+        if (inbox.isNotEmpty()) SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
+            Label("Canciones que te han enviado")
+            for (s in inbox) {
+                Text("«${s.title}» · de ${s.fromName}", fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        scope.launch {
+                            runCatching { social.takeSong(s) }
+                                .onSuccess { bytes -> vm.importFun(s.fileName, bytes, forcedTitle = s.title) }
+                                .onFailure { vm.toast = it.message }
+                        }
+                    }) { Text("Guardar en Modo diversión") }
+                    TextButton(onClick = { scope.launch { social.discardSong(s) } }) { Text("Descartar") }
+                }
+            }
+        }
+
+        // ---------------- solicitudes recibidas
+        val requests = friends.filter { it.pendingForMe }
+        if (requests.isNotEmpty()) SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
+            Label("Solicitudes de amistad")
+            for (f in requests) {
+                Text("${f.name} (${f.email}) quiere añadirte", fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { scope.launch { runCatching { social.accept(f.uid) } } }) { Text("Aceptar") }
+                    TextButton(onClick = { scope.launch { runCatching { social.remove(f.uid) } } }) { Text("Rechazar") }
+                }
+            }
+        }
+
+        // ---------------- amigos
+        val mine = friends.filter { it.isFriend }
+        SectionCard {
+            Label("Tus amigos")
+            if (mine.isEmpty()) Text("Todavía no tienes amigos añadidos. Escribe abajo el Gmail de tu alumna, tu profesor o un amigo.", style = MaterialTheme.typography.bodySmall)
+            for (f in mine) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Dot(if (f.online) Color(0xFF2E7D32) else Color(0xFFBDBDBD))
+                        Column(Modifier.weight(1f)) {
+                            Text(f.name, fontWeight = FontWeight.Bold)
+                            Text(if (f.online) "Conectado ahora" else "No conectado", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { sendTo = f }) { Text("Enviar canción") }
+                        OutlinedButton(enabled = live == null, onClick = { app.live.start(f, LiveMode.LISTEN) }) { Text("Escucharle") }
+                        OutlinedButton(enabled = live == null, onClick = { app.live.start(f, LiveMode.SHOW) }) { Text("Que me escuche") }
+                        Button(enabled = live == null, onClick = { app.live.start(f, LiveMode.DUO) }) { Text("A 4 manos") }
+                    }
+                    if (!f.online) Text("Para tocar juntos, ${f.name} tiene que tener PianoPRO abierto. Las canciones le llegarán aunque no lo esté.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+        }
+
+        // ---------------- añadir
+        SectionCard {
+            Label("Añadir amigo")
+            var email by remember { mutableStateOf("") }
+            OutlinedTextField(email, { email = it }, label = { Text("Su Gmail") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
+            Button(enabled = email.contains('@') && !busy, onClick = {
+                busy = true
+                scope.launch {
+                    vm.toast = runCatching { social.addFriend(email) }.getOrElse { "No se pudo: ${it.message}" }
+                    email = ""; busy = false
+                }
+            }) { Text("Enviar solicitud") }
+            Text("La otra persona tiene que haber entrado al menos una vez en Amigos con esa cuenta de Google.", style = MaterialTheme.typography.bodySmall)
+            for (f in friends.filter { it.sentByMe }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Esperando a ${f.name} (${f.email})", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { scope.launch { runCatching { social.remove(f.uid) } } }) { Text("Cancelar") }
+                }
+            }
+        }
+
+        SectionCard {
+            Label("Tu cuenta")
+            Text("${user.name} · ${user.email}")
+            TextButton(onClick = { app.live.end(); social.signOut() }) { Text("Cerrar sesión") }
+        }
+    }
+
+    // ---------------- elegir canción para enviar
+    sendTo?.let { f ->
+        val songs = data.currentUser?.funPieces.orEmpty()
+        AlertDialog(onDismissRequest = { sendTo = null },
+            title = { Text("Enviar a ${f.name}") },
+            text = {
+                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                    if (songs.isEmpty()) Text("No tienes canciones en el Modo diversión. Importa allí un MIDI y podrás enviarlo.")
+                    for (p in songs) TextButton(onClick = {
+                        sendTo = null
+                        scope.launch {
+                            runCatching {
+                                val bytes = java.io.File(vm.store.funDir, p.fileName).readBytes()
+                                social.sendSong(f.uid, p.title, p.fileName, bytes)
+                            }.onSuccess { vm.toast = "«${p.title}» enviada a ${f.name}." }.onFailure { vm.toast = it.message }
+                        }
+                    }) { Text(p.title, Modifier.fillMaxWidth()) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { sendTo = null }) { Text("Cerrar") } })
+    }
+}
+
+@Composable
+private fun LiveCard(s: LiveState, onEnd: () -> Unit, onClose: () -> Unit) {
+    SectionCard(container = Navy) {
+        Label(when (s.mode) { LiveMode.DUO -> "A 4 manos"; else -> "Modo escucha" }, Color(0xFFE8C766))
+        val what = when {
+            s.mode == LiveMode.DUO -> "Lo que toquéis los dos suena en los dos pianos."
+            s.receives -> "Lo que toque ${s.friendName} suena también en tu piano."
+            else -> "Lo que toques suena también en el piano de ${s.friendName}."
+        }
+        Text(what, color = Color.White)
+        val status = when (s.phase) {
+            "waiting" -> "Esperando a que ${s.friendName} acepte…"
+            "connecting" -> "Conectando…"
+            "live" -> when (s.route) {
+                LiveRoute.CONNECTING -> "Conectando…"
+                LiveRoute.DIRECT -> "Conectados directamente" + (s.delayMs?.let { " · retraso $it ms" } ?: "")
+                LiveRoute.RELAY -> "Conectados por el servidor" + (s.delayMs?.let { " · retraso $it ms" } ?: "")
+            }
+            else -> s.message ?: "Sesión terminada."
+        }
+        Text(status, color = Color(0xFFDCE3EE), style = MaterialTheme.typography.bodyMedium)
+        if (s.phase == "live" && s.mode == LiveMode.DUO) s.delayMs?.let { d ->
+            Text(when {
+                d <= 30 -> "Retraso bajo: se puede tocar a la vez."
+                d <= 60 -> "Retraso notable: mejor obras lentas, o que uno lleve el pulso y el otro le siga."
+                else -> "Retraso alto: para tocar a la vez se notará; el modo escucha funciona bien."
+            }, color = Color(0xFFDCE3EE), style = MaterialTheme.typography.bodySmall)
+        }
+        if (s.phase == "ended") Button(onClick = onClose) { Text("Cerrar") }
+        else Button(onClick = onEnd, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828))) { Text("Terminar") }
+    }
+}
+
+/** Aviso, en cualquier pantalla, de que un amigo te invita a tocar. */
+@Composable
+fun LiveInviteDialog(vm: MainViewModel) {
+    val app = LocalContext.current.applicationContext as PianoProApp
+    val invites by app.social.invites.collectAsStateWithLifecycle()
+    val live by app.live.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val inv = invites.firstOrNull() ?: return
+    if (live != null && live?.phase != "ended") return
+    val text = when (inv.mode) {
+        LiveMode.LISTEN -> "${inv.fromName} quiere escucharte: lo que toques sonará también en su piano."
+        LiveMode.SHOW -> "${inv.fromName} quiere que le escuches: lo que toque sonará también en tu piano."
+        LiveMode.DUO -> "${inv.fromName} te invita a tocar a 4 manos: lo que toquéis los dos sonará en los dos pianos."
+    }
+    AlertDialog(onDismissRequest = {},
+        title = { Text("Invitación de ${inv.fromName}") },
+        text = { Text(text) },
+        confirmButton = { Button(onClick = { app.live.dismiss(); app.live.accept(inv); if (vm.current != com.pianopro.app.ui.Screen.Friends) vm.go(com.pianopro.app.ui.Screen.Friends) }) { Text("Aceptar") } },
+        dismissButton = { TextButton(onClick = { scope.launch { app.social.dismissInvite(inv, accepted = false) } }) { Text("Ahora no") } })
+}

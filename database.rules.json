@@ -1,0 +1,44 @@
+{
+  "rules": {
+    "users": {
+      ".read": "auth != null",
+      "$uid": { ".write": "auth != null && auth.uid === $uid" }
+    },
+    "emails": {
+      "$key": {
+        ".read": "auth != null",
+        ".write": "auth != null && newData.val() === auth.uid && (!data.exists() || data.val() === auth.uid)"
+      }
+    },
+    "friends": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$other": {
+          ".write": "auth != null && (auth.uid === $uid || (auth.uid === $other && (!newData.exists() || (newData.child('state').val() === 'received' && !data.exists()) || (newData.child('state').val() === 'friends' && data.child('state').val() === 'sent'))))"
+        }
+      }
+    },
+    "inbox": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$id": {
+          ".write": "auth != null && (auth.uid === $uid && !newData.exists() || (root.child('friends').child($uid).child(auth.uid).child('state').val() === 'friends' && newData.child('from').val() === auth.uid && newData.child('data').val().length < 1000000))"
+        }
+      }
+    },
+    "invites": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$sid": {
+          ".write": "auth != null && (auth.uid === $uid && !newData.exists() || (root.child('friends').child($uid).child(auth.uid).child('state').val() === 'friends' && newData.child('from').val() === auth.uid))"
+        }
+      }
+    },
+    "sessions": {
+      "$sid": {
+        ".read": "auth != null && (data.child('a').val() === auth.uid || data.child('b').val() === auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.child('a').val() === auth.uid && root.child('friends').child(auth.uid).child(newData.child('b').val()).child('state').val() === 'friends') || data.child('a').val() === auth.uid || data.child('b').val() === auth.uid)"
+      }
+    }
+  }
+}

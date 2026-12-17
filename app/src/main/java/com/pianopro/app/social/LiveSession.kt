@@ -1,0 +1,190 @@
+package com.pianopro.app.social
+
+import android.util.Base64
+import com.google.firebase.database.ChildEventListener
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.DatabaseReference
+import com.google.firebase.database.ValueEventListener
+import com.pianopro.app.audio.Synth
+import com.pianopro.app.midi.MidiController
+import com.pianopro.app.midi.MidiIn
+import com.pianopro.core.remote.LiveEvent
+import com.pianopro.core.remote.LiveLink
+import com.pianopro.core.remote.LiveRelay
+import com.pianopro.core.remote.LiveRoute
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlin.math.absoluteValue
+
+/** Estado de la sesión en directo, para la pantalla. */
+data class LiveState(
+    val friendName: String,
+    val mode: LiveMode,
+    val inviter: Boolean,
+    /** waiting (esperando a que acepte), connecting, live, ended */
+    val phase: String,
+    val route: LiveRoute = LiveRoute.CONNECTING,
+    /** Retraso aproximado de ida (la mitad del ida y vuelta), en ms. */
+    val delayMs: Int? = null,
+    val message: String? = null,
+) {
+    val sends get() = mode.sends(inviter)
+    val receives get() = mode.receives(inviter)
+}
+
+/**
+ * Une el piano de este móvil con el del amigo durante una sesión:
+ * lo que se toca aquí se envía (si el modo lo pide) y lo que llega del otro suena en este piano
+ * (o por el altavoz si no hay piano conectado). El piano propio sigue sonando como siempre.
+ */
+class LiveSessions(private val social: Social, private val midi: MidiController, private val synth: Synth) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _state = MutableStateFlow<LiveState?>(null)
+    val state: StateFlow<LiveState?> = _state
+
+    private var link: LiveLink? = null
+    private var sid: String? = null
+    private var listeners = ArrayList<Pair<DatabaseReference, Any>>()
+    private var localListener: ((MidiIn) -> Unit)? = null
+
+    /** Invitar a un amigo. */
+    fun start(friend: Friend, mode: LiveMode) {
+        end()
+        _state.value = LiveState(friend.name, mode, inviter = true, phase = "waiting")
+        scope.launch {
+            runCatching {
+                val id = social.invite(friend.uid, mode)
+                sid = id
+                watchSession(id, friend.uid, inviter = true, mode)
+            }.onFailure { fail("No se pudo invitar: ${it.message}") }
+        }
+    }
+
+    /** Aceptar una invitación recibida. */
+    fun accept(inv: LiveInvite) {
+        end()
+        _state.value = LiveState(inv.fromName, inv.mode, inviter = false, phase = "connecting")
+        scope.launch {
+            runCatching {
+                social.dismissInvite(inv, accepted = true)
+                sid = inv.session
+                watchSession(inv.session, inv.fromUid, inviter = false, inv.mode)
+                social.sessionRef(inv.session).child("state").setValue("accepted").await()
+            }.onFailure { fail("No se pudo conectar: ${it.message}") }
+        }
+    }
+
+    fun end() {
+        val id = sid
+        link?.close(); link = null
+        localListener?.let { midi.removeListener(it) }; localListener = null
+        listeners.forEach { (r, l) -> when (l) { is ValueEventListener -> r.removeEventListener(l); is ChildEventListener -> r.removeEventListener(l) } }
+        listeners.clear()
+        sid = null
+        if (id != null) {
+            val ref = social.sessionRef(id)
+            ref.child("state").setValue("ended")
+            ref.child("relay").removeValue()
+        }
+        _state.value = null
+    }
+
+    fun dismiss() { if (_state.value?.phase == "ended") _state.value = null }
+
+    // ------------------------------------------------------------------ interno
+    private fun watchSession(id: String, peerUid: String, inviter: Boolean, mode: LiveMode) {
+        val me = social.me.value ?: return
+        val ref = social.sessionRef(id)
+        val session = id.hashCode()
+        val relay = FirebaseRelay(ref.child("relay"), me.uid, peerUid)
+        val l = LiveLink(session, myId = (me.uid.hashCode().absoluteValue % 1_000_000) + if (inviter) 1 else 2, relay = relay)
+        link = l
+        // 1. Direcciones de este móvil para el camino directo
+        val mine = runCatching { l.prepare() }.getOrDefault(emptyList())
+        ref.child("cand").child(me.uid).setValue(mine)
+        var connected = false
+        // 2. Cuando el otro acepta y publica las suyas, se conecta
+        val sessionListener = Social.value { s ->
+            val st = s.child("state").getValue(String::class.java)
+            when (st) {
+                "declined" -> fail("${_state.value?.friendName} no puede ahora.")
+                "ended" -> if (connected) fail("${_state.value?.friendName} ha terminado la sesión.")
+            }
+            val peerCand = s.child("cand").child(peerUid).children.mapNotNull { it.getValue(String::class.java) }
+            if (!connected && st == "accepted" && s.child("cand").hasChild(peerUid)) {
+                connected = true
+                begin(l, peerCand, mode, inviter)
+            }
+        }
+        ref.addValueEventListener(sessionListener); listeners += ref to sessionListener
+    }
+
+    private fun begin(l: LiveLink, peerCand: List<String>, mode: LiveMode, inviter: Boolean) {
+        _state.value = _state.value?.copy(phase = "live")
+        l.onState = { route, rtt -> _state.value = _state.value?.copy(route = route, delayMs = rtt?.let { it / 2 }) }
+        l.onPeerLeft = { fail("${_state.value?.friendName} ha terminado la sesión.") }
+        if (mode.receives(inviter)) {
+            l.onEvent = { e -> play(e) }
+            l.onRelease = { msgs -> msgs.forEach { (st, d1, d2) -> play(LiveEvent(0, 0, st, d1, d2)) } }
+        }
+        if (mode.sends(inviter)) {
+            val ll: (MidiIn) -> Unit = { ev ->
+                when (ev) {
+                    is MidiIn.NoteOn -> l.send(0x90, ev.pitch, ev.velocity)
+                    is MidiIn.NoteOff -> l.send(0x80, ev.pitch, 0)
+                    is MidiIn.Control -> if (ev.controller == 64 || ev.controller == 66 || ev.controller == 67) l.send(0xB0, ev.controller, ev.value)
+                }
+            }
+            localListener = ll; midi.addListener(ll)
+        }
+        l.connect(peerCand)
+    }
+
+    /** Hace sonar en este piano una nota del otro (o por el altavoz si no hay piano). */
+    private fun play(e: LiveEvent) {
+        val piano = midi.connected.value != null && midi.canSend.value
+        when {
+            e.isNoteOn -> if (piano) midi.noteOn(e.d1, e.d2) else synth.noteOn(e.d1, e.d2)
+            e.isNoteOff -> if (piano) midi.noteOff(e.d1) else synth.noteOff(e.d1)
+            (e.status and 0xF0) == 0xB0 -> if (piano) midi.send(byteArrayOf(0xB0.toByte(), e.d1.toByte(), e.d2.toByte()))
+        }
+    }
+
+    private fun fail(msg: String) {
+        val s = _state.value ?: return
+        if (s.phase == "ended") return
+        val id = sid
+        link?.close(); link = null
+        localListener?.let { midi.removeListener(it) }; localListener = null
+        listeners.forEach { (r, l) -> if (l is ValueEventListener) r.removeEventListener(l) else if (l is ChildEventListener) r.removeEventListener(l) }
+        listeners.clear(); sid = null
+        if (id != null) social.sessionRef(id).child("relay").removeValue()
+        _state.value = s.copy(phase = "ended", message = msg)
+    }
+}
+
+/** Camino de reserva: los mismos paquetes, en base64, por la base de datos de Firebase. */
+private class FirebaseRelay(private val ref: DatabaseReference, private val me: String, private val peer: String) : LiveRelay {
+    private var listener: ChildEventListener? = null
+    override fun send(packet: ByteArray) { ref.child(me).push().setValue(Base64.encodeToString(packet, Base64.NO_WRAP)) }
+    override fun setListener(onPacket: (ByteArray) -> Unit) {
+        val l = object : ChildEventListener {
+            override fun onChildAdded(s: DataSnapshot, prev: String?) {
+                s.getValue(String::class.java)?.let { runCatching { onPacket(Base64.decode(it, Base64.DEFAULT)) } }
+            }
+            override fun onChildChanged(s: DataSnapshot, prev: String?) {}
+            override fun onChildRemoved(s: DataSnapshot) {}
+            override fun onChildMoved(s: DataSnapshot, prev: String?) {}
+            override fun onCancelled(e: DatabaseError) {}
+        }
+        listener = l
+        ref.child(peer).addChildEventListener(l)
+    }
+    override fun close() { listener?.let { ref.child(peer).removeEventListener(it) } }
+}

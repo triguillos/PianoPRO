@@ -79,6 +79,7 @@ fun HomeScreen(vm: MainViewModel) {
             Button(onClick = { vm.go(Screen.Fun) }, modifier = Modifier.weight(1f)) { Text("Modo diversión") }
         }
         Button(onClick = { vm.go(Screen.Methods) }, modifier = Modifier.fillMaxWidth()) { Text("Métodos de enseñanza") }
+        OutlinedButton(onClick = { vm.go(Screen.Friends) }, modifier = Modifier.fillMaxWidth()) { Text("Amigos · compartir y tocar a distancia") }
         // Cursos por unidades (Piano moderno): progreso y sesión de hoy
         for (c in com.pianopro.core.curriculum.UnitCourses.all) {
             val p = calc.unitCourseProgress(c)

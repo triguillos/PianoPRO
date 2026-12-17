@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "876870153806",
+    "project_id": "pianopro-de402",
+    "storage_bucket": "pianopro-de402.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:876870153806:android:f80e17e2089ec26583751f",
+        "android_client_info": {
+          "package_name": "com.pianopro.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "876870153806-pem8dshp77q2d78mi7ihmavd9m4nqm8a.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.pianopro.app",
+            "certificate_hash": "a44e11ed950dc77da131789c0c279306301f8af9"
+          }
+        },
+        {
+          "client_id": "876870153806-nca1uudt2bveke64hm21be16tpima3nn.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDeJsahLp5IC1F-nuTUZXnyNn8BIYOpTTE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "876870153806-nca1uudt2bveke64hm21be16tpima3nn.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

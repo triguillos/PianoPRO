@@ -66,6 +66,8 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             dismissButton = { TextButton(onClick = { java.io.File(ctx.filesDir, "crash.txt").delete(); crash = null }) { Text("Cerrar") } })
     }
     com.pianopro.app.update.UpdateDialog()
+    // Invitaciones de amigos a tocar (solo si ya se ha entrado en Amigos alguna vez)
+    if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) com.pianopro.app.ui.screens.LiveInviteDialog(vm)
     // Canciones recibidas con «Compartir» / «Abrir con»: entran en el modo diversión del usuario actual
     val incoming = com.pianopro.app.IncomingFiles.pending
     LaunchedEffect(incoming.size, data.currentUser?.id) {
@@ -106,6 +108,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         Screen.Accompanist -> com.pianopro.app.ui.screens.AccompanistScreen(vm)
         Screen.Methods -> com.pianopro.app.ui.screens.MethodsScreen(vm)
         Screen.Help -> com.pianopro.app.ui.screens.HelpScreen(vm)
+        Screen.Friends -> com.pianopro.app.ui.screens.FriendsScreen(vm)
         is Screen.MethodDetail -> com.pianopro.app.ui.screens.MethodScreen(vm, s.methodId)
         is Screen.UnitCourseS -> com.pianopro.app.ui.screens.UnitCourseScreen(vm, s.courseId)
         is Screen.UnitS -> com.pianopro.app.ui.screens.UnitScreen(vm, s.stepId)

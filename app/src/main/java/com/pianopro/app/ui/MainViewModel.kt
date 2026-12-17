@@ -162,10 +162,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val playlist = com.pianopro.app.audio.PlaylistMode(pp.player)
     /** Partitura tal y como se importó: sin arreglos (para la playlist). */
     suspend fun loadOriginal(pieceId: String): Score = scores.load(piece(pieceId) ?: error("Canción no encontrada"))
-    fun playPlaylist(songs: List<com.pianopro.app.audio.PlaylistSong>) {
+    fun playPlaylist(songs: List<com.pianopro.app.audio.PlaylistSong>, restSeconds: Int) {
         player.stop()
         val fp = com.pianopro.app.ui.screens.FunPrefs
-        playlist.start(viewModelScope, songs, fp.restSeconds, shuffle = { fp.shuffle }, loop = { fp.loop }, virtuoso = { com.pianopro.app.ui.UiPrefs.virtuoso }) {
+        playlist.start(viewModelScope, songs, restSeconds, shuffle = { fp.shuffle }, loop = { fp.loop }, virtuoso = { com.pianopro.app.ui.UiPrefs.virtuoso }) {
             if (output == Output.PIANO && midi.canSend.value) Output.PIANO else Output.ALTAVOZ
         }
     }

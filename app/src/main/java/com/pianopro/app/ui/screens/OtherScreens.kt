@@ -90,9 +90,9 @@ fun FunScreen(vm: MainViewModel) {
         Button(onClick = { vm.go(Screen.FreeScores) }, modifier = Modifier.fillMaxWidth()) { Text("Buscar partituras libres (descarga directa)") }
         OutlinedButton(onClick = { vm.go(Screen.Browser) }, modifier = Modifier.fillMaxWidth()) { Text("Navegar por webs de partituras") }
         val uid = data.currentUser?.id
-        val inPlaylist = uid?.let { FunPrefs.playlist(it) }.orEmpty().filter { id -> pieces.any { it.id == id } }
+        val nLists = uid?.let { FunPrefs.playlists(it).size } ?: 0
         OutlinedButton(onClick = { vm.go(Screen.Playlist) }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (inPlaylist.isEmpty()) "Playlist" else "Playlist (${inPlaylist.size} canciones)")
+            Text(if (nLists == 0) "Playlists" else "Playlists ($nLists)")
         }
         if (pieces.isEmpty()) Text("Aún no has importado ninguna canción.")
         else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -117,9 +117,7 @@ fun FunScreen(vm: MainViewModel) {
                 Row {
                     TextButton(onClick = { pdfFor = p.id; pdfLauncher.launch(arrayOf("application/pdf")) }) { Text(if (p.pdfUri == null) "Asociar PDF" else "Cambiar PDF") }
                     TextButton(onClick = { vm.go(Screen.MySongS(p.id)) }) { Text("Piano moderno") }
-                    if (uid != null) TextButton(onClick = { FunPrefs.toggle(uid, p.id) }) {
-                        Text(if (p.id in inPlaylist) "Quitar de playlist" else "Añadir a playlist")
-                    }
+                    if (uid != null) AddToPlaylistButton(uid, p.id)
                 }
             }
         }

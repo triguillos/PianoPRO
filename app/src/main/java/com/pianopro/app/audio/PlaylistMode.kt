@@ -25,6 +25,8 @@ data class PlaylistState(
     val songId: String? = null,
     /** Vuelta de la playlist (1, 2, 3...) cuando la reproducción continua la vuelve a empezar. */
     val round: Int = 1,
+    /** En pausa: la canción (o la cuenta atrás del descanso) está congelada. */
+    val paused: Boolean = false,
 )
 
 /**
@@ -38,6 +40,7 @@ class PlaylistMode(private val player: Player) {
     private var job: Job? = null
     private var songJob: Job? = null
     @Volatile private var skipRest = false
+    @Volatile private var paused = false
     private var gen = 0
 
     /**
@@ -46,6 +49,7 @@ class PlaylistMode(private val player: Player) {
      */
     fun start(scope: CoroutineScope, songs: List<PlaylistSong>, restSeconds: Int, shuffle: () -> Boolean = { false }, loop: () -> Boolean = { false }, virtuoso: () -> Boolean = { false }, output: () -> Output) {
         stop()
+        paused = false
         if (songs.isEmpty()) return
         val myGen = ++gen
         job = scope.launch {
@@ -62,10 +66,13 @@ class PlaylistMode(private val player: Player) {
                             skipRest = false
                             var left = restSeconds * 10
                             while (left > 0 && !skipRest) {
-                                _state.value = PlaylistState(true, i, songs.size, song.title, (left + 9) / 10, null, song.id, round)
-                                delay(100); left--
+                                _state.value = PlaylistState(true, i, songs.size, song.title, (left + 9) / 10, null, song.id, round, paused)
+                                delay(100)
+                                if (!paused) left--
                             }
                         }
+                        // Si se pausó justo entre dos canciones, se espera aquí a «Reanudar»
+                        while (paused) { _state.value = PlaylistState(true, i, songs.size, song.title, null, null, song.id, round, true); delay(100) }
                         _state.value = PlaylistState(true, i, songs.size, song.title, null, null, song.id, round)
                         val score = runCatching { song.load() }.getOrElse {
                             if (it is kotlinx.coroutines.CancellationException) throw it
@@ -74,6 +81,7 @@ class PlaylistMode(private val player: Player) {
                         } ?: continue
                         val j = player.play(this, KEY, score, output(), 1.0, HandSelection.BOTH, virtuoso())
                         songJob = j
+                        if (paused) player.paused = true
                         j.join()   // al terminar (o al pulsar «Siguiente») el reproductor suelta todas las notas
                         songJob = null
                         played++
@@ -96,7 +104,15 @@ class PlaylistMode(private val player: Player) {
         if (s != null) s.cancel() else skipRest = true
     }
 
-    fun stop() { job?.cancel(); job = null; songJob?.cancel(); songJob = null }
+    /** Pausa / reanuda la playlist: congela la canción en el punto en que va (o la cuenta atrás del descanso). */
+    fun togglePause() {
+        if (job == null) return
+        paused = !paused
+        if (songJob != null) player.paused = paused
+        _state.value = _state.value.copy(paused = paused)
+    }
+
+    fun stop() { paused = false; job?.cancel(); job = null; songJob?.cancel(); songJob = null }
 
     companion object { const val KEY = "playlist" }
 }

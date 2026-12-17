@@ -1,6 +1,11 @@
 package com.pianopro.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,43 +46,125 @@ import com.pianopro.app.ui.Navy
 import com.pianopro.app.ui.PScaffold
 import com.pianopro.app.ui.SectionCard
 
-/** Ajustes del modo diversión: orden de la lista, playlist (por usuario) y descanso entre canciones. */
+/** Una playlist del modo diversión: nombre, canciones (ids de FunPiece, en orden) y descanso entre canciones. */
+data class FunPlaylist(val id: String, val name: String, val songs: List<String>, val rest: Int = 5)
+
+/** Ajustes del modo diversión: orden de la lista y playlists (de cada usuario). */
 object FunPrefs {
     private var prefs: android.content.SharedPreferences? = null
     /** Orden de la lista: false = fecha de agregado (lo más nuevo primero), true = alfabético. */
     var alphabetical by mutableStateOf(false); private set
+    /** Descanso por defecto (el de antes de haber varias playlists); se usa para las playlists nuevas. */
     var restSeconds by mutableIntStateOf(5); private set
     /** Reproducción aleatoria: baraja el orden de la playlist (en cada vuelta). */
     var shuffle by mutableStateOf(false); private set
     /** Reproducción continua: al acabar la playlist vuelve a empezar. */
     var loop by mutableStateOf(false); private set
-    private val playlists = mutableStateMapOf<String, List<String>>()
+    /** Playlists de cada usuario. */
+    private val lists = mutableStateMapOf<String, List<FunPlaylist>>()
+    /** Playlist elegida en la pantalla Playlist, por usuario. */
+    private val selected = mutableStateMapOf<String, String>()
 
     fun init(ctx: android.content.Context) {
         if (prefs != null) return
-        prefs = ctx.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
-        alphabetical = prefs!!.getString("diversion_orden", "fecha") == "alfabetico"
-        restSeconds = prefs!!.getInt("playlist_descanso", 5)
-        shuffle = prefs!!.getBoolean("lista_aleatoria", false)
-        loop = prefs!!.getBoolean("lista_continua", false)
-        for ((k, v) in prefs!!.all) if (k.startsWith("playlist_") && k != "playlist_descanso" && v is String)
-            playlists[k.removePrefix("playlist_")] = v.split(',').filter { it.isNotBlank() }
+        val pr = ctx.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
+        prefs = pr
+        alphabetical = pr.getString("diversion_orden", "fecha") == "alfabetico"
+        restSeconds = pr.getInt("playlist_descanso", 5)
+        shuffle = pr.getBoolean("lista_aleatoria", false)
+        loop = pr.getBoolean("lista_continua", false)
+        for ((k, v) in pr.all) {
+            if (v !is String) continue
+            when {
+                k.startsWith("playlists_") -> lists[k.removePrefix("playlists_")] = decode(v)
+                k.startsWith("playlist_sel_") -> selected[k.removePrefix("playlist_sel_")] = v
+            }
+        }
+        // De la versión con una sola playlist: se convierte en «Mi playlist» (una sola vez)
+        for ((k, v) in pr.all) if (k.startsWith("playlist_") && k != "playlist_descanso" && !k.startsWith("playlist_sel_") && v is String) {
+            val uid = k.removePrefix("playlist_")
+            if (uid in lists) continue
+            val ids = v.split(',').filter { it.isNotBlank() }
+            save(uid, listOf(FunPlaylist(java.util.UUID.randomUUID().toString(), "Mi playlist", ids, restSeconds)))
+        }
+    }
+
+    private fun decode(json: String): List<FunPlaylist> = runCatching {
+        val a = org.json.JSONArray(json)
+        (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            val songs = o.optJSONArray("songs")
+            FunPlaylist(o.getString("id"), o.optString("name", "Playlist"),
+                if (songs == null) emptyList() else (0 until songs.length()).map { songs.getString(it) }, o.optInt("rest", 5))
+        }
+    }.getOrDefault(emptyList())
+
+    private fun save(uid: String, l: List<FunPlaylist>) {
+        lists[uid] = l
+        val a = org.json.JSONArray()
+        for (p in l) a.put(org.json.JSONObject().put("id", p.id).put("name", p.name).put("rest", p.rest)
+            .put("songs", org.json.JSONArray(p.songs)))
+        prefs?.edit()?.putString("playlists_$uid", a.toString())?.apply()
     }
 
     fun chooseAlphabetical(v: Boolean) { alphabetical = v; prefs?.edit()?.putString("diversion_orden", if (v) "alfabetico" else "fecha")?.apply() }
     fun changeShuffle(v: Boolean) { shuffle = v; prefs?.edit()?.putBoolean("lista_aleatoria", v)?.apply() }
     fun changeLoop(v: Boolean) { loop = v; prefs?.edit()?.putBoolean("lista_continua", v)?.apply() }
-    fun setRest(s: Int) { restSeconds = s.coerceIn(0, 3600); prefs?.edit()?.putInt("playlist_descanso", restSeconds)?.apply() }
 
-    /** Ids (de FunPiece) de la playlist del usuario, en orden. */
-    fun playlist(userId: String): List<String> = playlists[userId].orEmpty()
-    fun setPlaylist(userId: String, ids: List<String>) {
-        playlists[userId] = ids
-        prefs?.edit()?.putString("playlist_$userId", ids.joinToString(","))?.apply()
+    fun playlists(uid: String): List<FunPlaylist> = lists[uid].orEmpty()
+    /** La playlist que se ve en la pantalla Playlist (la elegida, o la primera). */
+    fun current(uid: String): FunPlaylist? = playlists(uid).let { l -> l.firstOrNull { it.id == selected[uid] } ?: l.firstOrNull() }
+    fun select(uid: String, id: String) { selected[uid] = id; prefs?.edit()?.putString("playlist_sel_$uid", id)?.apply() }
+
+    private fun edit(uid: String, id: String, f: (FunPlaylist) -> FunPlaylist) = save(uid, playlists(uid).map { if (it.id == id) f(it) else it })
+
+    fun create(uid: String, name: String): FunPlaylist {
+        val p = FunPlaylist(java.util.UUID.randomUUID().toString(), name.trim().ifEmpty { "Playlist ${playlists(uid).size + 1}" }, emptyList(), restSeconds)
+        save(uid, playlists(uid) + p)
+        select(uid, p.id)
+        return p
     }
-    fun toggle(userId: String, id: String) {
-        val l = playlist(userId)
-        setPlaylist(userId, if (id in l) l.filter { it != id } else l + id)
+    fun rename(uid: String, id: String, name: String) = edit(uid, id) { it.copy(name = name.trim().ifEmpty { it.name }) }
+    fun delete(uid: String, id: String) = save(uid, playlists(uid).filter { it.id != id })
+    fun setSongs(uid: String, id: String, songs: List<String>) = edit(uid, id) { it.copy(songs = songs) }
+    fun setRest(uid: String, id: String, s: Int) = edit(uid, id) { it.copy(rest = s.coerceIn(0, 3600)) }
+    /** Añade la canción a la playlist o la quita si ya estaba. */
+    fun toggle(uid: String, id: String, songId: String) = edit(uid, id) { p -> p.copy(songs = if (songId in p.songs) p.songs - songId else p.songs + songId) }
+    fun add(uid: String, id: String, songId: String) = edit(uid, id) { p -> if (songId in p.songs) p else p.copy(songs = p.songs + songId) }
+}
+
+/** Diálogo para poner nombre a una playlist (nueva o al renombrarla). */
+@Composable
+fun PlaylistNameDialog(title: String, initial: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
+    var name by remember { mutableStateOf(initial) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
+        text = { OutlinedTextField(name, { name = it.take(60) }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+        confirmButton = { TextButton(onClick = { onOk(name) }, enabled = name.isNotBlank()) { Text("Aceptar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
+}
+
+/**
+ * Botón «Añadir a playlist» de cada canción: despliega las playlists (marcadas las que ya la tienen; al tocar una
+ * se añade o se quita) y «Nueva playlist…», que la crea y añade la canción.
+ */
+@Composable
+fun AddToPlaylistButton(uid: String, songId: String) {
+    var open by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
+    val all = FunPrefs.playlists(uid)
+    val inCount = all.count { songId in it.songs }
+    Box {
+        TextButton(onClick = { open = true }) { Text(if (inCount == 0) "Añadir a playlist" else "Playlists ($inCount)") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (p in all) DropdownMenuItem(
+                text = { Text(p.name) },
+                leadingIcon = { if (songId in p.songs) Icon(Icons.Filled.Check, "Está en esta playlist") else Box(Modifier.width(24.dp)) },
+                onClick = { FunPrefs.toggle(uid, p.id, songId) })   // el menú sigue abierto para marcar varias
+            DropdownMenuItem(text = { Text("Nueva playlist…") }, onClick = { open = false; naming = true })
+        }
+    }
+    if (naming) PlaylistNameDialog("Nueva playlist", "", { naming = false }) { name ->
+        val p = FunPrefs.create(uid, name); FunPrefs.add(uid, p.id, songId); naming = false
     }
 }
 
@@ -86,38 +173,70 @@ object FunPrefs {
 fun PlaylistScreen(vm: MainViewModel) {
     val data by vm.store.data.collectAsStateWithLifecycle()
     val user = data.currentUser
+    val uid = user?.id
     val st by vm.playlist.state.collectAsStateWithLifecycle()
     val pianoOk by vm.midi.canSend.collectAsStateWithLifecycle()
     val byId = user?.funPieces.orEmpty().associateBy { it.id }
+    val all = uid?.let { FunPrefs.playlists(it) }.orEmpty()
+    val pl = uid?.let { FunPrefs.current(it) }
     // Las canciones borradas de la biblioteca se saltan
-    val ids = user?.let { FunPrefs.playlist(it.id) }.orEmpty().filter { it in byId }
-    var restText by remember { mutableStateOf(FunPrefs.restSeconds.toString()) }
+    val ids = pl?.songs.orEmpty().filter { it in byId }
+    var restText by remember(pl?.id) { mutableStateOf((pl?.rest ?: FunPrefs.restSeconds).toString()) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf<String?>(null) }   // "nueva" o "renombrar"
+    var menu by remember { mutableStateOf(false) }
 
     fun move(i: Int, d: Int) {
-        val u = user ?: return
+        val u = uid ?: return; val p = pl ?: return
         val j = i + d
         if (j !in ids.indices) return
         val l = ids.toMutableList(); val t = l[i]; l[i] = l[j]; l[j] = t
-        FunPrefs.setPlaylist(u.id, l)
+        FunPrefs.setSongs(u, p.id, l)
     }
 
     PScaffold(vm, "Playlist") {
         Text("Toca las canciones de la lista una detrás de otra tal y como vienen en el MIDI o MusicXML original: sin arreglos, a velocidad normal y con las dos manos.")
         Text(if (pianoOk && vm.output == Output.PIANO) "Sonará por tu piano." else "Sonará por el altavoz de la tablet.",
             style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-        OutlinedTextField(
-            value = restText,
-            onValueChange = { t ->
-                val clean = t.filter { it.isDigit() }.take(4)
-                restText = clean
-                clean.toIntOrNull()?.let { FunPrefs.setRest(it) }
-            },
-            label = { Text("Descanso entre canciones (segundos)") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
-        )
+
+        // Selector de playlist y botones para crear, renombrar y borrar
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
+                OutlinedButton(onClick = { menu = true }, enabled = !st.running && all.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                    Text(pl?.name ?: "Sin playlists", modifier = Modifier.weight(1f), maxLines = 1)
+                    Icon(Icons.Filled.ArrowDropDown, "Elegir playlist")
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    for (p in all) DropdownMenuItem(
+                        text = { Text("${p.name} (${p.songs.count { it in byId }})") },
+                        leadingIcon = { if (p.id == pl?.id) Icon(Icons.Filled.Check, null) },
+                        onClick = { uid?.let { FunPrefs.select(it, p.id) }; menu = false })
+                }
+            }
+            TextButton(onClick = { naming = "nueva" }, enabled = !st.running && uid != null) { Text("Nueva") }
+        }
+        if (pl != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { naming = "renombrar" }, enabled = !st.running) { Text("Renombrar") }
+            TextButton(onClick = { confirmDelete = true }, enabled = !st.running) { Text("Borrar playlist") }
+        }
+
+        if (pl == null) {
+            Text("Aún no tienes ninguna playlist. Crea una con «Nueva» y añade canciones desde la lista del modo diversión con «Añadir a playlist».")
+        } else {
+            OutlinedTextField(
+                value = restText,
+                onValueChange = { t ->
+                    val clean = t.filter { it.isDigit() }.take(4)
+                    restText = clean
+                    clean.toIntOrNull()?.let { v -> uid?.let { FunPrefs.setRest(it, pl.id, v) } }
+                },
+                label = { Text("Descanso entre canciones (segundos)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -144,19 +263,21 @@ fun PlaylistScreen(vm: MainViewModel) {
                 } else {
                     Text("Sonando: ${st.title}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
                 }
+                if (st.paused) Text("En pausa", fontWeight = FontWeight.Bold, color = Color(0xFFE65100))
                 st.error?.let { Text(it, color = Color(0xFFC62828), style = MaterialTheme.typography.bodySmall) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { vm.playlist.stop() }, modifier = Modifier.weight(1f)) { Text("Detener") }
+                    Button(onClick = { vm.playlist.togglePause() }, modifier = Modifier.weight(1f)) { Text(if (st.paused) "Reanudar" else "Pausa") }
+                    OutlinedButton(onClick = { vm.playlist.stop() }, modifier = Modifier.weight(1f)) { Text("Detener") }
                     OutlinedButton(onClick = { vm.playlist.next() }, enabled = st.index + 1 < st.total || st.restLeft != null || FunPrefs.loop,
                         modifier = Modifier.weight(1f)) { Text("Siguiente") }
                 }
             }
-        } else {
-            Button(onClick = { vm.playPlaylist(ids.mapNotNull { id -> byId[id]?.let { PlaylistSong(id, it.title) { vm.loadOriginal("fun-$id") } } }) },
-                enabled = ids.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Reproducir playlist") }
+        } else if (pl != null) {
+            Button(onClick = { vm.playPlaylist(ids.mapNotNull { id -> byId[id]?.let { PlaylistSong(id, it.title) { vm.loadOriginal("fun-$id") } } }, pl.rest) },
+                enabled = ids.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Reproducir «${pl.name}»") }
         }
 
-        if (ids.isEmpty()) Text("La playlist está vacía. Añade canciones desde la lista del modo diversión con «Añadir a playlist».")
+        if (pl != null && ids.isEmpty()) Text("Esta playlist está vacía. Añade canciones desde la lista del modo diversión con «Añadir a playlist».")
         for ((i, id) in ids.withIndex()) {
             val p = byId[id] ?: continue
             val playing = st.running && st.songId == id
@@ -169,7 +290,7 @@ fun PlaylistScreen(vm: MainViewModel) {
                     }
                     IconButton(onClick = { move(i, -1) }, enabled = !st.running && i > 0) { Icon(Icons.Filled.KeyboardArrowUp, "Subir") }
                     IconButton(onClick = { move(i, 1) }, enabled = !st.running && i < ids.lastIndex) { Icon(Icons.Filled.KeyboardArrowDown, "Bajar") }
-                    IconButton(onClick = { user?.let { FunPrefs.setPlaylist(it.id, ids.filter { x -> x != id }) } }, enabled = !st.running) {
+                    IconButton(onClick = { if (uid != null && pl != null) FunPrefs.setSongs(uid, pl.id, ids.filter { x -> x != id }) }, enabled = !st.running) {
                         Icon(Icons.Filled.Delete, "Quitar de la playlist")
                     }
                 }
@@ -177,8 +298,16 @@ fun PlaylistScreen(vm: MainViewModel) {
         }
         if (ids.isNotEmpty()) TextButton(onClick = { confirmClear = true }, enabled = !st.running) { Text("Vaciar playlist") }
     }
-    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
-        title = { Text("¿Vaciar la playlist?") }, text = { Text("Se quitan todas las canciones de la playlist (siguen en tu biblioteca del modo diversión).") },
-        confirmButton = { TextButton(onClick = { user?.let { FunPrefs.setPlaylist(it.id, emptyList()) }; confirmClear = false }) { Text("Vaciar") } },
+    if (confirmClear && pl != null) AlertDialog(onDismissRequest = { confirmClear = false },
+        title = { Text("¿Vaciar «${pl.name}»?") }, text = { Text("Se quitan todas las canciones de esta playlist (siguen en tu biblioteca del modo diversión).") },
+        confirmButton = { TextButton(onClick = { uid?.let { FunPrefs.setSongs(it, pl.id, emptyList()) }; confirmClear = false }) { Text("Vaciar") } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancelar") } })
+    if (confirmDelete && pl != null) AlertDialog(onDismissRequest = { confirmDelete = false },
+        title = { Text("¿Borrar la playlist «${pl.name}»?") }, text = { Text("Solo se borra la lista: las canciones siguen en tu biblioteca y en las demás playlists.") },
+        confirmButton = { TextButton(onClick = { uid?.let { FunPrefs.delete(it, pl.id) }; confirmDelete = false }) { Text("Borrar") } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar") } })
+    naming?.let { mode ->
+        if (mode == "nueva") PlaylistNameDialog("Nueva playlist", "", { naming = null }) { name -> uid?.let { FunPrefs.create(it, name) }; naming = null }
+        else if (pl != null) PlaylistNameDialog("Renombrar playlist", pl.name, { naming = null }) { name -> uid?.let { FunPrefs.rename(it, pl.id, name) }; naming = null }
+    }
 }

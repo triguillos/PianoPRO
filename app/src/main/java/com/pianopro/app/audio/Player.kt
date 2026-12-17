@@ -26,6 +26,8 @@ class Player(private val synth: Synth, private val midi: MidiController) {
     private var output = Output.ALTAVOZ
     /** Volumen de lo que toca la app (0.1-1): escala la fuerza (velocity) de cada nota, también en el piano. */
     @Volatile var volume: Float = 0.7f
+    /** Pausa (de la playlist): congela la reproducción en el punto en que está y suelta las notas que suenan. */
+    @Volatile var paused: Boolean = false
 
     private data class Ev(val ms: Double, val on: Boolean, val pitch: Int, val vel: Int)
     private companion object { const val PEDAL = -1 }
@@ -36,6 +38,7 @@ class Player(private val synth: Synth, private val midi: MidiController) {
      */
     fun play(scope: CoroutineScope, key: String, score: Score, out: Output, speed: Double, hands: HandSelection = HandSelection.BOTH, virtuoso: Boolean = false): Job {
         stop()
+        paused = false
         output = out
         val s = score.filterHands(hands).let { f -> if (f.backing.isEmpty()) f else f.copy(notes = f.notes + f.backing) }
         val first = s.notes.minOfOrNull { it.startBeat } ?: 0.0
@@ -71,9 +74,20 @@ class Player(private val synth: Synth, private val midi: MidiController) {
             val (evs, beatTimes) = prepare()
             val t0 = System.nanoTime()
             var i = 0
+            var pausedAt = 0L
+            var pausedTotal = 0L
             try {
                 while (isActive && i < evs.size) {
-                    val now = (System.nanoTime() - t0) / 1e6
+                    if (paused) {
+                        if (pausedAt == 0L) {
+                            pausedAt = System.nanoTime()
+                            if (usesPedal) midi.send(byteArrayOf(0xB0.toByte(), 64, 0))
+                            allOff()   // en pausa no se queda ninguna nota sonando
+                        }
+                        delay(20); continue
+                    }
+                    if (pausedAt != 0L) { pausedTotal += System.nanoTime() - pausedAt; pausedAt = 0L }
+                    val now = (System.nanoTime() - t0 - pausedTotal) / 1e6
                     while (i < evs.size && evs[i].ms <= now) {
                         val e = evs[i]
                         if (e.pitch == PEDAL) pedal(e.vel) else if (e.on) noteOn(e.pitch, e.vel) else noteOff(e.pitch)
@@ -114,7 +128,7 @@ class Player(private val synth: Synth, private val midi: MidiController) {
     fun noteOffTo(out: Output, p: Int) { if (out == Output.PIANO) midi.noteOff(p) else synth.noteOff(p) }
     fun allOffTo(out: Output) { synth.allOff(); if (out == Output.PIANO) midi.allNotesOff() }
 
-    fun stop() { job?.cancel(); job = null }
+    fun stop() { job?.cancel(); job = null; paused = false }
 }
 
 /**

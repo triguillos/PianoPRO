@@ -148,6 +148,15 @@ class VirtuosoProTest {
         assertEquals("Vals · Elena", VirtuosoPro.perform(waltz(), seed = 1, config = ProConfig(autoPianist = true)).label)
     }
 
+    @Test fun expresionAutomatica() {
+        val p = Pianists.byId("lucas")
+        val rom = VirtuosoPro.autoPassion(waltz(), ProStyle.ROMANTICO, p, kotlin.random.Random(1))
+        val bar = VirtuosoPro.autoPassion(waltz(), ProStyle.BARROCO, Pianists.byId("marta"), kotlin.random.Random(1))
+        assertTrue(rom > bar + 0.15, "romántico $rom, barroco $bar")
+        assertTrue(rom in 0.15..0.95 && bar in 0.15..0.95)
+        check(waltz(), VirtuosoPro.perform(waltz(), seed = 2, config = ProConfig(autoPianist = true, autoPassion = true)).events)
+    }
+
     @Test fun animoDeLaPlaylist() {
         var m = Mood()
         val r = kotlin.random.Random(1)

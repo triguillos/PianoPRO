@@ -76,6 +76,8 @@ data class ProConfig(
     val mood: Mood = Mood(),
     /** Pianista automático: se escoge según el estilo de la obra ([pianist] no cuenta). */
     val autoPianist: Boolean = false,
+    /** Expresión automática: se calcula según la obra, el estilo y el pianista ([passion] no cuenta). */
+    val autoPassion: Boolean = false,
 )
 
 /** Lo que el pianista PRO entiende de la obra antes de tocarla (también sirve para los tests). */
@@ -144,7 +146,8 @@ object VirtuosoPro {
         val style = an.style
         val sp = params(style)
         val pianist = if (config.autoPianist) Pianists.forStyle(style) else config.pianist
-        val passion = (config.passion + config.mood.energy * 0.15).coerceIn(0.0, 1.0)
+        val basePassion = if (config.autoPassion) autoPassion(score, style, pianist, rnd) else config.passion
+        val passion = (basePassion + config.mood.energy * 0.15).coerceIn(0.0, 1.0)
         val freedom = pianist.freedom
 
         val first = notes.first().startBeat
@@ -509,6 +512,31 @@ object VirtuosoPro {
         }))
         val beatTimes = onsets.sorted().map { it to ms(it) - t0 }
         return VirtuosoPlan(events, beatTimes, first, label = "${style.label} · ${pianist.name}")
+    }
+
+    /**
+     * Expresión automática: parte del carácter del estilo y del pianista y la ajusta a la obra.
+     * Las obras lentas y cantables, en tonalidad menor o con mucho contraste de registro piden más;
+     * las rápidas y motoras, menos. Cada interpretación varía un poco (±0,06).
+     */
+    fun autoPassion(score: Score, style: ProStyle, pianist: Pianist, rnd: Random = Random.Default): Double {
+        val styleBase = when (style) {
+            ProStyle.ROMANTICO -> 0.75; ProStyle.IMPRESIONISTA -> 0.6; ProStyle.VALS -> 0.55; ProStyle.JAZZ -> 0.55
+            ProStyle.POP -> 0.5; ProStyle.CLASICO -> 0.45; ProStyle.BARROCO -> 0.35; ProStyle.AUTO -> 0.5
+        }
+        val notes = score.notes
+        if (notes.isEmpty()) return styleBase
+        val first = notes.minOf { it.startBeat }
+        val end = notes.maxOf { it.startBeat + it.durationBeats }
+        val secs = max(1.0, (score.beatToMs(end) - score.beatToMs(first)) / 1000)
+        val density = notes.map { it.startBeat }.distinct().size / secs
+        var p = styleBase * 0.55 + pianist.passion * 0.45
+        p += when { density < 2.5 -> 0.08; density > 6 -> -0.1; density > 4.5 -> -0.05; else -> 0.0 }
+        if (score.minor) p += 0.04
+        val range = notes.maxOf { it.pitch } - notes.minOf { it.pitch }
+        if (range >= 48) p += 0.05
+        p += (rnd.nextDouble() * 2 - 1) * 0.06
+        return p.coerceIn(0.15, 0.95)
     }
 
     // ===================================================================== análisis

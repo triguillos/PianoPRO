@@ -530,9 +530,15 @@ fun VirtuosoSwitch(playing: Boolean = false, label: String? = null) {
                     FilterChip(selected = prefs.proStyle == st.id, onClick = { prefs.changeProStyle(st.id) }, label = { Text(st.label) })
             }
             Text(com.pianopro.core.perform.ProStyle.byId(prefs.proStyle).description, style = MaterialTheme.typography.bodySmall, color = gray)
-            Text("Expresión: ${when { prefs.proPassion < 0.3f -> "contenida"; prefs.proPassion < 0.7f -> "equilibrada"; else -> "apasionada" }}",
-                style = MaterialTheme.typography.labelMedium)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (prefs.proPassionAuto) "Expresión: automática"
+                    else "Expresión: ${when { prefs.proPassion < 0.3f -> "contenida"; prefs.proPassion < 0.7f -> "equilibrada"; else -> "apasionada" }}",
+                    style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                FilterChip(selected = prefs.proPassionAuto, onClick = { prefs.changeProPassionAuto(!prefs.proPassionAuto) }, label = { Text("Automática") })
+            }
+            if (prefs.proPassionAuto) Text("La ajusta según la obra, su estilo y el pianista: más en lo lento, cantable o en menor; menos en lo rápido y rítmico.",
+                style = MaterialTheme.typography.bodySmall, color = gray)
+            else Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Contenido", style = MaterialTheme.typography.bodySmall, color = gray)
                 Slider(value = prefs.proPassion, onValueChange = { prefs.changeProPassion(it) }, valueRange = 0f..1f, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
                 Text("Apasionado", style = MaterialTheme.typography.bodySmall, color = gray)

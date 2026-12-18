@@ -349,6 +349,7 @@ object UiPrefs {
         proStyle = prefs!!.getString("virtuoso_estilo", "auto") ?: "auto"
         proPianist = prefs!!.getString("virtuoso_pianista", "auto") ?: "auto"
         proPassion = prefs!!.getFloat("virtuoso_expresion", defaultPassion(proPianist))
+        proPassionAuto = prefs!!.getBoolean("virtuoso_expresion_auto", true)
         proportional = prefs!!.getBoolean("proporcional", false)
         subdivision = prefs!!.getInt("subdivision", 0)
         barsPerLine = prefs!!.getInt("compases_linea", 0)
@@ -396,6 +397,9 @@ object UiPrefs {
     /** Expresión del PRO: 0 contenido, 1 apasionado. */
     var proPassion by mutableFloatStateOf(0.45f); private set
     fun changeProPassion(v: Float) { proPassion = v.coerceIn(0f, 1f); prefs?.edit()?.putFloat("virtuoso_expresion", proPassion)?.apply() }
+    /** Expresión automática: la ajusta el pianista según la obra (la barra no cuenta). */
+    var proPassionAuto by mutableStateOf(true); private set
+    fun changeProPassionAuto(v: Boolean) { proPassionAuto = v; prefs?.edit()?.putBoolean("virtuoso_expresion_auto", v)?.apply() }
 
     /** Configuración del PRO si está elegido (si no, null = virtuoso normal). */
     fun proConfig(): com.pianopro.core.perform.ProConfig? = if (!virtuosoPro) null else com.pianopro.core.perform.ProConfig(
@@ -403,6 +407,7 @@ object UiPrefs {
         passion = proPassion.toDouble(),
         pianist = com.pianopro.core.perform.Pianists.byId(proPianist),
         autoPianist = proPianist == "auto",
+        autoPassion = proPassionAuto,
     )
 
     /** Notas proporcionales: cada nota lleva una barra tan larga como lo que dura (como en el rollo de piano). */

@@ -82,6 +82,13 @@ fun FunScreen(vm: MainViewModel) {
         pdfFor = null
     }
     var confirmDelete by remember { mutableStateOf<String?>(null) }
+    // Selección de varias canciones: añadirlas de golpe a una playlist o enviarlas a un amigo
+    var selecting by remember { mutableStateOf(false) }
+    val chosen = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var plMenu by remember { mutableStateOf(false) }
+    var newPl by remember { mutableStateOf(false) }
+    var pickFriend by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     PScaffold(vm, "Modo diversión") {
         Text("Toca lo que te apetezca, sin subir de nivel. Busca una canción en las webs de partituras en formato MIDI, MusicXML o MuseScore (.mscz), impórtala (o compártela con PianoPRO desde el navegador o la carpeta de descargas) y la app te la reproducirá y evaluará igual que las del programa.")
         Text("El PDF solo sirve para leer la partitura: para evaluar hace falta el MIDI o el MusicXML de la misma canción.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
@@ -100,13 +107,43 @@ fun FunScreen(vm: MainViewModel) {
             FilterChip(selected = !FunPrefs.alphabetical, onClick = { FunPrefs.chooseAlphabetical(false) }, label = { Text("Fecha de agregado") })
             FilterChip(selected = FunPrefs.alphabetical, onClick = { FunPrefs.chooseAlphabetical(true) }, label = { Text("Alfabético") })
         }
+        if (pieces.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = selecting, onClick = { selecting = !selecting; chosen.clear() }, label = { Text("Seleccionar varias") })
+            if (selecting) TextButton(onClick = { if (chosen.size == pieces.size) chosen.clear() else { chosen.clear(); chosen.addAll(pieces.map { it.id }) } }) {
+                Text(if (chosen.size == pieces.size) "Ninguna" else "Todas")
+            }
+        }
+        if (selecting && uid != null) SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
+            Text(if (chosen.isEmpty()) "Marca las canciones" else "${chosen.size} marcadas", fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.Box {
+                    Button(enabled = chosen.isNotEmpty(), onClick = { plMenu = true }) { Text("Añadir a playlist") }
+                    androidx.compose.material3.DropdownMenu(expanded = plMenu, onDismissRequest = { plMenu = false }) {
+                        for (pl in FunPrefs.playlists(uid)) androidx.compose.material3.DropdownMenuItem(text = { Text(pl.name) }, onClick = {
+                            plMenu = false
+                            val before = pl.songs.size
+                            chosen.forEach { FunPrefs.add(uid, pl.id, it) }
+                            val added = FunPrefs.playlists(uid).firstOrNull { it.id == pl.id }?.songs?.size?.minus(before) ?: 0
+                            vm.toast = "$added añadidas a «${pl.name}»" + if (added < chosen.size) " (las demás ya estaban)." else "."
+                            selecting = false; chosen.clear()
+                        })
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("Nueva playlist…") }, onClick = { plMenu = false; newPl = true })
+                    }
+                }
+                OutlinedButton(enabled = chosen.isNotEmpty(), onClick = { pickFriend = true }) { Text("Enviar a un amigo") }
+            }
+        }
         val collator = remember { java.text.Collator.getInstance(Locale("es", "ES")).apply { strength = java.text.Collator.PRIMARY } }
         val sorted = if (FunPrefs.alphabetical) pieces.sortedWith { a, b -> collator.compare(a.title.trim(), b.title.trim()) }
             else pieces.sortedByDescending { it.addedAt }
         for (p in sorted) {
             val best = data.currentUser?.history?.filter { it.pieceId == "fun-${p.id}" }?.maxOfOrNull { it.nota }
-            SectionCard(onClick = { vm.go(Screen.PieceS("fun-${p.id}", MainViewModel.FUN_ITEM)) }) {
+            SectionCard(onClick = {
+                if (selecting) { if (p.id in chosen) chosen -= p.id else chosen += p.id }
+                else vm.go(Screen.PieceS("fun-${p.id}", MainViewModel.FUN_ITEM))
+            }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (selecting) androidx.compose.material3.Checkbox(checked = p.id in chosen, onCheckedChange = { on -> if (on) chosen += p.id else chosen -= p.id })
                     Column(Modifier.weight(1f)) {
                         Text(p.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(p.format.uppercase() + if (p.pdfUri != null) " · con PDF" else "", style = MaterialTheme.typography.bodySmall)
@@ -120,6 +157,27 @@ fun FunScreen(vm: MainViewModel) {
                     if (uid != null) AddToPlaylistButton(uid, p.id)
                 }
             }
+        }
+    }
+    if (newPl) data.currentUser?.id?.let { uid ->
+        PlaylistNameDialog("Nueva playlist", "", { newPl = false }) { name ->
+            val pl = FunPrefs.create(uid, name)
+            FunPrefs.setSongs(uid, pl.id, pieces.map { it.id }.filter { it in chosen })
+            vm.toast = "${chosen.size} canciones en la nueva playlist «${pl.name}»."
+            newPl = false; selecting = false; chosen.clear()
+        }
+    }
+    if (pickFriend) PickFriendDialog("Enviar ${chosen.size} canciones a…", { pickFriend = false }) { f ->
+        pickFriend = false
+        val pick = pieces.filter { it.id in chosen }
+        selecting = false; chosen.clear()
+        val social = (ctx.applicationContext as com.pianopro.app.PianoProApp).social
+        scope.launch {
+            var ok = 0; val failed = ArrayList<String>()
+            for (p in pick) runCatching { social.sendSong(f.uid, p.title, p.fileName, java.io.File(vm.store.funDir, p.fileName).readBytes()) }
+                .onSuccess { ok++ }.onFailure { failed += p.title }
+            vm.toast = (if (ok == 1) "1 canción enviada a ${f.name}." else "$ok canciones enviadas a ${f.name}.") +
+                if (failed.isNotEmpty()) " No se pudieron enviar: ${failed.joinToString(", ")}." else ""
         }
     }
     confirmDelete?.let { id ->

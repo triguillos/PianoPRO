@@ -46,8 +46,15 @@ object Notifier {
             })
     }
 
-    fun songs(ctx: Context, list: List<SharedSong>) = list.forEach {
-        once(ctx, "cancion:${it.id}") { notify(ctx, "cancion:${it.id}", "${it.fromName} te ha enviado una canción", "«${it.title}». Tócala para guardarla en tu Modo diversión.") }
+    fun songs(ctx: Context, list: List<SharedSong>) {
+        // Las canciones de una playlist compartida no avisan una a una: avisa la playlist
+        list.filter { !it.isPlaylist && it.group == null }.forEach {
+            once(ctx, "cancion:${it.id}") { notify(ctx, "cancion:${it.id}", "${it.fromName} te ha enviado una canción", "«${it.title}». Tócala para guardarla en tu Modo diversión.") }
+        }
+        list.filter { it.isPlaylist }.forEach {
+            once(ctx, "playlist:${it.id}") { notify(ctx, "playlist:${it.id}", "${it.fromName} te ha compartido una playlist",
+                "«${it.title}», con ${it.count} canciones. Tócala para guardarla.") }
+        }
     }
 
     fun requests(ctx: Context, list: List<Friend>) = list.filter { it.pendingForMe }.forEach {
@@ -117,11 +124,7 @@ class FriendsCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return Result.success()
         return runCatching {
             val db = FirebaseDatabase.getInstance(Social.DB_URL).reference
-            val inbox = db.child("inbox").child(uid).get().await().children.mapNotNull { c ->
-                SharedSong(c.key ?: return@mapNotNull null, c.child("from").getValue(String::class.java) ?: "",
-                    c.child("fromName").getValue(String::class.java) ?: "", c.child("title").getValue(String::class.java) ?: "",
-                    c.child("fileName").getValue(String::class.java) ?: "", c.child("at").getValue(Long::class.java) ?: 0L)
-            }
+            val inbox = db.child("inbox").child(uid).get().await().children.mapNotNull { c -> SharedSong.from(c) }
             val friends = db.child("friends").child(uid).get().await().children.mapNotNull { c ->
                 Friend(c.key ?: return@mapNotNull null, c.child("name").getValue(String::class.java) ?: "",
                     c.child("email").getValue(String::class.java) ?: "", c.child("state").getValue(String::class.java) ?: "")

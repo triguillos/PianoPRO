@@ -29,7 +29,28 @@ data class Friend(val uid: String, val name: String, val email: String, val stat
 }
 
 /** Canción que te ha enviado un amigo y aún no has guardado. */
-data class SharedSong(val id: String, val fromUid: String, val fromName: String, val title: String, val fileName: String, val atMs: Long)
+data class SharedSong(
+    val id: String, val fromUid: String, val fromName: String, val title: String, val fileName: String, val atMs: Long,
+    /** "song" o "playlist" (el aviso de una playlist compartida: sus canciones llegan aparte con el mismo [group]). */
+    val kind: String = "song",
+    /** Playlist a la que pertenece la canción (o la propia playlist), null si es una canción suelta. */
+    val group: String? = null,
+    /** Posición de la canción en la playlist. */
+    val pos: Int = 0,
+    /** En el aviso de playlist: cuántas canciones trae. */
+    val count: Int = 0,
+) {
+    val isPlaylist get() = kind == "playlist"
+
+    companion object {
+        fun from(c: com.google.firebase.database.DataSnapshot): SharedSong? {
+            fun s(k: String) = c.child(k).getValue(String::class.java) ?: ""
+            fun n(k: String) = c.child(k).getValue(Long::class.java) ?: 0L
+            return SharedSong(c.key ?: return null, s("from"), s("fromName"), s("title"), s("fileName"), n("at"),
+                s("kind").ifEmpty { "song" }, c.child("group").getValue(String::class.java), n("pos").toInt(), n("count").toInt())
+        }
+    }
+}
 
 /**
  * Modos de tocar a distancia, vistos desde quien invita:
@@ -131,9 +152,7 @@ class Social(private val ctx: Context) {
             Notifier.sent(ctx, list); Notifier.requests(ctx, list); Notifier.accepted(ctx, list)
         })
         watch(db.child("inbox").child(uid), value { s ->
-            _inbox.value = s.children.mapNotNull { c ->
-                SharedSong(c.key ?: return@mapNotNull null, c.str("from"), c.str("fromName"), c.str("title"), c.str("fileName"), c.long("at"))
-            }.sortedByDescending { it.atMs }
+            _inbox.value = s.children.mapNotNull { c -> SharedSong.from(c) }.sortedByDescending { it.atMs }
             Notifier.songs(ctx, _inbox.value)
         })
         watch(db.child("invites").child(uid), value { s ->
@@ -192,6 +211,29 @@ class Social(private val ctx: Context) {
         db.child("inbox").child(toUid).push().setValue(mapOf(
             "from" to me.uid, "fromName" to me.name, "title" to title, "fileName" to fileName,
             "data" to Base64.encodeToString(bytes, Base64.NO_WRAP), "at" to ServerValue.TIMESTAMP,
+        )).await()
+    }
+
+    /**
+     * Comparte una playlist: primero sus canciones (cada una con su posición) y al final el aviso de la playlist,
+     * para que al otro le aparezca cuando ya ha llegado todo. [songs] = (título, nombre de fichero, contenido).
+     */
+    suspend fun sendPlaylist(toUid: String, name: String, songs: List<Triple<String, String, ByteArray>>) {
+        val me = _me.value ?: error("Inicia sesión primero.")
+        require(songs.isNotEmpty()) { "La playlist está vacía." }
+        songs.firstOrNull { it.third.size > MAX_SONG_BYTES }?.let { error("«${it.first}» es demasiado grande para enviarla (máximo ${MAX_SONG_BYTES / 1024} KB).") }
+        val inbox = db.child("inbox").child(toUid)
+        val group = inbox.push().key!!
+        songs.forEachIndexed { i, (title, fileName, bytes) ->
+            inbox.push().setValue(mapOf(
+                "from" to me.uid, "fromName" to me.name, "title" to title, "fileName" to fileName,
+                "data" to Base64.encodeToString(bytes, Base64.NO_WRAP), "at" to ServerValue.TIMESTAMP,
+                "group" to group, "pos" to i,
+            )).await()
+        }
+        inbox.child(group).setValue(mapOf(
+            "from" to me.uid, "fromName" to me.name, "title" to name, "fileName" to "", "data" to "",
+            "kind" to "playlist", "group" to group, "count" to songs.size, "at" to ServerValue.TIMESTAMP,
         )).await()
     }
 

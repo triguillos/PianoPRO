@@ -415,6 +415,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Importa un MIDI/MusicXML al modo diversión; devuelve el id de la canción creada (o null si falla). */
     fun importFun(name: String, bytes: ByteArray, forcedTitle: String? = null): String? {
+        // La misma canción (mismo fichero) no se guarda dos veces: se usa la que ya había
+        store.findFunByHash(com.pianopro.app.data.AppStore.hashOf(bytes))?.let {
+            lastImportDuplicate = true
+            toast = "«${it.title}» ya estaba en tu Modo diversión."
+            return it.id
+        }
+        lastImportDuplicate = false
         try {
             val score = ScoreRepository.parseFile(bytes, name.lowercase(), name)
             val ext = when {
@@ -433,17 +440,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Importa varias canciones de golpe y resume el resultado en un solo aviso. */
-    fun importFunMany(files: List<Pair<String, ByteArray>>) {
+    /** true si la última [importFun] encontró la canción ya guardada (no añadió nada). */
+    var lastImportDuplicate = false; private set
+
+    /**
+     * Importa varias canciones de golpe y resume el resultado en un solo aviso. [titles] (opcional) da el título de cada una.
+     * Devuelve los ids en el mismo orden (null en las que no se pudieron leer); las repetidas dan el id de la que ya había.
+     */
+    fun importFunMany(files: List<Pair<String, ByteArray>>, titles: List<String?>? = null): List<String?> {
         val failed = ArrayList<String>()
-        var ok = 0
-        for ((name, bytes) in files) {
-            if (importFun(name, bytes) != null) ok++ else failed += name
+        var ok = 0; var dup = 0
+        val ids = files.mapIndexed { i, (name, bytes) ->
+            val id = importFun(name, bytes, titles?.getOrNull(i))
+            when { id == null -> failed += name; lastImportDuplicate -> dup++; else -> ok++ }
+            id
         }
         toast = buildString {
             append(if (ok == 1) "1 canción añadida." else "$ok canciones añadidas.")
+            if (dup > 0) append(if (dup == 1) " 1 ya la tenías." else " $dup ya las tenías.")
             if (failed.isNotEmpty()) append(" No se pudieron leer: ${failed.joinToString(", ")}.")
         }
+        return ids
     }
 
     override fun onCleared() { playlist.stop(); player.stop(); metronome.stop(); super.onCleared() }

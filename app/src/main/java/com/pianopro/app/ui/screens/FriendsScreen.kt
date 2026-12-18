@@ -122,9 +122,46 @@ fun FriendsScreen(vm: MainViewModel) {
         call?.let { if (live?.phase == "live") CallPanel(it) }
 
         // ---------------- canciones recibidas
-        if (inbox.isNotEmpty()) SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
+        val loose = inbox.filter { !it.isPlaylist && it.group == null }
+        val lists = inbox.filter { it.isPlaylist }
+        if (loose.isNotEmpty() || lists.isNotEmpty()) SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
             Label("Canciones que te han enviado")
-            for (s in inbox) {
+            // Playlists compartidas: se guardan todas sus canciones (las que ya tenías no se repiten) y la playlist
+            for (pl in lists) {
+                val songs = inbox.filter { !it.isPlaylist && it.group == pl.group }.sortedBy { it.pos }
+                Text("Playlist «${pl.title}» · de ${pl.fromName} · ${pl.count} canciones", fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = !busy, onClick = {
+                        busy = true
+                        scope.launch {
+                            runCatching {
+                                val files = songs.map { s -> s.fileName to social.takeSong(s) }
+                                val ids = vm.importFunMany(files, songs.map { it.title })
+                                val uid = vm.store.currentUser?.id ?: error("No hay usuario")
+                                val taken = com.pianopro.app.ui.screens.FunPrefs.playlists(uid).map { it.name }
+                                val name = if (pl.title in taken) "${pl.title} (de ${pl.fromName})" else pl.title
+                                val created = com.pianopro.app.ui.screens.FunPrefs.create(uid, name)
+                                com.pianopro.app.ui.screens.FunPrefs.setSongs(uid, created.id, ids.filterNotNull().distinct())
+                                social.discardSong(pl)
+                                name
+                            }.onSuccess { vm.toast = "Playlist «$it» guardada en tu Modo diversión." }.onFailure { vm.toast = it.message }
+                            busy = false
+                        }
+                    }) { Text("Guardar playlist") }
+                    TextButton(onClick = { scope.launch { songs.forEach { social.discardSong(it) }; social.discardSong(pl) } }) { Text("Descartar") }
+                }
+            }
+            if (loose.size > 1) Button(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    runCatching {
+                        val files = loose.map { s -> s.fileName to social.takeSong(s) }
+                        vm.importFunMany(files, loose.map { it.title })
+                    }.onFailure { vm.toast = it.message }
+                    busy = false
+                }
+            }) { Text("Guardar todas (${loose.size})") }
+            for (s in loose) {
                 Text("«${s.title}» · de ${s.fromName}", fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
@@ -215,25 +252,42 @@ fun FriendsScreen(vm: MainViewModel) {
     }
 
     // ---------------- elegir canción para enviar
+    // ---------------- elegir canciones para enviar (en orden alfabético, con casillas para enviar varias)
     sendTo?.let { f ->
-        val songs = data.currentUser?.funPieces.orEmpty()
+        val collator = remember { java.text.Collator.getInstance(java.util.Locale("es", "ES")).apply { strength = java.text.Collator.PRIMARY } }
+        val songs = data.currentUser?.funPieces.orEmpty().sortedWith { a, b -> collator.compare(a.title.trim(), b.title.trim()) }
+        val chosen = remember(f.uid) { androidx.compose.runtime.mutableStateListOf<String>() }
         AlertDialog(onDismissRequest = { sendTo = null },
             title = { Text("Enviar a ${f.name}") },
             text = {
-                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                     if (songs.isEmpty()) Text("No tienes canciones en el Modo diversión. Importa allí un MIDI y podrás enviarlo.")
-                    for (p in songs) TextButton(onClick = {
-                        sendTo = null
-                        scope.launch {
-                            runCatching {
-                                val bytes = java.io.File(vm.store.funDir, p.fileName).readBytes()
-                                social.sendSong(f.uid, p.title, p.fileName, bytes)
-                            }.onSuccess { vm.toast = "«${p.title}» enviada a ${f.name}." }.onFailure { vm.toast = it.message }
-                        }
-                    }) { Text(p.title, Modifier.fillMaxWidth()) }
+                    else Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(checked = chosen.size == songs.size,
+                            onCheckedChange = { all -> chosen.clear(); if (all) chosen.addAll(songs.map { it.id }) })
+                        Text("Todas", fontWeight = FontWeight.Bold)
+                    }
+                    for (p in songs) Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(checked = p.id in chosen, onCheckedChange = { on -> if (on) chosen += p.id else chosen -= p.id })
+                        Text(p.title, Modifier.weight(1f))
+                    }
                 }
             },
-            confirmButton = { TextButton(onClick = { sendTo = null }) { Text("Cerrar") } })
+            confirmButton = {
+                Button(enabled = chosen.isNotEmpty(), onClick = {
+                    val pick = songs.filter { it.id in chosen }
+                    sendTo = null
+                    scope.launch {
+                        var ok = 0; val failed = ArrayList<String>()
+                        for (p in pick) runCatching {
+                            social.sendSong(f.uid, p.title, p.fileName, java.io.File(vm.store.funDir, p.fileName).readBytes())
+                        }.onSuccess { ok++ }.onFailure { failed += p.title }
+                        vm.toast = (if (ok == 1) "1 canción enviada a ${f.name}." else "$ok canciones enviadas a ${f.name}.") +
+                            if (failed.isNotEmpty()) " No se pudieron enviar: ${failed.joinToString(", ")}." else ""
+                    }
+                }) { Text(if (chosen.size <= 1) "Enviar" else "Enviar ${chosen.size}") }
+            },
+            dismissButton = { TextButton(onClick = { sendTo = null }) { Text("Cancelar") } })
     }
 }
 
@@ -432,4 +486,28 @@ fun FloatingCall(vm: MainViewModel = androidx.lifecycle.viewmodel.compose.viewMo
                 .pointerInput(Unit) { detectTapGestures { vm.go(com.pianopro.app.ui.Screen.Friends) } })
         }
     }
+}
+
+/**
+ * Elegir un amigo (para compartirle una playlist). Si no has entrado en Amigos o no tienes amigos, lo explica.
+ */
+@Composable
+fun PickFriendDialog(title: String, onDismiss: () -> Unit, onPick: (Friend) -> Unit) {
+    val app = LocalContext.current.applicationContext as PianoProApp
+    val me by app.social.me.collectAsStateWithLifecycle()
+    val friends by app.social.friends.collectAsStateWithLifecycle()
+    val mine = friends.filter { it.isFriend }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
+        text = {
+            Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                when {
+                    me == null -> Text("Primero entra con tu cuenta de Google en Amigos (desde la pantalla de inicio).")
+                    mine.isEmpty() -> Text("Todavía no tienes amigos añadidos. Añádelos en Amigos con su Gmail.")
+                }
+                for (f in mine) TextButton(onClick = { onPick(f) }) {
+                    Text(f.name + if (f.online) " · conectado" else "", Modifier.fillMaxWidth())
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
 }

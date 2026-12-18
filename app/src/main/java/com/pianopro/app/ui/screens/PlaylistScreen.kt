@@ -45,6 +45,7 @@ import com.pianopro.app.ui.MainViewModel
 import com.pianopro.app.ui.Navy
 import com.pianopro.app.ui.PScaffold
 import com.pianopro.app.ui.SectionCard
+import kotlinx.coroutines.launch
 
 /** Una playlist del modo diversión: nombre, canciones (ids de FunPiece, en orden) y descanso entre canciones. */
 data class FunPlaylist(val id: String, val name: String, val songs: List<String>, val rest: Int = 5)
@@ -186,6 +187,10 @@ fun PlaylistScreen(vm: MainViewModel) {
     var confirmDelete by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf<String?>(null) }   // "nueva" o "renombrar"
     var menu by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    var sendingTo by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.pianopro.app.PianoProApp
 
     fun move(i: Int, d: Int) {
         val u = uid ?: return; val p = pl ?: return
@@ -219,6 +224,9 @@ fun PlaylistScreen(vm: MainViewModel) {
         if (pl != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { naming = "renombrar" }, enabled = !st.running) { Text("Renombrar") }
             TextButton(onClick = { confirmDelete = true }, enabled = !st.running) { Text("Borrar playlist") }
+        }
+        if (pl != null) OutlinedButton(onClick = { sharing = true }, enabled = ids.isNotEmpty() && sendingTo == null, modifier = Modifier.fillMaxWidth()) {
+            Text(sendingTo?.let { "Enviando a $it…" } ?: "Compartir con un amigo")
         }
 
         if (pl == null) {
@@ -307,6 +315,19 @@ fun PlaylistScreen(vm: MainViewModel) {
         title = { Text("¿Borrar la playlist «${pl.name}»?") }, text = { Text("Solo se borra la lista: las canciones siguen en tu biblioteca y en las demás playlists.") },
         confirmButton = { TextButton(onClick = { uid?.let { FunPrefs.delete(it, pl.id) }; confirmDelete = false }) { Text("Borrar") } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar") } })
+    // Compartir: le llegan a tu amigo todas las canciones (las que ya tenga no se le repiten) y la playlist con este nombre
+    if (sharing && pl != null) PickFriendDialog("Compartir «${pl.name}»", { sharing = false }) { f ->
+        sharing = false
+        val songs = ids.mapNotNull { byId[it] }
+        sendingTo = f.name
+        scope.launch {
+            runCatching {
+                app.social.sendPlaylist(f.uid, pl.name, songs.map { Triple(it.title, it.fileName, java.io.File(vm.store.funDir, it.fileName).readBytes()) })
+            }.onSuccess { vm.toast = "Playlist «${pl.name}» compartida con ${f.name} (${songs.size} canciones)." }
+                .onFailure { vm.toast = "No se pudo compartir: ${it.message}" }
+            sendingTo = null
+        }
+    }
     naming?.let { mode ->
         if (mode == "nueva") PlaylistNameDialog("Nueva playlist", "", { naming = null }) { name -> uid?.let { FunPrefs.create(it, name) }; naming = null }
         else if (pl != null) PlaylistNameDialog("Renombrar playlist", pl.name, { naming = null }) { name -> uid?.let { FunPrefs.rename(it, pl.id, name) }; naming = null }

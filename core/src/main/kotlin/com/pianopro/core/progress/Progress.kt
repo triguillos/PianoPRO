@@ -40,6 +40,8 @@ data class FunPiece(
     /** Cifrado revisado por el alumno para tocarla en «Piano moderno» (null = el que saca la app). */
     val chords: String? = null,
     val dataBase64: String? = null,
+    /** Huella (SHA-256) del fichero, para no guardar dos veces la misma canción. null en las antiguas hasta que se calcula. */
+    val hash: String? = null,
 )
 
 /** Nivel indicado a mano: se consideran convalidados todos los trimestres anteriores. */

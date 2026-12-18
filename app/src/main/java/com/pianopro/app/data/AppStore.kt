@@ -64,15 +64,36 @@ class AppStore(private val ctx: Context) {
         val id = UUID.randomUUID().toString()
         val fileName = "$id.$format"
         File(funDir, fileName).writeBytes(bytes)
-        val p = FunPiece(id, title, fileName, format, pdfUri, System.currentTimeMillis())
+        val p = FunPiece(id, title, fileName, format, pdfUri, System.currentTimeMillis(), hash = hashOf(bytes))
         updateCurrent { it.copy(funPieces = it.funPieces + p) }
         return p
     }
+    /**
+     * Canción del modo diversión del usuario actual con exactamente el mismo fichero (misma huella), o null.
+     * Las canciones antiguas, que no tenían huella guardada, la calculan aquí la primera vez.
+     */
+    @Synchronized fun findFunByHash(hash: String): FunPiece? {
+        val u = currentUser ?: return null
+        if (u.funPieces.any { it.hash == null }) {
+            val filled = u.funPieces.map { fp ->
+                if (fp.hash != null) fp else fp.copy(hash = runCatching { hashOf(File(funDir, fp.fileName).readBytes()) }.getOrNull())
+            }
+            updateUser(u.id) { it.copy(funPieces = filled) }
+        }
+        return currentUser?.funPieces?.firstOrNull { it.hash == hash }
+    }
+
     fun setFunChords(id: String, chords: String?) = updateCurrent { u -> u.copy(funPieces = u.funPieces.map { if (it.id == id) it.copy(chords = chords) else it }) }
     fun setFunPdf(id: String, pdfUri: String?) = updateCurrent { u -> u.copy(funPieces = u.funPieces.map { if (it.id == id) it.copy(pdfUri = pdfUri) else it }) }
     fun removeFunPiece(id: String) = updateCurrent { u ->
         u.funPieces.firstOrNull { it.id == id }?.let { File(funDir, it.fileName).delete() }
         u.copy(funPieces = u.funPieces.filter { it.id != id })
+    }
+
+    companion object {
+        /** Huella del fichero (SHA-256 en hexadecimal): dos ficheros con la misma huella son la misma canción. */
+        fun hashOf(bytes: ByteArray): String =
+            java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
 
     // ---------------- exportar / importar

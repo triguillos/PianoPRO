@@ -214,34 +214,17 @@ fun HistoryScreen(vm: MainViewModel) {
     }
 }
 
-// ------------------------------------------------------------------ Selector de nivel
-@Composable
-fun LevelPicker(courseId: String, step: Int, onChange: (String, Int) -> Unit) {
-    Text("Curso", fontWeight = FontWeight.Medium)
-    for (c in CurriculumData.courses) Row(verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected = c.id == courseId, onClick = { onChange(c.id, step) })
-        Text(c.longName + if (!c.available) " (próximamente)" else "", style = MaterialTheme.typography.bodyMedium)
-    }
-    Text("Trimestre", fontWeight = FontWeight.Medium)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (st in CurriculumData.course(courseId).steps) FilterChip(selected = st.number == step, onClick = { onChange(courseId, st.number) }, label = { Text(st.title) })
-    }
-}
-
 // ------------------------------------------------------------------ Usuarios
 @Composable
 fun UsersScreen(vm: MainViewModel, firstRun: Boolean) {
     val data by vm.store.data.collectAsStateWithLifecycle()
     var adding by remember { mutableStateOf(firstRun) }
     var name by remember { mutableStateOf("") }
-    var fromZero by remember { mutableStateOf(true) }
-    var courseId by remember { mutableStateOf("eb1") }
-    var step by remember { mutableStateOf(1) }
     var renaming by remember { mutableStateOf<Pair<String, String>?>(null) }
     var deleting by remember { mutableStateOf<String?>(null) }
     PScaffold(vm, if (firstRun) "Bienvenido a PianoPRO" else "Usuarios") {
         if (firstRun) {
-            Text("PianoPRO te guía en el estudio del piano como en un conservatorio: cursos y trimestres con su técnica, estudios y obras, como en el programa oficial, y evalúa cómo tocas conectando tu piano por USB.")
+            Text("PianoPRO te guía en el estudio del piano como en un conservatorio (Iniciación, Enseñanzas Básicas y Profesionales) o con Piano moderno, y evalúa cómo tocas conectando tu piano por USB.")
         }
         if (!firstRun) for (u in data.users) {
             val selected = u.id == data.currentUser?.id
@@ -249,7 +232,7 @@ fun UsersScreen(vm: MainViewModel, firstRun: Boolean) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(u.name, fontWeight = FontWeight.Bold)
-                        Text(com.pianopro.core.progress.ProgressCalculator(u).level().label, style = MaterialTheme.typography.bodySmall)
+                        com.pianopro.app.ui.LastActivity.get(u.id)?.let { e -> Text("Último: " + com.pianopro.app.ui.LastActivity.ownerTitle(com.pianopro.app.ui.LastActivity.owner(e.screen) ?: "") + " · " + com.pianopro.app.ui.LastActivity.whenLabel(e.time), style = MaterialTheme.typography.bodySmall) }
                         Text("${u.history.size} evaluaciones", style = MaterialTheme.typography.bodySmall)
                     }
                     if (selected) Dot(OkGreen)
@@ -261,11 +244,9 @@ fun UsersScreen(vm: MainViewModel, firstRun: Boolean) {
         if (adding) SectionCard {
             Label(if (firstRun) "Crea tu perfil" else "Nuevo usuario")
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(fromZero, { fromZero = true }); Text("Empiezo desde cero") }
-            Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(!fromZero, { fromZero = false }); Text("Ya tengo nivel: elegir curso y trimestre") }
-            if (!fromZero) LevelPicker(courseId, step) { c, s -> courseId = c; step = s }
+            Text("Después elige tu curso en Métodos de enseñanza: Iniciación si empiezas de cero, o directamente el curso de conservatorio que te corresponda.", style = MaterialTheme.typography.bodySmall)
             Button(onClick = {
-                vm.store.addUser(name, if (fromZero) null else LevelRef(courseId, step))
+                vm.store.addUser(name, null)
                 adding = false; name = ""; vm.home()
             }, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Crear") }
         } else Button(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) { Text("Añadir usuario") }
@@ -294,8 +275,6 @@ fun SettingsScreen(vm: MainViewModel) {
     val connected by vm.midi.connected.collectAsStateWithLifecycle()
     val canSend by vm.midi.canSend.collectAsStateWithLifecycle()
     val user = data.currentUser
-    var lvlCourse by remember { mutableStateOf(user?.manualLevel?.courseId ?: "eb1") }
-    var lvlStep by remember { mutableStateOf(user?.manualLevel?.step ?: 1) }
     var exportAll by remember { mutableStateOf(false) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) runCatching {
@@ -329,15 +308,6 @@ fun SettingsScreen(vm: MainViewModel) {
                 }) { Text("Probar sonido en el piano") }
             }
             Text("Conecta el puerto USB TO HOST del piano al móvil con un cable USB-B a USB-C (OTG). En el YDP-145 no hace falta configurar nada.", style = MaterialTheme.typography.bodySmall)
-        }
-        if (user != null) SectionCard {
-            Label("Nivel de ${user.name}")
-            Text("Si no empiezas desde cero, indica tu curso y trimestre: los anteriores se darán por superados.", style = MaterialTheme.typography.bodySmall)
-            LevelPicker(lvlCourse, lvlStep) { c, s -> lvlCourse = c; lvlStep = s }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.store.setManualLevel(LevelRef(lvlCourse, lvlStep)); vm.toast = "Nivel actualizado." }) { Text("Aplicar") }
-                if (user.manualLevel != null) OutlinedButton(onClick = { vm.store.setManualLevel(null); vm.toast = "Se calcula solo con tus evaluaciones." }) { Text("Quitar nivel manual") }
-            }
         }
         SectionCard {
             Label("Usuarios e historial")

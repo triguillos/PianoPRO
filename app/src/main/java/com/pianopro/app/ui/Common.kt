@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,8 +67,11 @@ fun PScaffold(
                 },
                 actions = {
                     actions()
-                    DurationButton()
-                    NoteColorButton()
+                    // Opciones de la partitura: solo en las pantallas que la muestran
+                    if (vm.current.let { it is Screen.PieceS || it is Screen.PracticeS || it is Screen.EvaluateS || it is Screen.ResultS }) {
+                        DurationButton()
+                        NoteColorButton()
+                    }
                     if (vm.stack.size > 2) IconButton(onClick = { vm.home() }) { Icon(Icons.Filled.Home, "Inicio") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Navy, titleContentColor = Color.White,
@@ -76,7 +84,16 @@ fun PScaffold(
         Column(Modifier.fillMaxSize().padding(pad)) {
             if (UiPrefs.metroTop) VisualMetroBar()
             val m = Modifier.fillMaxWidth().weight(1f)
-            Column(
+            // Las pantallas de menús y textos no se estiran más de ~900 dp (en la tablet en horizontal quedan centradas
+            // y se leen mejor); las de partitura usan todo el ancho.
+            val wide = vm.current.let { it is Screen.PieceS || it is Screen.PracticeS || it is Screen.EvaluateS || it is Screen.ResultS }
+            if (scroll && !wide) Box(m.verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+                Column(
+                    modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = content,
+                )
+            } else Column(
                 modifier = (if (scroll) m.verticalScroll(rememberScrollState()) else m).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = content,
@@ -126,3 +143,64 @@ fun RowSpaced(content: @Composable () -> Unit) {
 
 @Composable fun VSpace(h: Int) = Spacer(Modifier.height(h.dp))
 @Composable fun HSpace(w: Int) = Spacer(Modifier.width(w.dp))
+
+/** Ancho máximo de las pantallas de menús (tablet en horizontal). */
+val MaxContentWidth = 920.dp
+
+/** Título de un grupo de la pantalla principal o de un menú. */
+@Composable
+fun GroupTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy, modifier = Modifier.padding(top = 6.dp))
+}
+
+/** Una baldosa de menú: icono (emoji), título y una línea de explicación. Todas las de una fila miden lo mismo. */
+class Tile(val icon: String, val title: String, val subtitle: String, val highlight: Boolean = false, val onClick: () -> Unit)
+
+/** Rejilla de baldosas: 2 columnas en el móvil en vertical, 3 en el móvil en horizontal o tablet, 4 en pantallas anchas. */
+@Composable
+fun TileGrid(tiles: List<Tile>, minColumns: Int = 2) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val maxCols = when { maxWidth >= 760.dp -> 4; maxWidth >= 520.dp -> 3; else -> minColumns }.coerceAtMost(maxOf(minColumns, tiles.size))
+        // Filas completas siempre que se pueda (6 baldosas: 3 + 3 mejor que 4 + 2)
+        val cols = (maxCols downTo minColumns).firstOrNull { tiles.size % it == 0 } ?: maxCols
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (row in tiles.chunked(cols)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (t in row) TileCard(t, Modifier.weight(1f).fillMaxHeight())
+                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TileCard(t: Tile, modifier: Modifier) {
+    Card(onClick = t.onClick, modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = if (t.highlight) MaterialTheme.colorScheme.secondaryContainer else Color.White),
+        elevation = CardDefaults.cardElevation(1.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                Text(t.icon, fontSize = 20.sp)
+            }
+            Text(t.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Navy, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(t.subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270), maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Tarjeta «Retomar»: la última actividad del usuario en los métodos de enseñanza, para volver a ella de un toque. */
+@Composable
+fun ResumeCard(vm: MainViewModel) {
+    LastActivity.version   // se redibuja al guardar una actividad nueva
+    val uid = vm.store.currentUser?.id
+    val last = LastActivity.get(uid) ?: return
+    val (where, what) = LastActivity.describe(last.screen) { id -> vm.piece(id)?.title }
+    SectionCard(onClick = { vm.resume(last.screen) }, container = Navy) {
+        Label("Retomar · " + LastActivity.whenLabel(last.time), Gold)
+        Text(where, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+        if (what.isNotBlank()) Text(what, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFDCE3EE), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(androidx.compose.material.icons.Icons.Filled.PlayArrow, null, tint = Gold)
+            Text("Continuar donde lo dejaste", color = Gold, fontWeight = FontWeight.Bold)
+        }
+    }
+}

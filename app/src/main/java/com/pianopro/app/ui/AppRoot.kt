@@ -24,8 +24,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.pianopro.app.ui.screens.CourseScreen
-import com.pianopro.app.ui.screens.CoursesScreen
 import com.pianopro.app.ui.screens.EvaluateScreen
 import com.pianopro.app.ui.screens.FunScreen
 import com.pianopro.app.ui.screens.HistoryScreen
@@ -88,8 +86,6 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     when (val s = vm.current) {
         Screen.Home -> HomeScreen(vm)
         Screen.Users -> UsersScreen(vm, firstRun = data.users.isEmpty())
-        Screen.Courses -> CoursesScreen(vm)
-        is Screen.CourseDetail -> CourseScreen(vm, s.courseId)
         is Screen.StepS -> StepScreen(vm, s.stepId)
         is Screen.ItemS -> ItemScreen(vm, s.itemId)
         is Screen.PieceS -> {
@@ -114,6 +110,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         Screen.Orchestra -> com.pianopro.app.ui.screens.OrchestraScreen(vm)
         Screen.Accompanist -> com.pianopro.app.ui.screens.AccompanistScreen(vm)
         Screen.Methods -> com.pianopro.app.ui.screens.MethodsScreen(vm)
+        Screen.Conservatory -> com.pianopro.app.ui.screens.ConservatoryScreen(vm)
         Screen.Help -> com.pianopro.app.ui.screens.HelpScreen(vm)
         Screen.Friends -> com.pianopro.app.ui.screens.FriendsScreen(vm)
         is Screen.MethodDetail -> com.pianopro.app.ui.screens.MethodScreen(vm, s.methodId)

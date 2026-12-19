@@ -262,6 +262,7 @@ fun PlaylistScreen(vm: MainViewModel) {
         }
         val vLabel by vm.player.virtuosoLabel.collectAsStateWithLifecycle()
         VirtuosoSwitch(st.running, vLabel)
+        VolumeSlider(vm)
 
         if (st.running) {
             SectionCard(container = Color(0xFFFFF5DC)) {
@@ -280,6 +281,10 @@ fun PlaylistScreen(vm: MainViewModel) {
                     OutlinedButton(onClick = { vm.playlist.next() }, enabled = st.index + 1 < st.total || st.restLeft != null || FunPrefs.loop,
                         modifier = Modifier.weight(1f)) { Text("Siguiente") }
                 }
+                if (st.restLeft == null) OutlinedButton(onClick = { vm.playlist.restart() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("↻ Reiniciar canción (otra interpretación)")
+                }
+                if (st.restLeft == null && vLabel != null) Text("Interpretación: $vLabel", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             }
         } else if (pl != null) {
             Button(onClick = { vm.playPlaylist(ids.mapNotNull { id -> byId[id]?.let { PlaylistSong(id, it.title) { vm.loadOriginal("fun-$id") } } }, pl.rest) },

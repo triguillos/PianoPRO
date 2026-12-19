@@ -24,12 +24,12 @@ import com.pianopro.app.ui.SectionCard
 private class HelpTopic(val title: String, val what: String, val how: String)
 
 private val HELP = listOf(
-    HelpTopic("Usuarios y nivel",
-        "Varios alumnos en el mismo aparato, cada uno con su progreso, su nivel aproximado y su historial.",
-        "Inicio > icono de persona. Para empezar en un curso concreto: Piano y ajustes > Nivel. El historial se exporta e importa (JSON) en Piano y ajustes > Usuarios e historial."),
-    HelpTopic("Programa del conservatorio",
-        "Cursos de Enseñanzas Básicas y Profesionales divididos en trimestres, con técnica (escalas, arpegios, acordes), estudios y obras reales de dominio público. Cada curso tiene su barra de progreso y una prueba final.",
-        "Inicio > Programa. Entra en un curso, un trimestre y una pieza. En los huecos de repertorio eliges entre varias obras."),
+    HelpTopic("Usuarios",
+        "Varios alumnos en el mismo aparato, cada uno con su progreso, su última actividad y su historial.",
+        "Inicio > icono de persona. El historial se exporta e importa (JSON) en Piano y ajustes > Usuarios e historial."),
+    HelpTopic("Métodos de enseñanza y Conservatorio",
+        "Todos los cursos en un sitio: Iniciación (desde cero), Piano moderno y Conservatorio, con los 10 cursos oficiales (1.º a 4.º de Enseñanzas Básicas y 1.º a 6.º de Profesionales). Cada curso tiene unidades con su clase, técnica, lectura, oído y obras por escalones de tempo, la sesión de cada día y un examen por trimestre. Además, métodos complementarios más cortos (Piano clásico, Bartók).",
+        "Inicio > Métodos de enseñanza. En Conservatorio eliges el curso. El primer programa por trimestres sigue en Conservatorio > Archivo si lo llegaste a usar."),
     HelpTopic("Escuchar una pieza",
         "La app toca la partitura por el altavoz o por tu piano conectado, con un cursor que la sigue. Velocidad, manos separadas y volumen ajustables.",
         "En la ficha de cualquier pieza, apartado Escuchar. «Mi piano» o «Altavoz» elige por dónde suena. Con «Pianista virtuoso» en Normal la toca como un pianista, con matices y algo de imprecisión humana, distinta cada vez (también en la playlist). En PRO además entiende la forma, la armonía y el estilo, y puedes elegir pianista, estilo y expresión."),
@@ -53,7 +53,7 @@ private val HELP = listOf(
         "Tarjeta Metrónomo > Metrónomo visual. Ahí eliges posición, ancho, longitud, colores y subdivisión."),
     HelpTopic("Leer la partitura",
         "Cursor que sigue lo que suena, digitación automática (puedes corregir dedos tocando una nota), compases por línea, colores por nota (Do a Si), notas proporcionales a su duración, líneas de subdivisión que cruzan las dos manos y armadura nota a nota.",
-        "Botones encima de la partitura: Cursor, Digitación, botón de colores (puntitos) y botón «Duración» (proporcionales, subdivisión y armadura nota a nota)."),
+        "Botones encima de la partitura: Cursor, Nº de compás (ocultar los números de compás), Digitación, botón de colores (puntitos) y botón «Duración» (proporcionales, subdivisión y armadura nota a nota)."),
     HelpTopic("Profesor (análisis de la obra)",
         "Analiza la obra como un profesor: dificultad y técnica que pide (velocidad, saltos, acordes, pasos del pulgar, independencia de manos); contexto del compositor y del tipo de pieza, carácter y plan de matices; tonalidad, escala y modulaciones; acordes compás a compás con su grado (I, IV, V7…) y las cadencias; frases y forma (qué se repite: A A B A); ritmo, textura y lectura; escalas, arpegios y acordes que aparecen, con su ejercicio técnico; puntos clave y críticos con su consejo; dónde fallas más en tus ensayos; y un plan de estudio con el orden de las secciones (de la más difícil a la más fácil) y los tempos de partida y objetivo.",
         "Botón 🎓 «Profesor» arriba, en la ficha de cualquier pieza (Formación o Diversión) y en el modo ensayo. «▶ Practicar» abre esos compases en el ensayo libre (o el ejercicio técnico). Los fallos se recogen solos cada vez que ensayas."),
@@ -73,11 +73,11 @@ private val HELP = listOf(
         "Buscador que mira a la vez en varias webs de partituras (Mutopia, MuseScore, NinSheetMusic, IMSLP...) y lo junta en una lista. Lo que descargas entra solo en tu biblioteca.",
         "Modo diversión > «Navegar por webs de partituras»."),
     HelpTopic("Playlist",
-        "Toca seguidas las canciones que elijas, tal cual vienen en el MIDI (sin arreglos), con un descanso entre ellas. Reproducción aleatoria y continua (al acabar vuelve a empezar).",
-        "Modo diversión > «Añadir a playlist» en cada canción, y luego el botón Playlist. Los interruptores Aleatoria y Continua están arriba."),
-    HelpTopic("Métodos de enseñanza",
-        "Métodos completos (canciones fáciles, primeros pasos clásicos, Bartók...) con lecciones en orden y barra de progreso.",
-        "Inicio > Métodos de enseñanza."),
+        "Toca seguidas las canciones que elijas, tal cual vienen en el MIDI (sin arreglos), con un descanso entre ellas. Reproducción aleatoria y continua (al acabar vuelve a empezar), volumen y «Reiniciar canción», que la vuelve a tocar con otra interpretación (otro estilo, pianista y matices si el Pianista virtuoso PRO está en Automático).",
+        "Inicio > Playlists, o Modo diversión > Playlists. Añade canciones con «Añadir a playlist». Los interruptores Aleatoria y Continua y el volumen están arriba; Pausa, Siguiente y Reiniciar, en la tarjeta de lo que suena."),
+    HelpTopic("Retomar",
+        "La app recuerda la última unidad, ejercicio u obra en la que estuviste en cualquier curso, para volver a ella de un toque (con «Atrás» llevándote a su unidad y a su curso).",
+        "Tarjeta «Retomar» arriba en Inicio y en Métodos de enseñanza."),
     HelpTopic("Modo orquesta",
         "Tu piano suena como otro instrumento: 145 sonidos con buscador (cuerdas, vientos, sintes, retro...). Puede silenciar el sonido propio del piano.",
         "Inicio > Modo orquesta. Si se corta el sonido, «Reiniciar sonido»."),
@@ -97,6 +97,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.14.0" to "Nueva organización de la app. Inicio: tarjeta «Retomar» con lo último que hiciste (vuelve directamente a esa unidad, ejercicio u obra), acceso a Métodos de enseñanza, tus cursos empezados con su sesión de hoy, y el resto agrupado en «Tocar por gusto» y «Tu progreso». Métodos de enseñanza reúne Iniciación, Piano moderno y Conservatorio, y dentro de Conservatorio están los 10 cursos (4 de Enseñanzas Básicas y 6 de Profesionales). El primer programa de 1.º y 2.º por trimestres queda en Conservatorio > Archivo (tus notas se conservan y cuentan en los cursos nuevos). En la ficha de cada obra, Escuchar, Ensayar y Evaluar están ahora arriba, encima de la partitura, y el metrónomo ocupa una sola línea. En la tablet en horizontal los menús se ven centrados y en varias columnas. Playlist: control de volumen y botón «Reiniciar canción», que vuelve a tocarla con otra interpretación distinta de la anterior. Partitura: nuevo botón «Nº de compás» (junto a «Cursor», encima de la partitura) para ocultar o mostrar los números de compás.",
     "0.13.79" to "Ejercicios y obras de las lecciones: siempre tienes el botón «Al siguiente» (al terminar, aunque no la hayas superado, y también en la pieza y en el ensayo). Lleva a la siguiente pieza o ejercicio de la lección; si era el último, a la lección siguiente, y si no hay más, de vuelta a la lección. «Atrás» desde lo siguiente te devuelve a la lección, no a la pantalla principal. Piano conectado: tus notas ya no se pierden cuando coinciden con las que toca la app (melodía, banda u otra mano). La app averigua sola si tu piano le devuelve las notas que le manda; si no lo hace, no descarta ninguna nota tuya, y si lo hace, solo descarta las que llegan en los pocos milisegundos de ese eco.",
     "0.13.78" to "Amigos: al enviar canciones salen en orden alfabético y con casillas para enviar varias de golpe. Modo diversión: «Seleccionar varias» para añadir muchas canciones a una playlist o enviarlas a un amigo. Compartir playlist con un amigo: le llegan todas sus canciones y la playlist. Las canciones repetidas ya no se duplican en el Modo diversión (cada una guarda una huella de su fichero).",
     "0.13.77" to "Pianista virtuoso PRO: la Expresión también puede ser «Automática» (ahora la de por defecto). La ajusta el pianista según la obra, su estilo y su carácter: más apasionada en lo lento, cantable o en tonalidad menor, más contenida en lo rápido y rítmico, y cada vez un poco distinta. Si la quieres fijar tú, desmarca «Automática» y aparece la barra de contenido a apasionado.",

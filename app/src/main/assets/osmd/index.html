@@ -41,13 +41,19 @@ function spacing(){
   if (propAct()) { r.VoiceSpacingMultiplierVexflow = 1.0; r.VoiceSpacingAddendVexflow = 2.0; }
 }
 var lastXml = null, lastZoom = 0.75;
+/** Números de compás: se pueden ocultar (Nº de compás: no). Cambiarlo vuelve a dibujar la partitura. */
+var measureNums = true;
+function setMeasureNumbers(on){
+  var v = !!on; if (v === measureNums) return; measureNums = v;
+  if (osmd) { osmd.setOptions({drawMeasureNumbers: v}); if (lastXml && window.__done) render(lastXml, lastZoom); }
+}
 function render(xml, zoom){
   try {
     document.getElementById('msg').style.display='none';
     lastXml = xml; lastZoom = zoom; window.__done = false;
     if (!osmd) osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay('score', {
       autoResize: true, backend: 'svg', drawTitle: false, drawSubtitle: false, drawComposer: false,
-      drawPartNames: false, drawCredits: false, drawMeasureNumbers: true, drawingParameters: 'compacttight', newSystemFromXML: true,
+      drawPartNames: false, drawCredits: false, drawMeasureNumbers: measureNums, drawingParameters: 'compacttight', newSystemFromXML: true,
       renderSingleHorizontalStaffline: follow === 2,
       followCursor: false, coloringEnabled: true,
       cursorsOptions: [{type: 0, color: '#1E88E5', alpha: 0.45, follow: false}] });

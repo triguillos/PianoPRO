@@ -97,6 +97,8 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
     val sentDur = remember { arrayOf<String?>(null) }
     val durSpec = "${UiPrefs.proportional},${UiPrefs.subdivision}"
     val keySpec = UiPrefs.keyByNote
+    val numSpec = UiPrefs.measureNumbers
+    val sentNum = remember { arrayOf<Boolean?>(null) }
     val sentKey = remember { arrayOf<Boolean?>(null) }
     val metroSpec = "${UiPrefs.metroVisual},${UiPrefs.metroTop},${UiPrefs.metroSize},${UiPrefs.metroLength},${UiPrefs.metroTwoColors},'${String.format("#%06X", UiPrefs.metroColor and 0xFFFFFF)}','${String.format("#%06X", UiPrefs.metroAccentColor and 0xFFFFFF)}',${UiPrefs.metroFill}"
     val sentMetro = remember { arrayOf<String?>(null) }
@@ -225,6 +227,7 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
             if (ready && sentWrong[0] != cursorWrong) { sentWrong[0] = cursorWrong; wv.evaluateJavascript("setCursorWrong($cursorWrong);", null); mirror.wrong(cursorWrong) }
             if (ready && sentHint[0] != cursorHint) { sentHint[0] = cursorHint; wv.evaluateJavascript("setCursorHint($cursorHint);", null); mirror.hint(cursorHint) }
             if (ready && sentDur[0] != durSpec) { sentDur[0] = durSpec; wv.evaluateJavascript("setDurations($durSpec);", null); mirror.js("setDurations", "setDurations($durSpec);") }
+            if (ready && sentNum[0] != numSpec) { sentNum[0] = numSpec; wv.evaluateJavascript("setMeasureNumbers($numSpec);", null); mirror.js("setMeasureNumbers", "setMeasureNumbers($numSpec);") }
             if (ready && sentKey[0] != keySpec) { sentKey[0] = keySpec; wv.evaluateJavascript("setKeyNotes($keySpec);", null); mirror.js("setKeyNotes", "setKeyNotes($keySpec);") }
             if (ready && sentMetro[0] != metroSpec) { sentMetro[0] = metroSpec; mirror.js("setMetro", "setMetro($metroSpec);") }
             if (ready && sentTap[0] != editing) { sentTap[0] = editing; wv.evaluateJavascript("setTapEnabled($editing);", null) }
@@ -344,6 +347,7 @@ object UiPrefs {
         FingerOverrides.init(ctx)
         NoteColors.init(ctx)
         showCursor = prefs!!.getBoolean("cursor", true)
+        measureNumbers = prefs!!.getBoolean("numeros_compas", true)
         virtuoso = prefs!!.getBoolean("pianista_virtuoso", false)
         virtuosoPro = prefs!!.getBoolean("pianista_virtuoso_pro", false)
         proStyle = prefs!!.getString("virtuoso_estilo", "auto") ?: "auto"
@@ -466,6 +470,9 @@ object UiPrefs {
     fun metroSegments(beatWhole: Double): Int =
         if (metroLinked) Math.round(subdivision * beatWhole).toInt().coerceAtLeast(1) else metroSub
 
+    /** Números de compás en la partitura (se pueden ocultar). */
+    var measureNumbers by mutableStateOf(true); private set
+    fun toggleMeasureNumbers() { measureNumbers = !measureNumbers; prefs?.edit()?.putBoolean("numeros_compas", measureNumbers)?.apply() }
     fun toggleCursor() { showCursor = !showCursor; prefs?.edit()?.putBoolean("cursor", showCursor)?.apply() }
 
     /** Compases por línea de la partitura (0 = automático, según el ancho de la pantalla). */
@@ -493,6 +500,9 @@ object UiPrefs {
 fun CursorToggle() {
     androidx.compose.material3.FilterChip(selected = UiPrefs.showCursor, onClick = { UiPrefs.toggleCursor() },
         label = { androidx.compose.material3.Text(if (UiPrefs.showCursor) "Cursor: sí" else "Cursor: no") })
+    // Va junto al cursor en todas las barras de la partitura
+    androidx.compose.material3.FilterChip(selected = UiPrefs.measureNumbers, onClick = { UiPrefs.toggleMeasureNumbers() },
+        label = { androidx.compose.material3.Text(if (UiPrefs.measureNumbers) "Nº de compás: sí" else "Nº de compás: no") })
 }
 
 /** Botón que cambia el modo de digitación de la partitura (vale para toda la app). */

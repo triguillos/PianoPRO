@@ -13,6 +13,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -48,24 +50,44 @@ fun UnitCourseScreen(vm: MainViewModel, courseId: String) {
     val c = UnitCourses.course(courseId) ?: return
     val p = calc.unitCourseProgress(c)
     val current = calc.currentUnit(c)
-    PScaffold(vm, c.title) {
+    val short = com.pianopro.app.ui.LastActivity.shortTitle(c.title)
+    PScaffold(vm, short) {
         SectionCard(container = Navy) {
-            Label(c.subtitle, Gold)
-            Text(c.title, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+            Label(if (short != c.title) "Escuela PianoPRO" else "Curso", Gold)
+            Text(short, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+            Text(c.subtitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFDCE3EE))
             Progress(p)
-            Text("${(p * 100).toInt()} % del curso · ${c.countLabel(calc.completedUnits(c))}",
+            Text("${(p * 100).toInt()} % del curso · ${c.countLabel(calc.completedUnits(c))} · unos ${c.dailyMinutes} min al día",
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFDCE3EE))
         }
-        Text(c.description)
-        Text(c.forWhom, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         if (current != null) SectionCard(onClick = { vm.go(Screen.SessionS(c.id)) }, container = MaterialTheme.colorScheme.secondaryContainer) {
             Label("Sesión de hoy · unos ${c.dailyMinutes} minutos")
             Text("Unidad: ${current.step.title}", style = MaterialTheme.typography.titleMedium)
             Text("Clase, calentamiento, repaso y trabajo nuevo, en el orden de un profesor.", style = MaterialTheme.typography.bodySmall)
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.PlayArrow, null, tint = Navy); Text("Empezar", color = Navy, fontWeight = FontWeight.Bold) }
-        } else SectionCard { Text("¡Has terminado el curso! Sigue repasando tu repertorio o prueba el programa de conservatorio.") }
+        } else SectionCard {
+            Text("¡Has terminado el curso! Sigue repasando tu repertorio o pasa al curso siguiente.")
+            val path = com.pianopro.app.ui.LastActivity.schoolPath
+            val nextId = path.getOrNull(path.indexOf(c.id) + 1).takeIf { c.id in path }
+            nextId?.let { UnitCourses.course(it) }?.let { nc ->
+                Button(onClick = { vm.go(Screen.UnitCourseS(nc.id)) }) { Text("Curso siguiente: " + com.pianopro.app.ui.LastActivity.shortTitle(nc.title)) }
+            }
+        }
+        // La presentación del curso, plegada para que la sesión de hoy y las unidades queden arriba
+        var about by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+        SectionCard(onClick = { about = !about }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sobre este curso", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Navy, modifier = Modifier.weight(1f))
+                Text(if (about) "▴" else "▾", color = Navy)
+            }
+            if (about) {
+                Text(c.description)
+                Text(c.forWhom, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            } else Text(c.forWhom, style = MaterialTheme.typography.bodySmall, color = Color.Gray, maxLines = 2)
+        }
         for (l in c.levels) {
-            Label("Nivel ${l.number} · ${l.title} · ${l.weeks}")
+            com.pianopro.app.ui.GroupTitle("Nivel ${l.number} · ${l.title}")
+            Text(l.weeks, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             Text(l.goal, style = MaterialTheme.typography.bodySmall)
             for (u in l.units) {
                 val st = calc.stepState(u.step)

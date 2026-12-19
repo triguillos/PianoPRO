@@ -40,6 +40,7 @@ class PlaylistMode(private val player: Player) {
     private var job: Job? = null
     private var songJob: Job? = null
     @Volatile private var skipRest = false
+    @Volatile private var replay = false
     @Volatile private var paused = false
     private var gen = 0
 
@@ -79,11 +80,18 @@ class PlaylistMode(private val player: Player) {
                             _state.value = _state.value.copy(error = "No se pudo cargar «${song.title}»")
                             null
                         } ?: continue
-                        val j = player.play(this, KEY, score, output(), 1.0, HandSelection.BOTH, virtuoso())
-                        songJob = j
-                        if (paused) player.paused = true
-                        j.join()   // al terminar (o al pulsar «Siguiente») el reproductor suelta todas las notas
-                        songJob = null
+                        var vary = false
+                        while (true) {
+                            replay = false
+                            val j = player.play(this, KEY, score, output(), 1.0, HandSelection.BOTH, virtuoso(), vary)
+                            songJob = j
+                            if (paused) player.paused = true
+                            j.join()   // al terminar (o al pulsar «Siguiente») el reproductor suelta todas las notas
+                            songJob = null
+                            // «Reiniciar canción»: vuelve a empezar la misma con un sorteo nuevo de la interpretación
+                            if (!replay) break
+                            vary = true
+                        }
                         played++
                         lastId = song.id
                     }
@@ -102,6 +110,14 @@ class PlaylistMode(private val player: Player) {
     fun next() {
         val s = songJob
         if (s != null) s.cancel() else skipRest = true
+    }
+
+    /** Vuelve a empezar la canción que suena, con otra interpretación (nuevo sorteo de estilo, pianista y matices). */
+    fun restart() {
+        val s = songJob ?: return
+        replay = true
+        if (paused) { paused = false; player.paused = false; _state.value = _state.value.copy(paused = false) }
+        s.cancel()
     }
 
     /** Pausa / reanuda la playlist: congela la canción en el punto en que va (o la cuenta atrás del descanso). */

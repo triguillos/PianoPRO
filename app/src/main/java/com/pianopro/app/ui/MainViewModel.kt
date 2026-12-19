@@ -40,8 +40,6 @@ import kotlinx.coroutines.withContext
 sealed class Screen {
     object Home : Screen()
     object Users : Screen()
-    object Courses : Screen()
-    data class CourseDetail(val courseId: String) : Screen()
     data class StepS(val stepId: String) : Screen()
     data class ItemS(val itemId: String) : Screen()
     data class PieceS(val pieceId: String, val itemId: String) : Screen()
@@ -58,6 +56,8 @@ sealed class Screen {
     object Orchestra : Screen()
     object Accompanist : Screen()
     object Methods : Screen()
+    /** Conservatorio: los 10 cursos de la Escuela (Enseñanzas Básicas y Profesionales). */
+    object Conservatory : Screen()
     object Help : Screen()
     object Friends : Screen()
     data class MethodDetail(val methodId: String) : Screen()
@@ -91,7 +91,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------- navegación
     val stack = mutableStateListOf<Screen>(Screen.Home)
     val current: Screen get() = stack.last()
-    fun go(s: Screen) { playlist.stop(); player.stop(); practice.stop(); stack += s }
+    fun go(s: Screen) { playlist.stop(); player.stop(); practice.stop(); stack += s; LastActivity.record(store.currentUser?.id, s) }
+    /** Vuelve a una actividad guardada, con la pila de pantallas de su curso detrás (para que «Atrás» lleve a la unidad y al curso). */
+    fun resume(s: Screen) {
+        playlist.stop(); player.stop(); practice.stop()
+        val path = LastActivity.path(s)
+        stack.clear(); stack.addAll(path)
+        LastActivity.record(store.currentUser?.id, s)
+    }
     fun back(): Boolean { if (stack.size <= 1) return false; playlist.stop(); player.stop(); practice.stop(); stopRecording(cancel = true); stack.removeAt(stack.lastIndex); return true }
     fun home() { playlist.stop(); player.stop(); practice.stop(); while (stack.size > 1) stack.removeAt(stack.lastIndex) }
 
@@ -172,7 +179,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- volumen y modo ensayo
     private val prefs = app.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
-    init { UiPrefs.init(app); Arrangements.init(app); com.pianopro.app.debug.DebugLog.init(app); com.pianopro.app.atril.Atril.init(app); com.pianopro.app.ui.screens.FunPrefs.init(app) }
+    init { UiPrefs.init(app); Arrangements.init(app); com.pianopro.app.debug.DebugLog.init(app); com.pianopro.app.atril.Atril.init(app); com.pianopro.app.ui.screens.FunPrefs.init(app); LastActivity.init(app) }
     /** Volumen de lo que toca la app (10-100 %), por el altavoz y por el piano. */
     var volume by mutableStateOf(prefs.getFloat("volumen", 0.6f).also { pp.player.volume = it })
         private set

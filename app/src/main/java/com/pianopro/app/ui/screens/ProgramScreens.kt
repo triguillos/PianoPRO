@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
@@ -20,11 +21,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pianopro.app.ui.Dot
@@ -49,123 +52,100 @@ fun HomeScreen(vm: MainViewModel) {
     val pianoName by vm.midi.connected.collectAsStateWithLifecycle()
     val user = data.currentUser ?: return
     val calc = vm.calculator() ?: return
-    val level = calc.level()
+    com.pianopro.app.ui.LastActivity.version
     PScaffold(vm, "PianoPRO", actions = {
         IconButton(onClick = { vm.go(Screen.Users) }) { Icon(Icons.Filled.Person, "Usuarios") }
         IconButton(onClick = { vm.go(Screen.Help) }) { Icon(Icons.Filled.Info, "Ayuda") }
-        IconButton(onClick = { vm.go(Screen.Settings) }) { Icon(Icons.Filled.Settings, "Ajustes") }
+        IconButton(onClick = { vm.go(Screen.Settings) }) { Icon(Icons.Filled.Settings, "Piano y ajustes") }
     }) {
-        Text("Hola, ${user.name}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Navy)
-        SectionCard(container = Navy) {
-            Label("Tu nivel aproximado", Gold)
-            Text(level.course.longName, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
-            Text(level.course.steps.getOrNull(level.stepNumber - 1)?.title ?: "", color = Color(0xFFDCE3EE))
-            Progress(level.courseProgress)
-            Text("${(level.courseProgress * 100).toInt()} % del curso completado" + if (user.manualLevel != null) " · nivel de partida indicado a mano" else "",
-                style = MaterialTheme.typography.bodySmall, color = Color(0xFFDCE3EE))
+        // Saludo y estado del piano (tocar el aviso lleva a los ajustes del piano)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Hola, ${user.name}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Navy, modifier = Modifier.weight(1f))
+            androidx.compose.material3.AssistChip(onClick = { vm.go(Screen.Settings) },
+                label = { Text(if (pianoName != null) "Piano conectado" else "Piano sin conectar", maxLines = 1) },
+                leadingIcon = { Dot(if (pianoName != null) OkGreen else Color.Gray) })
         }
-        val next = vm.nextRecommendation()
-        if (next != null) {
-            SectionCard(onClick = { vm.go(next.second) }, container = MaterialTheme.colorScheme.secondaryContainer) {
-                Label("Siguiente paso")
-                Text(next.first, style = MaterialTheme.typography.titleMedium)
-                Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.PlayArrow, null, tint = Navy); Text("Continuar", color = Navy, fontWeight = FontWeight.Bold) }
-            }
-        } else if (!level.course.available) {
-            SectionCard { Text("¡Has completado todo el contenido disponible! Los siguientes cursos están en preparación. Mientras tanto, disfruta del modo diversión.") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { vm.go(Screen.Courses) }, modifier = Modifier.weight(1f)) { Text("Programa") }
-            Button(onClick = { vm.go(Screen.Fun) }, modifier = Modifier.weight(1f)) { Text("Modo diversión") }
-        }
-        Button(onClick = { vm.go(Screen.Methods) }, modifier = Modifier.fillMaxWidth()) { Text("Métodos de enseñanza") }
-        OutlinedButton(onClick = { vm.go(Screen.Friends) }, modifier = Modifier.fillMaxWidth()) { Text("Amigos · compartir y tocar a distancia") }
-        // Cursos por unidades (Piano moderno): progreso y sesión de hoy
-        for (c in com.pianopro.core.curriculum.UnitCourses.all) {
-            val p = calc.unitCourseProgress(c)
-            val started = calc.unitCourseStarted(c)
-            SectionCard(onClick = { vm.go(Screen.UnitCourseS(c.id)) }, container = if (started) MaterialTheme.colorScheme.secondaryContainer else Color.White) {
-                Label(if (started) "Tu curso" else "Curso nuevo")
-                Text(c.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
-                Text(c.subtitle, style = MaterialTheme.typography.bodySmall)
-                if (started) {
-                    Progress(p)
-                    Text("${(p * 100).toInt()} % · ${c.countLabel(calc.completedUnits(c))}", style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = { vm.go(Screen.SessionS(c.id)) }) { Text("Sesión de hoy (${c.dailyMinutes} min)") }
-                }
-            }
-        }
-        // Métodos empezados: su barra de progreso y un acceso directo
-        for (m in MethodsData.methods.filter { calc.methodStarted(it) }) {
-            val p = calc.methodProgress(m)
-            SectionCard(onClick = { vm.go(Screen.MethodDetail(m.id)) }) {
-                Label("Método de enseñanza")
-                Text(m.title, style = MaterialTheme.typography.titleMedium)
-                Progress(p)
-                Text("${(p * 100).toInt()} % completado · ${calc.completedLessons(m)} de ${m.lessons.size} lecciones", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { vm.go(Screen.Review) }, modifier = Modifier.weight(1f)) { Text("Repasar lo superado") }
-            OutlinedButton(onClick = { vm.go(Screen.History) }, modifier = Modifier.weight(1f)) { Text("Historial") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { vm.go(Screen.Orchestra) }, modifier = Modifier.weight(1f)) { Text("Modo orquesta") }
-            OutlinedButton(onClick = { vm.go(Screen.Accompanist) }, modifier = Modifier.weight(1f)) { Text("Acompañador") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { vm.go(Screen.Settings) }, modifier = Modifier.weight(1f)) { Text("Piano y ajustes") }
-            OutlinedButton(onClick = { vm.go(Screen.Help) }, modifier = Modifier.weight(1f)) { Text("Ayuda") }
-        }
-        AtrilCard()
-        SectionCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Dot(if (pianoName != null) OkGreen else Color.Gray)
-                Text(if (pianoName != null) "Piano conectado: $pianoName" else "Piano no conectado. Conéctalo por USB (cable OTG) para evaluar tus interpretaciones.",
-                    style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-    }
-}
+        if (pianoName == null) Text("Conecta el piano por USB (cable OTG) para que la app evalúe cómo tocas.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
 
-@Composable
-fun CoursesScreen(vm: MainViewModel) {
-    vm.store.data.collectAsStateWithLifecycle().value
-    val calc = vm.calculator() ?: return
-    PScaffold(vm, "Programa de estudios") {
-        for (stage in listOf(Course.ETAPA_BASICAS, Course.ETAPA_PROFESIONALES)) {
-            Label(stage)
-            for (c in CurriculumData.courses.filter { it.stage == stage }) {
-                SectionCard(onClick = { vm.go(Screen.CourseDetail(c.id)) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${c.number}.º curso", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        if (!c.available) { Icon(Icons.Filled.Lock, null, tint = Color.Gray); Text(" Próximamente", color = Color.Gray) }
+        // 1. Retomar lo último que hiciste en un curso
+        val last = com.pianopro.app.ui.LastActivity.get(user.id)
+        if (last != null) com.pianopro.app.ui.ResumeCard(vm)
+
+        // 2. Métodos de enseñanza y tus cursos empezados
+        SectionCard(onClick = { vm.go(Screen.Methods) }, container = if (last == null) Navy else Color.White) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("🎓", fontSize = 28.sp)
+                Column(Modifier.weight(1f)) {
+                    Text("Métodos de enseñanza", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = if (last == null) Color.White else Navy)
+                    Text("Iniciación · Piano moderno · Conservatorio (10 cursos)", style = MaterialTheme.typography.bodyMedium,
+                        color = if (last == null) Color(0xFFDCE3EE) else Color(0xFF5A6270))
+                }
+                Text("›", style = MaterialTheme.typography.headlineMedium, color = if (last == null) Gold else Navy)
+            }
+            if (last == null) Text("Empieza aquí: elige tu curso y la app te prepara la sesión de cada día.", color = Gold, fontWeight = FontWeight.Bold)
+        }
+        val lastOwner = last?.let { com.pianopro.app.ui.LastActivity.owner(it.screen) }
+        val started = com.pianopro.core.curriculum.UnitCourses.all.filter { calc.unitCourseStarted(it) || it.id == lastOwner }
+            .sortedByDescending { it.id == lastOwner }
+        val startedMethods = MethodsData.methods.filter { calc.methodStarted(it) }
+        if (started.isNotEmpty() || startedMethods.isNotEmpty()) {
+            com.pianopro.app.ui.GroupTitle("Tus cursos")
+            CardGrid(started.size + startedMethods.size, minWidth = 300.dp) { i, mod ->
+                if (i < started.size) {
+                    val c = started[i]
+                    val p = calc.unitCourseProgress(c)
+                    androidx.compose.material3.Card(onClick = { vm.go(Screen.UnitCourseS(c.id)) }, modifier = mod,
+                        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = androidx.compose.material3.CardDefaults.cardElevation(1.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(com.pianopro.app.ui.LastActivity.shortTitle(c.title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
+                            Progress(p)
+                            Text("${(p * 100).toInt()} % · ${c.countLabel(calc.completedUnits(c))}", style = MaterialTheme.typography.bodySmall)
+                            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                            if (calc.currentUnit(c) != null) Button(onClick = { vm.go(Screen.SessionS(c.id)) }, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Filled.PlayArrow, null); Text(" Sesión de hoy · ${c.dailyMinutes} min")
+                            } else Text("¡Curso terminado!", color = OkGreen, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    if (c.available) Progress(calc.courseProgress(c))
+                } else {
+                    val m = startedMethods[i - started.size]
+                    val p = calc.methodProgress(m)
+                    androidx.compose.material3.Card(onClick = { vm.go(Screen.MethodDetail(m.id)) }, modifier = mod,
+                        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = androidx.compose.material3.CardDefaults.cardElevation(1.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(m.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
+                            Progress(p)
+                            Text("${(p * 100).toInt()} % · ${calc.completedLessons(m)} de ${m.lessons.size} lecciones", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
         }
-    }
-}
 
-@Composable
-fun CourseScreen(vm: MainViewModel, courseId: String) {
-    vm.store.data.collectAsStateWithLifecycle().value
-    val calc = vm.calculator() ?: return
-    val course = CurriculumData.course(courseId)
-    PScaffold(vm, course.longName) {
-        if (!course.available) SectionCard { Text("Este curso está en preparación. El repertorio se irá añadiendo.") }
-        for (s in course.steps) {
-            val st = calc.stepState(s)
-            SectionCard(onClick = if (course.available) ({ vm.go(Screen.StepS(s.id)) }) else null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    if (st.done) Icon(Icons.Filled.CheckCircle, "Completado", tint = OkGreen)
-                }
-                Text(s.description, style = MaterialTheme.typography.bodySmall)
-                if (course.available) Progress(st.progress)
-            }
-        }
+        // 3. Tocar por gusto
+        val uid = user.id
+        val nLists = FunPrefs.playlists(uid).size
+        com.pianopro.app.ui.GroupTitle("Tocar por gusto")
+        com.pianopro.app.ui.TileGrid(listOf(
+            com.pianopro.app.ui.Tile("🎉", "Modo diversión", "Tus canciones: importa, toca y evalúa") { vm.go(Screen.Fun) },
+            com.pianopro.app.ui.Tile("🔎", "Partituras libres", "Busca y descarga obras gratis") { vm.go(Screen.FreeScores) },
+            com.pianopro.app.ui.Tile("🎶", "Playlists", if (nLists == 0) "Escucha tus canciones seguidas" else "$nLists playlist${if (nLists == 1) "" else "s"}") { vm.go(Screen.Playlist) },
+            com.pianopro.app.ui.Tile("🎻", "Modo orquesta", "Toca con acompañamiento de orquesta") { vm.go(Screen.Orchestra) },
+            com.pianopro.app.ui.Tile("🥁", "Acompañador", "Una banda que te sigue al improvisar") { vm.go(Screen.Accompanist) },
+            com.pianopro.app.ui.Tile("👥", "Amigos", "Comparte canciones y toca a distancia") { vm.go(Screen.Friends) },
+        ))
+
+        // 4. Tu progreso
+        com.pianopro.app.ui.GroupTitle("Tu progreso")
+        com.pianopro.app.ui.TileGrid(listOf(
+            com.pianopro.app.ui.Tile("⭐", "Repasar lo superado", "Vuelve a tocar tus obras aprobadas") { vm.go(Screen.Review) },
+            com.pianopro.app.ui.Tile("📈", "Historial", "${user.history.size} evaluaciones") { vm.go(Screen.History) },
+        ))
+
+        // 5. Otras pantallas
+        com.pianopro.app.ui.GroupTitle("Pantallas")
+        AtrilCard()
     }
 }
 
@@ -277,8 +257,9 @@ fun ReviewScreen(vm: MainViewModel) {
             SectionCard { Text("Todavía no has superado ninguna pieza. Cuando la superes (un 7 o más, todas las notas bien y cada criterio con al menos un 7), aparecerá aquí.") }
             return@PScaffold
         }
-        val sections = CurriculumData.courses.flatMap { c -> c.steps.map { "${c.shortName} · ${it.title}" to it } } +
-            MethodsData.methods.flatMap { m -> m.lessons.map { "${m.title} · ${it.title}" to it } }
+        val sections = com.pianopro.core.curriculum.UnitCourses.all.flatMap { c -> c.units.map { "${com.pianopro.app.ui.LastActivity.shortTitle(c.title)} · ${it.step.title}" to it.step } } +
+            MethodsData.methods.flatMap { m -> m.lessons.map { "${m.title} · ${it.title}" to it } } +
+            CurriculumData.courses.flatMap { c -> c.steps.map { "Otras obras superadas" to it } }
         val shown = mutableSetOf<String>()
         for ((label, step) in sections) {
             val entries = step.items.flatMap { item -> item.options.filter { it.id in passedIds }.map { item to it } }.distinctBy { it.second.id }

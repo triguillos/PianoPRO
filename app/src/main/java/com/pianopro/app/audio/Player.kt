@@ -42,7 +42,8 @@ class Player(private val synth: Synth, private val midi: MidiController) {
      * [virtuoso] = «Pianista virtuoso»: en vez de la lectura exacta del MIDI, una interpretación humana
      * (fraseo, rubato, matices, pedal e imprecisiones) que se sortea de nuevo cada vez.
      */
-    fun play(scope: CoroutineScope, key: String, score: Score, out: Output, speed: Double, hands: HandSelection = HandSelection.BOTH, virtuoso: Boolean = false): Job {
+    fun play(scope: CoroutineScope, key: String, score: Score, out: Output, speed: Double, hands: HandSelection = HandSelection.BOTH, virtuoso: Boolean = false, vary: Boolean = false): Job {
+        val previousLabel = virtuosoLabel.value
         stop()
         paused = false
         output = out
@@ -54,9 +55,20 @@ class Player(private val synth: Synth, private val midi: MidiController) {
             val beatTimes: List<Pair<Double, Double>>
             if (virtuoso) {
                 // Normal = el pianista de siempre; PRO = entiende la forma, la armonía y el estilo (ver VirtuosoPro)
-                val pro = com.pianopro.app.ui.UiPrefs.proConfig()
+                var pro = com.pianopro.app.ui.UiPrefs.proConfig()
+                // «Reiniciar» en la playlist: otro sorteo, y que no suene como la vez anterior. Si el estilo o el pianista
+                // están en Automático (que siempre deducen lo mismo de la obra), se sortean entre los demás.
+                if (vary && pro != null) {
+                    val prevStyle = previousLabel?.let { l -> com.pianopro.core.perform.ProStyle.entries.firstOrNull { it != com.pianopro.core.perform.ProStyle.AUTO && l.startsWith(it.label) } }
+                    val prevPianist = previousLabel?.substringAfter(" · ", "")
+                    if (pro.style == com.pianopro.core.perform.ProStyle.AUTO)
+                        pro = pro.copy(style = com.pianopro.core.perform.ProStyle.entries.filter { it != com.pianopro.core.perform.ProStyle.AUTO && it != prevStyle }.random())
+                    if (pro.autoPianist)
+                        pro = pro.copy(autoPianist = false, pianist = com.pianopro.core.perform.Pianists.all.filter { it.name != prevPianist }.random())
+                    mood = Mood(kotlin.random.Random.nextDouble(-1.0, 1.0), kotlin.random.Random.nextDouble(-1.0, 1.0))
+                }
                 val plan = if (pro != null) {
-                    if (key == PlaylistMode.KEY) mood = mood.next() else mood = Mood()
+                    if (vary) Unit else if (key == PlaylistMode.KEY) mood = mood.next() else mood = Mood()
                     VirtuosoPro.perform(s, speed, pedalOnInstrument = out == Output.PIANO, config = pro.copy(mood = mood))
                 } else Virtuoso.perform(s, speed, pedalOnInstrument = out == Output.PIANO)
                 virtuosoLabel.value = plan.label

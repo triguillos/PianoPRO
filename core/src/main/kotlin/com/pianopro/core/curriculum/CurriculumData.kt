@@ -284,12 +284,11 @@ object CurriculumData {
         )),
     ))
 
-    private fun placeholder(stage: String, n: Int, prefix: String) = Course("$prefix$n", stage, n, false,
-        listOf("1.er trimestre", "2.º trimestre", "3.er trimestre").mapIndexed { i, t -> Step("$prefix$n", i + 1, t, "Contenido en preparación.", emptyList()) })
-
-    val courses: List<Course> = listOf(curso1, curso2,
-        placeholder(Course.ETAPA_BASICAS, 3, "eb"), placeholder(Course.ETAPA_BASICAS, 4, "eb")) +
-        (1..6).map { placeholder(Course.ETAPA_PROFESIONALES, it, "ep") }
+    /**
+     * Primer programa (1.º y 2.º por trimestres). Ya no se muestra: lo sustituyen los 10 cursos de la Escuela
+     * (Conservatorio). Se conserva solo para que el historial guardado siga encontrando sus elementos y piezas.
+     */
+    val courses: List<Course> = listOf(curso1, curso2)
 
     /** Trimestres del programa y lecciones de los métodos de enseñanza (para buscar elementos y piezas por id). */
     val allSteps: List<Step> get() = courses.flatMap { it.steps } + MethodsData.allLessons + UnitCourses.allSteps

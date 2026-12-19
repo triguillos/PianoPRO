@@ -51,6 +51,12 @@ class MidiController(private val ctx: Context) {
     private var outputPort: MidiOutputPort? = null
     private val listeners = CopyOnWriteArrayList<(MidiIn) -> Unit>()
 
+    // Debe declararse ANTES del init: al arrancar con el piano ya enchufado, init → connect → disconnect usa «echo»
+    // (en la 0.13.79/0.14.0 estaba debajo y la app se cerraba al abrirla con el piano conectado).
+    /** Reconoce el eco de las notas que la app manda al piano sin perder las del alumno que coinciden con ellas. */
+    private val echo = com.pianopro.core.midi.EchoFilter()
+    private var echoMode = echo.mode
+
     private val callback = object : MidiManager.DeviceCallback() {
         override fun onDeviceAdded(info: MidiDeviceInfo) { refresh(); if (device == null) connect(info) }
         override fun onDeviceRemoved(info: MidiDeviceInfo) {
@@ -60,12 +66,15 @@ class MidiController(private val ctx: Context) {
     }
 
     init {
-        manager?.let {
-            @Suppress("DEPRECATION")
-            it.registerDeviceCallback(callback, handler)
-            refresh()
-            _devices.value.firstOrNull()?.let { d -> connect(d.info) }
-        }
+        // Un fallo al conectar el piano no debe impedir que la app arranque
+        runCatching {
+            manager?.let {
+                @Suppress("DEPRECATION")
+                it.registerDeviceCallback(callback, handler)
+                refresh()
+                _devices.value.firstOrNull()?.let { d -> connect(d.info) }
+            }
+        }.onFailure { com.pianopro.app.debug.DebugLog.log("midi", "no se pudo conectar al arrancar: $it") }
     }
 
     fun addListener(l: (MidiIn) -> Unit) { listeners += l }
@@ -116,9 +125,6 @@ class MidiController(private val ctx: Context) {
 
     // ------------------------------------------------------------ envío
     fun send(bytes: ByteArray) { runCatching { inputPort?.send(bytes, 0, bytes.size) } }
-    /** Reconoce el eco de las notas que la app manda al piano sin perder las del alumno que coinciden con ellas. */
-    private val echo = com.pianopro.core.midi.EchoFilter()
-    private var echoMode = echo.mode
     fun noteOn(pitch: Int, velocity: Int) = noteOnCh(0, pitch, velocity)
     fun noteOff(pitch: Int) = send(byteArrayOf(0x80.toByte(), pitch.toByte(), 0))
     /** Nota en un canal concreto (0-15). El canal 10 de MIDI (índice 9) es el de percusión. */

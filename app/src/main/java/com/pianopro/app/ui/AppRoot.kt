@@ -63,6 +63,8 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             confirmButton = { TextButton(onClick = { clip.setText(AnnotatedString(txt.take(6000))); java.io.File(ctx.filesDir, "crash.txt").delete(); crash = null; vm.toast = "Informe copiado" }) { Text("Copiar y cerrar") } },
             dismissButton = { TextButton(onClick = { java.io.File(ctx.filesDir, "crash.txt").delete(); crash = null }) { Text("Cerrar") } })
     }
+    // Modo seguro: mientras se ve el informe de un cierre no se dibuja nada más, por si lo que falló fue la propia pantalla
+    if (crash != null) return
     com.pianopro.app.update.UpdateDialog()
     // Invitaciones de amigos a tocar (solo si ya se ha entrado en Amigos alguna vez)
     if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) com.pianopro.app.ui.screens.LiveInviteDialog(vm)

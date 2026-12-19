@@ -460,10 +460,8 @@ fun ResultScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             OutlinedButton(onClick = { vm.back(); vm.go(Screen.EvaluateS(pieceId, itemId)) }, modifier = Modifier.weight(1f)) { Text("Repetir") }
             OutlinedButton(onClick = { vm.back() }, modifier = Modifier.weight(1f)) { Text("Volver") }
         }
-        if (r.superado && itemId != MainViewModel.FUN_ITEM) {
-            val next = vm.nextRecommendation(itemId)
-            if (next != null) Button(onClick = { vm.home(); vm.go(next.second) }, modifier = Modifier.fillMaxWidth()) { Text("Siguiente: ${next.first}") }
-        }
+        // «Al siguiente» siempre (superada o no), dejando la lección detrás para que «Atrás» vuelva a ella
+        com.pianopro.app.ui.NextStepButton(vm, pieceId, itemId)
         Text("La nota es orientativa: el sistema escucha lo que llega por MIDI, pero no ve tu postura ni el carácter de la obra.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
     }
 }
@@ -950,6 +948,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 Text("Ensayar solo el compás ${worst.key}")
             }
             if (!pr.running) com.pianopro.app.ui.RecommendedExercises(piece, score, target) { spec -> pr.stop(); vm.go(Screen.PieceS(com.pianopro.app.ui.TeacherLink.openExercise(spec), MainViewModel.FUN_ITEM)) }
+            if (!pr.running) com.pianopro.app.ui.NextStepButton(vm, piece.id, itemId, primary = false)
             // Seguimiento: la partitura marca cuándo tocar cada nota (las notas van hacia una línea fija o el cursor avanza)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {

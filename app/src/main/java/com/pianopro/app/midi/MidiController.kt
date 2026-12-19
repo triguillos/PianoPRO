@@ -110,22 +110,24 @@ class MidiController(private val ctx: Context) {
         runCatching { inputPort?.close() }
         runCatching { device?.close() }
         outputPort = null; inputPort = null; device = null
+        echo.reset(); echoMode = echo.mode
         _connected.value = null; _canSend.value = false
     }
 
     // ------------------------------------------------------------ envío
     fun send(bytes: ByteArray) { runCatching { inputPort?.send(bytes, 0, bytes.size) } }
-    /** Momento en que la app mandó cada nota al piano, para no confundirla con algo tocado por el alumno si el piano la devuelve. */
-    /** Última nota que la app ha mandado al piano en cada tecla: cuándo y con qué fuerza (para reconocer su eco). */
-    private val sentAt = java.util.concurrent.ConcurrentHashMap<Int, Pair<Long, Int>>()
-    fun noteOn(pitch: Int, velocity: Int) {
-        val v = velocity.coerceIn(1, 127)
-        sentAt[pitch] = System.nanoTime() to v
-        send(byteArrayOf(0x90.toByte(), pitch.toByte(), v.toByte()))
-    }
+    /** Reconoce el eco de las notas que la app manda al piano sin perder las del alumno que coinciden con ellas. */
+    private val echo = com.pianopro.core.midi.EchoFilter()
+    private var echoMode = echo.mode
+    fun noteOn(pitch: Int, velocity: Int) = noteOnCh(0, pitch, velocity)
     fun noteOff(pitch: Int) = send(byteArrayOf(0x80.toByte(), pitch.toByte(), 0))
     /** Nota en un canal concreto (0-15). El canal 10 de MIDI (índice 9) es el de percusión. */
-    fun noteOnCh(ch: Int, pitch: Int, velocity: Int) = send(byteArrayOf((0x90 or (ch and 15)).toByte(), pitch.toByte(), velocity.coerceIn(1, 127).toByte()))
+    fun noteOnCh(ch: Int, pitch: Int, velocity: Int) {
+        val v = velocity.coerceIn(1, 127)
+        // Solo se aprende con el canal 1 (el de las teclas): el clic de percusión puede no volver aunque las notas sí.
+        if ((ch and 15) == 0) echo.onSent(0, pitch, v, System.nanoTime())
+        send(byteArrayOf((0x90 or (ch and 15)).toByte(), pitch.toByte(), v.toByte()))
+    }
     fun noteOffCh(ch: Int, pitch: Int) = send(byteArrayOf((0x80 or (ch and 15)).toByte(), pitch.toByte(), 0))
     fun allNotesOff() {
         send(byteArrayOf(0xB0.toByte(), 64, 0))      // suelta el pedal
@@ -151,11 +153,15 @@ class MidiController(private val ctx: Context) {
 
     private fun dispatch(status: Int, d1: Int, d2: Int, ts: Long) {
         if ((status and 0xF0) == 0x90 && d2 > 0) {
-            // Eco de una nota que acaba de mandar la app: misma tecla, enseguida y con la misma fuerza exacta.
-            // Si el alumno toca a la vez la misma tecla que la banda, su nota llega con otra fuerza y sí cuenta.
-            val sent = sentAt[d1]
+            // Eco de una nota que acaba de mandar la app (misma tecla y canal, misma fuerza, enseguida): ver EchoFilter.
+            // Si el piano no devuelve las notas, no se filtra nada; si las devuelve, solo dentro de su retraso medido.
             val now = System.nanoTime()
-            if (sent != null && now - sent.first < 60_000_000L && kotlin.math.abs(d2 - sent.second) <= 1) { sentAt.remove(d1, sent); return }
+            val isEcho = (status and 15) == 0 && echo.isEcho(0, d1, d2, now)
+            if (echo.mode != echoMode) {
+                echoMode = echo.mode
+                com.pianopro.app.debug.DebugLog.log("midi", "eco del piano: $echoMode (ventana ${echo.windowNs / 1_000_000} ms)")
+            }
+            if (isEcho) { com.pianopro.app.debug.DebugLog.log("midi", "eco descartado: tecla $d1 fuerza $d2"); return }
         }
         val ev = when (status and 0xF0) {
             0x90 -> if (d2 > 0) MidiIn.NoteOn(d1, d2, ts) else MidiIn.NoteOff(d1, ts)

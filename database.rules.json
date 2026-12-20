@@ -1,5 +1,17 @@
 {
   "rules": {
+    "backups": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "backupsMeta": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
     "users": {
       ".read": "auth != null",
       "$uid": { ".write": "auth != null && auth.uid === $uid" }

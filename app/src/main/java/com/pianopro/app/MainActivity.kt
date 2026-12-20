@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity() {
         runCatching { (application as PianoProApp).midi.ensureConnected("vuelta a la app") }
     }
     override fun onPause() { com.pianopro.app.social.Notifier.appVisible = false; super.onPause() }
+    // Al salir de la app se programa la copia en la nube (si se ha entrado con la cuenta de Google)
+    override fun onStop() { super.onStop(); runCatching { com.pianopro.app.data.CloudBackup.schedule(this) } }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

@@ -96,6 +96,21 @@ class AppStore(private val ctx: Context) {
             java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
 
+    /** Combina con los datos de una copia de la nube: usuarios nuevos se añaden, los que ya hay combinan su historial. */
+    fun mergeData(incoming: AppData): String {
+        var added = 0; var merged = 0
+        update { d ->
+            var users = d.users
+            for (u in incoming.users) {
+                users = if (users.any { it.id == u.id }) { merged++; users.map { if (it.id == u.id) ProgressJson.merge(it, u) else it } }
+                else { added++; users + u }
+            }
+            d.copy(users = users, currentUserId = d.currentUserId ?: incoming.currentUserId ?: users.firstOrNull()?.id)
+        }
+        return listOfNotNull("$added usuario(s) nuevo(s)".takeIf { added > 0 }, "$merged combinado(s)".takeIf { merged > 0 })
+            .joinToString(", ").ifEmpty { "sin usuarios" }
+    }
+
     // ---------------- exportar / importar
     /** JSON con el historial de los usuarios indicados (incluye los ficheros del modo diversión). */
     fun exportJson(userIds: Collection<String>): String {

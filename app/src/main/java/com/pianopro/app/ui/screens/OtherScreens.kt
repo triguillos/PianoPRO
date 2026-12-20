@@ -250,6 +250,8 @@ fun UsersScreen(vm: MainViewModel, firstRun: Boolean) {
                 adding = false; name = ""; vm.home()
             }, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Crear") }
         } else Button(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) { Text("Añadir usuario") }
+        // Instalación nueva: recuperar lo guardado en la nube desde otra tablet
+        if (firstRun) CloudCard(vm, welcome = true)
     }
     renaming?.let { (id, old) ->
         var n by remember(id) { mutableStateOf(old) }
@@ -319,6 +321,7 @@ fun SettingsScreen(vm: MainViewModel) {
             OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Importar historial") }
             Text("El fichero incluye las evaluaciones, el nivel y las canciones del modo diversión. Al importar, si el usuario ya existe se combinan los historiales.", style = MaterialTheme.typography.bodySmall)
         }
+        CloudCard(vm)
         SectionCard {
             Label("Acerca de")
             val appCtx = LocalContext.current

@@ -38,7 +38,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() { super.onResume(); com.pianopro.app.social.Notifier.appVisible = true }
+    override fun onResume() {
+        super.onResume(); com.pianopro.app.social.Notifier.appVisible = true
+        // Al volver a la app, comprueba que el piano sigue conectado y, si no, lo busca (sin desenchufar el cable)
+        runCatching { (application as PianoProApp).midi.ensureConnected("vuelta a la app") }
+    }
     override fun onPause() { com.pianopro.app.social.Notifier.appVisible = false; super.onPause() }
 
     override fun onNewIntent(intent: Intent) {

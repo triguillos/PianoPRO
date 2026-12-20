@@ -234,7 +234,7 @@ fun EvaluateScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 Label("Piano no conectado")
                 Text("Para evaluar, conecta el piano al móvil con un cable USB OTG (en el Yamaha Arius YDP-145, el puerto USB TO HOST, con un cable USB-B a USB-C). La app lo detecta sola.")
                 Text("Evaluación por micrófono: próximamente.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                OutlinedButton(onClick = { vm.midi.refresh(); vm.midi.devices.value.firstOrNull()?.let { vm.midi.connect(it.info) } }) { Text("Buscar de nuevo") }
+                OutlinedButton(onClick = { vm.midi.ensureConnected("buscar de nuevo") }) { Text("Buscar de nuevo") }
             }
             return@PScaffold
         }

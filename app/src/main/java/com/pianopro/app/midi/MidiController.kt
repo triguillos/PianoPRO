@@ -57,10 +57,28 @@ class MidiController(private val ctx: Context) {
     private val echo = com.pianopro.core.midi.EchoFilter()
     private var echoMode = echo.mode
 
+    /** Intentos de reconexión pendientes (se cancelan al conectar o al conectar a mano). */
+    private var retryAttempt = 0
+    private val retryRunnable = Runnable { ensureConnected("reintento $retryAttempt") }
+    /** Se está abriendo un dispositivo ahora mismo (openDevice responde más tarde en [handler]). */
+    private var opening = false
+    /** El alumno eligió un dispositivo a mano: no se cambia solo por otro. */
+    private var manualId: Int? = null
+
     private val callback = object : MidiManager.DeviceCallback() {
-        override fun onDeviceAdded(info: MidiDeviceInfo) { refresh(); if (device == null) connect(info) }
+        override fun onDeviceAdded(info: MidiDeviceInfo) {
+            com.pianopro.app.debug.DebugLog.log("midi", "aparece: ${describe(info)}")
+            refresh()
+            // Si estaba enganchado a algo que no es un piano USB (p. ej. un sinte virtual) y llega uno, se cambia a él
+            val cur = device?.info
+            if (cur == null || (manualId == null && score(info) > score(cur))) {
+                retryAttempt = 0
+                ensureConnected("dispositivo nuevo", prefer = info)
+            }
+        }
         override fun onDeviceRemoved(info: MidiDeviceInfo) {
-            if (device?.info?.id == info.id) disconnect()
+            com.pianopro.app.debug.DebugLog.log("midi", "desaparece: ${describe(info)}")
+            if (device?.info?.id == info.id) { disconnect(); manualId = null }
             refresh()
         }
     }
@@ -71,8 +89,7 @@ class MidiController(private val ctx: Context) {
             manager?.let {
                 @Suppress("DEPRECATION")
                 it.registerDeviceCallback(callback, handler)
-                refresh()
-                _devices.value.firstOrNull()?.let { d -> connect(d.info) }
+                ensureConnected("arranque")
             }
         }.onFailure { com.pianopro.app.debug.DebugLog.log("midi", "no se pudo conectar al arrancar: $it") }
     }
@@ -82,10 +99,37 @@ class MidiController(private val ctx: Context) {
 
     fun refresh() {
         val m = manager ?: return
-        val infos: Collection<MidiDeviceInfo> = if (Build.VERSION.SDK_INT >= 33)
-            m.getDevicesForTransport(MidiManager.TRANSPORT_MIDI_BYTE_STREAM)
+        val infos = runCatching { currentInfos(m) }.getOrElse {
+            com.pianopro.app.debug.DebugLog.log("midi", "no se pudo leer la lista de dispositivos: $it"); emptyList()
+        }
+        _devices.value = infos.filter { it.inputPortCount > 0 || it.outputPortCount > 0 }
+            .sortedByDescending { score(it) }
+            .map { MidiDeviceItem(it, nameOf(it)) }
+    }
+
+    private fun currentInfos(m: MidiManager): Collection<MidiDeviceInfo> =
+        if (Build.VERSION.SDK_INT >= 33) m.getDevicesForTransport(MidiManager.TRANSPORT_MIDI_BYTE_STREAM)
         else @Suppress("DEPRECATION") m.devices.toList()
-        _devices.value = infos.filter { it.inputPortCount > 0 || it.outputPortCount > 0 }.map { MidiDeviceItem(it, nameOf(it)) }
+
+    /**
+     * Preferencia al elegir solo: primero un piano por USB que mande notas (puerto de salida), después Bluetooth,
+     * y lo último los dispositivos virtuales de otras apps (sintes, puentes MIDI), que en algunas tablets salen
+     * los primeros de la lista y antes se cogían en lugar del piano.
+     */
+    private fun score(info: MidiDeviceInfo): Int {
+        var s = when (info.type) {
+            MidiDeviceInfo.TYPE_USB -> 300
+            MidiDeviceInfo.TYPE_BLUETOOTH -> 200
+            else -> 0
+        }
+        if (info.outputPortCount > 0) s += 50
+        if (info.inputPortCount > 0) s += 10
+        return s
+    }
+
+    private fun describe(info: MidiDeviceInfo): String {
+        val t = when (info.type) { MidiDeviceInfo.TYPE_USB -> "USB"; MidiDeviceInfo.TYPE_BLUETOOTH -> "Bluetooth"; else -> "virtual" }
+        return "${nameOf(info)} ($t, id ${info.id}, entradas ${info.inputPortCount}, salidas ${info.outputPortCount})"
     }
 
     private fun nameOf(info: MidiDeviceInfo): String {
@@ -94,23 +138,91 @@ class MidiController(private val ctx: Context) {
             ?: listOfNotNull(p.getString(MidiDeviceInfo.PROPERTY_MANUFACTURER), p.getString(MidiDeviceInfo.PROPERTY_PRODUCT)).joinToString(" ").ifBlank { "Dispositivo MIDI" }
     }
 
+    /**
+     * Comprueba que la conexión sigue viva y, si no hay piano conectado, lo busca y lo abre. Se llama al arrancar,
+     * cada vez que la app vuelve a primer plano y con «Buscar de nuevo». Si abrir falla (en algunas tablets el
+     * sistema aún no ha soltado el USB de la vez anterior al abrir la app), prueba el siguiente y reintenta solo
+     * unas cuantas veces, en vez de quedarse «no conectado» hasta desenchufar y enchufar el piano.
+     */
+    fun ensureConnected(reason: String = "comprobación", prefer: MidiDeviceInfo? = null) {
+        val m = manager ?: return
+        refresh()
+        val ids = _devices.value.map { it.info.id }.toSet()
+        val cur = device
+        if (cur != null) {
+            if (cur.info.id in ids) return            // sigue ahí: nada que hacer
+            com.pianopro.app.debug.DebugLog.log("midi", "la conexión con ${nameOf(cur.info)} ya no es válida ($reason): se reabre")
+            disconnect()
+        }
+        if (opening) return
+        val candidates = buildList {
+            prefer?.let { p -> _devices.value.firstOrNull { it.info.id == p.id }?.let { add(it.info) } ?: add(p) }
+            _devices.value.forEach { if (none { x -> x.id == it.info.id }) add(it.info) }
+        }
+        if (candidates.isEmpty()) {
+            if (retryAttempt > 0) scheduleRetry()
+            return
+        }
+        com.pianopro.app.debug.DebugLog.log("midi", "buscando piano ($reason): " + candidates.joinToString { describe(it) })
+        tryOpen(m, candidates, 0)
+    }
+
+    private fun tryOpen(m: MidiManager, list: List<MidiDeviceInfo>, i: Int) {
+        if (i >= list.size) { opening = false; scheduleRetry(); return }
+        opening = true
+        open(m, list[i]) { ok -> if (ok) opening = false else tryOpen(m, list, i + 1) }
+    }
+
+    private fun scheduleRetry() {
+        handler.removeCallbacks(retryRunnable)
+        if (device != null || retryAttempt >= RETRY_DELAYS_MS.size) return
+        val delay = RETRY_DELAYS_MS[retryAttempt++]
+        handler.postDelayed(retryRunnable, delay)
+    }
+
+    /** Conectar a mano (botón «Conectar» de Ajustes). */
     fun connect(info: MidiDeviceInfo) {
         val m = manager ?: return
+        manualId = info.id
+        handler.removeCallbacks(retryRunnable); retryAttempt = 0
         disconnect()
-        m.openDevice(info, { dev ->
-            if (dev == null) return@openDevice
-            device = dev
-            // Puerto de SALIDA del dispositivo = lo que toca el alumno
-            info.ports.firstOrNull { it.type == MidiDeviceInfo.PortInfo.TYPE_OUTPUT }?.let { pi ->
-                outputPort = dev.openOutputPort(pi.portNumber)?.also { it.connect(receiver) }
-            }
-            // Puerto de ENTRADA del dispositivo = para hacer sonar el piano
-            info.ports.firstOrNull { it.type == MidiDeviceInfo.PortInfo.TYPE_INPUT }?.let { pi ->
-                inputPort = dev.openInputPort(pi.portNumber)
-            }
-            _canSend.value = inputPort != null
-            _connected.value = nameOf(info)
-        }, handler)
+        opening = true
+        open(m, info) { opening = false }
+    }
+
+    private fun open(m: MidiManager, info: MidiDeviceInfo, done: (Boolean) -> Unit) {
+        val ok = runCatching {
+            m.openDevice(info, { dev ->
+                if (dev == null) {
+                    com.pianopro.app.debug.DebugLog.log("midi", "no se pudo abrir ${describe(info)}")
+                    done(false); return@openDevice
+                }
+                val connectedOk = runCatching {
+                    if (device != null) disconnect()
+                    device = dev
+                    // Puerto de SALIDA del dispositivo = lo que toca el alumno
+                    info.ports.firstOrNull { it.type == MidiDeviceInfo.PortInfo.TYPE_OUTPUT }?.let { pi ->
+                        outputPort = dev.openOutputPort(pi.portNumber)?.also { it.connect(receiver) }
+                    }
+                    // Puerto de ENTRADA del dispositivo = para hacer sonar el piano
+                    info.ports.firstOrNull { it.type == MidiDeviceInfo.PortInfo.TYPE_INPUT }?.let { pi ->
+                        inputPort = dev.openInputPort(pi.portNumber)
+                    }
+                    // Si el piano tiene salida pero no se pudo abrir, la conexión no sirve para evaluar: se reintenta
+                    info.outputPortCount == 0 || outputPort != null
+                }.getOrElse { com.pianopro.app.debug.DebugLog.log("midi", "error al abrir puertos: $it"); false }
+                if (!connectedOk) {
+                    com.pianopro.app.debug.DebugLog.log("midi", "puertos ocupados en ${describe(info)}")
+                    disconnect(); done(false); return@openDevice
+                }
+                _canSend.value = inputPort != null
+                _connected.value = nameOf(info)
+                handler.removeCallbacks(retryRunnable); retryAttempt = 0
+                com.pianopro.app.debug.DebugLog.log("midi", "conectado: ${describe(info)}")
+                done(true)
+            }, handler)
+        }.onFailure { com.pianopro.app.debug.DebugLog.log("midi", "openDevice falló: $it") }.isSuccess
+        if (!ok) done(false)
     }
 
     fun disconnect() {
@@ -176,5 +288,10 @@ class MidiController(private val ctx: Context) {
             else -> null
         } ?: return
         listeners.forEach { runCatching { it(ev) } }
+    }
+
+    private companion object {
+        /** Esperas entre reintentos cuando el piano está enchufado pero no se deja abrir. */
+        val RETRY_DELAYS_MS = longArrayOf(500, 1000, 2000, 3000, 5000, 8000)
     }
 }

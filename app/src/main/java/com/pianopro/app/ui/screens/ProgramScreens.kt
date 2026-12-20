@@ -158,20 +158,25 @@ fun StepScreen(vm: MainViewModel, stepId: String) {
         Text(step.description)
         Progress(st.progress)
         Text("${(st.progress * 100).toInt()} % " + (if (method != null) "de la lección" else "del trimestre") + if (st.done) " · ¡completado!" else "", style = MaterialTheme.typography.bodySmall)
-        for (its in st.items) {
+        Text("Por orden: cada ejercicio se abre al superar el anterior (los opcionales, cuando quieras).", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        val locks = vm.store.currentUser?.let { com.pianopro.core.progress.Locks(it) }
+        st.items.forEachIndexed { i, its ->
             val item = its.item
             val single = item.options.singleOrNull()
+            val lock = locks?.itemLock(item, step)
             SectionCard(onClick = {
                 if (item.kind == ItemKind.TECNICA && single != null) vm.go(Screen.PieceS(single.id, item.id)) else vm.go(Screen.ItemS(item.id))
-            }) {
+            }, container = if (lock != null) Color(0xFFF2F2F2) else Color.White) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Label(item.kind.etiqueta)
-                        Text(item.title, style = MaterialTheme.typography.titleSmall)
+                        Label("${i + 1}. ${item.kind.etiqueta}")
+                        Text(item.title, style = MaterialTheme.typography.titleSmall, color = if (lock != null) Color.Gray else Color.Unspecified)
                     }
                     if (its.done) Icon(Icons.Filled.CheckCircle, "Superado", tint = OkGreen)
+                    else if (lock != null) Icon(Icons.Filled.Lock, "Bloqueado", tint = Color.Gray)
                     else GradeBadge(its.bestGrades.values.maxOrNull())
                 }
+                if (lock != null) Text("🔒 " + lock.reason, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 if (item.required > 1 || item.kind == ItemKind.REPASO) Text("Superadas: ${its.passedPieces.size} de ${item.required}", style = MaterialTheme.typography.bodySmall)
                 if (item.optional) Text("Opcional en esta versión", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 if (its.convalidated) Text("Convalidado por tu nivel de partida", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
@@ -200,7 +205,9 @@ fun ItemScreen(vm: MainViewModel, itemId: String) {
             options.size > 1 -> Text("Escucha las ${options.size} propuestas y elige ${if (item.required == 1) "la que más te guste" else "las ${item.required} que más te gusten"}. Necesitas superar ${item.required}.")
         }
         Text("Superadas: ${st.passedPieces.size} de ${item.required}", style = MaterialTheme.typography.bodySmall)
+        val locks = data.currentUser?.let { com.pianopro.core.progress.Locks(it) }
         for (p in options) {
+            val lock = locks?.pieceLock(item, step, p.id)
             val isChosen = p.id in chosen
             val passed = p.id in st.passedPieces
             val previewing = playState.playing && playState.pieceKey == p.id
@@ -212,12 +219,14 @@ fun ItemScreen(vm: MainViewModel, itemId: String) {
                         p.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.Gray) }
                     }
                     if (passed) Icon(Icons.Filled.CheckCircle, "Superada", tint = OkGreen)
+                    else if (lock != null) Icon(Icons.Filled.Lock, "Bloqueada", tint = Color.Gray)
                     else GradeBadge(st.bestGrades[p.id])
                     if (isChosen) Icon(Icons.Filled.Star, "Elegida", tint = Gold)
                 }
+                if (lock != null) Text("🔒 " + lock.reason, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PreviewButton(vm, p, previewing)
-                    Button(onClick = {
+                    Button(enabled = lock == null, onClick = {
                         if (!isChosen && item.kind != ItemKind.REPASO) vm.store.setChoice(itemId, (chosen + p.id).takeLast(maxOf(1, item.required)))
                         vm.go(Screen.PieceS(p.id, itemId))
                     }) { Text(if (isChosen || passed || item.kind == ItemKind.REPASO || item.required == options.size) "Abrir" else "Elegir esta") }

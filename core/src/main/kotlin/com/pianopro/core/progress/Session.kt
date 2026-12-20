@@ -1,8 +1,12 @@
 package com.pianopro.core.progress
 
+import com.pianopro.core.curriculum.Item
 import com.pianopro.core.curriculum.ItemKind
 import com.pianopro.core.curriculum.LessonAction
+import com.pianopro.core.curriculum.PieceSource
+import com.pianopro.core.curriculum.StudyUnit
 import com.pianopro.core.curriculum.UnitCourse
+import com.pianopro.core.technique.TechniqueType
 
 enum class SessionKind(val label: String) {
     CLASE("Clase"),
@@ -15,7 +19,11 @@ enum class SessionKind(val label: String) {
     IMPROVISAR("Improvisación"),
 }
 
-/** Una tarea de la sesión de hoy. [itemId]/[pieceId] dicen qué abrir; si son null, se abre la unidad [stepId]. */
+/**
+ * Una tarea de la sesión de hoy. [itemId]/[pieceId] dicen qué abrir; si son null, se abre la unidad [stepId].
+ * [label] es el tipo que se enseña («Técnica», «Lectura», «Clase»…); [where] dice dónde está («Lección 1.1, ejercicio 3»).
+ * [extra] = repaso de lo ya superado, que va aparte y no bloquea nada.
+ */
 data class SessionTask(
     val kind: SessionKind,
     val title: String,
@@ -25,72 +33,140 @@ data class SessionTask(
     val itemId: String? = null,
     val pieceId: String? = null,
     val done: Boolean = false,
+    val label: String = kind.label,
+    val where: String = "",
+    val extra: Boolean = false,
 )
 
 /**
- * La sesión diaria, como la mandaría un profesor: clase si la unidad es nueva, calentamiento con el ejercicio de la unidad,
- * una pieza antigua de repaso (repetición espaciada: cada vez que la superas, el siguiente repaso se aleja: 1, 2, 4, 7, 14, 30 y 60 días)
- * y el trabajo nuevo de la unidad. Alternar tareas cuesta más en el momento, pero se retiene mejor que repetir una sola cosa.
+ * La sesión diaria. Es exactamente el camino que luego se abre: el primer ejercicio sin superar del curso y los que
+ * le siguen, en el mismo orden que la lista de la lección y que el botón «Al siguiente» (cada escalón de una canción
+ * al 60, 80 y 100 % es una tarea), hasta llenar los minutos del día. Delante de cada lección nueva va su clase.
+ * Lo superado hoy se queda en la lista marcado como hecho, para que la lista no cambie a mitad de la sesión.
+ * Aparte, al final, el repaso de lo ya superado (repetición espaciada: 1, 2, 4, 7, 14, 30 y 60 días) y una técnica
+ * de la rutina diaria: no bloquean nada y no forman parte del camino.
  */
 object SessionPlanner {
     private val INTERVAL_DAYS = intArrayOf(1, 2, 4, 7, 14, 30, 60)
     private const val DAY = 24L * 3600 * 1000
+    private val OBRAS = setOf(ItemKind.CANCION, ItemKind.METODO, ItemKind.ESTUDIO, ItemKind.BARROCA, ItemKind.CLASICA,
+        ItemKind.ROMANTICA, ItemKind.MODERNA, ItemKind.ESPANOLA, ItemKind.REPASO)
 
-    fun plan(user: UserProfile, course: UnitCourse, now: Long, startOfDay: Long): List<SessionTask> {
-        val calc = ProgressCalculator(user)
+    /** La tarea por la que sigue el alumno: la primera del camino sin hacer (null si no queda nada). */
+    fun current(tasks: List<SessionTask>): SessionTask? = tasks.firstOrNull { !it.extra && !it.done }
+
+    private fun minutesOf(item: Item, stage: Boolean): Int = when (item.kind) {
+        ItemKind.TECNICA, ItemKind.ACORDES -> 4
+        ItemKind.OIDO -> 4
+        ItemKind.LECTURA -> 5
+        ItemKind.PRIMERA_VISTA -> 3
+        ItemKind.TU_CANCION -> 10
+        ItemKind.EXAMEN -> 15
+        else -> if (stage) 8 else 10
+    }
+
+    private fun detailOf(item: Item, stage: Boolean): String = when (item.kind) {
+        ItemKind.TECNICA, ItemKind.ACORDES -> "Despacio y sin tensión, hasta que te salga limpio. Cuando te salga, evalúalo."
+        ItemKind.OIDO -> item.note ?: "Escucha y responde."
+        ItemKind.LECTURA -> "Antes de tocar, nombra las notas del primer compás de cada mano y busca lo que se repite. Despacio y sin pararte."
+        ItemKind.PRIMERA_VISTA -> "Léela un minuto en silencio y evalúala sin ensayar: así se entrena la lectura."
+        ItemKind.TU_CANCION -> "Abre Diversión, elige una canción tuya y pulsa «Piano moderno»: tócala en el estilo de la unidad."
+        ItemKind.EXAMEN -> "Elige las obras del examen y tócalas como en un examen: de principio a fin y sin pararte."
+        else -> when {
+            stage -> "Paso a paso: primero al 60 %, luego al 80 % y por fin a tempo. Ensaya con el ensayo guiado y evalúa cuando te salga."
+            item.options.size > 1 -> "Escucha las propuestas, elige y supera ${item.required}. Ensaya con el ensayo guiado y evalúa cuando te salga."
+            else -> "Ensáyala con el ensayo guiado y, cuando te salga, evalúala. Si te atascas en unos compases, trabaja solo esos."
+        }
+    }
+
+    fun plan(user: UserProfile, course: UnitCourse, now: Long, startOfDay: Long, classSeen: Set<String> = emptySet()): List<SessionTask> {
+        val locks = Locks(user)
         val today = user.history.filter { it.timestamp >= startOfDay }
+        val passedToday = today.filter { it.superado }.map { it.pieceId }.toSet()
+        val extras = extras(user, course, now, startOfDay)
+        val budget = maxOf(course.dailyMinutes - extras.sumOf { it.minutes }, (course.dailyMinutes + 1) / 2)
+        val out = mutableListOf<SessionTask>()
+        var used = 0
+        var pending = 0
+        fun full() = pending > 0 && used >= budget
+        fun add(t: SessionTask) { out += t; used += t.minutes; if (!t.done) pending++ }
+
+        for (u in course.units) {
+            if (full()) break
+            val st = locks.state(u.step)
+            val lesson = Lessons.label(u.step).replaceFirstChar { it.uppercase() }
+            val tasks = mutableListOf<SessionTask>()
+            for (its in st.items) {
+                val item = its.item
+                if (!Lessons.counts(item)) continue
+                val where = "$lesson, ejercicio ${Lessons.exerciseNumber(u.step, item)}"
+                if (Lessons.sequential(item)) {
+                    for (p in item.options) {
+                        val passed = p.id in its.passedPieces
+                        if (passed && p.id !in passedToday) continue
+                        tasks += SessionTask(SessionKind.NUEVO, p.title, detailOf(item, true), minutesOf(item, true), u.id, item.id, p.id,
+                            done = passed, label = item.kind.etiqueta, where = where)
+                    }
+                } else {
+                    val doneToday = its.done && (item.options.any { it.id in passedToday } || today.any { it.itemId == item.id && it.superado })
+                    if (its.done && !doneToday) continue
+                    val chosen = user.choices[item.id].orEmpty().firstOrNull { c -> c !in its.passedPieces && item.options.any { it.id == c } }
+                    val pid = item.options.singleOrNull()?.id ?: chosen
+                    val title = if (item.options.size > 1 && pid != null) item.options.first { it.id == pid }.title else item.title
+                    tasks += SessionTask(SessionKind.NUEVO, title, detailOf(item, false), minutesOf(item, false), u.id, item.id, pid,
+                        done = its.done, label = item.kind.etiqueta, where = where)
+                }
+            }
+            if (tasks.isEmpty()) continue
+            // La clase, delante de una lección que no se ha empezado antes de hoy
+            val startedBefore = user.history.any { it.itemId.startsWith(u.id + "-") && it.timestamp < startOfDay }
+            if (!startedBefore) add(SessionTask(SessionKind.CLASE, if (u.step.title.startsWith("Clase")) u.step.title else "Clase: ${u.step.title}",
+                "Lee la clase antes de tocar: qué vas a aprender y cómo estudiarlo.", 5, u.id,
+                done = u.id in classSeen || today.any { it.itemId.startsWith(u.id + "-") }, where = "$lesson, clase"))
+            for (t in tasks) {
+                if (full() && !t.done) break
+                add(t)
+            }
+        }
+        return out + extras
+    }
+
+    /** Lo de aparte: una técnica de la rutina diaria y una pieza de repaso, las dos ya superadas. */
+    private fun extras(user: UserProfile, course: UnitCourse, now: Long, startOfDay: Long): List<SessionTask> {
+        val calc = ProgressCalculator(user)
         val out = mutableListOf<SessionTask>()
         val unit = calc.currentUnit(course)
         val unitIdx = if (unit == null) course.units.size else course.units.indexOf(unit)
+        val day = (now / DAY).toInt()
 
+        // Rutina: una técnica ya superada de lo estudiado (escalas primero, lo más relacionado con la lección actual), rotando cada día
         if (unit != null) {
-            val started = user.history.any { it.itemId.startsWith(unit.id + "-") }
-            out += SessionTask(SessionKind.CLASE, "Clase: ${unit.step.title}",
-                if (started) "Vuelve a leerla si algo no te queda claro." else "Lee la clase antes de tocar: qué vas a aprender y cómo estudiarlo.",
-                if (started) 2 else 5, unit.id, done = started && today.any { it.itemId.startsWith(unit.id + "-") })
-
-            // Calentamiento: primero la técnica nueva de la unidad (hasta superarla) y después la rutina diaria:
-            // la técnica de todo lo estudiado hasta ahora (escalas, cinco dedos, acordes…), que no se «termina» nunca y va rotando cada día.
             val warmKinds = setOf(ItemKind.ACORDES, ItemKind.TECNICA)
-            val stNow = calc.stepState(unit.step)
-            val warmDone = stNow.items.filter { it.done }.map { it.item.id }.toSet()
-            val newWarm = unit.step.items.firstOrNull { it.kind in warmKinds && it.id !in warmDone && !it.optional }
-            if (newWarm != null) {
-                out += SessionTask(SessionKind.CALENTAMIENTO, newWarm.title, "La técnica nueva de la unidad: despacio y sin tensión, hasta que te salga limpia.", 4, unit.id,
-                    newWarm.id, newWarm.options.singleOrNull()?.id, done = today.any { it.itemId == newWarm.id })
-            }
+            val passedIds = user.history.filter { it.superado }.map { it.pieceId }.toSet()
+            fun spec(i: Item) = (i.options.single().source as? PieceSource.Tecnica)?.spec
             val pool = course.units.take(unitIdx + 1).flatMap { u -> u.step.items.filter { it.kind in warmKinds && !it.optional && it.options.size == 1 }.map { u to it } }
-                .filter { it.second.id != newWarm?.id }
-                .filter { (u, it) -> u.id != unit.id || it.id in warmDone }
+                .filter { (_, it) -> it.options.single().id in passedIds && spec(it) != null }
             if (pool.isNotEmpty()) {
-                // Lo más relacionado con la unidad primero: la misma tonalidad, el mismo tipo de ejercicio y, si ya las conoces, una escala
-                val day = (now / DAY).toInt()
-                val n = if (newWarm != null) 1 else 2
-                fun spec(i: com.pianopro.core.curriculum.Item) = (i.options.single().source as? com.pianopro.core.curriculum.PieceSource.Tecnica)?.spec
                 val unitSpecs = unit.step.items.filter { it.kind in warmKinds && it.options.size == 1 }.mapNotNull { spec(it) }
                 val keys = unitSpecs.map { it.key }.toSet()
                 val types = unitSpecs.map { it.type }.toSet()
-                fun score(i: com.pianopro.core.curriculum.Item): Int {
+                fun score(i: Item): Int {
                     val sp = spec(i) ?: return 0
-                    return (if (sp.key in keys) 2 else 0) + (if (sp.type in types) 2 else 0) + (if (sp.type == com.pianopro.core.technique.TechniqueType.ESCALA) 1 else 0)
+                    return (if (sp.key in keys) 2 else 0) + (if (sp.type in types) 2 else 0) + (if (sp.type == TechniqueType.ESCALA) 1 else 0)
                 }
-                val ranked = pool.sortedWith(compareByDescending<Pair<com.pianopro.core.curriculum.StudyUnit, com.pianopro.core.curriculum.Item>> { score(it.second) }
-                    .thenByDescending { course.units.indexOf(it.first) })
-                val picks = mutableListOf<Pair<com.pianopro.core.curriculum.StudyUnit, com.pianopro.core.curriculum.Item>>()
-                // 1) una escala siempre que haya alguna (rota entre las más relacionadas con la unidad)
-                val scales = ranked.filter { spec(it.second)?.type == com.pianopro.core.technique.TechniqueType.ESCALA }
-                if (scales.isNotEmpty()) { val top = scales.filter { score(it.second) == score(scales[0].second) }; picks += top[day.mod(top.size)] }
-                // 2) el resto, rotando entre lo más relacionado (las cuatro primeras), sin repetir
-                val rest = ranked.filter { it !in picks }.take(4)
-                var k = 0
-                while (picks.size < n && k < rest.size) { picks += rest[(day + k).mod(rest.size)]; k++ }
-                for ((u, it) in picks) out += SessionTask(SessionKind.RUTINA, it.title,
-                    "Rutina diaria de técnica, escogida según la unidad: ya la superaste, pero como las escalas de un pianista no se deja nunca. Tócala bien, sin prisa.",
-                    3, u.id, it.id, it.options.single().id, done = today.any { r -> r.pieceId == it.options.single().id && r.timestamp >= startOfDay })
+                val ranked = pool.sortedWith(compareByDescending<Pair<StudyUnit, Item>> { score(it.second) }.thenByDescending { course.units.indexOf(it.first) })
+                val scales = ranked.filter { spec(it.second)?.type == TechniqueType.ESCALA }
+                val pick = if (scales.isNotEmpty()) scales.filter { score(it.second) == score(scales[0].second) }.let { it[day.mod(it.size)] }
+                    else ranked.take(4).let { it[day.mod(it.size)] }
+                val (u, it) = pick
+                out += SessionTask(SessionKind.RUTINA, it.title,
+                    "Rutina diaria de técnica: ya la superaste, pero como las escalas de un pianista no se deja nunca. Tócala bien, sin prisa.",
+                    3, u.id, it.id, it.options.single().id, done = user.history.any { r -> r.pieceId == it.options.single().id && r.timestamp >= startOfDay },
+                    where = Lessons.label(u.step).replaceFirstChar { c -> c.uppercase() }, extra = true)
             }
         }
 
-        // Repaso espaciado: de lo ya superado en el curso (fuera de la unidad actual), lo que más tiempo lleva esperando
+        // Repaso espaciado: de lo ya superado en el curso (fuera de la lección actual), lo que más tiempo lleva esperando
         val unitPrefix = unit?.let { it.id + "-" }
         // (solo canciones y ejercicios a tempo: ni los pasos al 60-80 %, ni el oído, ni tus canciones)
         val noReview = course.units.flatMap { u -> u.step.items.filter { it.kind == ItemKind.OIDO || it.kind == ItemKind.TU_CANCION ||
@@ -107,48 +183,13 @@ object SessionPlanner {
         val review = reviewedToday ?: candidates.filter { it.second <= now }.minByOrNull { it.second }
         if (review != null) {
             val r = review.first
-            val step = course.units.firstOrNull { u -> u.step.items.any { it.id == r.itemId } }
-            if (step != null) out += SessionTask(SessionKind.REPASO, r.pieceTitle,
+            val u = course.units.firstOrNull { u -> u.step.items.any { it.id == r.itemId } }
+            if (u != null) out += SessionTask(SessionKind.REPASO, r.pieceTitle,
                 "Ya la superaste: tócala de principio a fin, sin pararte, a tempo. Repasar a intervalos crecientes es lo que la fija en la memoria.",
-                4, step.id, r.itemId, r.pieceId, done = reviewedToday != null)
+                4, u.id, r.itemId, r.pieceId, done = reviewedToday != null, where = Lessons.label(u.step).replaceFirstChar { c -> c.uppercase() }, extra = true)
         }
-
-        if (unit != null) {
-            val st = calc.stepState(unit.step)
-            // Oído: unos minutos cada día hasta superarlo
-            val ear = st.items.firstOrNull { !it.done && it.item.kind == ItemKind.OIDO }
-            if (ear != null) out += SessionTask(SessionKind.OIDO, ear.item.title, ear.item.note ?: "Escucha y responde.", 3, unit.id,
-                ear.item.id, ear.item.options.singleOrNull()?.id, done = today.any { it.itemId == ear.item.id })
-            // Lectura: unos minutos cada día con la siguiente lectura de la unidad
-            val reading = st.items.firstOrNull { !it.done && !it.item.optional && it.item.kind == ItemKind.LECTURA }
-            if (reading != null) {
-                val stagedR = reading.item.required > 1 && reading.item.required == reading.item.options.size
-                val rp = reading.item.options.singleOrNull()?.id ?: if (stagedR) reading.item.options.firstOrNull { it.id !in reading.passedPieces }?.id else null
-                out += SessionTask(SessionKind.LECTURA, rp?.let { id -> reading.item.options.first { it.id == id }.title } ?: reading.item.title,
-                    "Antes de tocar, nombra las notas del primer compás de cada mano y busca lo que se repite. Despacio y sin pararte.", 5, unit.id,
-                    reading.item.id, rp, done = today.any { it.itemId == reading.item.id })
-            }
-            val skip = setOf(ItemKind.ACORDES, ItemKind.TECNICA, ItemKind.OIDO, ItemKind.LECTURA)
-            val next = st.items.firstOrNull { !it.done && !it.item.optional && it.item.kind !in skip }
-                ?: st.items.firstOrNull { !it.done && !it.item.optional && it.item.kind != ItemKind.OIDO && it.item.kind != ItemKind.LECTURA }
-            if (next != null) {
-                val used = out.sumOf { it.minutes }
-                // Canción por escalones: el primer paso sin superar (60 %, luego 80 %, luego a tempo)
-                val staged = next.item.required > 1 && next.item.required == next.item.options.size
-                val pieceId = next.item.options.singleOrNull()?.id ?: if (staged) next.item.options.firstOrNull { it.id !in next.passedPieces }?.id else null
-                val detail = when (next.item.kind) {
-                    ItemKind.TU_CANCION -> "Abre Diversión, elige una canción tuya y pulsa «Piano moderno»: tócala en el estilo de la unidad."
-                    ItemKind.PRIMERA_VISTA -> "Léela un minuto en silencio y evalúala sin ensayar: así se entrena la lectura."
-                    else -> if (staged) "Paso a paso: primero al 60 %, luego al 80 % y por fin a tempo. Ensaya con el ensayo guiado y evalúa cuando te salga."
-                        else "Ensáyala con el ensayo guiado y, cuando te salga, evalúala. Si te atascas en unos compases, trabaja solo esos."
-                }
-                out += SessionTask(SessionKind.NUEVO, pieceId?.let { id -> next.item.options.first { it.id == id }.title } ?: next.item.title, detail,
-                    maxOf(6, unit.minutes + 5 - used), unit.id, next.item.id, pieceId,
-                    done = today.any { it.itemId == next.item.id })
-            }
-            if (unit.lesson.action == LessonAction.ACOMPANADOR) out += SessionTask(SessionKind.IMPROVISAR, "Improvisa con el acompañador",
-                "Cinco minutos de improvisación libre con la escala de la unidad, sin evaluar.", 5, unit.id)
-        }
+        if (unit?.lesson?.action == LessonAction.ACOMPANADOR) out += SessionTask(SessionKind.IMPROVISAR, "Improvisa con el acompañador",
+            "Cinco minutos de improvisación libre con la escala de la unidad, sin evaluar.", 5, unit.id, extra = true)
         return out
     }
 }

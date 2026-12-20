@@ -84,9 +84,13 @@ object LastActivity {
     /** Las pantallas «de entrada» (curso, método) solo se guardan si cambian de curso: no tapan el ejercicio en el que estabas. */
     private fun isEntry(s: Screen) = s is Screen.UnitCourseS || s is Screen.MethodDetail
 
+    /** Unidades cuya clase ha abierto el alumno (para dar por hecha la tarea «Clase» de la sesión de hoy). */
+    fun classSeen(uid: String?): Set<String> = uid?.let { prefs?.getStringSet("clase_vista_$it", null) }.orEmpty()
+
     fun record(uid: String?, s: Screen) {
         val p = prefs ?: return
         if (uid == null) return
+        if (s is Screen.UnitS && s.stepId !in classSeen(uid)) p.edit().putStringSet("clase_vista_$uid", classSeen(uid) + s.stepId).apply()
         val enc = encode(s) ?: return
         val owner = owner(s) ?: return
         if (isEntry(s)) {

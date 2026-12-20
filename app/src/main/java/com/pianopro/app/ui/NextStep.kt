@@ -1,12 +1,16 @@
 package com.pianopro.app.ui
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pianopro.core.curriculum.LessonNav
 import com.pianopro.core.curriculum.Step
 
@@ -18,7 +22,16 @@ import com.pianopro.core.curriculum.Step
 @Composable
 fun NextStepButton(vm: MainViewModel, pieceId: String, itemId: String, primary: Boolean = true) {
     if (itemId == MainViewModel.FUN_ITEM) return
+    vm.store.data.collectAsStateWithLifecycle().value
     val next = remember(pieceId, itemId) { runCatching { LessonNav.next(itemId, pieceId) }.getOrNull() } ?: return
+    // Si lo siguiente está bloqueado (hay que superar esta pieza antes), el botón lo dice y no deja pasar
+    val lock = NextStep.target(next)?.let { vm.lockOf(it) }
+    if (lock != null) {
+        OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Lock, null); Text(" " + if (lock.item?.id == itemId) "Para pasar al siguiente, supera antes esta pieza" else lock.reason, maxLines = 3)
+        }
+        return
+    }
     val onClick = { NextStep.go(vm, itemId, next) }
     if (primary) Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(next.label) }
     else OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(next.label) }
@@ -45,10 +58,21 @@ object NextStep {
             vm.go(lesson)
         }
         when (next) {
-            is LessonNav.Next.PieceInItem -> vm.go(Screen.PieceS(next.piece.id, next.item.id))
-            is LessonNav.Next.NextItem -> vm.go(next.item.options.singleOrNull()?.let { Screen.PieceS(it.id, next.item.id) } ?: Screen.ItemS(next.item.id))
             is LessonNav.Next.NextLesson -> { vm.back(); vm.go(lessonScreen(next.step)) }
             is LessonNav.Next.BackToLesson -> {}
+            else -> target(next)?.let { vm.go(it) }
         }
+    }
+
+    /**
+     * Pantalla que abre «Al siguiente»: la pieza (si el elemento tiene una, o en una canción por escalones el primer escalón,
+     * igual que la sesión de hoy), la pantalla de elección si hay que elegir, o la lección siguiente.
+     */
+    fun target(next: LessonNav.Next): Screen? = when (next) {
+        is LessonNav.Next.PieceInItem -> Screen.PieceS(next.piece.id, next.item.id)
+        is LessonNav.Next.NextItem -> (next.item.options.singleOrNull() ?: next.item.options.firstOrNull()?.takeIf { com.pianopro.core.progress.Lessons.sequential(next.item) })
+            ?.let { Screen.PieceS(it.id, next.item.id) } ?: Screen.ItemS(next.item.id)
+        is LessonNav.Next.NextLesson -> lessonScreen(next.step)
+        is LessonNav.Next.BackToLesson -> null
     }
 }

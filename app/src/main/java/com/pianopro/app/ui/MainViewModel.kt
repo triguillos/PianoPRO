@@ -91,7 +91,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------- navegación
     val stack = mutableStateListOf<Screen>(Screen.Home)
     val current: Screen get() = stack.last()
-    fun go(s: Screen) { playlist.stop(); player.stop(); practice.stop(); stack += s; LastActivity.record(store.currentUser?.id, s) }
+    fun go(s: Screen) {
+        // Lo bloqueado no se abre: se avisa de qué hay que superar antes
+        lockOf(s)?.let { toast = "🔒 " + it.reason; return }
+        playlist.stop(); player.stop(); practice.stop(); stack += s; LastActivity.record(store.currentUser?.id, s)
+    }
+
+    /** Bloqueo de una pantalla de lección, ejercicio o pieza (null si se puede abrir o no es de ninguna lección). */
+    fun lockOf(s: Screen): com.pianopro.core.progress.Lock? {
+        val user = store.currentUser ?: return null
+        return runCatching {
+            val locks = com.pianopro.core.progress.Locks(user)
+            when (s) {
+                is Screen.UnitS -> locks.lessonLock(s.stepId)
+                is Screen.StepS -> locks.lessonLock(s.stepId)
+                is Screen.ItemS -> locks.itemLock(s.itemId)
+                is Screen.PieceS -> locks.pieceLock(s.itemId, s.pieceId)
+                is Screen.PracticeS -> locks.pieceLock(s.itemId, s.pieceId)
+                is Screen.EvaluateS -> locks.pieceLock(s.itemId, s.pieceId)
+                else -> null
+            }
+        }.getOrNull()
+    }
     /** Vuelve a una actividad guardada, con la pila de pantallas de su curso detrás (para que «Atrás» lleve a la unidad y al curso). */
     fun resume(s: Screen) {
         playlist.stop(); player.stop(); practice.stop()

@@ -4,7 +4,7 @@ package com.pianopro.core.curriculum
  * «Al siguiente»: qué viene después de una pieza o ejercicio dentro de su lección (unidad, lección de un método o trimestre).
  * Siempre hay respuesta para cualquier elemento de una lección, esté superado o no:
  *  1. la siguiente pieza del mismo elemento si hay que tocarlas todas en orden (p. ej. una canción al 60, 80 y 100 %);
- *  2. si no, el siguiente elemento de la lección;
+ *  2. si no, el siguiente elemento obligatorio de la lección (el mismo camino que la sesión de hoy);
  *  3. si era el último, la lección siguiente del mismo curso o método;
  *  4. y si no hay más, volver a la lección.
  */
@@ -60,9 +60,9 @@ object LessonNav {
             val i = item.options.indexOfFirst { it.id == pieceId }
             if (i >= 0 && i < item.options.lastIndex) return Next.PieceInItem(item.options[i + 1], item)
         }
-        // 2. Siguiente elemento de la lección
+        // 2. Siguiente elemento obligatorio de la lección (los opcionales se abren desde la lista de la lección, no en el camino)
         val idx = step.items.indexOf(item)
-        step.items.drop(idx + 1).firstOrNull(::playable)?.let { return Next.NextItem(it) }
+        step.items.drop(idx + 1).firstOrNull { playable(it) && !it.optional }?.let { return Next.NextItem(it) }
         // 3. Siguiente lección; 4. volver a la lección
         nextLesson(step)?.let { return Next.NextLesson(it, isUnit(it)) }
         return Next.BackToLesson(step, unit)

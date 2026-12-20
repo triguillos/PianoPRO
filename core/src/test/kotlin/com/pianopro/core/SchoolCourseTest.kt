@@ -79,15 +79,19 @@ class SchoolCourseTest {
         val u0 = UserProfile("u", "Ana", 0, history = hist)
         val t = SessionPlanner.plan(u0, c, now, now - 1000)
         println(t.map { "${it.kind}: ${it.title} (${it.minutes} min)" })
-        assertTrue(t.any { it.kind == SessionKind.CALENTAMIENTO && it.stepId == c.units[1].id })
-        assertTrue(t.any { it.kind == SessionKind.RUTINA && it.stepId == u11.id })
-        assertTrue(t.any { it.kind == SessionKind.LECTURA })
+        // El camino empieza por la clase de la unidad 2 y su primer ejercicio; la rutina va aparte (extra)
+        assertEquals(SessionKind.CLASE, t.first().kind); assertEquals(c.units[1].id, t.first().stepId)
+        assertEquals(c.units[1].step.items.first { !it.optional }.id, t[1].itemId)
+        assertTrue(t.any { it.kind == SessionKind.RUTINA && it.stepId == u11.id && it.extra })
+        assertTrue(t.any { it.label == ItemKind.LECTURA.etiqueta })
         // Al día siguiente, otra técnica de la rutina (rota)
         val hist2 = hist + c.units[1].step.items.filter { it.kind == ItemKind.TECNICA }.flatMap { it -> it.options.map { o -> EvalRecord(it.id, o.id, o.title, now - day, 8.0, true, 80.0, 80.0, "Ambas manos") } }
         val a = SessionPlanner.plan(u0.copy(history = hist2), c, now, now - 1000).filter { it.kind == SessionKind.RUTINA }.map { it.pieceId }
         val b = SessionPlanner.plan(u0.copy(history = hist2), c, now + day, now + day - 1000).filter { it.kind == SessionKind.RUTINA }.map { it.pieceId }
         println("rutina hoy $a, mañana $b")
-        assertEquals(2, a.size); assertTrue(a != b)
+        assertEquals(1, a.size); assertEquals(1, b.size)
+        val week = (0..6).map { d -> SessionPlanner.plan(u0.copy(history = hist2), c, now + d * day, now + d * day - 1000).first { it.kind == SessionKind.RUTINA }.pieceId }
+        assertTrue(week.toSet().size > 1, "la rutina rota: $week")
     }
 
     @Test fun rutinaRelacionada() {

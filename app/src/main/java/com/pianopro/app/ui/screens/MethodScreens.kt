@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -232,12 +233,16 @@ fun MethodScreen(vm: MainViewModel, methodId: String) {
             SectionCard { Text("¡Has terminado este método! Prueba otro o sigue con los cursos de Métodos de enseñanza.") }
         }
         GroupTitle("Lecciones")
+        val locks = vm.store.currentUser?.let { com.pianopro.core.progress.Locks(it) }
         for (l in m.lessons) {
             val st = calc.stepState(l)
-            SectionCard(onClick = { vm.go(Screen.StepS(l.id)) }) {
+            val lock = locks?.lessonLock(l)
+            SectionCard(onClick = { vm.go(Screen.StepS(l.id)) }, container = if (lock != null) Color(0xFFF2F2F2) else Color.White) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${l.number}. ${l.title}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text("${l.number}. ${l.title}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f),
+                        color = if (lock != null) Color.Gray else Color.Unspecified)
                     if (st.done) Icon(Icons.Filled.CheckCircle, "Completada", tint = OkGreen)
+                    else if (lock != null) Icon(Icons.Filled.Lock, "Bloqueada", tint = Color.Gray)
                 }
                 Text(l.description, style = MaterialTheme.typography.bodySmall)
                 Progress(st.progress)

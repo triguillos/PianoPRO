@@ -64,6 +64,9 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
     /** Videollamada en curso (null si la sesión es sin llamada). */
     val call: StateFlow<VideoCall?> = _call
     private var peer: String? = null
+    /** Puerta del micro (solo con llamada): se cierra mientras suena el piano. */
+    @Volatile private var gate: PianoGate? = null
+    private var gateListener: ((MidiIn) -> Unit)? = null
 
     /** Invitar a un amigo. */
     fun start(friend: Friend, mode: LiveMode, callKind: CallKind = CallKind.NONE) {
@@ -98,6 +101,8 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         releaseCall()
         metroThread?.interrupt(); metroThread = null
         localListener?.let { midi.removeListener(it) }; localListener = null
+        gateListener?.let { midi.removeListener(it) }; gateListener = null
+        gate?.close(); gate = null
         listeners.forEach { (r, l) -> when (l) { is ValueEventListener -> r.removeEventListener(l); is ChildEventListener -> r.removeEventListener(l) } }
         listeners.clear()
         sid = null
@@ -207,6 +212,17 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         if (CallKind.of(requested) == CallKind.NONE || mine == CallKind.NONE) return
         val vc = VideoCall(ctx, ref, me, peerUid, caller = inviter)
         _call.value = vc
+        // Lo que se toca en este piano también cierra el micro (aunque en este modo no se envíe)
+        val g = PianoGate { open -> vc.setPianoSilent(open) }
+        gate = g
+        val gl: (MidiIn) -> Unit = { ev ->
+            when (ev) {
+                is MidiIn.NoteOn -> g.noteOn(0, ev.pitch)
+                is MidiIn.NoteOff -> g.noteOff(0, ev.pitch)
+                is MidiIn.Control -> if (ev.controller == 64) g.pedal(0, ev.value >= 64)
+            }
+        }
+        gateListener = gl; midi.addListener(gl)
         android.os.Handler(android.os.Looper.getMainLooper()).post { vc.start(withCamera = mine == CallKind.VIDEO && hasPermission(android.Manifest.permission.CAMERA)) }
     }
 
@@ -215,6 +231,13 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
     /** Hace sonar en este piano una nota del otro (o por el altavoz si no hay piano). */
     private fun play(e: LiveEvent) {
         val piano = midi.connected.value != null && midi.canSend.value
+        gate?.let { g ->
+            when {
+                e.isNoteOn -> g.noteOn(1, e.d1)
+                e.isNoteOff -> g.noteOff(1, e.d1)
+                e.isPedal -> g.pedal(1, e.d2 >= 64)
+            }
+        }
         when {
             e.isNoteOn -> if (piano) midi.noteOn(e.d1, e.d2) else synth.noteOn(e.d1, e.d2)
             e.isNoteOff -> if (piano) midi.noteOff(e.d1) else synth.noteOff(e.d1)
@@ -230,6 +253,8 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         releaseCall()
         metroThread?.interrupt(); metroThread = null
         localListener?.let { midi.removeListener(it) }; localListener = null
+        gateListener?.let { midi.removeListener(it) }; gateListener = null
+        gate?.close(); gate = null
         listeners.forEach { (r, l) -> if (l is ValueEventListener) r.removeEventListener(l) else if (l is ChildEventListener) r.removeEventListener(l) }
         listeners.clear(); sid = null
         if (id != null) social.sessionRef(id).child("relay").removeValue()

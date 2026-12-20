@@ -179,7 +179,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- volumen y modo ensayo
     private val prefs = app.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
-    init { UiPrefs.init(app); Arrangements.init(app); com.pianopro.app.debug.DebugLog.init(app); com.pianopro.app.atril.Atril.init(app); com.pianopro.app.ui.screens.FunPrefs.init(app); LastActivity.init(app) }
+    init { UiPrefs.init(app); Arrangements.init(app); com.pianopro.app.debug.DebugLog.init(app); com.pianopro.app.ui.screens.FunPrefs.init(app); LastActivity.init(app) }
     /** Volumen de lo que toca la app (10-100 %), por el altavoz y por el piano. */
     var volume by mutableStateOf(prefs.getFloat("volumen", 0.6f).also { pp.player.volume = it })
         private set

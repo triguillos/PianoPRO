@@ -49,7 +49,7 @@ private val HELP = listOf(
         "Metrónomo de 5 en 5 que empieza al tempo de la obra. Puedes ajustar su volumen, elegir doble tono (el primer pulso del compás suena distinto) o tono simple, y el sonido del clic cuando suena por el piano.",
         "Tarjeta Metrónomo en la ficha de la pieza o en el modo ensayo: interruptor, −5 / +5, Volumen y Tono."),
     HelpTopic("Metrónomo visual",
-        "Una bolita recorre una barra en cada pulso, con subdivisiones, de 1 o 2 colores y con relleno opcional. Siempre visible, arriba o abajo de la partitura, también en el atril.",
+        "Una bolita recorre una barra en cada pulso, con subdivisiones, de 1 o 2 colores y con relleno opcional. Siempre visible, arriba o abajo de la partitura.",
         "Tarjeta Metrónomo > Metrónomo visual. Ahí eliges posición, ancho, longitud, colores y subdivisión."),
     HelpTopic("Leer la partitura",
         "Cursor que sigue lo que suena, digitación automática (puedes corregir dedos tocando una nota), compases por línea, colores por nota (Do a Si), notas proporcionales a su duración, líneas de subdivisión que cruzan las dos manos y armadura nota a nota.",
@@ -84,9 +84,6 @@ private val HELP = listOf(
     HelpTopic("Acompañador",
         "Improvisa y la app te acompaña: detecta la tonalidad, elige acordes y toca con el estilo, tempo y compás que quieras. Si dejas de tocar, espera a que vuelvas.",
         "Inicio > Acompañador."),
-    HelpTopic("Modo atril",
-        "El móvil manda la partitura a otra pantalla (tablet u ordenador) en la misma wifi, con todos los ajustes de lectura y el metrónomo visual.",
-        "Inicio > tarjeta Modo atril: actívala y abre en el navegador de la otra pantalla la dirección que aparece. Si la wifi no deja que se vean, usa el punto de acceso del móvil."),
     HelpTopic("Piano por USB",
         "Conecta el piano (USB TO HOST) con un cable OTG. La app lo detecta sola, puede sonar por él y evaluarte. Con el piano conectado la pantalla no se apaga.",
         "Piano y ajustes > Piano (MIDI por USB): Buscar, Conectar y «Probar sonido en el piano»."),
@@ -97,6 +94,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.14.2" to "Llamada de Amigos: por la voz ya no se cuela el piano. Mientras suena (el tuyo o el de tu amigo), tu micro se corta solo y vuelve al parar, sin añadir retraso a las notas ni al metrónomo. Además, supresión de ruido y de eco en la voz. Se puede desactivar con «Micro mientras tocáis». Y se retira el Modo Atril: con las tablets de ahora ya no hace falta.",
     "0.14.1" to "Arreglado: la app se cerraba al abrirla con el piano conectado por USB (fallo de la 0.13.79 y la 0.14.0 al preparar el filtro del eco del piano). Además, si alguna vez se cierra, al volver a abrirla solo se muestra el informe del cierre, para poder copiarlo sin que se vuelva a cerrar.",
     "0.14.0" to "Nueva organización de la app. Inicio: tarjeta «Retomar» con lo último que hiciste (vuelve directamente a esa unidad, ejercicio u obra), acceso a Métodos de enseñanza, tus cursos empezados con su sesión de hoy, y el resto agrupado en «Tocar por gusto» y «Tu progreso». Métodos de enseñanza reúne Iniciación, Piano moderno y Conservatorio, y dentro de Conservatorio están los 10 cursos (4 de Enseñanzas Básicas y 6 de Profesionales). El primer programa de 1.º y 2.º por trimestres queda en Conservatorio > Archivo (tus notas se conservan y cuentan en los cursos nuevos). En la ficha de cada obra, Escuchar, Ensayar y Evaluar están ahora arriba, encima de la partitura, y el metrónomo ocupa una sola línea. En la tablet en horizontal los menús se ven centrados y en varias columnas. Playlist: control de volumen y botón «Reiniciar canción», que vuelve a tocarla con otra interpretación distinta de la anterior. Partitura: nuevo botón «Nº de compás» (junto a «Cursor», encima de la partitura) para ocultar o mostrar los números de compás.",
     "0.13.79" to "Ejercicios y obras de las lecciones: siempre tienes el botón «Al siguiente» (al terminar, aunque no la hayas superado, y también en la pieza y en el ensayo). Lleva a la siguiente pieza o ejercicio de la lección; si era el último, a la lección siguiente, y si no hay más, de vuelta a la lección. «Atrás» desde lo siguiente te devuelve a la lección, no a la pantalla principal. Piano conectado: tus notas ya no se pierden cuando coinciden con las que toca la app (melodía, banda u otra mano). La app averigua sola si tu piano le devuelve las notas que le manda; si no lo hace, no descarta ninguna nota tuya, y si lo hace, solo descarta las que llegan en los pocos milisegundos de ese eco.",

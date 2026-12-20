@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
  * Metrónomo visual: cada golpe del metrónomo (el normal o el del modo ensayo) arranca una bolita que recorre la
  * barra a velocidad constante y llega al final justo cuando suena el golpe siguiente. La barra lleva las mismas
  * subdivisiones que las líneas de «Duración» (o las que elijas si no hay líneas) y se queda fija en pantalla,
- * arriba o abajo, para que se vea siempre con la partitura. El atril la repite.
+ * arriba o abajo, para que se vea siempre con la partitura.
  */
 object VisualMetro {
     private val main = Handler(Looper.getMainLooper())
@@ -53,18 +53,16 @@ object VisualMetro {
             active = true
             // Si dejan de llegar golpes (se acaba la vuelta del ensayo, etc.), la barra se quita sola
             main.removeCallbacks(hide); main.postDelayed(hide, maxOf(1500.0, periodMs * 2.5).toLong())
-            if (UiPrefs.metroVisual) com.pianopro.app.atril.Atril.metroBeat(periodMs, accent, UiPrefs.metroSegments(beatWhole))
         }
     }
 
-    /** Pausa del ensayo: la barra se congela sola (usa el reloj con pausa); el atril deja de mover la bola. */
-    fun pause() { main.post { if (active) com.pianopro.app.atril.Atril.metroBeat(0.0, false, 1) } }
+    /** Pausa del ensayo: la barra se congela sola (usa el reloj con pausa). */
+    fun pause() {}
 
     /** El metrónomo se para: la barra se quita ya. */
     fun stop() {
         main.post {
             main.removeCallbacks(hide)
-            if (active) com.pianopro.app.atril.Atril.metroBeat(0.0, false, 1)
             active = false
         }
     }

@@ -100,8 +100,6 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
     val numSpec = UiPrefs.measureNumbers
     val sentNum = remember { arrayOf<Boolean?>(null) }
     val sentKey = remember { arrayOf<Boolean?>(null) }
-    val metroSpec = "${UiPrefs.metroVisual},${UiPrefs.metroTop},${UiPrefs.metroSize},${UiPrefs.metroLength},${UiPrefs.metroTwoColors},'${String.format("#%06X", UiPrefs.metroColor and 0xFFFFFF)}','${String.format("#%06X", UiPrefs.metroAccentColor and 0xFFFFFF)}',${UiPrefs.metroFill}"
-    val sentMetro = remember { arrayOf<String?>(null) }
     val letterColors = NoteColors.letterHex()
     var xml by remember(score, colors, fingerLevel, overridesVersion, letterColors) { mutableStateOf<String?>(null) }
     var heightPx by remember { mutableIntStateOf(0) }
@@ -110,9 +108,6 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
     var cursorTop by remember { mutableIntStateOf(-1) }
     var cursorH by remember { mutableIntStateOf(0) }
     val requester = remember { BringIntoViewRequester() }
-    // Modo Atril: lo mismo que se dibuja aquí se repite en la pantalla remota
-    val mirror = remember { com.pianopro.app.atril.Atril.Mirror() }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { mirror.release() } }
     val sent = remember { DoubleArray(1) { Double.NaN } }
     val density = LocalDensity.current
     val screenH = LocalConfiguration.current.screenHeightDp
@@ -220,28 +215,25 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
                 wv.tag = x.hashCode()
                 sent[0] = Double.NaN
                 wv.evaluateJavascript("render(${JSONObject.quote(x)}, $zoom);", null)
-                mirror.render(x, zoom, score.title)
                 sentShade[0] = null
             }
-            if (ready && sentShade[0] != shadeJson) { sentShade[0] = shadeJson; wv.evaluateJavascript("shade($shadeJson);", null); mirror.shade(shadeJson) }
-            if (ready && sentWrong[0] != cursorWrong) { sentWrong[0] = cursorWrong; wv.evaluateJavascript("setCursorWrong($cursorWrong);", null); mirror.wrong(cursorWrong) }
-            if (ready && sentHint[0] != cursorHint) { sentHint[0] = cursorHint; wv.evaluateJavascript("setCursorHint($cursorHint);", null); mirror.hint(cursorHint) }
-            if (ready && sentDur[0] != durSpec) { sentDur[0] = durSpec; wv.evaluateJavascript("setDurations($durSpec);", null); mirror.js("setDurations", "setDurations($durSpec);") }
-            if (ready && sentNum[0] != numSpec) { sentNum[0] = numSpec; wv.evaluateJavascript("setMeasureNumbers($numSpec);", null); mirror.js("setMeasureNumbers", "setMeasureNumbers($numSpec);") }
-            if (ready && sentKey[0] != keySpec) { sentKey[0] = keySpec; wv.evaluateJavascript("setKeyNotes($keySpec);", null); mirror.js("setKeyNotes", "setKeyNotes($keySpec);") }
-            if (ready && sentMetro[0] != metroSpec) { sentMetro[0] = metroSpec; mirror.js("setMetro", "setMetro($metroSpec);") }
+            if (ready && sentShade[0] != shadeJson) { sentShade[0] = shadeJson; wv.evaluateJavascript("shade($shadeJson);", null) }
+            if (ready && sentWrong[0] != cursorWrong) { sentWrong[0] = cursorWrong; wv.evaluateJavascript("setCursorWrong($cursorWrong);", null) }
+            if (ready && sentHint[0] != cursorHint) { sentHint[0] = cursorHint; wv.evaluateJavascript("setCursorHint($cursorHint);", null) }
+            if (ready && sentDur[0] != durSpec) { sentDur[0] = durSpec; wv.evaluateJavascript("setDurations($durSpec);", null) }
+            if (ready && sentNum[0] != numSpec) { sentNum[0] = numSpec; wv.evaluateJavascript("setMeasureNumbers($numSpec);", null) }
+            if (ready && sentKey[0] != keySpec) { sentKey[0] = keySpec; wv.evaluateJavascript("setKeyNotes($keySpec);", null) }
             if (ready && sentTap[0] != editing) { sentTap[0] = editing; wv.evaluateJavascript("setTapEnabled($editing);", null) }
-            if (ready && sentVis[0] != showCursor) { sentVis[0] = showCursor; wv.evaluateJavascript("setCursorVisible($showCursor);", null); mirror.visible(showCursor) }
+            if (ready && sentVis[0] != showCursor) { sentVis[0] = showCursor; wv.evaluateJavascript("setCursorVisible($showCursor);", null) }
             // Cursor: solo se envía cuando cambia de semicorchea, para no saturar la WebView
             @Suppress("UNUSED_EXPRESSION") rendered
-            // Con seguimiento la línea del seguimiento hace de cursor (el atril sigue con el suyo)
+            // Con seguimiento la línea del seguimiento hace de cursor
             val q = if (followMode > 0) -1.0 else cursorBeat?.let { Math.floor(it * 4 + 1e-6) / 4 } ?: -1.0
             if (ready && sent[0] != q) {
                 if (q < 0 && !(sent[0] < 0)) com.pianopro.app.debug.DebugLog.log("partitura", "cursor oculto (no hay pulso que marcar)")
                 else if (q >= 0 && (sent[0].isNaN() || sent[0] < 0)) com.pianopro.app.debug.DebugLog.log("partitura", "cursor visible en pulso $q")
                 sent[0] = q
                 wv.evaluateJavascript("cursorTo($q);", null)
-                mirror.cursor(q)
                 if (q < 0) cursorTop = -1
             }
         },

@@ -42,7 +42,11 @@ import org.webrtc.audio.JavaAudioDeviceModule
 class VideoCall(private val ctx: Context, private val ref: DatabaseReference, private val myUid: String, private val peerUid: String, private val caller: Boolean) {
     data class State(val connected: Boolean = false, val micOn: Boolean = true, val camOn: Boolean = true, val remoteVideo: Boolean = false, val error: String? = null,
                      /** Encuadre automático de la cara en tu vídeo. */
-                     val autoFrame: Boolean = true)
+                     val autoFrame: Boolean = true,
+                     /** Cortar el micro mientras suena el piano (para que por la llamada solo vaya la voz). */
+                     val pianoGate: Boolean = true,
+                     /** El micro está cortado ahora mismo porque suena el piano. */
+                     val gated: Boolean = false)
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
@@ -94,7 +98,14 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
         val p = f.createPeerConnection(cfg, observer) ?: error("WebRTC no disponible")
         pc = p
 
-        localAudio = f.createAudioTrack("voz", f.createAudioSource(MediaConstraints())).also { p.addTrack(it, listOf("pianopro")) }
+        // Voz limpia: cancelación de eco, supresión de ruido, control de volumen y filtro de graves (todo en el hilo de audio
+        // de la llamada; no toca el camino de las notas MIDI ni el del metrónomo)
+        val voice = MediaConstraints().apply {
+            for (k in listOf("googEchoCancellation", "googEchoCancellation2", "googNoiseSuppression", "googNoiseSuppression2",
+                    "googAutoGainControl", "googHighpassFilter", "googTypingNoiseDetection"))
+                mandatory.add(MediaConstraints.KeyValuePair(k, "true"))
+        }
+        localAudio = f.createAudioTrack("voz", f.createAudioSource(voice)).also { p.addTrack(it, listOf("pianopro")) }
         if (withCamera) startCamera(f)?.let { p.addTrack(it, listOf("pianopro")) }
         else p.addTransceiver(org.webrtc.MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY))
         _state.value = _state.value.copy(camOn = localVideo != null)
@@ -160,7 +171,17 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
         }, d)
     }
 
-    fun setMic(on: Boolean) { localAudio?.setEnabled(on); _state.value = _state.value.copy(micOn = on) }
+    fun setMic(on: Boolean) { _state.value = _state.value.copy(micOn = on); applyMic() }
+
+    /** Lo llama la puerta del piano: false mientras suena el piano. */
+    fun setPianoSilent(silent: Boolean) { _state.value = _state.value.copy(gated = !silent); applyMic() }
+
+    fun setPianoGate(on: Boolean) { _state.value = _state.value.copy(pianoGate = on); applyMic() }
+
+    private fun applyMic() {
+        val s = _state.value
+        if (!closed) runCatching { localAudio?.setEnabled(s.micOn && !(s.pianoGate && s.gated)) }
+    }
 
     fun setCamera(on: Boolean) {
         localVideo?.setEnabled(on)

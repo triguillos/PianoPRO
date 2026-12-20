@@ -143,9 +143,6 @@ fun HomeScreen(vm: MainViewModel) {
             com.pianopro.app.ui.Tile("📈", "Historial", "${user.history.size} evaluaciones") { vm.go(Screen.History) },
         ))
 
-        // 5. Otras pantallas
-        com.pianopro.app.ui.GroupTitle("Pantallas")
-        AtrilCard()
     }
 }
 
@@ -287,31 +284,3 @@ fun ReviewScreen(vm: MainViewModel) {
     }
 }
 
-/** Interruptor del modo Atril: ver la partitura del móvil en otra pantalla (tablet) por la wifi. */
-@Composable
-private fun AtrilCard() {
-    val a = com.pianopro.app.atril.Atril
-    // Si el móvil cambia de wifi o activa su punto de acceso, la dirección se actualiza sola
-    if (a.running) androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { a.refreshUrls(); kotlinx.coroutines.delay(3000) } }
-    SectionCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Modo Atril", style = MaterialTheme.typography.titleMedium)
-                Text("Ver la partitura en una tablet u otra pantalla por la wifi", style = MaterialTheme.typography.bodySmall)
-            }
-            androidx.compose.material3.Switch(checked = a.running, onCheckedChange = { a.setEnabled(it) })
-        }
-        a.error?.let { Text(it, color = Color.Red) }
-        if (a.running) {
-            if (a.urls.isEmpty()) Text("Sin red local: conecta el móvil y la tablet a la misma wifi, o activa el punto de acceso del móvil y conecta a él la tablet.", color = Color.Red)
-            else {
-                Text("En la tablet (misma wifi, o conectada al punto de acceso del móvil), abre el navegador y escribe:", style = MaterialTheme.typography.bodySmall)
-                for (u in a.urls) Text(u, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Navy)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Dot(if (a.clients > 0) OkGreen else Color.Gray)
-                Text(if (a.clients > 0) "Pantallas conectadas: ${a.clients}" else "Ninguna pantalla conectada todavía", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
-}

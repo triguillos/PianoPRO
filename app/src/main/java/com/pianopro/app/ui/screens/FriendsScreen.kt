@@ -423,13 +423,19 @@ private fun CallPanel(call: com.pianopro.app.social.VideoCall) {
         st.error?.let { Text(it, color = Color(0xFFFFCDD2), style = MaterialTheme.typography.bodySmall) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { call.setMic(!st.micOn) }) { Text(if (st.micOn) "Silenciar micro" else "Activar micro", color = Color.White) }
+            OutlinedButton(onClick = { call.setPianoGate(!st.pianoGate) }) {
+                Text(if (st.pianoGate) "Micro mientras tocáis: cortado" else "Micro mientras tocáis: abierto", color = Color.White)
+            }
             if (call.localVideo != null) {
                 OutlinedButton(onClick = { call.setCamera(!st.camOn) }) { Text(if (st.camOn) "Apagar cámara" else "Encender cámara", color = Color.White) }
                 OutlinedButton(onClick = { call.switchCamera() }) { Text("Girar cámara", color = Color.White) }
                 OutlinedButton(onClick = { call.setAutoFrame(!st.autoFrame) }) { Text(if (st.autoFrame) "Encuadre automático: sí" else "Encuadre automático: no", color = Color.White) }
             }
         }
-        Text("Consejo: si oís el piano repetido por la llamada, bajad el volumen del móvil o silenciad el micro mientras tocáis.",
+        if (st.pianoGate && st.gated && st.micOn) Text("Suena el piano: tu micro está en pausa y vuelve solo al parar.",
+            color = Color(0xFFFFE082), style = MaterialTheme.typography.bodySmall)
+        Text(if (st.pianoGate) "Mientras suena el piano (el tuyo o el del otro) tu micro se corta, para que por la llamada solo vaya la voz: el piano ya lo oís cada uno en el suyo por MIDI, sin retraso."
+            else "Con el micro abierto mientras tocáis, el otro puede oír tu piano repetido por la llamada.",
             color = Color(0xFFBDBDBD), style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -133,6 +133,7 @@ fun HomeScreen(vm: MainViewModel) {
             com.pianopro.app.ui.Tile("🎶", "Playlists", if (nLists == 0) "Escucha tus canciones seguidas" else "$nLists playlist${if (nLists == 1) "" else "s"}") { vm.go(Screen.Playlist) },
             com.pianopro.app.ui.Tile("🎻", "Modo orquesta", "Toca con acompañamiento de orquesta") { vm.go(Screen.Orchestra) },
             com.pianopro.app.ui.Tile("🥁", "Acompañador", "Una banda que te sigue al improvisar") { vm.go(Screen.Accompanist) },
+            com.pianopro.app.ui.Tile("🎼", "Compositor", "La app compone, improvisa y termina tus ideas") { vm.go(Screen.ComposeS()) },
             com.pianopro.app.ui.Tile("👥", "Amigos", "Comparte canciones y toca a distancia") { vm.go(Screen.Friends) },
         ))
 
@@ -141,6 +142,7 @@ fun HomeScreen(vm: MainViewModel) {
         com.pianopro.app.ui.TileGrid(listOf(
             com.pianopro.app.ui.Tile("⭐", "Repasar lo superado", "Vuelve a tocar tus obras aprobadas") { vm.go(Screen.Review) },
             com.pianopro.app.ui.Tile("📈", "Historial", "${user.history.size} evaluaciones") { vm.go(Screen.History) },
+            com.pianopro.app.ui.Tile("🎯", "Ejercicios a medida", "Estudios escritos para lo que te cuesta") { vm.go(Screen.ComposeS(com.pianopro.app.ui.ComposeTab.MEDIDA)) },
         ))
 
     }

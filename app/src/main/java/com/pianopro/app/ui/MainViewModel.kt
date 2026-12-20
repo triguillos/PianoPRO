@@ -67,6 +67,8 @@ sealed class Screen {
     data class SessionS(val courseId: String) : Screen()
     /** Una canción importada llevada a «Piano moderno»: su cifrado y sus versiones por nivel. */
     data class MySongS(val funId: String) : Screen()
+    /** Compositor: por estilos, clásico, terminar una idea, improvisar y ejercicios a medida. */
+    data class ComposeS(val tab: ComposeTab? = null) : Screen()
 }
 
 /** Estado de la grabación para evaluar. */
@@ -85,6 +87,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val scores = pp.scores
     val orchestra = pp.orchestra
     val accompanist = pp.accompanist
+    val composeLab by lazy { ComposeLab(app, pp.player) }
     val clicker = com.pianopro.app.audio.Clicker(pp.synth, pp.midi, pp.player)
     private val metronome = Metronome(clicker)
 
@@ -384,6 +387,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     finalResult.tempoTocado, finalResult.tempoObjetivo, sel.etiqueta,
                     "${finalResult.notasCorrectas}/${finalResult.notasEsperadas} notas · ${finalResult.calificacion}", file))
                 if (finalResult.superado) checkDayEnd(before, itemId)
+                // Ejercicios a medida: aprender qué notas le cuestan al alumno
+                before?.id?.let { uid -> composeLab.recordEvaluation(uid, s.filterHands(sel), finalResult) }
             }
             rec = RecState.Idle
             stack.removeAt(stack.lastIndex)

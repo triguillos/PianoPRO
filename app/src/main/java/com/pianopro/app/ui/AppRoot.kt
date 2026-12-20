@@ -112,6 +112,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         Screen.Settings -> SettingsScreen(vm)
         Screen.Orchestra -> com.pianopro.app.ui.screens.OrchestraScreen(vm)
         Screen.Accompanist -> com.pianopro.app.ui.screens.AccompanistScreen(vm)
+        is Screen.ComposeS -> com.pianopro.app.ui.screens.ComposeScreen(vm, s.tab)
         Screen.Methods -> com.pianopro.app.ui.screens.MethodsScreen(vm)
         Screen.Conservatory -> com.pianopro.app.ui.screens.ConservatoryScreen(vm)
         Screen.Help -> com.pianopro.app.ui.screens.HelpScreen(vm)

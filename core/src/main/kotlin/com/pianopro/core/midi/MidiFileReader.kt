@@ -15,6 +15,9 @@ import kotlin.math.abs
  * si solo hay una pista, divide por el Do central.
  */
 object MidiFileReader {
+    /** Nombres de pista que usa PianoPRO al guardar un MIDI (ver compose.MidiWriter). */
+    const val HAND_RIGHT = "Mano derecha"
+    const val HAND_LEFT = "Mano izquierda"
 
     class MidiFormatException(msg: String) : Exception(msg)
 
@@ -52,6 +55,8 @@ object MidiFileReader {
         var keyFifths: Int? = null; var keyMinor = false
         val pedalEvents = mutableListOf<Pair<Long, Boolean>>()
         var lastTick = 0L
+        /** Nombre de cada pista («Mano derecha» / «Mano izquierda» en los MIDI que escribe PianoPRO). */
+        val trackNames = HashMap<Int, String>()
 
         for (t in 0 until ntracks) {
             if (r.pos + 8 > bytes.size) break
@@ -73,6 +78,7 @@ object MidiFileReader {
                             0x51 -> if (l >= 3) { val us = (r.u8() shl 16) or (r.u8() shl 8) or r.u8(); tempos += tick to 60_000_000.0 / us }
                             0x58 -> if (l >= 2) { val nn = r.u8(); val dd = 1 shl r.u8(); tsEvents += Triple(tick, nn, dd) }
                             0x59 -> if (l >= 2 && keyFifths == null) { keyFifths = r.u8().toByte().toInt(); keyMinor = r.u8() == 1 }
+                            0x03 -> if (tick == 0L && l in 1..64) trackNames[t] = String(bytes, r.pos, l, Charsets.UTF_8)
                         }
                         r.pos = start + l
                     }
@@ -135,7 +141,11 @@ object MidiFileReader {
             meters += MeterChange(tk / ppq, n, d); curMeter = n to d
         }
 
-        val hands = assignHands(melodic, ppq)
+        // Si todas las pistas con notas dicen de qué mano son (MIDI de PianoPRO), se respeta; si no, se deduce
+        val named = melodic.map { it.track }.distinct().associateWith { trackNames[it] }
+        val hands = if (named.values.all { it == HAND_RIGHT || it == HAND_LEFT })
+            melodic.map { if (named[it.track] == HAND_LEFT) Hand.LEFT else Hand.RIGHT }
+            else assignHands(melodic, ppq)
         val scoreNotes = melodic.mapIndexed { i, n ->
             ScoreNote(n.pitch, n.startTick / ppq, (n.endTick - n.startTick) / ppq, n.vel, hands[i])
         }.sortedWith(compareBy({ it.startBeat }, { it.pitch }))

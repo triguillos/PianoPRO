@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=820">
+<!-- Partitura para exportar a PDF: la misma OpenSheetMusicDisplay que en pantalla, pero en páginas A4 con título.
+     Cada página sale como un SVG aparte, que la app pasa a una página del PDF (en vectores, nítida al imprimir). -->
+<style>html,body{margin:0;padding:0;background:#fff} #score{width:794px;position:relative}</style>
+<script src="opensheetmusicdisplay.min.js"></script></head>
+<body><div id="score"></div>
+<script>
+function send(json){ if (window.Android && Android.onPages) Android.onPages(json); else window.__pages = json; }
+function fail(e){ if (window.Android && Android.onError) Android.onError('' + e); else window.__error = '' + e; }
+/**
+ * Dibuja la partitura en hojas A4 verticales.
+ * @param xml MusicXML (con título y, si se sabe, compositor)
+ * @param measureNums números de compás sí o no (como en los ajustes)
+ * @param zoom tamaño de las notas (1 = el normal de OSMD para A4)
+ */
+function renderPdf(xml, measureNums, zoom){
+  try {
+    var el = document.getElementById('score'); el.innerHTML = '';
+    var osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay(el, {
+      autoResize: false, backend: 'svg', pageFormat: 'A4_P', pageBackgroundColor: '#FFFFFF',
+      drawTitle: true, drawSubtitle: false, drawComposer: true, drawLyricist: false, drawCredits: true,
+      drawPartNames: false, drawMeasureNumbers: !!measureNums, newSystemFromXML: false,
+      coloringEnabled: true, followCursor: false, drawingParameters: 'default' });
+    osmd.load(xml).then(function(){
+      var r = osmd.EngravingRules;
+      r.VoiceSpacingMultiplierVexflow = 0.9; r.VoiceSpacingAddendVexflow = 3.5;
+      r.MeasureLeftMargin = 1.2; r.MeasureRightMargin = 1.2;
+      r.RenderXMeasuresPerLineAkaSystem = 0;
+      osmd.zoom = zoom || 1;
+      osmd.render();
+      var pages = osmd.Drawer.Backends.map(function(b){
+        var s = b.getSvgElement();
+        var w = s.width.baseVal.value, h = s.height.baseVal.value;
+        if (!s.getAttribute('viewBox')) s.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+        s.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        return {w: w, h: h, svg: new XMLSerializer().serializeToString(s)};
+      });
+      send(JSON.stringify(pages));
+    }).catch(fail);
+  } catch(e) { fail(e); }
+}
+</script></body></html>

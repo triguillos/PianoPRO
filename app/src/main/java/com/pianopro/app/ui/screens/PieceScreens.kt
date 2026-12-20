@@ -119,11 +119,13 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     val data by vm.store.data.collectAsStateWithLifecycle()
     val history = data.currentUser?.history.orEmpty().filter { it.pieceId == pieceId }.sortedByDescending { it.timestamp }
     var teacher by remember { mutableStateOf(false) }
-    PScaffold(vm, piece.title, actions = { com.pianopro.app.ui.TeacherButton { teacher = true } }) {
+    var pdf by remember { mutableStateOf(false) }
+    PScaffold(vm, piece.title, actions = { com.pianopro.app.ui.PdfButton { pdf = true }; com.pianopro.app.ui.TeacherButton { teacher = true } }) {
         Text(piece.composer + (piece.note?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
         WithScore(vm, piece) { score ->
             val target = vm.scores.targetTempo(piece, score)
             val playing = playState.playing && playState.pieceKey == piece.id
+            if (pdf) com.pianopro.app.ui.PdfExportDialog(score, piece.title, piece.composer) { pdf = false }
             if (teacher) com.pianopro.app.ui.TeacherDialog(score, target, piece.title, piece.composer,
                 errorsKey = com.pianopro.app.ui.Arrangements.progressKey(piece),
                 onExercise = { spec -> teacher = false; vm.go(Screen.PieceS(com.pianopro.app.ui.TeacherLink.openExercise(spec), MainViewModel.FUN_ITEM)) },

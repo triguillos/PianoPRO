@@ -47,7 +47,8 @@ import org.json.JSONObject
 @Composable
 fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String> = emptyMap(), cursorBeat: Double? = null,
                cursorWrong: Boolean = false, cursorHint: Boolean = false, shadeBars: IntRange? = null, shadeHand: com.pianopro.core.model.HandSelection = com.pianopro.core.model.HandSelection.BOTH,
-               fingering: Boolean = true, follow: com.pianopro.app.practice.FollowFeed? = null, followIdleBeat: Double = 0.0) {
+               fingering: Boolean = true, follow: com.pianopro.app.practice.FollowFeed? = null, followIdleBeat: Double = 0.0,
+               recenter: Any? = null) {
     // Seguimiento (solo donde hay un reloj que lo mueva, p. ej. el ensayo): 1 = el cursor avanza, 2 = la partitura se mueve
     val followMode = if (follow != null) UiPrefs.followMode else 0
     val sentFollow = remember { arrayOf<Int?>(null) }
@@ -174,8 +175,9 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
         }
     }
     // Sigue al cursor: desplaza la pantalla cuando cambia de sistema
-    // (también al empezar cada vuelta del seguimiento: al empezar el ensayo cambia lo de encima y la partitura se descoloca)
-    LaunchedEffect(cursorTop, follow?.round) {
+    // (también al empezar cada vuelta del seguimiento: al empezar el ensayo cambia lo de encima y la partitura se descoloca,
+    // y cuando cambia [recenter], p. ej. con la primera nota al evaluar). Si ya se ve, no se mueve.
+    LaunchedEffect(cursorTop, follow?.round, recenter) {
         if (followMode == 1) kotlinx.coroutines.delay(300)
         if (cursorTop >= 0 && (cursorBeat != null || followMode == 1)) with(density) {
             // Deja el sistema actual arriba y los siguientes pentagramas a la vista

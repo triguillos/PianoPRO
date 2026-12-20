@@ -241,34 +241,42 @@ fun EvaluateScreen(vm: MainViewModel, pieceId: String, itemId: String) {
         WithScore(vm, piece) { score ->
             val target = vm.scores.targetTempo(piece, score)
             SectionCard { MetronomeBar(vm, piece.id, target, score.beatsPerMeasureNum) }
-            when (val r = vm.rec) {
-                RecState.Idle -> {
-                    SectionCard {
-                        Label("Antes de empezar")
-                        HandChips(vm, score)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("La toco de memoria (sin partitura)", modifier = Modifier.weight(1f)); Switch(vm.fromMemory, { vm.fromMemory = it })
+            val r = vm.rec
+            if (r == RecState.Analyzing) {
+                BigStatus("Analizando tu interpretación…", "Comparando notas, ritmo, tempo, dinámica y coordinación.") { CircularProgressIndicator() }
+                return@WithScore
+            }
+            // Lo de encima de la partitura cambia según el momento, pero la partitura es siempre la misma (un solo sitio
+            // en la composición): antes había una por estado y, al pulsar «Estoy listo» o tocar la primera nota, se creaba
+            // otra WebView y la partitura desaparecía y se volvía a dibujar.
+            // Al pulsar «Estoy listo» la partitura se coloca a la vista sin esperar a la primera nota (el cursor se pone en
+            // la primera nota y [SheetMusic] baja hasta él). Al abrir el ejercicio no se mueve nada. Con la primera nota solo
+            // se recoloca si la has desplazado y ya no se ve; si está a la vista, se queda quieta.
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (r) {
+                    is RecState.Recording -> BigStatus("Grabando… ${r.seconds / 60}:${"%02d".format(r.seconds % 60)}", "${r.notes} notas tocadas de ${score.filterHands(vm.hands).notes.size}. Al tocar la última nota y soltar las teclas, la evaluación termina sola.") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { vm.finishRecording() }, modifier = Modifier.height(48.dp)) { Text("He terminado", fontSize = 17.sp) }
+                            OutlinedButton(onClick = { vm.stopRecording(cancel = true) }, modifier = Modifier.height(48.dp)) { Text("Cancelar") }
                         }
-                        Text("Para superarla: nota de 7 o más, todas las notas correctas, cada criterio con al menos un 7 y tempo de al menos ${(target * 0.8).roundToInt()} negras/min (el 80 % de ${target.roundToInt()}). Toca la pieza sin repeticiones.",
-                            style = MaterialTheme.typography.bodySmall)
                     }
-                    Button(onClick = { vm.startRecording(piece, itemId, score) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Estoy listo", fontSize = 17.sp) }
-                    EvalSheet(vm, score)
-                }
-                RecState.Waiting -> {
-                    BigStatus("Empieza cuando quieras", "La grabación arranca con la primera nota que toques en $pianoName.") {
-                        OutlinedButton(onClick = { vm.stopRecording(cancel = true) }) { Text("Cancelar") }
+                    RecState.Waiting -> BigStatus("Empieza cuando quieras", "La grabación arranca con la primera nota que toques en $pianoName.") {
+                        OutlinedButton(onClick = { vm.stopRecording(cancel = true) }, modifier = Modifier.height(48.dp)) { Text("Cancelar") }
                     }
-                    EvalSheet(vm, score)
-                }
-                is RecState.Recording -> {
-                    BigStatus("Grabando… ${r.seconds / 60}:${"%02d".format(r.seconds % 60)}", "${r.notes} notas tocadas de ${score.filterHands(vm.hands).notes.size}. Al tocar la última nota y soltar las teclas, la evaluación termina sola.") {
-                        Button(onClick = { vm.finishRecording() }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("He terminado", fontSize = 17.sp) }
-                        OutlinedButton(onClick = { vm.stopRecording(cancel = true) }) { Text("Cancelar") }
+                    else -> {
+                        SectionCard {
+                            Label("Antes de empezar")
+                            HandChips(vm, score)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("La toco de memoria (sin partitura)", modifier = Modifier.weight(1f)); Switch(vm.fromMemory, { vm.fromMemory = it })
+                            }
+                            Text("Para superarla: nota de 7 o más, todas las notas correctas, cada criterio con al menos un 7 y tempo de al menos ${(target * 0.8).roundToInt()} negras/min (el 80 % de ${target.roundToInt()}). Toca la pieza sin repeticiones.",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        Button(onClick = { vm.startRecording(piece, itemId, score) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Estoy listo", fontSize = 17.sp) }
                     }
-                    EvalSheet(vm, score)
                 }
-                RecState.Analyzing -> BigStatus("Analizando tu interpretación…", "Comparando notas, ritmo, tempo, dinámica y coordinación.") { CircularProgressIndicator() }
+                EvalSheet(vm, score)
             }
         }
     }
@@ -337,14 +345,21 @@ private fun EvalSheet(vm: MainViewModel, score: Score) {
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Label("Partitura"); com.pianopro.app.ui.CursorToggle(); com.pianopro.app.ui.FingeringToggle() }
     com.pianopro.app.ui.BarsPerLineControl(Modifier.fillMaxWidth())
-    SheetMusic(score.filterHands(vm.hands), zoom = 0.85, cursorBeat = if (vm.rec is RecState.Waiting || vm.rec is RecState.Recording) vm.followBeat else null)
+    val shown = remember(score, vm.hands) { score.filterHands(vm.hands) }
+    // Esperando tu primera nota el cursor ya está en el principio: así la partitura se coloca al pulsar «Estoy listo»
+    val rec = vm.rec
+    SheetMusic(shown, zoom = 0.85, cursorBeat = when (rec) {
+        RecState.Waiting -> 0.0
+        is RecState.Recording -> vm.followBeat ?: 0.0
+        else -> null
+    }, recenter = rec is RecState.Recording)
 }
 
 @Composable
 private fun BigStatus(title: String, text: String, actions: @Composable () -> Unit) {
     SectionCard(container = Navy) {
         Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
-        Text(text, color = Color(0xFFDCE3EE))
+        Text(text, color = Color(0xFFDCE3EE), minLines = 2)
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) { actions() }
 }

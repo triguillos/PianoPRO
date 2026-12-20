@@ -94,6 +94,9 @@ object Arranger {
         var result = score.copy(notes = out.sortedWith(compareBy({ it.startBeat }, { it.pitch })))
         if (arr.left == LeftLevel.BASS && twoHands) result = foldBass(result)
         if (arr.easyKey) result = transposeToEasyKey(result).let { t -> t.copy(notes = t.notes.map { it.copy(finger = null) }) }
+        // Las notas fuera de las 88 teclas (bajos de sintetizador, flautines…) se suben o bajan de octava hasta caber
+        if (result.notes.any { it.pitch < 21 || it.pitch > 108 }) result = result.copy(notes = result.notes.map { n ->
+            var p = n.pitch; while (p < 21) p += 12; while (p > 108) p -= 12; if (p == n.pitch) n else n.copy(pitch = p) })
         // El pedal de la partitura original emborrona un bajo muy simplificado
         if (changed && arr.left >= LeftLevel.BASS_FIFTH) result = result.copy(pedal = emptyList())
         return result

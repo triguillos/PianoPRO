@@ -83,6 +83,7 @@ private fun WithScore(vm: MainViewModel, piece: Piece, content: @Composable (Sco
     var error by remember(piece.id) { mutableStateOf<String?>(null) }
     var attempt by remember(piece.id) { mutableIntStateOf(0) }
     com.pianopro.app.ui.ArrangerSelector(piece)
+    com.pianopro.app.ui.PlayabilityCard(vm, piece)
     LaunchedEffect(piece.id, attempt, arrangement) {
         vm.stop()
         error = null

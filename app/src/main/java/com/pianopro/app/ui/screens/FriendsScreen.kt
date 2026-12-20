@@ -117,7 +117,10 @@ fun FriendsScreen(vm: MainViewModel) {
             return@PScaffold
         }
 
-        live?.let { LiveCard(it, onEnd = { app.live.end() }, onClose = { app.live.dismiss() }, onMetro = { on, bpm, beats -> app.live.setMetro(on, bpm, beats) }) }
+        var metroDialog by remember { mutableStateOf(false) }
+        live?.let { LiveCard(it, onEnd = { app.live.end() }, onClose = { app.live.dismiss() }, onMetro = { on, bpm, beats -> app.live.setMetro(on, bpm, beats) },
+            onMetroSettings = { metroDialog = true }) }
+        if (metroDialog) live?.let { LiveMetroDialog(vm, it) { metroDialog = false } }
         val call by app.live.call.collectAsStateWithLifecycle()
         call?.let { if (live?.phase == "live") CallPanel(it) }
 
@@ -293,7 +296,7 @@ fun FriendsScreen(vm: MainViewModel) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LiveCard(s: LiveState, onEnd: () -> Unit, onClose: () -> Unit, onMetro: (Boolean, Int, Int) -> Unit) {
+private fun LiveCard(s: LiveState, onEnd: () -> Unit, onClose: () -> Unit, onMetro: (Boolean, Int, Int) -> Unit, onMetroSettings: () -> Unit) {
     SectionCard(container = Navy) {
         Label(when (s.mode) { LiveMode.DUO -> "A 4 manos"; else -> "Modo escucha" }, Color(0xFFE8C766))
         val what = when {
@@ -320,8 +323,8 @@ private fun LiveCard(s: LiveState, onEnd: () -> Unit, onClose: () -> Unit, onMet
                 else -> "Retraso alto: para tocar a la vez se notará; el modo escucha funciona bien."
             }, color = Color(0xFFDCE3EE), style = MaterialTheme.typography.bodySmall)
         }
-        // Metrónomo común a 4 manos: lo enciende o cambia cualquiera de los dos y suena a la vez en los dos móviles
-        if (s.phase == "live" && s.mode == LiveMode.DUO) {
+        // Metrónomo común: lo enciende o cambia cualquiera de los dos y suena a la vez en los dos móviles
+        if (s.phase == "live") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.Switch(checked = s.metroOn, onCheckedChange = { onMetro(it, s.metroBpm, s.metroBeats) })
                 Text("Metrónomo común", color = Color.White, modifier = Modifier.weight(1f))
@@ -335,7 +338,8 @@ private fun LiveCard(s: LiveState, onEnd: () -> Unit, onClose: () -> Unit, onMet
                 for (b in listOf(2, 3, 4, 6)) androidx.compose.material3.FilterChip(selected = s.metroBeats == b,
                     onClick = { onMetro(s.metroOn, s.metroBpm, b) }, label = { Text("$b/4", color = Color.White) })
             }
-            Text("Suena a la vez en los dos pianos, ajustado al retraso de la conexión. Cualquiera de los dos puede cambiarlo.",
+            OutlinedButton(onClick = onMetroSettings) { Text("Sonido y ajustes del metrónomo", color = Color.White) }
+            Text("Suena a la vez en los dos pianos, ajustado al retraso de la conexión. Cualquiera de los dos puede encenderlo o cambiar el tempo; el volumen y el sonido los elige cada uno para el suyo.",
                 color = Color(0xFFBDBDBD), style = MaterialTheme.typography.bodySmall)
         }
         if (s.phase == "ended") Button(onClick = onClose) { Text("Cerrar") }
@@ -459,7 +463,9 @@ fun FloatingCall(vm: MainViewModel = androidx.lifecycle.viewmodel.compose.viewMo
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
         val density = androidx.compose.ui.platform.LocalDensity.current
         val btn = 24.dp
-        val buttons = if (c.localVideo != null) 5 else 4
+        val buttons = if (c.localVideo != null) 6 else 5
+        var metroDialog by remember { mutableStateOf(false) }
+        if (metroDialog) live?.let { LiveMetroDialog(vm, it) { metroDialog = false } }
         val w = maxOf(110.dp, btn * buttons + 3.dp * (buttons - 1) + 8.dp)
         val vh = 150.dp
         val h = vh + btn + 8.dp
@@ -494,7 +500,7 @@ fun FloatingCall(vm: MainViewModel = androidx.lifecycle.viewmodel.compose.viewMo
                     }
                     .pointerInput(Unit) { detectTapGestures { vm.go(com.pianopro.app.ui.Screen.Friends) } })
             }
-            CallControlsRow(c, btn, onHangUp = { app.live.hangUp() })
+            CallControlsRow(c, btn, onHangUp = { app.live.end() }, metroOn = live?.metroOn == true, onMetro = { metroDialog = true })
         }
     }
 }
@@ -525,6 +531,40 @@ private fun RemoteVideo(call: com.pianopro.app.social.VideoCall, hasVideo: Boole
         },
         modifier = modifier,
     )
+}
+
+/**
+ * Metrónomo común de la sesión con todos sus ajustes: encenderlo, tempo y compás (compartidos con tu amigo)
+ * y volumen, tono y sonido del clic y metrónomo visual (solo en tu aparato, los mismos de Ajustes del metrónomo).
+ */
+@Composable
+private fun LiveMetroDialog(vm: MainViewModel, s: LiveState, onDismiss: () -> Unit) {
+    val app = LocalContext.current.applicationContext as PianoProApp
+    val live by app.live.state.collectAsStateWithLifecycle()
+    val st = live ?: s
+    fun set(on: Boolean = st.metroOn, bpm: Int = st.metroBpm, beats: Int = st.metroBeats) = app.live.setMetro(on, bpm.coerceIn(30, 240), beats)
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Metrónomo común") },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Switch(checked = st.metroOn, onCheckedChange = { set(on = it) })
+                    Text(if (st.metroOn) "Encendido (suena en los dos)" else "Apagado", Modifier.padding(start = 8.dp))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (d in listOf(-10, -1)) TextButton(onClick = { set(bpm = st.metroBpm + d) }) { Text("$d") }
+                    Text("♩ = ${st.metroBpm}", fontWeight = FontWeight.Bold, color = Navy)
+                    for (d in listOf(1, 10)) TextButton(onClick = { set(bpm = st.metroBpm + d) }) { Text("+$d") }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (b in listOf(2, 3, 4, 6)) androidx.compose.material3.FilterChip(selected = st.metroBeats == b,
+                        onClick = { set(beats = b) }, label = { Text("$b/4") })
+                }
+                Text("Solo en tu aparato", fontWeight = FontWeight.Bold, color = Navy)
+                MetroSoundSettings(vm)
+                VisualMetroSettings()
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } })
 }
 
 /** Aviso del filtro de voz si en este aparato no ha podido ponerse. */

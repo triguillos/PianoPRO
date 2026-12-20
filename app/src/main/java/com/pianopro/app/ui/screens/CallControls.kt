@@ -30,7 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pianopro.app.social.VideoCall
 
 /** Dibujos de los botones de la llamada (sencillos, al estilo de los iconos clásicos). */
-enum class CallGlyph { MIC, MIC_OFF, AUTO, FILTER, CAM, CAM_OFF, HANG_UP }
+enum class CallGlyph { MIC, MIC_OFF, AUTO, FILTER, CAM, CAM_OFF, METRO, HANG_UP }
 
 @Composable
 fun CallIconButton(glyph: CallGlyph, label: String, active: Boolean, size: Dp, onClick: () -> Unit) {
@@ -82,6 +82,15 @@ private fun DrawScope.drawGlyph(g: CallGlyph) {
             drawPath(p, c)
             if (g == CallGlyph.CAM_OFF) slash()
         }
+        CallGlyph.METRO -> {
+            // Metrónomo de pirámide con su varilla
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * 0.36f, h * 0.04f); lineTo(w * 0.64f, h * 0.04f); lineTo(w * 0.9f, h * 0.96f); lineTo(w * 0.1f, h * 0.96f); close()
+            }
+            drawPath(p, c, style = Stroke(sw * 0.9f))
+            drawLine(c, Offset(w * 0.5f, h * 0.82f), Offset(w * 0.8f, h * 0.18f), strokeWidth = sw, cap = StrokeCap.Round)
+            drawCircle(c, w * 0.08f, Offset(w * 0.66f, h * 0.48f))
+        }
         CallGlyph.HANG_UP -> {
             // Auricular de teléfono tumbado
             rotate(135f) {
@@ -92,11 +101,11 @@ private fun DrawScope.drawGlyph(g: CallGlyph) {
 }
 
 /**
- * Botones de la llamada en pequeño (los de debajo de la ventanita): colgar, micro, micro automático mientras suena el piano,
- * filtro de voz y cámara.
+ * Botones de la llamada en pequeño (los de debajo de la ventanita): micro, micro automático mientras suena el piano,
+ * filtro de voz, cámara, metrónomo y terminar.
  */
 @Composable
-fun CallControlsRow(call: VideoCall, size: Dp, onHangUp: () -> Unit, modifier: Modifier = Modifier) {
+fun CallControlsRow(call: VideoCall, size: Dp, onHangUp: () -> Unit, metroOn: Boolean = false, onMetro: (() -> Unit)? = null, modifier: Modifier = Modifier) {
     val st by call.state.collectAsStateWithLifecycle()
     Row(modifier.padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
         CallIconButton(if (st.micOn) CallGlyph.MIC else CallGlyph.MIC_OFF, if (st.micOn) "Silenciar micro" else "Activar micro", st.micOn, size) { call.setMic(!st.micOn) }
@@ -104,6 +113,7 @@ fun CallControlsRow(call: VideoCall, size: Dp, onHangUp: () -> Unit, modifier: M
         CallIconButton(CallGlyph.FILTER, if (st.voiceFilter) "Filtro de voz puesto" else "Filtro de voz quitado", st.voiceFilter, size) { call.setVoiceFilter(!st.voiceFilter) }
         if (call.localVideo != null)
             CallIconButton(if (st.camOn) CallGlyph.CAM else CallGlyph.CAM_OFF, if (st.camOn) "Apagar cámara" else "Encender cámara", st.camOn, size) { call.setCamera(!st.camOn) }
-        CallIconButton(CallGlyph.HANG_UP, "Colgar la llamada (el piano sigue)", false, size, onHangUp)
+        onMetro?.let { CallIconButton(CallGlyph.METRO, "Metrónomo y sus ajustes", metroOn, size, it) }
+        CallIconButton(CallGlyph.HANG_UP, "Terminar: cuelga y cierra la conexión con tu amigo", false, size, onHangUp)
     }
 }

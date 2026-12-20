@@ -264,12 +264,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         followBeat = null   // el cursor aparece con tu primera nota y marca lo último que has tocado
         t0Nanos = 0L
         rec = RecState.Waiting
-        startBand(score)
+        startBand(score, com.pianopro.core.practice.BandEntry.entryBeat(score.filterHands(hands)))
         // «Lead sheet» de Piano moderno: se evalúa la melodía; lo que toques por debajo (tu acompañamiento) no cuenta
         val leadSplit = (p.source as? PieceSource.Pop)?.spec?.takeIf { it.lead }?.let { (score.notes.minOfOrNull { n -> n.pitch } ?: 60) - 2 }
         val l: (MidiIn) -> Unit = l@{ ev ->
             if (leadSplit != null && ((ev is MidiIn.NoteOn && ev.pitch < leadSplit) || (ev is MidiIn.NoteOff && ev.pitch < leadSplit))) return@l
-            if (t0Nanos == 0L && ev is MidiIn.NoteOn) t0Nanos = ev.timeNanos
+            // Tu primera nota: empieza la evaluación y, si hay banda, para la cuenta y entra la banda en ese instante
+            if (t0Nanos == 0L && ev is MidiIn.NoteOn && ev.velocity > 0) { t0Nanos = ev.timeNanos; enterBand() }
             if (t0Nanos != 0L) {
                 val ms = (ev.timeNanos - t0Nanos) / 1e6
                 when (ev) {
@@ -304,23 +305,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * «Banda»: si la partitura la trae (p. ej. la melodía mientras el alumno acompaña con acordes), la app cuenta un compás
-     * con cuatro golpes suaves y la toca a tempo para que el alumno toque con ella.
+     * «Banda»: si la partitura la trae (p. ej. la melodía mientras el alumno acompaña con acordes), el metrónomo marca el
+     * pulso sin parar hasta que el alumno toca su primera nota; en ese instante se calla, empieza la evaluación y entra la
+     * banda, alineada con su entrada (ver [com.pianopro.core.practice.BandEntry]). Esperar no cuenta: la nota no se pone hasta que entras.
      */
     private var bandOn = false
-    private fun startBand(score: Score) {
+    private var countJob: Job? = null
+    @Volatile private var pendingBand: Score? = null
+    private fun startBand(score: Score, entry: Double) {
         if (score.backing.isEmpty()) return
-        val bar = score.measureLengthBeats
         val beats = score.beatsPerMeasureNum
-        val step = bar / beats
-        val count = (0 until beats).map { com.pianopro.core.model.ScoreNote(if (it == 0) 96 else 91, it * step, 0.15, 70) }
-        val band = score.backing.map { it.copy(startBeat = it.startBeat + bar) }
-        val s = score.copy(notes = count + band, backing = emptyList())
-        val out = if (output == Output.PIANO && midi.canSend.value) Output.PIANO else Output.ALTAVOZ
+        val period = com.pianopro.core.practice.BandEntry.clickMs(score, entry)
+        val beatQ = com.pianopro.core.practice.BandEntry.clickBeats(score)
+        pendingBand = com.pianopro.core.practice.BandEntry.backingFrom(score, entry)
         bandOn = true
+        countJob = viewModelScope.launch(Dispatchers.Default) {
+            val t0 = System.nanoTime()
+            var n = 0L
+            while (isActive && pendingBand != null) {
+                clicker.click(n % beats == 0L)
+                com.pianopro.app.ui.VisualMetro.beat(period, n % beats == 0L, beatQ / 4.0)
+                n++
+                val target = t0 + (n * period * 1e6).toLong()
+                while (isActive && pendingBand != null) {
+                    val wait = (target - System.nanoTime()) / 1_000_000
+                    if (wait <= 0) break
+                    delay(minOf(wait, 5))
+                }
+            }
+        }
+    }
+    /** Entrada del alumno: se acaba la cuenta y entra la banda. */
+    private fun enterBand() {
+        val s = pendingBand ?: return
+        pendingBand = null
+        countJob?.cancel(); countJob = null
+        com.pianopro.app.ui.VisualMetro.stop()
+        val out = if (output == Output.PIANO && midi.canSend.value) Output.PIANO else Output.ALTAVOZ
         player.play(viewModelScope, REC_KEY, s, out, 1.0)
     }
-    private fun stopBand() { if (bandOn) { bandOn = false; player.stop() } }
+    private fun stopBand() {
+        pendingBand = null
+        if (countJob != null) { countJob?.cancel(); countJob = null; com.pianopro.app.ui.VisualMetro.stop() }
+        if (bandOn) { bandOn = false; player.stop() }
+    }
 
     fun finishRecording() {
         val r = recorder ?: return

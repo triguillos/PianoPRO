@@ -327,7 +327,8 @@ class PracticeController(
             if (following) follow.clock = FollowClock(s, f, plan.startBeat, ((countT0 + countMs) * 1e6).toLong(), clickMs / beatLen)
             while (!following && first == null) {
                 PauseClock.awaitRunning()
-                if (clicks || clickN < s.beatsPerMeasureNum) {
+                // Con acompañamiento el metrónomo sigue marcando el pulso hasta que entras (aunque lo tengas apagado)
+                if (clicks || accompany || clickN < s.beatsPerMeasureNum) {
                     clicker.click(clickN % s.beatsPerMeasureNum == 0)
                     com.pianopro.app.ui.VisualMetro.beat(clickMs, clickN % s.beatsPerMeasureNum == 0, beatLen / 4.0)
                 }

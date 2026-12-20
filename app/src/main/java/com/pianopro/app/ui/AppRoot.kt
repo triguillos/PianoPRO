@@ -50,6 +50,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         onDispose { view.keepScreenOn = false }
     }
     LaunchedEffect(vm.toast) { vm.toast?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show(); vm.toast = null } }
+    DayEndDialog(vm)
 
     var crash by remember { mutableStateOf(java.io.File(ctx.filesDir, "crash.txt").takeIf { it.exists() }?.readText()) }
     crash?.let { txt ->

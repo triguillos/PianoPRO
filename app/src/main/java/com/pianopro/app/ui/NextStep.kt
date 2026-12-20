@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pianopro.core.curriculum.LessonNav
 import com.pianopro.core.curriculum.Step
@@ -75,4 +76,25 @@ object NextStep {
         is LessonNav.Next.NextLesson -> lessonScreen(next.step)
         is LessonNav.Next.BackToLesson -> null
     }
+}
+
+/** Ventana de «¡Has terminado la práctica de hoy!»: seguir avanzando o terminar por hoy. */
+@Composable
+fun DayEndDialog(vm: MainViewModel) {
+    val d = vm.dayEnd ?: return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { vm.dayEnd = null },
+        title = { Text(d.title) },
+        text = {
+            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                Text(d.detail)
+                d.nextLabel?.let {
+                    Text("¿Quieres seguir avanzando?", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text("Lo siguiente: $it")
+                }
+            }
+        },
+        confirmButton = { if (d.next != null) Button(onClick = { vm.keepGoing() }) { Text("Seguir avanzando") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { vm.endForToday() }) { Text("Terminar por hoy") } },
+    )
 }

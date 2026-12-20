@@ -80,9 +80,7 @@ fun PScaffold(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { pad ->
-        // El metrónomo visual va fijo arriba o abajo (fuera de lo que se desplaza) para que siempre se vea
         Column(Modifier.fillMaxSize().padding(pad)) {
-            if (UiPrefs.metroTop) VisualMetroBar()
             val m = Modifier.fillMaxWidth().weight(1f)
             // Las pantallas de menús y textos no se estiran más de ~900 dp (en la tablet en horizontal quedan centradas
             // y se leen mejor); las de partitura usan todo el ancho.
@@ -98,7 +96,6 @@ fun PScaffold(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = content,
             )
-            if (!UiPrefs.metroTop) VisualMetroBar()
         }
     }
 }

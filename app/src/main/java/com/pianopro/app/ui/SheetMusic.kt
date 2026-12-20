@@ -88,7 +88,8 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
             else -> "[0,1]"
         })
     }
-    val fColors = "'${String.format("#%06X", UiPrefs.metroColor and 0xFFFFFF)}','${String.format("#%06X", UiPrefs.metroAccentColor and 0xFFFFFF)}'"
+    // Colores de la rejilla de pulsos del seguimiento (antes eran los del metrónomo visual, que ya no existe)
+    val fColors = "'#1E88E5','#E53935'"
     val showCursor = UiPrefs.showCursor
     val sentShade = remember { arrayOf<String?>(null) }
     val sentVis = remember { arrayOf<Boolean?>(null) }
@@ -352,15 +353,6 @@ object UiPrefs {
         smartLines = prefs!!.getBoolean("compases_inteligentes", false)
         keyByNote = prefs!!.getBoolean("armadura_nota_a_nota", false)
         followMode = prefs!!.getInt("seguimiento", 0).coerceIn(0, 2)
-        metroVisual = prefs!!.getBoolean("metro_visual", false)
-        metroTop = prefs!!.getBoolean("metro_arriba", true)
-        metroSize = prefs!!.getInt("metro_tamano", 28)
-        metroSub = prefs!!.getInt("metro_subdivision", 1)
-        metroLength = prefs!!.getInt("metro_longitud", 100)
-        metroTwoColors = prefs!!.getBoolean("metro_dos_colores", false)
-        metroFill = prefs!!.getBoolean("metro_relleno", false)
-        metroColor = prefs!!.getInt("metro_color", 0xFF1E88E5.toInt())
-        metroAccentColor = prefs!!.getInt("metro_color_acento", 0xFFE53935.toInt())
         metroVolume = prefs!!.getInt("metro_volumen", 100)
         metroAccentTone = prefs!!.getBoolean("metro_doble_tono", true)
         metroSound = prefs!!.getString("metro_sonido", "agudo") ?: "agudo"
@@ -422,30 +414,6 @@ object UiPrefs {
     var keyByNote by mutableStateOf(false); private set
     fun toggleKeyByNote() { keyByNote = !keyByNote; prefs?.edit()?.putBoolean("armadura_nota_a_nota", keyByNote)?.apply() }
 
-    /** Metrónomo visual: barra con una bolita que recorre cada pulso del metrónomo. */
-    var metroVisual by mutableStateOf(false); private set
-    /** La barra va arriba de la partitura (true) o abajo (false); siempre fija en pantalla. */
-    var metroTop by mutableStateOf(true); private set
-    /** Alto de la barra en dp. */
-    var metroSize by mutableIntStateOf(28); private set
-    /** Partes en que se divide cada pulso cuando no hay líneas de subdivisión: 1 (ninguna), 2, 3 o 4. */
-    var metroSub by mutableIntStateOf(1); private set
-    fun toggleMetroVisual() { metroVisual = !metroVisual; prefs?.edit()?.putBoolean("metro_visual", metroVisual)?.apply() }
-    fun changeMetroTop(v: Boolean) { metroTop = v; prefs?.edit()?.putBoolean("metro_arriba", v)?.apply() }
-    fun changeMetroSize(v: Int) { metroSize = v.coerceIn(14, 96); prefs?.edit()?.putInt("metro_tamano", metroSize)?.apply() }
-    /** Longitud de la barra en % del ancho de la pantalla (siempre centrada). */
-    var metroLength by mutableIntStateOf(100); private set
-    fun changeMetroLength(v: Int) { metroLength = v.coerceIn(15, 100); prefs?.edit()?.putInt("metro_longitud", metroLength)?.apply() }
-    /** Bola de 2 colores (primer pulso del compás en [metroAccentColor]) o siempre de 1 color ([metroColor]). */
-    var metroTwoColors by mutableStateOf(false); private set
-    var metroColor by mutableIntStateOf(0xFF1E88E5.toInt()); private set
-    var metroAccentColor by mutableIntStateOf(0xFFE53935.toInt()); private set
-    /** La barra se va rellenando del color de la bola conforme avanza. */
-    var metroFill by mutableStateOf(false); private set
-    fun toggleMetroFill() { metroFill = !metroFill; prefs?.edit()?.putBoolean("metro_relleno", metroFill)?.apply() }
-    fun changeMetroTwoColors(v: Boolean) { metroTwoColors = v; prefs?.edit()?.putBoolean("metro_dos_colores", v)?.apply() }
-    fun changeMetroColor(c: Int) { metroColor = c; prefs?.edit()?.putInt("metro_color", c)?.apply() }
-    fun changeMetroAccentColor(c: Int) { metroAccentColor = c; prefs?.edit()?.putInt("metro_color_acento", c)?.apply() }
     /** Volumen del clic del metrónomo en %: 0 = silencio, 100 = el de siempre, 200 = el doble. */
     var metroVolume by mutableIntStateOf(100); private set
     fun changeMetroVolume(v: Int) { metroVolume = v.coerceIn(0, 200); prefs?.edit()?.putInt("metro_volumen", metroVolume)?.apply() }
@@ -455,12 +423,6 @@ object UiPrefs {
     var metroSound by mutableStateOf("agudo"); private set
     fun changeMetroSound(id: String) { metroSound = id; prefs?.edit()?.putString("metro_sonido", id)?.apply() }
     fun changeMetroAccentTone(v: Boolean) { metroAccentTone = v; prefs?.edit()?.putBoolean("metro_doble_tono", v)?.apply() }
-    fun changeMetroSub(v: Int) { metroSub = v.coerceIn(1, 4); prefs?.edit()?.putInt("metro_subdivision", metroSub)?.apply() }
-    /** La barra copia las líneas de subdivisión de «Duración» cuando están puestas. */
-    val metroLinked: Boolean get() = subdivision > 0
-    /** Partes de un pulso que dura [beatWhole] redondas (0,25 = negra). */
-    fun metroSegments(beatWhole: Double): Int =
-        if (metroLinked) Math.round(subdivision * beatWhole).toInt().coerceAtLeast(1) else metroSub
 
     /** Números de compás en la partitura (se pueden ocultar). */
     var measureNumbers by mutableStateOf(true); private set

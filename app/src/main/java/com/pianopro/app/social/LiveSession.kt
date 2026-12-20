@@ -143,7 +143,7 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
                     if (wait > 3) Thread.sleep(wait - 2)
                     while (System.currentTimeMillis() < at) Thread.onSpinWait()
                     clicker.click(accent = n % beats == 0L)
-                    // También el metrónomo visual (la bolita), si está activado en Ajustes del metrónomo
+                    // Pulso para el seguimiento del ensayo
                     com.pianopro.app.ui.VisualMetro.beat(period, n % beats == 0L, 0.25)
                     n++
                 }

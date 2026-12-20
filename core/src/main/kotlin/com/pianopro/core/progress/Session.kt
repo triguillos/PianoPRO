@@ -87,9 +87,9 @@ object SessionPlanner {
         val budget = maxOf(course.dailyMinutes - extras.sumOf { it.minutes }, (course.dailyMinutes + 1) / 2)
         val out = mutableListOf<SessionTask>()
         var used = 0
-        var pending = 0
-        fun full() = pending > 0 && used >= budget
-        fun add(t: SessionTask) { out += t; used += t.minutes; if (!t.done) pending++ }
+        // Los minutos cuentan también lo ya hecho hoy: cuando lo hecho llena el día, la sesión de hoy está terminada
+        fun full() = out.isNotEmpty() && used >= budget
+        fun add(t: SessionTask) { out += t; used += t.minutes }
 
         for (u in course.units) {
             if (full()) break
@@ -120,7 +120,7 @@ object SessionPlanner {
             if (tasks.isEmpty()) continue
             // La clase, delante de una lección que no se ha empezado antes de hoy
             val startedBefore = user.history.any { it.itemId.startsWith(u.id + "-") && it.timestamp < startOfDay }
-            if (!startedBefore) add(SessionTask(SessionKind.CLASE, if (u.step.title.startsWith("Clase")) u.step.title else "Clase: ${u.step.title}",
+            if (!startedBefore && !full()) add(SessionTask(SessionKind.CLASE, if (u.step.title.startsWith("Clase")) u.step.title else "Clase: ${u.step.title}",
                 "Lee la clase antes de tocar: qué vas a aprender y cómo estudiarlo.", 5, u.id,
                 done = u.id in classSeen || today.any { it.itemId.startsWith(u.id + "-") }, where = "$lesson, clase"))
             for (t in tasks) {

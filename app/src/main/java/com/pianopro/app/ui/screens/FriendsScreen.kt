@@ -535,7 +535,7 @@ private fun RemoteVideo(call: com.pianopro.app.social.VideoCall, hasVideo: Boole
 
 /**
  * Metrónomo común de la sesión con todos sus ajustes: encenderlo, tempo y compás (compartidos con tu amigo)
- * y volumen, tono y sonido del clic y metrónomo visual (solo en tu aparato, los mismos de Ajustes del metrónomo).
+ * y volumen, tono y sonido del clic (solo en tu aparato, los mismos de Ajustes del metrónomo).
  */
 @Composable
 private fun LiveMetroDialog(vm: MainViewModel, s: LiveState, onDismiss: () -> Unit) {
@@ -561,7 +561,6 @@ private fun LiveMetroDialog(vm: MainViewModel, s: LiveState, onDismiss: () -> Un
                 }
                 Text("Solo en tu aparato", fontWeight = FontWeight.Bold, color = Navy)
                 MetroSoundSettings(vm)
-                VisualMetroSettings()
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } })

@@ -282,7 +282,7 @@ fun MetronomeBar(vm: MainViewModel, key: String, defaultBpm: Double, beatsPerBar
         if (vm.metronomeOn) vm.startMetronome(beatsPerBar) else vm.stopMetronome()
         onDispose { vm.stopMetronome() }
     }
-    // Una sola fila (interruptor y tempo); el sonido y el metrónomo visual se abren con «Ajustes», para no empujar la partitura hacia abajo
+    // Una sola fila (interruptor y tempo); el sonido se abre con «Ajustes», para no empujar la partitura hacia abajo
     var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         Switch(vm.metronomeOn, { vm.metronomeOn = it })
@@ -298,7 +298,6 @@ fun MetronomeBar(vm: MainViewModel, key: String, defaultBpm: Double, beatsPerBar
         Text("negras por minuto", style = MaterialTheme.typography.bodySmall)
         if (vm.metroBpm != vm.metroDefault) TextButton(onClick = { vm.metroBpm = vm.metroDefault }) { Text("Volver al tempo de la obra (${vm.metroDefault})") }
         MetroSoundSettings(vm)
-        VisualMetroSettings()
     } else if (vm.metroBpm != vm.metroDefault) TextButton(onClick = { vm.metroBpm = vm.metroDefault }) { Text("Volver al tempo de la obra (${vm.metroDefault})") }
 }
 
@@ -326,68 +325,6 @@ fun MetroSoundSettings(vm: MainViewModel) {
                 up.changeMetroSound(s.id)
                 if (!vm.metronomeOn) { vm.clicker.click(true); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ vm.clicker.click(false) }, 450) }
             }, label = { Text(s.label) })
-    }
-}
-
-/** Ajustes del metrónomo visual: activarlo, arriba o abajo, tamaño y subdivisión del pulso. */
-private val MetroPalette = listOf(0xFFE53935, 0xFFFB8C00, 0xFFF2C40F, 0xFF43A047, 0xFF1E88E5, 0xFF3949AB, 0xFF8E24AA, 0xFF455A64, 0xFF000000).map { it.toInt() }
-
-@Composable
-private fun MetroColorRow(label: String, selected: Int, onPick: (Int) -> Unit) {
-    Text(label, style = MaterialTheme.typography.bodySmall)
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (c in MetroPalette) {
-            val sel = c == selected
-            androidx.compose.foundation.layout.Box(
-                Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(c))
-                    .border(if (sel) 3.dp else 1.dp, if (sel) Color(0xFF1A1A1A) else Color(0x33000000), androidx.compose.foundation.shape.CircleShape)
-                    .clickable { onPick(c) }
-            )
-        }
-    }
-}
-
-@Composable
-fun VisualMetroSettings() {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Metrónomo visual", fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        Switch(com.pianopro.app.ui.UiPrefs.metroVisual, { com.pianopro.app.ui.UiPrefs.toggleMetroVisual() })
-    }
-    if (!com.pianopro.app.ui.UiPrefs.metroVisual) return
-    val up = com.pianopro.app.ui.UiPrefs
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Barra", style = MaterialTheme.typography.bodySmall)
-        FilterChip(selected = up.metroTop, onClick = { up.changeMetroTop(true) }, label = { Text("Arriba") })
-        FilterChip(selected = !up.metroTop, onClick = { up.changeMetroTop(false) }, label = { Text("Abajo") })
-    }
-    var size by remember { mutableStateOf(up.metroSize.toFloat()) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Ancho", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(64.dp))
-        Slider(value = size, onValueChange = { size = it; up.changeMetroSize(Math.round(it)) }, valueRange = 14f..96f, modifier = Modifier.weight(1f))
-    }
-    var length by remember { mutableStateOf(up.metroLength.toFloat()) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Longitud", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(64.dp))
-        Slider(value = length, onValueChange = { length = it; up.changeMetroLength(Math.round(it)) }, valueRange = 15f..100f, modifier = Modifier.weight(1f))
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Bola", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(64.dp))
-        FilterChip(selected = !up.metroTwoColors, onClick = { up.changeMetroTwoColors(false) }, label = { Text("1 color") })
-        FilterChip(selected = up.metroTwoColors, onClick = { up.changeMetroTwoColors(true) }, label = { Text("2 colores") })
-    }
-    if (up.metroTwoColors) MetroColorRow("Primer pulso", up.metroAccentColor) { up.changeMetroAccentColor(it) }
-    MetroColorRow(if (up.metroTwoColors) "Otros pulsos" else "Color", up.metroColor) { up.changeMetroColor(it) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Rellenar la barra", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-        Switch(up.metroFill, { up.toggleMetroFill() })
-    }
-    if (up.metroLinked) {
-        val name = mapOf(1 to "redondas", 2 to "blancas", 4 to "negras", 8 to "corcheas", 16 to "semicorcheas")[up.subdivision] ?: ""
-        Text("Subdivisión: la misma que las líneas de «Duración» ($name).", style = MaterialTheme.typography.bodySmall)
-    } else {
-        Text("Dividir cada pulso (no hay líneas de subdivisión en «Duración»)", style = MaterialTheme.typography.bodySmall)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { for ((n, t) in listOf(1 to "No", 2 to "En 2", 3 to "En 3", 4 to "En 4"))
-            FilterChip(selected = up.metroSub == n, onClick = { up.changeMetroSub(n) }, label = { Text(t) }) }
     }
 }
 

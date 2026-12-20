@@ -392,19 +392,13 @@ private fun callPermissions(k: com.pianopro.app.social.CallKind) =
 /** Vídeo del otro en grande, tu cámara en pequeño y los botones de micro y cámara. */
 @Composable
 private fun CallPanel(call: com.pianopro.app.social.VideoCall) {
+    val app = LocalContext.current.applicationContext as PianoProApp
     val st by call.state.collectAsStateWithLifecycle()
     SectionCard(container = Color.Black) {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(280.dp)) {
-            // Vídeo del otro
-            androidx.compose.ui.viewinterop.AndroidView(
-                factory = { c -> org.webrtc.SurfaceViewRenderer(c).apply {
-                    init(call.egl.eglBaseContext, null)
-                    setScalingType(org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FIT)
-                } },
-                update = { r -> if (st.remoteVideo) call.attachRemote(r); call.onRemoteVideo = { t -> r.post { if (!call.closed) runCatching { t?.addSink(r) } } } },
-                onRelease = { r -> call.detachRemote(r); r.release() },
-                modifier = Modifier.fillMaxSize(),
-            )
+            // Vídeo del otro (con su cara centrada)
+            RemoteVideo(call, st.remoteVideo, st.centerRemote, overlay = false, scaling = org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FIT,
+                modifier = Modifier.fillMaxSize())
             if (!st.remoteVideo) Text(if (st.connected) "Sin vídeo del otro lado" else "Conectando la llamada…",
                 color = Color.White, modifier = Modifier.align(Alignment.Center))
             // Tu cámara
@@ -431,10 +425,18 @@ private fun CallPanel(call: com.pianopro.app.social.VideoCall) {
                 OutlinedButton(onClick = { call.switchCamera() }) { Text("Girar cámara", color = Color.White) }
                 OutlinedButton(onClick = { call.setAutoFrame(!st.autoFrame) }) { Text(if (st.autoFrame) "Encuadre automático: sí" else "Encuadre automático: no", color = Color.White) }
             }
+            if (st.remoteVideo) OutlinedButton(onClick = { call.setCenterRemote(!st.centerRemote) }) {
+                Text(if (st.centerRemote) "Centrar su cara: sí" else "Centrar su cara: no", color = Color.White)
+            }
+            OutlinedButton(onClick = { call.setVoiceFilter(!st.voiceFilter) }) {
+                Text(if (st.voiceFilter) "Filtro de voz: puesto" else "Filtro de voz: quitado", color = Color.White)
+            }
+            OutlinedButton(onClick = { app.live.hangUp() }) { Text("Colgar (el piano sigue)", color = Color(0xFFFF8A80)) }
         }
+        VoiceFilterNote(st.voiceFilter)
         if (st.pianoGate && st.gated && st.micOn) Text("Suena el piano: tu micro está en pausa y vuelve solo al parar.",
             color = Color(0xFFFFE082), style = MaterialTheme.typography.bodySmall)
-        Text(if (st.pianoGate) "Mientras suena el piano (el tuyo o el del otro) tu micro se corta, para que por la llamada solo vaya la voz: el piano ya lo oís cada uno en el suyo por MIDI, sin retraso."
+        Text(if (st.pianoGate) "Mientras suena el piano (el tuyo o el del otro) tu micro se corta, y mientras suena el suyo se baja su voz, para que por la llamada solo vaya la voz: el piano ya lo oís cada uno en el suyo por MIDI, sin retraso."
             else "Con el micro abierto mientras tocáis, el otro puede oír tu piano repetido por la llamada.",
             color = Color(0xFFBDBDBD), style = MaterialTheme.typography.bodySmall)
     }
@@ -456,42 +458,97 @@ fun FloatingCall(vm: MainViewModel = androidx.lifecycle.viewmodel.compose.viewMo
     var dy by remember { mutableStateOf(0f) }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val w = 110.dp; val h = 150.dp
+        val btn = 24.dp
+        val buttons = if (c.localVideo != null) 5 else 4
+        val w = maxOf(110.dp, btn * buttons + 3.dp * (buttons - 1) + 8.dp)
+        val vh = 150.dp
+        val h = vh + btn + 8.dp
         // Límites para no sacarla de la pantalla (se mueve desde la esquina inferior derecha)
         val maxX = with(density) { (maxWidth - w).toPx() }
         val maxY = with(density) { (maxHeight - h - 56.dp).toPx() }
-        androidx.compose.foundation.layout.Box(
+        Column(
             Modifier.align(Alignment.BottomEnd).padding(bottom = 56.dp)
                 .offset { androidx.compose.ui.unit.IntOffset(dx.toInt(), dy.toInt()) }
-                .width(w).height(h)
+                .width(w)
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                .background(Color.Black),
+                .background(Color(0xE6101418)),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            androidx.compose.ui.viewinterop.AndroidView(
-                factory = { ctx -> org.webrtc.SurfaceViewRenderer(ctx).apply {
-                    init(c.egl.eglBaseContext, null); setZOrderMediaOverlay(true)
-                    setScalingType(org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FILL)
-                } },
-                update = { r -> if (st.remoteVideo) c.attachRemote(r); c.onRemoteVideo = { t -> r.post { if (!c.closed) runCatching { t?.addSink(r) } } } },
-                onRelease = { r -> c.detachRemote(r); r.release() },
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (!st.remoteVideo) Text(live?.friendName ?: "", color = Color.White, style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.align(Alignment.Center).padding(4.dp))
-            if (!st.micOn) Text("Micro silenciado", color = Color.White, style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.align(Alignment.BottomCenter).background(Color(0x99000000)).padding(2.dp))
-            // Capa transparente encima del vídeo para arrastrar y tocar (el visor de vídeo no se queda los toques)
-            androidx.compose.foundation.layout.Box(Modifier.matchParentSize()
-                .pointerInput(maxX, maxY) {
-                    detectDragGestures { change, drag ->
-                        change.consume()
-                        dx = (dx + drag.x).coerceIn(-maxX, 0f)
-                        dy = (dy + drag.y).coerceIn(-maxY, 0f)
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(vh).background(Color.Black)) {
+                RemoteVideo(c, st.remoteVideo, st.centerRemote, overlay = true, scaling = org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FILL,
+                    modifier = Modifier.fillMaxSize())
+                if (!st.remoteVideo) Text(live?.friendName ?: "", color = Color.White, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.align(Alignment.Center).padding(4.dp))
+                if (!st.micOn) Text("Micro silenciado", color = Color.White, style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.align(Alignment.BottomCenter).background(Color(0x99000000)).padding(2.dp))
+                else if (st.pianoGate && st.gated) Text("Suena el piano", color = Color(0xFFFFE082), style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.align(Alignment.BottomCenter).background(Color(0x99000000)).padding(2.dp))
+                // Capa transparente encima del vídeo para arrastrar y tocar (el visor de vídeo no se queda los toques)
+                androidx.compose.foundation.layout.Box(Modifier.matchParentSize()
+                    .pointerInput(maxX, maxY) {
+                        detectDragGestures { change, drag ->
+                            change.consume()
+                            dx = (dx + drag.x).coerceIn(-maxX, 0f)
+                            dy = (dy + drag.y).coerceIn(-maxY, 0f)
+                        }
                     }
-                }
-                .pointerInput(Unit) { detectTapGestures { vm.go(com.pianopro.app.ui.Screen.Friends) } })
+                    .pointerInput(Unit) { detectTapGestures { vm.go(com.pianopro.app.ui.Screen.Friends) } })
+            }
+            CallControlsRow(c, btn, onHangUp = { app.live.hangUp() })
         }
     }
+}
+
+/**
+ * Vídeo del otro, con su cara centrada si [center] (el encuadre se hace aquí, sobre lo que llega).
+ * [overlay] para la ventanita, que va por encima del resto de la pantalla.
+ */
+@Composable
+private fun RemoteVideo(call: com.pianopro.app.social.VideoCall, hasVideo: Boolean, center: Boolean, overlay: Boolean,
+                        scaling: org.webrtc.RendererCommon.ScalingType, modifier: Modifier) {
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { ctx -> org.webrtc.SurfaceViewRenderer(ctx).apply {
+            init(call.egl.eglBaseContext, null)
+            if (overlay) setZOrderMediaOverlay(true)
+            setScalingType(scaling)
+            tag = com.pianopro.app.social.FaceFramer.Sink(this)
+        } },
+        update = { r ->
+            val sink = r.tag as com.pianopro.app.social.FaceFramer.Sink
+            sink.on = center
+            if (hasVideo) call.attachRemote(sink)
+            call.onRemoteVideo = { t -> r.post { if (!call.closed) runCatching { t?.addSink(sink) } } }
+        },
+        onRelease = { r ->
+            val sink = r.tag as com.pianopro.app.social.FaceFramer.Sink
+            call.detachRemote(sink); sink.close(); r.release()
+        },
+        modifier = modifier,
+    )
+}
+
+/** Aviso del filtro de voz si en este aparato no ha podido ponerse. */
+@Composable
+private fun VoiceFilterNote(on: Boolean) {
+    var slow by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(on) {
+        while (true) {
+            slow = com.pianopro.app.social.VoiceFilter.tooSlow
+            ready = com.pianopro.app.social.VoiceFilter.ready
+            failed = com.pianopro.app.social.VoiceFilter.failed
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    val msg = when {
+        !on -> null
+        failed -> "El filtro de voz no está disponible en este aparato: la voz va sin filtro."
+        slow -> "El filtro de voz va demasiado lento en este aparato y se ha apartado: la voz va sin filtro."
+        !ready -> "Preparando el filtro de voz…"
+        else -> "Filtro de voz puesto: deja pasar tu voz y apaga el resto (el piano que se cuele, ruidos). Retrasa un poco solo la voz, nunca las notas ni el metrónomo."
+    }
+    msg?.let { Text(it, color = Color(0xFFBDBDBD), style = MaterialTheme.typography.bodySmall) }
 }
 
 /**

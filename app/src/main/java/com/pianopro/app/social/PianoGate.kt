@@ -8,7 +8,7 @@ package com.pianopro.app.social
  * Se decide con las notas MIDI, no escuchando el sonido: no añade ningún retraso ni a las notas ni a la voz.
  * Con el pedal pisado el sonido dura más, así que se espera un poco más antes de abrir.
  */
-class PianoGate(private val onChange: (open: Boolean) -> Unit) {
+class PianoGate(private val tailMs: Long = TAIL_MS, private val pedalTailMs: Long = PEDAL_TAIL_MS, private val onChange: (open: Boolean) -> Unit) {
     /** Teclas pulsadas: fuente (0 = este piano, 1 = el del otro) * 128 + nota. */
     private val held = HashSet<Int>()
     private val pedal = BooleanArray(2)
@@ -21,7 +21,7 @@ class PianoGate(private val onChange: (open: Boolean) -> Unit) {
             while (running) {
                 Thread.sleep(40)
                 val quiet = synchronized(held) { held.isEmpty() }
-                val tail = if (pedal[0] || pedal[1]) PEDAL_TAIL_MS else TAIL_MS
+                val tail = if (pedal[0] || pedal[1]) pedalTailMs else tailMs
                 if (!open && quiet && System.currentTimeMillis() - lastActivityMs > tail) set(true)
             }
         } catch (_: InterruptedException) {}
@@ -55,7 +55,13 @@ class PianoGate(private val onChange: (open: Boolean) -> Unit) {
 
     companion object {
         /** Silencio que hace falta (tras soltar la última tecla) para volver a abrir el micro. */
-        const val TAIL_MS = 450L
-        const val PEDAL_TAIL_MS = 1500L
+        const val TAIL_MS = 600L
+        const val PEDAL_TAIL_MS = 1800L
+        /**
+         * Para bajar el sonido de la llamada mientras toca el otro: su voz llega con más retraso que sus notas MIDI
+         * (la llamada guarda un colchón para no entrecortarse), así que se espera algo más antes de volver a subirlo.
+         */
+        const val REMOTE_TAIL_MS = 1000L
+        const val REMOTE_PEDAL_TAIL_MS = 2300L
     }
 }

@@ -37,7 +37,12 @@ class FaceFramer : VideoProcessor {
     override fun onCapturerStopped() {}
 
     override fun onFrameCaptured(frame: VideoFrame) {
-        val out = sink ?: return
+        frame(frame, sink ?: return)
+    }
+
+    /** Encuadra [frame] y lo pasa a [out] (el fotograma original no se libera aquí). */
+    fun frame(frame: VideoFrame, out: VideoSink) {
+        if (closed) return
         val buf = frame.buffer
         val w = buf.width; val h = buf.height
         if (enabled && !busy && frameNo++ % 4 == 0) detect(frame)
@@ -93,6 +98,20 @@ class FaceFramer : VideoProcessor {
     }
 
     fun close() { closed = true; runCatching { detector.close() } }
+
+    /**
+     * Visor que centra la cara del vídeo que llega del otro antes de pintarlo en [target] (la vista grande o la ventanita).
+     * Si su móvil ya le encuadra, aquí apenas se nota; si no (versión antigua, encuadre apagado), lo hace este.
+     */
+    class Sink(private val target: VideoSink) : VideoSink {
+        private val framer = FaceFramer()
+        @Volatile var on = true
+        override fun onFrame(frame: VideoFrame) {
+            if (on) runCatching { framer.frame(frame, target) }.onFailure { target.onFrame(frame) }
+            else target.onFrame(frame)
+        }
+        fun close() = framer.close()
+    }
 
     private fun toNv21(b: VideoFrame.I420Buffer): ByteArray {
         val w = b.width; val h = b.height

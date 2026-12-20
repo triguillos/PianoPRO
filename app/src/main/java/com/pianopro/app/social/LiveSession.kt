@@ -66,6 +66,8 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
     private var peer: String? = null
     /** Puerta del micro (solo con llamada): se cierra mientras suena el piano. */
     @Volatile private var gate: PianoGate? = null
+    /** Solo el piano del otro: mientras suena, se baja el sonido de la llamada (por si su micro deja pasar su piano). */
+    @Volatile private var remoteGate: PianoGate? = null
     private var gateListener: ((MidiIn) -> Unit)? = null
 
     /** Invitar a un amigo. */
@@ -103,6 +105,7 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         localListener?.let { midi.removeListener(it) }; localListener = null
         gateListener?.let { midi.removeListener(it) }; gateListener = null
         gate?.close(); gate = null
+        remoteGate?.close(); remoteGate = null
         listeners.forEach { (r, l) -> when (l) { is ValueEventListener -> r.removeEventListener(l); is ChildEventListener -> r.removeEventListener(l) } }
         listeners.clear()
         sid = null
@@ -151,6 +154,20 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         val c = _call.value ?: return
         _call.value = null
         c.closeLater()
+    }
+
+    /** Colgar la llamada y seguir tocando juntos. */
+    fun hangUp() {
+        _call.value?.hangUp()
+        dropCall()
+    }
+
+    private fun dropCall() {
+        releaseCall()
+        gateListener?.let { midi.removeListener(it) }; gateListener = null
+        gate?.close(); gate = null
+        remoteGate?.close(); remoteGate = null
+        _state.value = _state.value?.copy(call = CallKind.NONE)
     }
 
     fun dismiss() { if (_state.value?.phase == "ended") _state.value = null }
@@ -215,6 +232,8 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         // Lo que se toca en este piano también cierra el micro (aunque en este modo no se envíe)
         val g = PianoGate { open -> vc.setPianoSilent(open) }
         gate = g
+        remoteGate = PianoGate(PianoGate.REMOTE_TAIL_MS, PianoGate.REMOTE_PEDAL_TAIL_MS) { open -> vc.setRemotePiano(!open) }
+        vc.onPeerHangUp = { android.os.Handler(android.os.Looper.getMainLooper()).post { if (_call.value === vc) dropCall() } }
         val gl: (MidiIn) -> Unit = { ev ->
             when (ev) {
                 is MidiIn.NoteOn -> g.noteOn(0, ev.pitch)
@@ -231,7 +250,7 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
     /** Hace sonar en este piano una nota del otro (o por el altavoz si no hay piano). */
     private fun play(e: LiveEvent) {
         val piano = midi.connected.value != null && midi.canSend.value
-        gate?.let { g ->
+        for (g in listOfNotNull(gate, remoteGate)) {
             when {
                 e.isNoteOn -> g.noteOn(1, e.d1)
                 e.isNoteOff -> g.noteOff(1, e.d1)
@@ -255,6 +274,7 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         localListener?.let { midi.removeListener(it) }; localListener = null
         gateListener?.let { midi.removeListener(it) }; gateListener = null
         gate?.close(); gate = null
+        remoteGate?.close(); remoteGate = null
         listeners.forEach { (r, l) -> if (l is ValueEventListener) r.removeEventListener(l) else if (l is ChildEventListener) r.removeEventListener(l) }
         listeners.clear(); sid = null
         if (id != null) social.sessionRef(id).child("relay").removeValue()

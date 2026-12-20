@@ -14,8 +14,8 @@ android {
         applicationId = "com.pianopro.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 113
-        versionName = "0.14.2"
+        versionCode = 114
+        versionName = "0.14.3"
         // Solo móviles y tablets reales (la librería de videollamada trae código nativo por arquitectura)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -65,5 +65,7 @@ dependencies {
     implementation("io.getstream:stream-webrtc-android:1.3.10")
     // Encuadre automático de la cara en la videollamada (detección en el propio móvil, sin internet)
     implementation("com.google.mlkit:face-detection:16.1.7")
+    // Filtro de voz de la llamada (red DTLN, en assets/dtln)
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

@@ -46,7 +46,13 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
                      /** Cortar el micro mientras suena el piano (para que por la llamada solo vaya la voz). */
                      val pianoGate: Boolean = true,
                      /** El micro está cortado ahora mismo porque suena el piano. */
-                     val gated: Boolean = false)
+                     val gated: Boolean = false,
+                     /** Filtro de voz (red neuronal) en tu micro. */
+                     val voiceFilter: Boolean = true,
+                     /** Centrar la cara del otro en tu pantalla (además de lo que encuadre su móvil). */
+                     val centerRemote: Boolean = true,
+                     /** El sonido de la llamada está bajado porque suena el piano del otro. */
+                     val remoteDucked: Boolean = false)
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
@@ -60,6 +66,9 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
     var localVideo: VideoTrack? = null; private set
     private var localAudio: AudioTrack? = null
     @Volatile var remoteVideo: VideoTrack? = null; private set
+    @Volatile private var remoteAudio: AudioTrack? = null
+    /** El otro ha colgado la llamada (el piano sigue). */
+    var onPeerHangUp: () -> Unit = {}
     private val listeners = ArrayList<Pair<DatabaseReference, Any>>()
     @Volatile var closed = false; private set
     private val framer = FaceFramer()
@@ -78,7 +87,11 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
 
     private fun setup(withCamera: Boolean) {
         initOnce(ctx)
+        // Filtro de voz: la red se carga aparte para no frenar la pantalla; hasta que esté, la voz pasa tal cual
+        VoiceFilter.newCall(); VoiceFilter.enabled = _state.value.voiceFilter
+        Thread({ VoiceFilter.load(ctx) }, "PianoPRO-filtro-voz").start()
         val f = PeerConnectionFactory.builder()
+            .apply { VoiceFilter.audioProcessingFactory()?.let { setAudioProcessingFactory(it) } }
             .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true))
             .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
             .setAudioDeviceModule(JavaAudioDeviceModule.builder(ctx)
@@ -111,6 +124,12 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
         _state.value = _state.value.copy(camOn = localVideo != null)
 
         val call = ref.child("call")
+        // El otro cuelga: se quita la llamada aquí también
+        val byeL = Social.value { s ->
+            val who = s.getValue(String::class.java) ?: return@value
+            if (who != myUid && !closed) onPeerHangUp()
+        }
+        call.child("bye").addValueEventListener(byeL); listeners += call.child("bye") to byeL
         // Caminos de red del otro
         val iceL = object : ChildEventListener {
             override fun onChildAdded(s: DataSnapshot, prev: String?) {
@@ -176,7 +195,24 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
     /** Lo llama la puerta del piano: false mientras suena el piano. */
     fun setPianoSilent(silent: Boolean) { _state.value = _state.value.copy(gated = !silent); applyMic() }
 
-    fun setPianoGate(on: Boolean) { _state.value = _state.value.copy(pianoGate = on); applyMic() }
+    fun setPianoGate(on: Boolean) { _state.value = _state.value.copy(pianoGate = on); applyMic(); applyRemoteVolume() }
+
+    /** Lo llama la puerta del piano del otro: true mientras suena su piano (su voz se baja para no oír su piano repetido). */
+    fun setRemotePiano(active: Boolean) { _state.value = _state.value.copy(remoteDucked = active); applyRemoteVolume() }
+
+    private fun applyRemoteVolume() {
+        val s = _state.value
+        if (!closed) runCatching { remoteAudio?.setVolume(if (s.pianoGate && s.remoteDucked) 0.0 else 1.0) }
+    }
+
+    fun setVoiceFilter(on: Boolean) { VoiceFilter.enabled = on; _state.value = _state.value.copy(voiceFilter = on) }
+
+    fun setCenterRemote(on: Boolean) { _state.value = _state.value.copy(centerRemote = on) }
+
+    /** Colgar solo la llamada (el piano a distancia sigue): avisa al otro para que también se le quite. */
+    fun hangUp() {
+        runCatching { ref.child("call").child("bye").setValue(myUid) }
+    }
 
     private fun applyMic() {
         val s = _state.value
@@ -218,7 +254,7 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
         runCatching { helper?.dispose() }
         runCatching { factory?.dispose() }
         runCatching { egl.release() }
-        capturer = null; pc = null; factory = null; localVideo = null; remoteVideo = null
+        capturer = null; pc = null; factory = null; localVideo = null; remoteVideo = null; remoteAudio = null
         audio.mode = oldMode
         @Suppress("DEPRECATION") run { audio.isSpeakerphoneOn = oldSpeaker }
     }
@@ -234,6 +270,7 @@ class VideoCall(private val ctx: Context, private val ref: DatabaseReference, pr
         override fun onTrack(t: RtpTransceiver) {
             val track = t.receiver.track()
             if (track is VideoTrack) { remoteVideo = track; _state.value = _state.value.copy(remoteVideo = true); onRemoteVideo(track) }
+            if (track is AudioTrack) { remoteAudio = track; applyRemoteVolume() }
         }
         override fun onSignalingChange(s: PeerConnection.SignalingState) {}
         override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) {}

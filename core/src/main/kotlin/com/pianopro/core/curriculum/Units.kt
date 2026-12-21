@@ -143,5 +143,10 @@ object UnitCourses {
     fun courseOfItem(itemId: String): UnitCourse? = all.firstOrNull { itemId.startsWith(it.id + "-p") }
     fun unit(stepId: String): StudyUnit? = all.firstNotNullOfOrNull { it.unit(stepId) }
     fun isUnitItem(itemId: String) = courseOfItem(itemId) != null
+
+    /** Número de unidad que ve el alumno («1.3»), o null en los exámenes: su número interno (x.9) solo sirve para que los ids sean estables. */
+    fun displayNumber(step: Step): String? = if (step.items.any { it.kind == ItemKind.EXAMEN }) null else "${step.number / 10}.${step.number % 10}"
+    /** «1.3 · Leer el ritmo», o solo el título en los exámenes («Examen del nivel 1»). */
+    fun heading(step: Step): String = displayNumber(step)?.let { "$it · ${step.title}" } ?: step.title
     val allSteps: List<Step> get() = all.flatMap { c -> c.units.map { it.step } }
 }

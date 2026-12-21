@@ -134,17 +134,21 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     com.pianopro.app.ui.TeacherLink.pending = com.pianopro.app.ui.TeacherLink.Passage(piece.id, f, t, h)
                     vm.go(Screen.PracticeS(piece.id, itemId))
                 }, onDismiss = { teacher = false })
+            // Qué se pide en este ejercicio y la teoría de su unidad (solo en los ejercicios de una lección)
+            com.pianopro.app.ui.ExerciseBrief(vm, piece, itemId)
+            // A primera vista no se escucha ni se ensaya antes de evaluar
+            val sight = vm.item(itemId)?.kind == com.pianopro.core.curriculum.ItemKind.PRIMERA_VISTA
             // Controles arriba, encima de la partitura: escuchar, ensayar y evaluar sin bajar por la pantalla
             var listenOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
             SectionCard {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = {
+                    if (!sight) OutlinedButton(onClick = {
                         if (playing) vm.stop() else {
                             val s = if (target < score.baseTempo) score.copy(tempos = score.tempos.map { it.copy(bpm = it.bpm * target / score.baseTempo) }) else score
                             vm.play(piece, s)
                         }
                     }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp), modifier = Modifier.weight(1f).height(52.dp)) { Text(if (playing) "■ Parar" else "▶ Escuchar", maxLines = 1) }
-                    OutlinedButton(onClick = { vm.go(Screen.PracticeS(piece.id, itemId)) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp), modifier = Modifier.weight(1f).height(52.dp)) { Text("Ensayar", maxLines = 1) }
+                    if (!sight) OutlinedButton(onClick = { vm.go(Screen.PracticeS(piece.id, itemId)) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp), modifier = Modifier.weight(1f).height(52.dp)) { Text("Ensayar", maxLines = 1) }
                     Button(onClick = { vm.go(Screen.EvaluateS(piece.id, itemId)) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp), modifier = Modifier.weight(1f).height(52.dp)) { Text("Evaluar", maxLines = 1, fontWeight = FontWeight.Bold) }
                 }
                 Row(Modifier.fillMaxWidth().clickable { listenOpen = !listenOpen }, verticalAlignment = Alignment.CenterVertically) {

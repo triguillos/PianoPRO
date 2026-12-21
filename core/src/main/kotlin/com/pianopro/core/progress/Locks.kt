@@ -21,13 +21,13 @@ object Lessons {
 
     /** «unidad 1.1» (cursos por unidades, como en el resto de la app), «lección 3» (métodos) o «trimestre 2» (programa). */
     fun label(step: Step): String = when {
-        UnitCourses.courseOfStep(step.id) != null -> "unidad ${step.number / 10}.${step.number % 10}"
+        UnitCourses.courseOfStep(step.id) != null -> UnitCourses.displayNumber(step)?.let { "unidad $it" } ?: "examen"
         MethodsData.methodOrNull(step.courseId) != null -> "lección ${step.number}"
         else -> "trimestre ${step.number}"
     }
 
     /** «la» (unidad, lección) o «el» (trimestre). */
-    fun article(step: Step) = if (label(step).startsWith("trimestre")) "el" else "la"
+    fun article(step: Step) = if (label(step).let { it.startsWith("trimestre") || it.startsWith("examen") }) "el" else "la"
 
     /** Número del ejercicio dentro de su lección (1, 2, 3…), el mismo que se ve en la lista de la lección. */
     fun exerciseNumber(step: Step, item: Item): Int = step.items.indexOfFirst { it.id == item.id } + 1

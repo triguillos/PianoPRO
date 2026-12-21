@@ -20,7 +20,7 @@ data class DayEnd(
     /** «Unidad 1.2 completada.», «Has hecho todo lo de la sesión de hoy.»… */
     val title get() = "¡Has terminado la práctica de hoy!"
     val detail: String get() = buildString {
-        if (unit != null) append("${Lessons.label(unit).replaceFirstChar { it.uppercase() }} completada: «${unit.title}».")
+        if (unit != null) append("${Lessons.label(unit).replaceFirstChar { it.uppercase() }} ${if (Lessons.article(unit) == "el") "completado" else "completada"}: «${unit.title}».")
         else append("Has hecho todo lo de la sesión de hoy.")
         if (next == null) append(" ¡Y con esto has terminado todo el curso!")
     }

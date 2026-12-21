@@ -128,14 +128,14 @@ fun UnitCourseScreen(vm: MainViewModel, courseId: String) {
                 SectionCard(onClick = { vm.go(Screen.UnitS(u.id)) },
                     container = if (u == current) MaterialTheme.colorScheme.secondaryContainer else if (lock != null) Color(0xFFF2F2F2) else Color.White) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${u.step.number / 10}.${u.step.number % 10} · ${u.step.title}", style = MaterialTheme.typography.titleSmall,
+                        Text(UnitCourses.heading(u.step), style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         if (st.done) Icon(Icons.Filled.CheckCircle, "Completada", tint = OkGreen)
                         else if (u == current) Text("Ahora", color = Navy, fontWeight = FontWeight.Bold)
                         else if (lock != null) Icon(Icons.Filled.Lock, "Bloqueada", tint = Color.Gray)
                     }
                     Text(u.step.description, style = MaterialTheme.typography.bodySmall)
-                    if (lock != null && u == c.units.getOrNull(c.units.indexOf(current) + 1)) LockLine("Se abre al terminar la ${Lessons.label(current!!.step)}.")
+                    if (lock != null && u == c.units.getOrNull(c.units.indexOf(current) + 1)) LockLine("Se abre al terminar ${Lessons.article(current!!.step)} ${Lessons.label(current.step)}.")
                     Progress(st.progress)
                 }
             }
@@ -154,7 +154,7 @@ fun UnitScreen(vm: MainViewModel, stepId: String) {
     val lvl = c.levelOf(stepId)
     val st = calc.stepState(u.step)
     val lesson = u.lesson
-    PScaffold(vm, "${u.step.number / 10}.${u.step.number % 10} · ${u.step.title}") {
+    PScaffold(vm, UnitCourses.heading(u.step)) {
         lvl?.let { Label("${c.title} · Nivel ${it.number}: ${it.title}") }
         Text(u.step.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Navy)
         Progress(st.progress)

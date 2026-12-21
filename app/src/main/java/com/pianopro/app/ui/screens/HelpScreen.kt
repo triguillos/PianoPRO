@@ -91,6 +91,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.14.16" to "Cada ejercicio de una unidad muestra arriba la ficha «Qué hay que hacer»: en qué unidad y ejercicio estás, qué se pide y un botón «📖 Teoría de la unidad» para releer la clase sin salir. Las pruebas a primera vista ya no ofrecen Escuchar ni Ensayar. Los exámenes ya no aparecen con el número 1.9, 2.9…",
     "0.14.15" to "Se quita todo lo del PDF asociado a las canciones: el navegador de webs ya no descarga ni asocia PDF, y la ficha de la canción ya no muestra el PDF. Para seguir la música, usa la partitura de la app.",
     "0.14.14" to "Modo diversión: se quita el botón «Asociar PDF» (y «Cambiar PDF») de cada canción.",
     "0.14.13" to "Ensayo guiado: al pulsar el botón verde «Progresar» empiezas el paso siguiente al momento, sin tener que pulsar «Continuar el ensayo guiado». Y ya no vuelve a pasar que, tras pulsarlo, el ensayo se quedara sin cursor y sin escucharte hasta parar y volver a empezar.",

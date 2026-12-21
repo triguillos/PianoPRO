@@ -132,7 +132,7 @@ class LocksTest {
             assertEquals(item.id, path[0].itemId, "${course.id} k=$k")
             assertEquals(SessionKind.CLASE, tasks[0].kind, "${course.id} k=$k: la lección nueva empieza por la clase: " + tasks.take(3).map { it.where + " " + it.title })
             assertEquals(step.id, tasks[0].stepId)
-            assertTrue(path[0].where.startsWith("Unidad ${step.number / 10}.${step.number % 10}, ejercicio "), path[0].where)
+            assertTrue(path[0].where.startsWith("${Lessons.label(step).replaceFirstChar { it.uppercase() }}, ejercicio "), path[0].where)
             // Solo la primera está abierta; las demás se abren al superar la anterior
             val locks = Locks(user)
             assertNull(locks.pieceLock(path[0].itemId!!, path[0].pieceId ?: item.options.first().id))

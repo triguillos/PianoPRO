@@ -162,6 +162,7 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
     PScaffold(vm, spec.kind.label) {
         Text(piece.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
         piece.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        com.pianopro.app.ui.ExerciseBrief(vm, piece, itemId)
         if (finished) {
             val passed = correct >= spec.pass
             SectionCard(container = if (passed) Color(0xFFEFF7EF) else Color(0xFFFFF3E0)) {

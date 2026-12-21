@@ -8,12 +8,12 @@ class PianoVolumeTest {
     private fun hex(b: ByteArray) = b.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
 
     @Test fun `la orden de Yamaha es la de Smart Pianist`() {
-        assertEquals("F0 43 73 01 52 25 26 01 01 0C 00 00 01 00 01 00 00 01 58 F7", hex(PianoVolume.yamahaKeyboard(1f)))
+        assertEquals("F0 43 73 01 52 25 26 01 01 0C 00 00 01 00 01 00 00 01 64 F7", hex(PianoVolume.yamahaKeyboard(1f)))
     }
-    @Test fun `el valor va de 10 a 140 por ciento sin salirse de 7 bits`() {
-        assertEquals(9, PianoVolume.yamahaValue(0.1f))
-        assertEquals(22, PianoVolume.yamahaValue(0.25f))
-        assertEquals(123, PianoVolume.yamahaValue(1.4f))
+    @Test fun `el valor va de 10 a 125 por ciento sin salirse de 7 bits`() {
+        assertEquals(10, PianoVolume.yamahaValue(0.1f))
+        assertEquals(25, PianoVolume.yamahaValue(0.25f))
+        assertEquals(125, PianoVolume.yamahaValue(1.25f))
         assertEquals(127, PianoVolume.yamahaValue(9f))
     }
     @Test fun `el universal no pasa del maximo`() {

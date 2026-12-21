@@ -2,10 +2,10 @@ package com.pianopro.core.midi
 
 /** Órdenes MIDI que cambian el volumen del piano conectado. */
 object PianoVolume {
-    /** Volumen de fábrica de la voz principal en los Yamaha: es el 100 % del deslizador. */
-    const val YAMAHA_FACTORY = 88
-    /** Tope del deslizador, en %: con más, el valor de Yamaha se acercaría al máximo del formato (127). */
-    const val MAX_PCT = 140
+    /** Volumen de fábrica del piano de cola en el YDP-145 cuando suena una sola voz (con «dual» usa 88): el 100 % del deslizador. */
+    const val YAMAHA_FACTORY = 100
+    /** Tope del deslizador, en %: el formato de Yamaha no pasa de 127. */
+    const val MAX_PCT = 125
 
     /** Pregunta estándar «¿quién eres?»: la app de Yamaha también la hace al conectar. */
     val IDENTITY_REQUEST = byteArrayOf(0xF0.toByte(), 0x7E, 0x7F, 0x06, 0x01, 0xF7.toByte())
@@ -21,6 +21,10 @@ object PianoVolume {
         0xF0.toByte(), 0x43, 0x73, 0x01, 0x52, 0x25, 0x26,
         0x01, 0x01, 0x0C, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01,
         yamahaValue(fraction).toByte(), 0xF7.toByte())
+
+    /** Pregunta el volumen de las teclas (01 00 = leer): el piano contesta con el valor que tiene. Queda en el registro. */
+    val YAMAHA_READ = byteArrayOf(0xF0.toByte(), 0x43, 0x73, 0x01, 0x52, 0x25, 0x26,
+        0x01, 0x00, 0x0C, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0xF7.toByte())
 
     /** «Master Volume» universal, para otras marcas. No pasa del 100 %. */
     fun universal(fraction: Float): ByteArray {

@@ -217,7 +217,7 @@ class MidiController(private val ctx: Context) {
                     disconnect(); done(false); return@openDevice
                 }
                 // Antes que el volumen: se le pregunta quién es, como hace la app de Yamaha (la respuesta queda en el registro)
-                send(PianoVolume.IDENTITY_REQUEST)
+                send(PianoVolume.IDENTITY_REQUEST); send(PianoVolume.YAMAHA_READ)
                 _canSend.value = inputPort != null
                 _connected.value = nameOf(info)
                 handler.removeCallbacks(retryRunnable); retryAttempt = 0
@@ -255,7 +255,7 @@ class MidiController(private val ctx: Context) {
     }
     fun noteOffCh(ch: Int, pitch: Int) = send(byteArrayOf((0x80 or (ch and 15)).toByte(), pitch.toByte(), 0))
     /**
-     * Volumen del piano desde la app ([fraction]: 1 = el de fábrica, hasta 1.4). Se mandan dos órdenes:
+     * Volumen del piano desde la app ([fraction]: 1 = el de fábrica, hasta 1.25). Se mandan dos órdenes:
      *  - la que usa Smart Pianist en los Yamaha (ARIUS, Clavinova): cambia lo que suena al tocar las teclas;
      *  - el «Master Volume» universal, para otras marcas.
      * El botón físico del piano sigue mandando por encima.

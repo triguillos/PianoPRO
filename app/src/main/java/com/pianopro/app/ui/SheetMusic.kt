@@ -426,7 +426,7 @@ object UiPrefs {
     /** Controlar desde la app el volumen del piano conectado (ver MidiController.masterVolume). */
     var pianoVolumeOn by mutableStateOf(false); private set
     fun changePianoVolumeOn(v: Boolean) { pianoVolumeOn = v; prefs?.edit()?.putBoolean("piano_volumen_on", v)?.apply() }
-    /** Volumen general del piano en % (10-140; 100 = el de fábrica) cuando lo controla la app. */
+    /** Volumen general del piano en % (10-125; 100 = el de fábrica) cuando lo controla la app. */
     var pianoVolume by mutableIntStateOf(100); private set
     fun changePianoVolume(v: Int) { pianoVolume = v.coerceIn(10, com.pianopro.core.midi.PianoVolume.MAX_PCT); prefs?.edit()?.putInt("piano_volumen", pianoVolume)?.apply() }
     /** Fracción que la app ha puesto al volumen del piano (1 si no lo controla): la siguen las notas que la app toca en él. */

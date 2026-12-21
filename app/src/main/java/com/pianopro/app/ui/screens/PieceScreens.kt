@@ -557,7 +557,7 @@ fun PianoVolumeControls(vm: MainViewModel) {
     }
     if (prefs.pianoVolumeOn) {
         Text("Volumen del piano: ${prefs.pianoVolume} %")
-        Slider(value = prefs.pianoVolume.toFloat(), onValueChange = { vm.changePianoVolume((it / 5).roundToInt() * 5) }, valueRange = 10f..140f, steps = 25)
+        Slider(value = prefs.pianoVolume.toFloat(), onValueChange = { vm.changePianoVolume((it / 5).roundToInt() * 5) }, valueRange = 10f..125f, steps = 22)
     }
 }
 

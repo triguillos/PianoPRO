@@ -208,9 +208,11 @@ fun ItemScreen(vm: MainViewModel, itemId: String) {
         }
         Text("Superadas: ${st.passedPieces.size} de ${item.required}", style = MaterialTheme.typography.bodySmall)
         val locks = data.currentUser?.let { com.pianopro.core.progress.Locks(it) }
+        // Por escalones se tocan todos: no hay nada que elegir, así que ni estrella ni color de «elegida»
+        val stages = com.pianopro.core.progress.Lessons.sequential(item)
         for (p in options) {
             val lock = locks?.pieceLock(item, step, p.id)
-            val isChosen = p.id in chosen
+            val isChosen = !stages && p.id in chosen
             val passed = p.id in st.passedPieces
             val previewing = playState.playing && playState.pieceKey == p.id
             SectionCard(container = if (isChosen) MaterialTheme.colorScheme.secondaryContainer else Color.White) {
@@ -220,16 +222,17 @@ fun ItemScreen(vm: MainViewModel, itemId: String) {
                         Text(p.composer, style = MaterialTheme.typography.bodySmall)
                         p.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.Gray) }
                     }
+                    // La nota se enseña también en lo superado, para que se vea que la evaluación está guardada
+                    if (lock == null) GradeBadge(st.bestGrades[p.id], Modifier.padding(end = 6.dp))
                     if (passed) Icon(Icons.Filled.CheckCircle, "Superada", tint = OkGreen)
                     else if (lock != null) Icon(Icons.Filled.Lock, "Bloqueada", tint = Color.Gray)
-                    else GradeBadge(st.bestGrades[p.id])
                     if (isChosen) Icon(Icons.Filled.Star, "Elegida", tint = Gold)
                 }
                 if (lock != null) Text("🔒 " + lock.reason, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PreviewButton(vm, p, previewing)
                     Button(enabled = lock == null, onClick = {
-                        if (!isChosen && item.kind != ItemKind.REPASO) vm.store.setChoice(itemId, (chosen + p.id).takeLast(maxOf(1, item.required)))
+                        if (!isChosen && !stages && item.kind != ItemKind.REPASO) vm.store.setChoice(itemId, (chosen + p.id).takeLast(maxOf(1, item.required)))
                         vm.go(Screen.PieceS(p.id, itemId))
                     }) { Text(if (isChosen || passed || item.kind == ItemKind.REPASO || item.required == options.size) "Abrir" else "Elegir esta") }
                 }

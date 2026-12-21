@@ -2,6 +2,7 @@ package com.pianopro.core
 
 import com.pianopro.core.curriculum.Item
 import com.pianopro.core.curriculum.MethodsData
+import com.pianopro.core.curriculum.ModernCourse
 import com.pianopro.core.curriculum.SchoolCourse
 import com.pianopro.core.curriculum.Step
 import com.pianopro.core.progress.DayEnd
@@ -32,37 +33,47 @@ class DayEndTest {
         val before = UserProfile("u", "Ana", 0, history = req.dropLast(1).flatMap { passAll(it, now - day) })
         val last = req.last()
         val after = before.copy(history = before.history + passAll(last, now - 10))
-        val d = DayEnd.check(before, after, last.id, now, start)
+        val d = DayEnd.check(before, after, last.id)
         assertNotNull(d)
-        assertEquals(u1.id, d.unit?.id)
+        assertEquals(u1.id, d.unit.id)
         assertTrue(d.detail.startsWith("Unidad 1.1 completada"), d.detail)
         assertEquals(c.units[1].step.id, d.next?.first?.id)
         assertTrue(d.nextLabel!!.startsWith("Unidad 1.2, ejercicio 1"), d.nextLabel)
         // Una evaluación que no termina nada no avisa
         val mid = req[1]
         val b2 = UserProfile("u", "Ana", 0, history = passAll(req[0], now - day))
-        assertNull(DayEnd.check(b2, b2.copy(history = b2.history + passAll(mid, now - 10)), mid.id, now, start))
+        assertNull(DayEnd.check(b2, b2.copy(history = b2.history + passAll(mid, now - 10)), mid.id))
         // Volver a tocar algo de una unidad ya terminada tampoco
-        assertNull(DayEnd.check(after, after.copy(history = after.history + passAll(last, now - 5)), last.id, now, start))
+        assertNull(DayEnd.check(after, after.copy(history = after.history + passAll(last, now - 5)), last.id))
     }
 
-    @Test fun avisaAlTerminarLaSesionDeHoy() {
-        // Sin historial, se van superando hoy los pasos de la sesión en orden hasta el último
-        var user = UserProfile("u", "Ana", 0)
-        val seen = setOf(c.units[0].id)
-        val path = SessionPlanner.plan(user, c, now, start, seen).filter { !it.extra && it.itemId != null }
-        var events = 0
-        var last: DayEnd? = null
-        for ((k, t) in path.withIndex()) {
-            val item = com.pianopro.core.curriculum.CurriculumData.item(t.itemId!!)
-            val pid = t.pieceId ?: item.options.first().id
-            val after = user.copy(history = user.history + pass(item, pid, now - 100 + k))
-            DayEnd.check(user, after, item.id, now, start, seen)?.let { events++; last = it }
-            user = after
+    /**
+     * Unidad 1.2 de Piano moderno tocada entera en un día, paso a paso: el aviso sale solo con el último paso de la unidad (antes salía al
+     * superar «Pasos» al 80 %, porque los minutos del día ya estaban llenos) y la sesión nunca acaba entre dos escalones.
+     */
+    @Test fun noAvisaConPasosPendientes() {
+        val c = ModernCourse.course
+        val u2 = c.units[1].step
+        val seen = setOf(c.units[1].id)
+        val steps = required(u2).flatMap { i -> if (Lessons.sequential(i)) i.options.map { i to it.id } else i.options.take(i.required).map { i to it.id } }
+        val pasos80 = steps.indexOfFirst { (i, p) -> i.title.startsWith("Pasos") && p == i.options[1].id }
+        assertTrue(pasos80 >= 0, "la unidad 1.2 tiene «Pasos» por escalones: " + steps.map { it.first.title })
+        // Empezando el día en cualquier punto de la unidad (lo anterior, superado ayer)
+        for (from in steps.indices) {
+            var user = UserProfile("u", "Ana", 0, history = required(c.units[0].step).flatMap { passAll(it, now - 2 * day) } +
+                steps.take(from).map { (i, p) -> pass(i, p, now - day) })
+            for (k in from until steps.size) {
+                val (item, pid) = steps[k]
+                val after = user.copy(history = user.history + pass(item, pid, now - 100 + k))
+                val d = DayEnd.check(user, after, item.id)
+                if (k < steps.lastIndex) assertNull(d, "aviso antes de tiempo tras ${item.title} / $pid") else assertEquals(u2.id, d?.unit?.id)
+                if (Lessons.sequential(item) && pid != item.options.last().id) {
+                    val cur = SessionPlanner.current(SessionPlanner.plan(after, c, now, start, seen))
+                    assertEquals(item.options[item.options.indexOfFirst { it.id == pid } + 1].id, cur?.pieceId, "desde $from, tras $pid")
+                }
+                user = after
+            }
         }
-        assertEquals(1, events, "un solo aviso al terminar la sesión")
-        assertTrue(last!!.sessionDone)
-        assertNotNull(last!!.next)
     }
 
     @Test fun metodosAvisanAlTerminarLaLeccion() {
@@ -71,7 +82,7 @@ class DayEndTest {
         val req = required(l1)
         val before = UserProfile("u", "Ana", 0, history = req.dropLast(1).flatMap { passAll(it, now - day) })
         val after = before.copy(history = before.history + passAll(req.last(), now - 10))
-        val d = DayEnd.check(before, after, req.last().id, now, start)
+        val d = DayEnd.check(before, after, req.last().id)
         assertNotNull(d)
         assertTrue(d.detail.startsWith("Lección 1 completada"), d.detail)
         assertEquals(m.lessons[1].id, d.next?.first?.id)

@@ -37,6 +37,7 @@ import com.pianopro.core.curriculum.LessonAction
 import com.pianopro.core.curriculum.UnitCourses
 import com.pianopro.core.progress.Lessons
 import com.pianopro.core.progress.Locks
+import com.pianopro.core.progress.ProgressCalculator
 import com.pianopro.core.progress.SessionPlanner
 import com.pianopro.core.progress.SessionTask
 
@@ -243,7 +244,16 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
             Text(now.where, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
             Text(now.title, style = MaterialTheme.typography.titleSmall)
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.PlayArrow, null, tint = Navy); Text(if (done == 0) "Empezar" else "Seguir", color = Navy, fontWeight = FontWeight.Bold) }
-        } else if (path.isNotEmpty()) SectionCard { Text("¡Hecho por hoy! Has superado todo lo de la sesión. Si te quedan ganas, haz el repaso de abajo o sigue mañana.") }
+        } else if (path.isNotEmpty()) {
+            val calc = ProgressCalculator(user)
+            val next = calc.unitCourseNext(c)
+            val item = next?.second
+            SectionCard(onClick = item?.let { { openItem(vm, it) } }) {
+                Text("Has hecho lo previsto para hoy. Puedes hacer el repaso de abajo, seguir ahora o dejarlo para mañana.")
+                if (next != null) Text("Lo siguiente: ${Lessons.label(next.first)}, ejercicio ${Lessons.exerciseNumber(next.first, next.second)} · ${next.second.title}",
+                    fontWeight = FontWeight.Bold, color = Navy)
+            }
+        }
         else SectionCard { Text("¡Has terminado el curso!") }
         Text("Es el mismo orden de la unidad: cada paso se abre al superar el anterior, y al terminar uno el botón «Al siguiente» te lleva al siguiente de esta lista.",
             style = MaterialTheme.typography.bodySmall)

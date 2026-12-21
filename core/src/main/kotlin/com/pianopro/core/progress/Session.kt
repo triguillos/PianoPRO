@@ -41,7 +41,8 @@ data class SessionTask(
 /**
  * La sesión diaria. Es exactamente el camino que luego se abre: el primer ejercicio sin superar del curso y los que
  * le siguen, en el mismo orden que la lista de la lección y que el botón «Al siguiente» (cada escalón de una canción
- * al 60, 80 y 100 % es una tarea), hasta llenar los minutos del día. Delante de cada lección nueva va su clase.
+ * al 60, 80 y 100 % es una tarea), hasta llenar los minutos del día. Un ejercicio por escalones entra siempre entero:
+ * los minutos nunca lo cortan entre un paso y el siguiente. Delante de cada lección nueva va su clase.
  * Lo superado hoy se queda en la lista marcado como hecho, para que la lista no cambie a mitad de la sesión.
  * Aparte, al final, el repaso de lo ya superado (repetición espaciada: 1, 2, 4, 7, 14, 30 y 60 días) y una técnica
  * de la rutina diaria: no bloquean nada y no forman parte del camino.
@@ -87,12 +88,13 @@ object SessionPlanner {
         val budget = maxOf(course.dailyMinutes - extras.sumOf { it.minutes }, (course.dailyMinutes + 1) / 2)
         val out = mutableListOf<SessionTask>()
         var used = 0
+        var closed = false
         // Los minutos cuentan también lo ya hecho hoy: cuando lo hecho llena el día, la sesión de hoy está terminada
         fun full() = out.isNotEmpty() && used >= budget
         fun add(t: SessionTask) { out += t; used += t.minutes }
 
         for (u in course.units) {
-            if (full()) break
+            if (closed || full()) break
             val st = locks.state(u.step)
             val lesson = Lessons.label(u.step).replaceFirstChar { it.uppercase() }
             val tasks = mutableListOf<SessionTask>()
@@ -124,7 +126,13 @@ object SessionPlanner {
                 "Lee la clase antes de tocar: qué vas a aprender y cómo estudiarlo.", 5, u.id,
                 done = u.id in classSeen || today.any { it.itemId.startsWith(u.id + "-") }, where = "$lesson, clase"))
             for (t in tasks) {
-                if (full() && !t.done) break
+                // El día lleno corta entre ejercicios, nunca entre los pasos (60, 80 y 100 %) de un mismo ejercicio; por eso
+                // uno por escalones solo se empieza si cabe al menos la mitad (o si es lo primero del día)
+                if (!t.done && out.lastOrNull()?.itemId != t.itemId) {
+                    val whole = tasks.filter { it.itemId == t.itemId }.sumOf { it.minutes }
+                    val tooLong = whole > t.minutes && out.any { it.itemId != null } && used + whole / 2 > budget
+                    if (full() || tooLong) { closed = true; break }
+                }
                 add(t)
             }
         }

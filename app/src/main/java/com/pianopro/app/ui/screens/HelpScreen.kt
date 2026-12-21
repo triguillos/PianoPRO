@@ -91,6 +91,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.14.17" to "«¡Has terminado la práctica de hoy!» ya solo sale al terminar la unidad entera: antes podía salir a mitad de una canción por pasos (con el 80 % superado y el paso a tempo pendiente). La sesión de hoy incluye siempre los pasos que faltan de la canción empezada. En la lista de pasos se ve la nota de cada uno, y se quita la estrella, que solo significaba «elegida».",
     "0.14.16" to "Cada ejercicio de una unidad muestra arriba la ficha «Qué hay que hacer»: en qué unidad y ejercicio estás, qué se pide y un botón «📖 Teoría de la unidad» para releer la clase sin salir. Las pruebas a primera vista ya no ofrecen Escuchar ni Ensayar. Los exámenes ya no aparecen con el número 1.9, 2.9…",
     "0.14.15" to "Se quita todo lo del PDF asociado a las canciones: el navegador de webs ya no descarga ni asocia PDF, y la ficha de la canción ya no muestra el PDF. Para seguir la música, usa la partitura de la app.",
     "0.14.14" to "Modo diversión: se quita el botón «Asociar PDF» (y «Cambiar PDF») de cada canción.",

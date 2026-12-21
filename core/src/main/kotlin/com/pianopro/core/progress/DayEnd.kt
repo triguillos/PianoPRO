@@ -7,21 +7,19 @@ import com.pianopro.core.curriculum.Step
 import com.pianopro.core.curriculum.UnitCourses
 
 /**
- * Fin de la práctica de hoy: tras una evaluación, si con ella se ha terminado la unidad (o lección) en curso o todo el
- * camino de la «Sesión de hoy», la app lo avisa y pregunta si quieres seguir avanzando.
- * [unit] = la unidad terminada con esta evaluación (null si solo se ha acabado la sesión); [next] = lo siguiente del
- * recorrido (null si el curso o método está terminado).
+ * Fin de la práctica de hoy: tras una evaluación, si con ella se ha terminado la unidad (o lección) en curso, la app lo
+ * avisa y pregunta si quieres seguir avanzando. Llenar los minutos del día no basta: mientras quede algún paso o ejercicio
+ * obligatorio de la unidad no se avisa.
+ * [unit] = la unidad terminada con esta evaluación; [next] = lo siguiente del recorrido (null si el curso o método está terminado).
  */
 data class DayEnd(
-    val unit: Step?,
-    val sessionDone: Boolean,
+    val unit: Step,
     val next: Pair<Step, Item>?,
 ) {
-    /** «Unidad 1.2 completada.», «Has hecho todo lo de la sesión de hoy.»… */
+    /** «Unidad 1.2 completada: «…».» */
     val title get() = "¡Has terminado la práctica de hoy!"
     val detail: String get() = buildString {
-        if (unit != null) append("${Lessons.label(unit).replaceFirstChar { it.uppercase() }} ${if (Lessons.article(unit) == "el") "completado" else "completada"}: «${unit.title}».")
-        else append("Has hecho todo lo de la sesión de hoy.")
+        append("${Lessons.label(unit).replaceFirstChar { it.uppercase() }} ${if (Lessons.article(unit) == "el") "completado" else "completada"}: «${unit.title}».")
         if (next == null) append(" ¡Y con esto has terminado todo el curso!")
     }
     /** «Unidad 1.3, ejercicio 1 · Cinco dedos en Sol». */
@@ -32,24 +30,18 @@ data class DayEnd(
     companion object {
         /**
          * Compara el alumno antes ([before]) y después ([after]) de evaluar [itemId]. Devuelve el aviso si esta evaluación ha
-         * terminado la unidad de ese ejercicio o, en los cursos por unidades, el último paso de la sesión de hoy.
+         * terminado la unidad de ese ejercicio (todo lo obligatorio, con todos sus pasos).
          */
-        fun check(before: UserProfile, after: UserProfile, itemId: String, now: Long, startOfDay: Long, classSeen: Set<String> = emptySet()): DayEnd? {
+        fun check(before: UserProfile, after: UserProfile, itemId: String): DayEnd? {
             val step = CurriculumData.allSteps.firstOrNull { s -> s.items.any { it.id == itemId } } ?: return null
-            val unitDone = !Locks(before).complete(step) && Locks(after).complete(step)
+            if (Locks(before).complete(step) || !Locks(after).complete(step)) return null
             val course = UnitCourses.courseOfStep(step.id)
-            val sessionDone = course != null && run {
-                val b = SessionPlanner.plan(before, course, now, startOfDay, classSeen)
-                val a = SessionPlanner.plan(after, course, now, startOfDay, classSeen)
-                SessionPlanner.current(b) != null && SessionPlanner.current(a) == null && a.any { !it.extra }
-            }
-            if (!unitDone && !sessionDone) return null
             val calc = ProgressCalculator(after)
             val next = when {
                 course != null -> calc.unitCourseNext(course)
                 else -> MethodsData.methods.firstOrNull { m -> m.lessons.any { it.id == step.id } }?.let { calc.methodNext(it) } ?: calc.nextItem()
             }
-            return DayEnd(if (unitDone) step else null, sessionDone, next)
+            return DayEnd(step, next)
         }
     }
 }

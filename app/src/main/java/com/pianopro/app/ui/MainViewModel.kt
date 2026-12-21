@@ -440,42 +440,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Aviso de «práctica de hoy terminada» pendiente de mostrar (ver [com.pianopro.core.progress.DayEnd]). */
     var dayEnd by mutableStateOf<com.pianopro.core.progress.DayEnd?>(null)
-    /** Día en que el alumno eligió «Seguir avanzando» tras acabar la sesión: ese día ya no se vuelve a avisar del fin de la sesión. */
-    private var keptGoingDay: Long = -1
 
     private fun checkDayEnd(before: com.pianopro.core.progress.UserProfile?, itemId: String) {
         val after = store.currentUser ?: return
         if (before == null || itemId == FUN_ITEM) return
-        val start = startOfToday()
-        val d = runCatching {
-            com.pianopro.core.progress.DayEnd.check(before, after, itemId, System.currentTimeMillis(), start, LastActivity.classSeen(after.id))
-        }.getOrNull() ?: return
-        // Si ya decidiste seguir hoy, solo se vuelve a avisar al terminar otra unidad entera
-        if (d.unit == null && keptGoingDay == start) return
-        dayEnd = d
+        dayEnd = runCatching { com.pianopro.core.progress.DayEnd.check(before, after, itemId) }.getOrNull() ?: return
     }
 
-    /** «Seguir avanzando»: abre lo siguiente del recorrido (la unidad nueva, con su clase, o el siguiente ejercicio). */
+    /** «Seguir avanzando»: abre la unidad siguiente, que empieza por su clase. */
     fun keepGoing() {
         val d = dayEnd ?: return
         dayEnd = null
-        keptGoingDay = startOfToday()
-        val (step, item) = d.next ?: return
-        // Quita las pantallas del ejercicio y abre la unidad; si es la misma unidad, también el ejercicio
+        val (step, _) = d.next ?: return
+        // Quita las pantallas del ejercicio y abre la unidad
         while (stack.size > 1 && (current is Screen.ResultS || current is Screen.PieceS || current is Screen.ItemS || current is Screen.EvaluateS || current is Screen.PracticeS)) if (!back()) break
         val lesson = NextStep.lessonScreen(step)
         if (current != lesson) { if (current is Screen.UnitS || current is Screen.StepS) back(); go(lesson) }
-        if (d.unit != null) return   // unidad nueva: se empieza por su clase (la pantalla de la unidad)
-        val single = item.options.singleOrNull() ?: item.options.firstOrNull()?.takeIf { com.pianopro.core.progress.Lessons.sequential(item) }
-        go(if (single != null) Screen.PieceS(single.id, item.id) else Screen.ItemS(item.id))
     }
 
     /** «Terminar por hoy»: vuelve a la pantalla principal. */
     fun endForToday() { dayEnd = null; home() }
-
-    private fun startOfToday(): Long = java.util.Calendar.getInstance().apply {
-        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-    }.timeInMillis
 
     fun stopRecording(cancel: Boolean) {
         stopBand()

@@ -64,7 +64,6 @@ fun FunScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
     val data by vm.store.data.collectAsStateWithLifecycle()
     val pieces = data.currentUser?.funPieces.orEmpty()
-    var pdfFor by remember { mutableStateOf<String?>(null) }
     // Se pueden elegir varias canciones a la vez (mantén pulsado un fichero y marca los demás).
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val files = uris.mapNotNull { uri ->
@@ -72,14 +71,6 @@ fun FunScreen(vm: MainViewModel) {
         }
         if (files.size == 1) vm.importFun(files[0].first, files[0].second)
         else if (files.size > 1) vm.importFunMany(files)
-    }
-    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val id = pdfFor
-        if (uri != null && id != null) {
-            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            vm.store.setFunPdf(id, uri.toString())
-        }
-        pdfFor = null
     }
     var confirmDelete by remember { mutableStateOf<String?>(null) }
     // Selección de varias canciones: añadirlas de golpe a una playlist o enviarlas a un amigo
@@ -152,7 +143,6 @@ fun FunScreen(vm: MainViewModel) {
                     IconButton(onClick = { confirmDelete = p.id }) { Icon(Icons.Filled.Delete, "Borrar") }
                 }
                 Row {
-                    TextButton(onClick = { pdfFor = p.id; pdfLauncher.launch(arrayOf("application/pdf")) }) { Text(if (p.pdfUri == null) "Asociar PDF" else "Cambiar PDF") }
                     TextButton(onClick = { vm.go(Screen.MySongS(p.id)) }) { Text("Piano moderno") }
                     if (uid != null) AddToPlaylistButton(uid, p.id)
                 }

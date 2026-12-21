@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Subdivisiones del compás que se pueden marcar con líneas de color. */
-private val SUBDIVISIONS = listOf(0 to "Sin líneas", 1 to "Redonda", 2 to "Blanca", 4 to "Negra", 8 to "Corchea", 16 to "Semicorchea")
+val SUBDIVISIONS = listOf(0 to "Sin líneas", 1 to "Redonda", 2 to "Blanca", 4 to "Negra", 8 to "Corchea", 16 to "Semicorchea")
 
 /**
  * Botón de la barra de arriba para ver las duraciones en la partitura (vale para toda la app):

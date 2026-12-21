@@ -56,7 +56,10 @@ fun HomeScreen(vm: MainViewModel) {
     PScaffold(vm, "PianoPRO", actions = {
         IconButton(onClick = { vm.go(Screen.Users) }) { Icon(Icons.Filled.Person, "Usuarios") }
         IconButton(onClick = { vm.go(Screen.Help) }) { Icon(Icons.Filled.Info, "Ayuda") }
-        IconButton(onClick = { vm.go(Screen.Settings) }) { Icon(Icons.Filled.Settings, "Piano y ajustes") }
+        androidx.compose.material3.TextButton(onClick = { vm.go(Screen.Settings) }) {
+            Icon(Icons.Filled.Settings, null, tint = Color.White)
+            Text(" Configuración", color = Color.White)
+        }
     }) {
         // Saludo y estado del piano (tocar el aviso lleva a los ajustes del piano)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

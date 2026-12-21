@@ -9,6 +9,7 @@ import com.google.firebase.database.ValueEventListener
 import com.pianopro.app.audio.Synth
 import com.pianopro.app.midi.MidiController
 import com.pianopro.app.midi.MidiIn
+import com.pianopro.core.practice.MetroTurn
 import com.pianopro.core.remote.LiveEvent
 import com.pianopro.core.remote.LiveLink
 import com.pianopro.core.remote.LiveRelay
@@ -102,6 +103,7 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         link?.let { l -> Thread { l.close() }.start() }; link = null   // fuera del hilo de la pantalla: cerrar la red puede tardar
         releaseCall()
         metroThread?.interrupt(); metroThread = null
+        clicker.release(MetroTurn.Owner.SHARED)
         localListener?.let { midi.removeListener(it) }; localListener = null
         gateListener?.let { midi.removeListener(it) }; gateListener = null
         gate?.close(); gate = null
@@ -128,7 +130,8 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
     private fun runMetro(on: Boolean, bpm: Int, beats: Int, startMs: Long) {
         metroThread?.interrupt(); metroThread = null
         _state.value = _state.value?.copy(metroOn = on, metroBpm = bpm, metroBeats = beats)
-        if (!on) return
+        if (!on) { clicker.release(MetroTurn.Owner.SHARED); return }
+        clicker.take(MetroTurn.Owner.SHARED)
         clicker.toPiano = midi.canSend.value
         val period = 60000.0 / bpm
         metroThread = Thread({
@@ -142,13 +145,11 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
                     var wait = at - System.currentTimeMillis()
                     if (wait > 3) Thread.sleep(wait - 2)
                     while (System.currentTimeMillis() < at) Thread.onSpinWait()
-                    clicker.click(accent = n % beats == 0L)
-                    // Pulso para el seguimiento del ensayo
-                    com.pianopro.app.ui.VisualMetro.beat(period, n % beats == 0L, 0.25)
+                    // Suena (y guía el seguimiento del ensayo) si no lleva el pulso un ejercicio con su propio metrónomo
+                    clicker.beat(MetroTurn.Owner.SHARED, n % beats == 0L, period, 0.25)
                     n++
                 }
             } catch (_: InterruptedException) {}
-            com.pianopro.app.ui.VisualMetro.stop()
         }, "PianoPRO-metronomo-comun").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
     }
 
@@ -274,6 +275,7 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         link?.let { l -> Thread { l.close() }.start() }; link = null   // fuera del hilo de la pantalla: cerrar la red puede tardar
         releaseCall()
         metroThread?.interrupt(); metroThread = null
+        clicker.release(MetroTurn.Owner.SHARED)
         localListener?.let { midi.removeListener(it) }; localListener = null
         gateListener?.let { midi.removeListener(it) }; gateListener = null
         gate?.close(); gate = null

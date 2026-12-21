@@ -10,6 +10,7 @@ import com.pianopro.app.midi.MidiController
 import com.pianopro.app.midi.MidiIn
 import com.pianopro.core.model.ScoreNote
 import com.pianopro.core.model.pitchName
+import com.pianopro.core.practice.MetroTurn
 import com.pianopro.core.practice.PracticePlan
 import com.pianopro.core.practice.TimedNote
 import com.pianopro.core.practice.TimedScorer
@@ -97,6 +98,8 @@ class PracticeController(
         listener = l
         midi.addListener(l)
         running = true
+        // «Al ritmo» el ensayo lleva su metrónomo: mientras dure, no suena ningún otro
+        if (mode == PracticeMode.TEMPO) clicker.take(MetroTurn.Owner.EXERCISE)
         val gen = synchronized(lock) { ++generation }
         job = scope.launch(Dispatchers.Default) {
             try {
@@ -154,6 +157,7 @@ class PracticeController(
         sounding.clear()
         listener?.let { midi.removeListener(it) }; listener = null
         running = false
+        clicker.release(MetroTurn.Owner.EXERCISE)
         cursorBeat = null; cursorWrong = false; cursorHint = false
         follow.clock = null
         waitPlan = null
@@ -357,8 +361,7 @@ class PracticeController(
                 PauseClock.awaitRunning()
                 // Con acompañamiento el metrónomo sigue marcando el pulso hasta que entras (aunque lo tengas apagado)
                 if (clicks || accompany || clickN < s.beatsPerMeasureNum) {
-                    clicker.click(clickN % s.beatsPerMeasureNum == 0)
-                    com.pianopro.app.ui.VisualMetro.beat(clickMs, clickN % s.beatsPerMeasureNum == 0, beatLen / 4.0)
+                    clicker.beat(MetroTurn.Owner.EXERCISE, clickN % s.beatsPerMeasureNum == 0, clickMs, beatLen / 4.0)
                 }
                 clickN++
                 val until = waitStart / 1e6 + clickN * clickMs
@@ -428,8 +431,7 @@ class PracticeController(
                 }
                 cursorWrong = now < redUntil
                 if ((clicks || now < 0) && now >= nextClick && now < endMs) {
-                    clicker.click(clickN % s.beatsPerMeasureNum == 0)
-                    com.pianopro.app.ui.VisualMetro.beat(clickMs, clickN % s.beatsPerMeasureNum == 0, beatLen / 4.0)
+                    clicker.beat(MetroTurn.Owner.EXERCISE, clickN % s.beatsPerMeasureNum == 0, clickMs, beatLen / 4.0)
                     clickN++; nextClick += clickMs
                 }
                 delay(10)

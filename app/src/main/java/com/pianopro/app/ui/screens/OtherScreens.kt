@@ -5,6 +5,10 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -80,13 +84,30 @@ fun FunScreen(vm: MainViewModel) {
     var newPl by remember { mutableStateOf(false) }
     var pickFriend by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val uid = data.currentUser?.id
     PScaffold(vm, "Modo diversión") {
+        // Arriba del todo: la última canción (para seguir ensayándola sin buscarla) y las fijadas con la chincheta
+        val byId = pieces.associateBy { it.id }
+        val last = uid?.let { u ->
+            FunPrefs.lastSong(u)?.takeIf { it.first in byId }
+                // Antes de esta función no se apuntaba: vale la última canción evaluada
+                ?: data.currentUser?.history.orEmpty().filter { it.pieceId.removePrefix("fun-") in byId }.maxByOrNull { it.timestamp }?.let { it.pieceId.removePrefix("fun-") to it.timestamp }
+        }
+        if (uid != null && last != null) byId[last.first]?.let { p -> LastSongCard(vm, uid, p, last.second) }
+        val pinned = uid?.let { FunPrefs.pinned(it) }.orEmpty().mapNotNull { byId[it] }.filter { it.id != last?.first }
+        if (uid != null && pinned.isNotEmpty()) SectionCard {
+            Label("📌 Fijadas")
+            for (p in pinned) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(p.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).clickable { vm.go(Screen.PieceS("fun-${p.id}", MainViewModel.FUN_ITEM)) }.padding(vertical = 12.dp))
+                TextButton(onClick = { vm.go(Screen.PracticeS("fun-${p.id}", MainViewModel.FUN_ITEM)) }) { Text("Ensayar") }
+                PinButton(uid, p.id)
+            }
+        }
         Text("Toca lo que te apetezca, sin subir de nivel. Busca una canción en las webs de partituras en formato MIDI, MusicXML o MuseScore (.mscz), impórtala (o compártela con PianoPRO desde el navegador o la carpeta de descargas) y la app te la reproducirá y evaluará igual que las del programa.")
         Button(onClick = { importLauncher.launch(arrayOf("audio/midi", "audio/x-midi", "audio/mid", "application/x-midi", "application/vnd.recordare.musicxml+xml", "application/vnd.recordare.musicxml", "application/xml", "text/xml", "application/octet-stream", "*/*")) },
             modifier = Modifier.fillMaxWidth()) { Text("Importar MIDI, MusicXML o MuseScore (una o varias)") }
         Button(onClick = { vm.go(Screen.FreeScores) }, modifier = Modifier.fillMaxWidth()) { Text("Buscar partituras libres (descarga directa)") }
         OutlinedButton(onClick = { vm.go(Screen.Browser) }, modifier = Modifier.fillMaxWidth()) { Text("Navegar por webs de partituras") }
-        val uid = data.currentUser?.id
         val nLists = uid?.let { FunPrefs.playlists(it).size } ?: 0
         OutlinedButton(onClick = { vm.go(Screen.Playlist) }, modifier = Modifier.fillMaxWidth()) {
             Text(if (nLists == 0) "Playlists" else "Playlists ($nLists)")
@@ -139,6 +160,7 @@ fun FunScreen(vm: MainViewModel) {
                         Text(p.format.uppercase(), style = MaterialTheme.typography.bodySmall)
                     }
                     GradeBadge(best)
+                    if (uid != null) PinButton(uid, p.id)
                     IconButton(onClick = { confirmDelete = p.id }) { Icon(Icons.Filled.Delete, "Borrar") }
                 }
                 Row {
@@ -174,6 +196,38 @@ fun FunScreen(vm: MainViewModel) {
             title = { Text("¿Borrar esta canción?") }, text = { Text("Se quitará de tu biblioteca. Tus notas anteriores se conservan en el historial.") },
             confirmButton = { TextButton(onClick = { vm.store.removeFunPiece(id); confirmDelete = null }) { Text("Borrar") } },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancelar") } })
+    }
+}
+
+/** La última canción que has abierto en el modo diversión: un toque para seguir ensayándola. */
+@Composable
+private fun LastSongCard(vm: MainViewModel, uid: String, p: com.pianopro.core.progress.FunPiece, time: Long) {
+    val open = { vm.go(Screen.PieceS("fun-${p.id}", MainViewModel.FUN_ITEM)) }
+    SectionCard(onClick = open, container = Navy) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Label("Última canción · " + com.pianopro.app.ui.LastActivity.whenLabel(time), com.pianopro.app.ui.Gold)
+                Text(p.title, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+            }
+            PinButton(uid, p.id, onDark = true)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { vm.go(Screen.PracticeS("fun-${p.id}", MainViewModel.FUN_ITEM)) }, modifier = Modifier.weight(1f),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = com.pianopro.app.ui.Gold, contentColor = Navy)) { Text("Seguir ensayando", fontWeight = FontWeight.Bold) }
+            OutlinedButton(onClick = open, modifier = Modifier.weight(1f)) { Text("Abrir", color = Color.White) }
+        }
+    }
+}
+
+/** Chincheta: fija la canción arriba del modo diversión, o la suelta. */
+@Composable
+private fun PinButton(uid: String, songId: String, onDark: Boolean = false) {
+    val on = songId in FunPrefs.pinned(uid)
+    val back = if (!on) Color.Transparent else if (onDark) Color(0x55FFFFFF) else MaterialTheme.colorScheme.secondaryContainer
+    IconButton(onClick = { FunPrefs.togglePin(uid, songId) },
+        colors = androidx.compose.material3.IconButtonDefaults.iconButtonColors(containerColor = back),
+        modifier = Modifier.semantics { contentDescription = if (on) "Soltar: quitar de las fijadas" else "Fijar arriba" }) {
+        Text("📌", modifier = Modifier.alpha(if (on) 1f else 0.45f))
     }
 }
 
@@ -251,13 +305,13 @@ fun UsersScreen(vm: MainViewModel, firstRun: Boolean) {
     }
     deleting?.let { id ->
         AlertDialog(onDismissRequest = { deleting = null }, title = { Text("¿Borrar este usuario?") },
-            text = { Text("Se borrará su historial de este dispositivo. Si quieres conservarlo, exporta antes el historial desde Ajustes.") },
+            text = { Text("Se borrará su historial de este dispositivo. Si quieres conservarlo, exporta antes el historial desde Configuración.") },
             confirmButton = { TextButton(onClick = { vm.store.deleteUser(id); deleting = null }) { Text("Borrar") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancelar") } })
     }
 }
 
-// ------------------------------------------------------------------ Ajustes
+// ------------------------------------------------------------------ Configuración (los ajustes de uso, en ConfigSections.kt)
 @Composable
 fun SettingsScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
@@ -279,7 +333,7 @@ fun SettingsScreen(vm: MainViewModel) {
             vm.store.importJson(txt)
         }.onSuccess { vm.toast = "Importado. $it" }.onFailure { vm.toast = "No se pudo importar: ${it.message}" }
     }
-    PScaffold(vm, "Piano y ajustes") {
+    PScaffold(vm, "Configuración") {
         SectionCard {
             Label("Piano (MIDI por USB)")
             if (!vm.midi.supported) Text("Este dispositivo no admite MIDI.", color = Color.Red)
@@ -300,6 +354,7 @@ fun SettingsScreen(vm: MainViewModel) {
             }
             Text("Conecta el puerto USB TO HOST del piano al móvil con un cable USB-B a USB-C (OTG). En el YDP-145 no hace falta configurar nada.", style = MaterialTheme.typography.bodySmall)
         }
+        ConfigSections(vm)
         SectionCard {
             Label("Usuarios e historial")
             OutlinedButton(onClick = { vm.go(Screen.Users) }, modifier = Modifier.fillMaxWidth()) { Text("Gestionar usuarios") }

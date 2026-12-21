@@ -242,7 +242,7 @@ fun EvaluateScreen(vm: MainViewModel, pieceId: String, itemId: String) {
         }
         WithScore(vm, piece) { score ->
             val target = vm.scores.targetTempo(piece, score)
-            SectionCard { MetronomeBar(vm, piece.id, target, score.beatsPerMeasureNum) }
+            SectionCard { MetronomeBar(vm, piece.id, target, score.beatsPerMeasureNum, ownClicks = score.backing.isNotEmpty()) }
             val r = vm.rec
             if (r == RecState.Analyzing) {
                 BigStatus("Analizando tu interpretación…", "Comparando notas, ritmo, tempo, dinámica y coordinación.") { CircularProgressIndicator() }
@@ -284,9 +284,12 @@ fun EvaluateScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     }
 }
 
-/** Metrónomo: se activa y desactiva, empieza al tempo de la obra y se ajusta de 5 en 5. */
+/**
+ * Metrónomo: se activa y desactiva, empieza al tempo de la obra y se ajusta de 5 en 5.
+ * [ownClicks] = el ejercicio trae su propio metrónomo: se avisa de que manda ese (nunca suenan los dos).
+ */
 @Composable
-fun MetronomeBar(vm: MainViewModel, key: String, defaultBpm: Double, beatsPerBar: Int) {
+fun MetronomeBar(vm: MainViewModel, key: String, defaultBpm: Double, beatsPerBar: Int, ownClicks: Boolean = false) {
     LaunchedEffect(key, defaultBpm) { vm.initMetronome(key, defaultBpm) }
     DisposableEffect(vm.metronomeOn, vm.metroBpm, beatsPerBar) {
         if (vm.metronomeOn) vm.startMetronome(beatsPerBar) else vm.stopMetronome()
@@ -309,6 +312,11 @@ fun MetronomeBar(vm: MainViewModel, key: String, defaultBpm: Double, beatsPerBar
         if (vm.metroBpm != vm.metroDefault) TextButton(onClick = { vm.metroBpm = vm.metroDefault }) { Text("Volver al tempo de la obra (${vm.metroDefault})") }
         MetroSoundSettings(vm)
     } else if (vm.metroBpm != vm.metroDefault) TextButton(onClick = { vm.metroBpm = vm.metroDefault }) { Text("Volver al tempo de la obra (${vm.metroDefault})") }
+    val live by (LocalContext.current.applicationContext as com.pianopro.app.PianoProApp).live.state.collectAsStateWithLifecycle()
+    if (ownClicks) Text("Este ejercicio trae su metrónomo: al pulsar «Estoy listo» marca el pulso el suyo y el tuyo se calla. Si tienes el tuyo encendido, el pulso sigue sonando con la banda.",
+        style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+    else if (vm.metronomeOn && live?.metroOn == true) Text("Suena el metrónomo común con ${live?.friendName}; este vuelve cuando lo apaguéis.",
+        style = MaterialTheme.typography.bodySmall, color = Color.Gray)
 }
 
 /** Sonido del metrónomo: volumen del clic y doble tono (acento en el primer pulso) o tono simple. */
@@ -319,7 +327,7 @@ fun MetroSoundSettings(vm: MainViewModel) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Volumen", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(64.dp))
         Slider(value = vol, onValueChange = { vol = it; up.changeMetroVolume(Math.round(it / 5f) * 5) },
-            onValueChangeFinished = { if (!vm.metronomeOn) vm.clicker.click(true) },
+            onValueChangeFinished = { if (!vm.metronomeRunning) vm.clicker.click(true) },
             valueRange = 0f..200f, modifier = Modifier.weight(1f))
         Text(if (up.metroVolume == 0) "Mudo" else "${up.metroVolume} %", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(48.dp))
     }
@@ -333,7 +341,7 @@ fun MetroSoundSettings(vm: MainViewModel) {
         for (s in com.pianopro.app.audio.MetroSound.entries)
             FilterChip(selected = up.metroSound == s.id, onClick = {
                 up.changeMetroSound(s.id)
-                if (!vm.metronomeOn) { vm.clicker.click(true); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ vm.clicker.click(false) }, 450) }
+                if (!vm.metronomeRunning) { vm.clicker.click(true); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ vm.clicker.click(false) }, 450) }
             }, label = { Text(s.label) })
     }
 }
@@ -556,11 +564,12 @@ fun PianoVolumeControls(vm: MainViewModel) {
 /**
  * Volumen del acompañamiento en el ensayo: con «Autonivel» sigue la fuerza con la que tocas
  * (y el deslizador fija cuánto, respecto a ti); sin él, el volumen fijo de la app.
+ * [volumes] = con los demás volúmenes debajo (en Configuración ya están aparte).
  */
 @Composable
-fun AccompLevelControls(vm: MainViewModel) {
+fun AccompLevelControls(vm: MainViewModel, volumes: Boolean = true) {
     val prefs = com.pianopro.app.ui.UiPrefs
-    if (prefs.accompAutoLevel) PianoVolumeControls(vm)
+    if (volumes && prefs.accompAutoLevel) PianoVolumeControls(vm)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Autonivel del acompañamiento")
@@ -572,7 +581,7 @@ fun AccompLevelControls(vm: MainViewModel) {
         val b = prefs.accompBalance
         Text("Acompañamiento: $b % de tu fuerza" + when { b < 85 -> " (más bajo que tú)"; b <= 105 -> " (parejo)"; else -> " (más fuerte que tú)" })
         Slider(value = b.toFloat(), onValueChange = { prefs.changeAccompBalance(((it / 5).roundToInt() * 5)) }, valueRange = 50f..130f, steps = 15)
-    } else VolumeSlider(vm)
+    } else if (volumes) VolumeSlider(vm)
 }
 
 /**

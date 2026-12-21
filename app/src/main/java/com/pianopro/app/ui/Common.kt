@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +73,11 @@ fun PScaffold(
                         DurationButton()
                         NoteColorButton()
                     }
+                    // Configuración, a mano en toda la app (en el móvil, las pantallas de partitura ya van justas de sitio; grabando, no)
+                    val score = vm.current.let { it is Screen.PieceS || it is Screen.PracticeS || it is Screen.EvaluateS || it is Screen.ResultS }
+                    val wideScreen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+                    if (vm.current != Screen.Settings && vm.current != Screen.Home && vm.store.currentUser != null && vm.rec == RecState.Idle && (wideScreen || !score))
+                        IconButton(onClick = { vm.go(Screen.Settings) }) { Icon(Icons.Filled.Settings, "Configuración") }
                     if (vm.stack.size > 2) IconButton(onClick = { vm.home() }) { Icon(Icons.Filled.Home, "Inicio") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Navy, titleContentColor = Color.White,

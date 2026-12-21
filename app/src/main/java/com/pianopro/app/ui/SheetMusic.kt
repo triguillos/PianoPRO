@@ -466,8 +466,9 @@ object UiPrefs {
     /** Modo «Corregir dedos»: tocar una nota de la partitura para elegir su dedo (no se guarda al salir). */
     var editFingers by mutableStateOf(false)
 
-    fun nextFingeringLevel() {
-        fingeringLevel = fingeringLevel.next()
+    fun nextFingeringLevel() = changeFingeringLevel(fingeringLevel.next())
+    fun changeFingeringLevel(l: com.pianopro.core.fingering.FingeringLevel) {
+        fingeringLevel = l
         prefs?.edit()?.putString("digitacion_nivel", fingeringLevel.name)?.apply()
     }
 }

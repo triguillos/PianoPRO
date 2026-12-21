@@ -26,7 +26,7 @@ private class HelpTopic(val title: String, val what: String, val how: String)
 private val HELP = listOf(
     HelpTopic("Usuarios",
         "Varios alumnos en el mismo aparato, cada uno con su progreso, su última actividad y su historial.",
-        "Inicio > icono de persona. El historial se exporta e importa (JSON) en Piano y ajustes > Usuarios e historial."),
+        "Inicio > icono de persona. El historial se exporta e importa (JSON) en Configuración > Usuarios e historial."),
     HelpTopic("Métodos de enseñanza y Conservatorio",
         "Todos los cursos en un sitio: Iniciación (desde cero), Piano moderno y Conservatorio, con los 10 cursos oficiales (1.º a 4.º de Enseñanzas Básicas y 1.º a 6.º de Profesionales). Cada curso tiene unidades con su clase, técnica, lectura, oído y obras por escalones de tempo, la sesión de cada día y un examen por trimestre. Además, métodos complementarios más cortos (Piano clásico, Bartók).",
         "Inicio > Métodos de enseñanza. En Conservatorio eliges el curso. El primer programa por trimestres sigue en Conservatorio > Archivo si lo llegaste a usar."),
@@ -47,7 +47,10 @@ private val HELP = listOf(
         "Modo ensayo > «Seguimiento», encima de la partitura: Normal, Cursor que avanza o Notas que se mueven."),
     HelpTopic("Metrónomo",
         "Metrónomo de 5 en 5 que empieza al tempo de la obra. Puedes ajustar su volumen, elegir doble tono (el primer pulso del compás suena distinto) o tono simple, y el sonido del clic cuando suena por el piano.",
-        "Tarjeta Metrónomo en la ficha de la pieza o en el modo ensayo: interruptor, −5 / +5, Volumen y Tono."),
+        "Tarjeta Metrónomo en la ficha de la pieza o en el modo ensayo: interruptor, −5 / +5, Volumen y Tono. Solo suena uno a la vez: si el ejercicio trae el suyo, manda ese."),
+    HelpTopic("Configuración",
+        "Todo lo que se puede ajustar, en un solo sitio: volúmenes, metrónomo, partitura, cómo toca la app, ensayo, playlists, modo orquesta y acompañador, además del piano, los usuarios y la copia en la nube. Son los mismos ajustes que hay en cada pantalla: si cambias uno aquí, cambia allí.",
+        "Botón «Configuración» arriba en Inicio, y la rueda dentada arriba en las demás pantallas."),
     HelpTopic("Leer la partitura",
         "Cursor que sigue lo que suena, digitación automática (puedes corregir dedos tocando una nota), compases por línea, colores por nota (Do a Si), notas proporcionales a su duración, líneas de subdivisión que cruzan las dos manos y armadura nota a nota.",
         "Botones encima de la partitura: Cursor, Nº de compás (ocultar los números de compás), Digitación, botón de colores (puntitos) y botón «Duración» (proporcionales, subdivisión y armadura nota a nota)."),
@@ -58,7 +61,7 @@ private val HELP = listOf(
         "Simplifica una canción en varios grados (de sin arreglo a profundo) o mano por mano, y puede pasarla a una tonalidad fácil. La partitura, la digitación y la evaluación usan el arreglo, pero tocar con arreglo no cuenta para superar la pieza.",
         "Selector «Arreglo» en la ficha de la pieza."),
     HelpTopic("Modo diversión",
-        "Tu biblioteca de canciones en MIDI, MusicXML (.musicxml, .mxl) o MuseScore (.mscz, .mscx). Se reproducen, ensayan y evalúan igual que las del programa. Se ordenan por fecha o alfabéticamente.",
+        "Tu biblioteca de canciones en MIDI, MusicXML (.musicxml, .mxl) o MuseScore (.mscz, .mscx). Se reproducen, ensayan y evalúan igual que las del programa. Se ordenan por fecha o alfabéticamente. Arriba del todo sale la última que abriste, y con la chincheta 📌 puedes fijar las que quieras.",
         "Inicio > Modo diversión > «Importar MIDI, MusicXML o MuseScore»: puedes marcar varias canciones a la vez."),
     HelpTopic("Compartir con PianoPRO",
         "Desde el navegador, la carpeta de Descargas o cualquier app, una partitura MIDI, MusicXML o MuseScore se manda a PianoPRO con «Compartir» o «Abrir con», y entra sola en tu modo diversión (puedes mandar varias a la vez).",
@@ -83,14 +86,15 @@ private val HELP = listOf(
         "Inicio > Acompañador."),
     HelpTopic("Piano por USB",
         "Conecta el piano (USB TO HOST) con un cable OTG. La app lo detecta sola, puede sonar por él y evaluarte. Con el piano conectado la pantalla no se apaga.",
-        "Piano y ajustes > Piano (MIDI por USB): Buscar, Conectar y «Probar sonido en el piano»."),
+        "Configuración > Piano (MIDI por USB): Buscar, Conectar y «Probar sonido en el piano»."),
     HelpTopic("Actualizaciones",
         "La app puede buscar si hay una versión nueva publicada en GitHub y ofrecerte instalarla.",
-        "Piano y ajustes > «Buscar actualizaciones»."),
+        "Configuración > «Buscar actualizaciones»."),
 )
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.14.20" to "Nuevo botón «Configuración» (arriba en Inicio, y la rueda dentada en las demás pantallas) con todo lo configurable junto: volúmenes, metrónomo, partitura, cómo toca la app, ensayo, playlists, modo orquesta y acompañador. Metrónomo único: si un ejercicio trae el suyo ya no suena a la vez el de la tarjeta, y si lo tienes encendido sigue marcando el pulso junto a la banda. La cuenta del metrónomo tampoco se queda sonando al salir de una evaluación. Modo diversión: arriba del todo aparece la última canción que abriste, con «Seguir ensayando», y una chincheta 📌 para fijar las que quieras.",
     "0.14.18" to "Ensayo: «Autonivel del acompañamiento» (activado de serie). La otra mano o la banda que toca la app ya no suena con un volumen fijo: sigue la fuerza con la que tocas tú (en canciones como Martinillo ya no queda tan bajo). Con el deslizador eliges cuánto respecto a ti: 90 % = un poco por debajo, para que tu melodía se oiga encima. Nuevo «Volumen del piano desde la app»: con el piano conectado, sube o baja todo lo que suena en él (lo que tocas tú y la app) sin tocar la rueda, como hace la app de Yamaha; la rueda del piano sigue siendo el máximo y el metrónomo mantiene su volumen.",
     "0.14.17" to "«¡Has terminado la práctica de hoy!» ya solo sale al terminar la unidad entera: antes podía salir a mitad de una canción por pasos (con el 80 % superado y el paso a tempo pendiente). La sesión de hoy incluye siempre los pasos que faltan de la canción empezada. En la lista de pasos se ve la nota de cada uno, y se quita la estrella, que solo significaba «elegida».",
     "0.14.16" to "Cada ejercicio de una unidad muestra arriba la ficha «Qué hay que hacer»: en qué unidad y ejercicio estás, qué se pide y un botón «📖 Teoría de la unidad» para releer la clase sin salir. Las pruebas a primera vista ya no ofrecen Escuchar ni Ensayar. Los exámenes ya no aparecen con el número 1.9, 2.9…",

@@ -5,6 +5,7 @@ import com.pianopro.core.model.HandSelection
 import com.pianopro.core.model.Score
 import com.pianopro.core.perform.PerfKind
 import com.pianopro.core.perform.Mood
+import com.pianopro.core.practice.MetroTurn
 import com.pianopro.core.perform.Virtuoso
 import com.pianopro.core.perform.VirtuosoPro
 import kotlinx.coroutines.CoroutineScope
@@ -41,8 +42,9 @@ class Player(private val synth: Synth, private val midi: MidiController) {
     /**
      * [virtuoso] = «Pianista virtuoso»: en vez de la lectura exacta del MIDI, una interpretación humana
      * (fraseo, rubato, matices, pedal e imprecisiones) que se sortea de nuevo cada vez.
+     * [fromZero] = respeta el silencio inicial (la banda, que se cuenta desde tu entrada); si no, empieza en la primera nota.
      */
-    fun play(scope: CoroutineScope, key: String, score: Score, out: Output, speed: Double, hands: HandSelection = HandSelection.BOTH, virtuoso: Boolean = false, vary: Boolean = false): Job {
+    fun play(scope: CoroutineScope, key: String, score: Score, out: Output, speed: Double, hands: HandSelection = HandSelection.BOTH, virtuoso: Boolean = false, vary: Boolean = false, fromZero: Boolean = false): Job {
         val previousLabel = virtuosoLabel.value
         stop()
         paused = false
@@ -80,7 +82,7 @@ class Player(private val synth: Synth, private val midi: MidiController) {
                 }
                 beatTimes = plan.beatTimes
             } else {
-                val offset = s.beatToMs(first, speed)
+                val offset = if (fromZero) 0.0 else s.beatToMs(first, speed)
                 for (n in s.notes) {
                     val on = s.beatToMs(n.startBeat, speed) - offset
                     val off = s.beatToMs(n.startBeat + n.durationBeats, speed) - offset
@@ -175,7 +177,20 @@ class Player(private val synth: Synth, private val midi: MidiController) {
  */
 class Clicker(private val synth: Synth, private val midi: MidiController, private val player: Player) {
     @Volatile var toPiano: Boolean = false
+    private val turn = MetroTurn.app
+    /** Un metrónomo empieza o acaba de llevar el pulso (ver [MetroTurn]: solo suena uno a la vez). */
+    fun take(owner: MetroTurn.Owner) = turn.take(owner)
+    fun release(owner: MetroTurn.Owner) { turn.release(owner); com.pianopro.app.ui.VisualMetro.stop(owner) }
+
+    /** Golpe del metrónomo [owner]: solo suena si le toca. [beatWhole] = lo que dura el pulso en redondas (0,25 = negra). */
+    fun beat(owner: MetroTurn.Owner, accent: Boolean, periodMs: Double, beatWhole: Double) {
+        if (!turn.mayClick(owner)) return
+        click(accent)
+        com.pianopro.app.ui.VisualMetro.beat(owner, periodMs, accent, beatWhole)
+    }
+
     /**
+     * Clic suelto (también para probar el sonido en los ajustes); los metrónomos usan [beat].
      * [accent] = primer pulso del compás. Con «Tono simple» todos los clics suenan igual.
      * El volumen sale de Ajustes del metrónomo (0 = sin sonido; 100 % = el volumen de siempre; hasta 200 %).
      */
@@ -209,11 +224,13 @@ enum class MetroSound(val id: String, val label: String, val channel: Int, val n
     companion object { fun byId(id: String?) = entries.firstOrNull { it.id == id } ?: AGUDO }
 }
 
-/** Metrónomo. */
+/** Metrónomo libre (el de la tarjeta Metrónomo). Se calla mientras marca el pulso el del ejercicio o el común. */
 class Metronome(private val clicker: Clicker) {
     private var job: Job? = null
+    val running: Boolean get() = job != null
     fun start(scope: CoroutineScope, bpm: Double, beatsPerBar: Int) {
         stop()
+        clicker.take(MetroTurn.Owner.FREE)
         job = scope.launch(Dispatchers.Default) {
             val period = 60000.0 / bpm
             // Reloj con pausa: en la pausa del ensayo el metrónomo se congela y sigue desde el mismo punto del pulso.
@@ -222,8 +239,7 @@ class Metronome(private val clicker: Clicker) {
             var n = 0L
             while (isActive) {
                 clock.awaitRunning()
-                clicker.click(n % beatsPerBar == 0L)
-                com.pianopro.app.ui.VisualMetro.beat(period, n % beatsPerBar == 0L, 0.25)
+                clicker.beat(MetroTurn.Owner.FREE, n % beatsPerBar == 0L, period, 0.25)
                 n++
                 val target = t0 + (n * period * 1e6).toLong()
                 while (isActive) {
@@ -234,5 +250,5 @@ class Metronome(private val clicker: Clicker) {
             }
         }
     }
-    fun stop() { if (job != null) com.pianopro.app.ui.VisualMetro.stop(); job?.cancel(); job = null }
+    fun stop() { if (job == null) return; job?.cancel(); job = null; clicker.release(MetroTurn.Owner.FREE) }
 }

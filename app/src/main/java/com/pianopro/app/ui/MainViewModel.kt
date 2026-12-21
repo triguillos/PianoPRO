@@ -27,6 +27,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import com.pianopro.core.model.HandSelection
 import com.pianopro.core.model.Score
+import com.pianopro.core.practice.MetroTurn
 import com.pianopro.core.progress.EvalRecord
 import com.pianopro.core.progress.ProgressCalculator
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +98,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun go(s: Screen) {
         // Lo bloqueado no se abre: se avisa de qué hay que superar antes
         lockOf(s)?.let { toast = "🔒 " + it.reason; return }
-        playlist.stop(); player.stop(); practice.stop(); stack += s; LastActivity.record(store.currentUser?.id, s)
+        // Al salir de «Evaluar» sin terminar se corta también la cuenta del metrónomo (antes seguía sonando debajo)
+        playlist.stop(); player.stop(); practice.stop(); stopRecording(cancel = true); stack += s
+        LastActivity.record(store.currentUser?.id, s)
+        funSongOf(s)?.let { id -> store.currentUser?.id?.let { com.pianopro.app.ui.screens.FunPrefs.recordSong(it, id) } }
+    }
+
+    /** Canción del modo diversión que se abre en una pantalla (ficha, ensayo, evaluación o Piano moderno), o null. */
+    private fun funSongOf(s: Screen): String? {
+        val pieceId = when (s) {
+            is Screen.PieceS -> s.pieceId
+            is Screen.PracticeS -> s.pieceId
+            is Screen.EvaluateS -> s.pieceId
+            is Screen.MySongS -> return s.funId
+            else -> return null
+        }
+        val id = if (pieceId.startsWith("mysong~")) pieceId.split('~').getOrNull(1) else pieceId.removePrefix("fun-").takeIf { it != pieceId }
+        return id?.takeIf { store.currentUser?.funPieces.orEmpty().any { p -> p.id == it } }
     }
 
     /** Bloqueo de una pantalla de lección, ejercicio o pieza (null si se puede abrir o no es de ninguna lección). */
@@ -118,13 +135,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     /** Vuelve a una actividad guardada, con la pila de pantallas de su curso detrás (para que «Atrás» lleve a la unidad y al curso). */
     fun resume(s: Screen) {
-        playlist.stop(); player.stop(); practice.stop()
+        playlist.stop(); player.stop(); practice.stop(); stopRecording(cancel = true)
         val path = LastActivity.path(s)
         stack.clear(); stack.addAll(path)
         LastActivity.record(store.currentUser?.id, s)
     }
     fun back(): Boolean { if (stack.size <= 1) return false; playlist.stop(); player.stop(); practice.stop(); stopRecording(cancel = true); stack.removeAt(stack.lastIndex); return true }
-    fun home() { playlist.stop(); player.stop(); practice.stop(); while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun home() { playlist.stop(); player.stop(); practice.stop(); stopRecording(cancel = true); while (stack.size > 1) stack.removeAt(stack.lastIndex) }
 
     var toast by mutableStateOf<String?>(null)
 
@@ -254,6 +271,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun changeMetronome(delta: Int) { metroBpm = (metroBpm + delta).coerceIn(30, 240) }
     fun startMetronome(beatsPerBar: Int) = metronome.start(viewModelScope, metroBpm.toDouble(), beatsPerBar)
     fun stopMetronome() = metronome.stop()
+    /** El metrónomo libre está en marcha ahora (hay una tarjeta Metrónomo en pantalla y está encendido). */
+    val metronomeRunning: Boolean get() = metronome.running
     private var recorder: PerformanceRecorder? = null
     private var follower: ScoreFollower? = null
     /** Por dónde va el alumno en la partitura mientras se le evalúa (en negras). */
@@ -321,23 +340,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * «Banda»: si la partitura la trae (p. ej. la melodía mientras el alumno acompaña con acordes), el metrónomo marca el
      * pulso sin parar hasta que el alumno toca su primera nota; en ese instante se calla, empieza la evaluación y entra la
      * banda, alineada con su entrada (ver [com.pianopro.core.practice.BandEntry]). Esperar no cuenta: la nota no se pone hasta que entras.
+     * Mientras tanto no suena otro metrónomo; si el alumno tiene puesto el suyo, tras la entrada sigue este, a la vez que la banda.
      */
     private var bandOn = false
     private var countJob: Job? = null
     @Volatile private var pendingBand: Score? = null
+    private var bandClicks: List<com.pianopro.core.practice.BandEntry.Click> = emptyList()
+    private var bandBeatQ = 1.0
     private fun startBand(score: Score, entry: Double) {
         if (score.backing.isEmpty()) return
         val beats = score.beatsPerMeasureNum
         val period = com.pianopro.core.practice.BandEntry.clickMs(score, entry)
         val beatQ = com.pianopro.core.practice.BandEntry.clickBeats(score)
         pendingBand = com.pianopro.core.practice.BandEntry.backingFrom(score, entry)
+        bandClicks = com.pianopro.core.practice.BandEntry.clicksFrom(score, entry); bandBeatQ = beatQ
         bandOn = true
+        clicker.take(MetroTurn.Owner.EXERCISE)
         countJob = viewModelScope.launch(Dispatchers.Default) {
             val t0 = System.nanoTime()
             var n = 0L
             while (isActive && pendingBand != null) {
-                clicker.click(n % beats == 0L)
-                com.pianopro.app.ui.VisualMetro.beat(period, n % beats == 0L, beatQ / 4.0)
+                clicker.beat(MetroTurn.Owner.EXERCISE, n % beats == 0L, period, beatQ / 4.0)
                 n++
                 val target = t0 + (n * period * 1e6).toLong()
                 while (isActive && pendingBand != null) {
@@ -352,15 +375,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun enterBand() {
         val s = pendingBand ?: return
         pendingBand = null
-        countJob?.cancel(); countJob = null
-        com.pianopro.app.ui.VisualMetro.stop()
+        countJob?.cancel()
+        val t0 = System.nanoTime()
         val out = if (output == Output.PIANO && midi.canSend.value) Output.PIANO else Output.ALTAVOZ
-        player.play(viewModelScope, REC_KEY, s, out, 1.0)
+        player.play(viewModelScope, REC_KEY, s, out, 1.0, fromZero = true)
+        val clicks = bandClicks; val beatQ = bandBeatQ
+        countJob = viewModelScope.launch(Dispatchers.Default) {
+            clicks.forEachIndexed { i, c ->
+                while (isActive) {
+                    val wait = c.ms - (System.nanoTime() - t0) / 1e6
+                    if (wait <= 0) break
+                    delay(minOf(wait.toLong() + 1, 5L))
+                }
+                val period = clicks.getOrNull(i + 1)?.let { it.ms - c.ms } ?: 500.0
+                if (isActive && metronomeOn) clicker.beat(MetroTurn.Owner.EXERCISE, c.accent, period, beatQ / 4.0)
+            }
+        }
     }
     private fun stopBand() {
         pendingBand = null
-        if (countJob != null) { countJob?.cancel(); countJob = null; com.pianopro.app.ui.VisualMetro.stop() }
-        if (bandOn) { bandOn = false; player.stop() }
+        countJob?.cancel(); countJob = null
+        if (bandOn) { bandOn = false; clicker.release(MetroTurn.Owner.EXERCISE); player.stop() }
     }
 
     fun finishRecording() {

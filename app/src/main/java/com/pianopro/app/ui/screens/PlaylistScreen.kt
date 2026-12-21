@@ -66,6 +66,10 @@ object FunPrefs {
     /** Playlist elegida en la pantalla Playlist, por usuario. */
     private val selected = mutableStateMapOf<String, String>()
 
+    /** Última canción abierta de cada usuario («id|momento») y canciones fijadas con la chincheta (la última fijada, primero). */
+    private val lastSongs = mutableStateMapOf<String, String>()
+    private val pins = mutableStateMapOf<String, List<String>>()
+
     fun init(ctx: android.content.Context) {
         if (prefs != null) return
         val pr = ctx.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
@@ -78,6 +82,8 @@ object FunPrefs {
             if (v !is String) continue
             when {
                 k.startsWith("playlists_") -> lists[k.removePrefix("playlists_")] = decode(v)
+                k.startsWith("diversion_ultima_") -> lastSongs[k.removePrefix("diversion_ultima_")] = v
+                k.startsWith("diversion_fijadas_") -> pins[k.removePrefix("diversion_fijadas_")] = v.split(',').filter { it.isNotBlank() }
                 k.startsWith("playlist_sel_") -> selected[k.removePrefix("playlist_sel_")] = v
             }
         }
@@ -111,6 +117,19 @@ object FunPrefs {
     fun chooseAlphabetical(v: Boolean) { alphabetical = v; prefs?.edit()?.putString("diversion_orden", if (v) "alfabetico" else "fecha")?.apply() }
     fun changeShuffle(v: Boolean) { shuffle = v; prefs?.edit()?.putBoolean("lista_aleatoria", v)?.apply() }
     fun changeLoop(v: Boolean) { loop = v; prefs?.edit()?.putBoolean("lista_continua", v)?.apply() }
+
+    /** Se abre una canción: pasa a ser «la última» del usuario. */
+    fun recordSong(uid: String, songId: String) {
+        val v = "$songId|${System.currentTimeMillis()}"
+        lastSongs[uid] = v; prefs?.edit()?.putString("diversion_ultima_$uid", v)?.apply()
+    }
+    /** Última canción abierta y cuándo (null si aún no hay). */
+    fun lastSong(uid: String): Pair<String, Long>? = lastSongs[uid]?.let { it.substringBefore('|') to (it.substringAfter('|').toLongOrNull() ?: 0L) }
+    fun pinned(uid: String): List<String> = pins[uid].orEmpty()
+    fun togglePin(uid: String, songId: String) {
+        val l = pinned(uid).let { if (songId in it) it - songId else listOf(songId) + it }
+        pins[uid] = l; prefs?.edit()?.putString("diversion_fijadas_$uid", l.joinToString(","))?.apply()
+    }
 
     fun playlists(uid: String): List<FunPlaylist> = lists[uid].orEmpty()
     /** La playlist que se ve en la pantalla Playlist (la elegida, o la primera). */

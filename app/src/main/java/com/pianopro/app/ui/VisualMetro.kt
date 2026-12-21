@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.pianopro.core.practice.MetroTurn.Owner
 
 /**
  * Pulso del metrónomo que está sonando (el normal o el del modo ensayo): cuándo sonó el último golpe y cuánto dura.
@@ -13,6 +14,8 @@ import androidx.compose.runtime.setValue
  */
 object VisualMetro {
     private val main = Handler(Looper.getMainLooper())
+    /** De quién es el pulso que se está siguiendo. */
+    private var owner: Owner? = null
     /** Hay metrónomo sonando (la barra se ve). */
     var active by mutableStateOf(false); private set
     /** Momento (reloj con pausa, PauseClock) del último golpe, duración del pulso y si era el primero del compás. */
@@ -27,9 +30,10 @@ object VisualMetro {
     }
 
     /** Suena un golpe del metrónomo (se llama desde el hilo del metrónomo, justo al sonar). */
-    fun beat(periodMs: Double, accent: Boolean, beatWhole: Double) {
+    fun beat(owner: Owner, periodMs: Double, accent: Boolean, beatWhole: Double) {
         val now = com.pianopro.app.practice.PauseClock.nanos()
         main.post {
+            this.owner = owner
             lastBeatNanos = now; this.periodMs = periodMs; this.accent = accent; this.beatWhole = beatWhole
             active = true
             // Si dejan de llegar golpes (se acaba la vuelta del ensayo, etc.), la barra se quita sola
@@ -40,9 +44,10 @@ object VisualMetro {
     /** Pausa del ensayo: la barra se congela sola (usa el reloj con pausa). */
     fun pause() {}
 
-    /** El metrónomo se para: la barra se quita ya. */
-    fun stop() {
+    /** El metrónomo [owner] se para: la barra se quita ya (si era el suyo el pulso que se seguía). */
+    fun stop(owner: Owner) {
         main.post {
+            if (this.owner != owner) return@post
             main.removeCallbacks(hide)
             active = false
         }

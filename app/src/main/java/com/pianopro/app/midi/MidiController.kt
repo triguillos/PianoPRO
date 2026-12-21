@@ -248,14 +248,26 @@ class MidiController(private val ctx: Context) {
     }
     fun noteOffCh(ch: Int, pitch: Int) = send(byteArrayOf((0x80 or (ch and 15)).toByte(), pitch.toByte(), 0))
     /**
-     * Volumen general del piano ([fraction] 0-1) con el mensaje universal MIDI «Master Volume»
-     * (F0 7F 7F 04 01 ll mm F7), el mismo tipo de control que usan las apps de los fabricantes (p. ej. Yamaha):
-     * cambia todo lo que suena en el piano, lo que tocas tú y lo que manda la app. El botón físico del piano
-     * sigue mandando por encima (es el tope).
+     * Volumen general del piano ([fraction] 0-1): cambia todo lo que suena en el piano, lo que tocas tú y lo que
+     * manda la app. El botón físico del piano sigue mandando por encima (es el tope).
+     * Cada piano entiende una orden distinta, así que se mandan las tres habituales:
+     *  - «Master Volume» universal (F0 7F 7F 04 01 ll mm F7);
+     *  - «Master Volume» XG de Yamaha (F0 43 10 4C 00 00 04 vv F7);
+     *  - volumen de canal (CC 7) en los canales 1 y 2, que en los Yamaha (ARIUS, Clavinova) son los de las
+     *    teclas (voz principal y la de «dual»). En la 0.14.18 solo iba la universal y el ARIUS no la obedecía.
+     * Con 100 % se deja todo como viene de fábrica (CC 7 = 100, el valor de Yamaha al encender).
      */
     fun masterVolume(fraction: Float) {
-        val v = Math.round(fraction.coerceIn(0f, 1f) * 16383)
-        send(byteArrayOf(0xF0.toByte(), 0x7F, 0x7F, 0x04, 0x01, (v and 0x7F).toByte(), ((v shr 7) and 0x7F).toByte(), 0xF7.toByte()))
+        val f = fraction.coerceIn(0f, 1f)
+        val v = Math.round(f * 16383)
+        val r = ArrayList<String>()
+        // send() calla los errores: aquí se apuntan, para saber si la orden ha salido hacia el piano
+        fun put(name: String, b: ByteArray) { r += name + "=" + runCatching { inputPort?.let { it.send(b, 0, b.size); "enviado" } ?: "sin puerto" }.getOrElse { it.toString() } }
+        put("universal", byteArrayOf(0xF0.toByte(), 0x7F, 0x7F, 0x04, 0x01, (v and 0x7F).toByte(), ((v shr 7) and 0x7F).toByte(), 0xF7.toByte()))
+        put("XG", byteArrayOf(0xF0.toByte(), 0x43, 0x10, 0x4C, 0x00, 0x00, 0x04, Math.round(f * 127).toByte(), 0xF7.toByte()))
+        val cc = Math.round(f * 100).coerceIn(0, 127).toByte()
+        for (ch in 0..1) put("CC7 canal ${ch + 1}", byteArrayOf((0xB0 or ch).toByte(), 7, cc))
+        com.pianopro.app.debug.DebugLog.log("midi", "volumen del piano ${Math.round(f * 100)} %: ${r.joinToString()}")
     }
     fun allNotesOff() {
         send(byteArrayOf(0xB0.toByte(), 64, 0))      // suelta el pedal

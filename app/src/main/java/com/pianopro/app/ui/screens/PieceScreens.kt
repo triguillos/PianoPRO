@@ -169,7 +169,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 com.pianopro.app.ui.NextStepButton(vm, piece.id, itemId, primary = false)
             }
             SectionCard { MetronomeBar(vm, piece.id, target, score.beatsPerMeasureNum) }
-            ScoreOrPdf(vm, piece, score, if (playing) playState.beat else null) {
+            AppScore {
                 SheetMusic(score, cursorBeat = if (playing) playState.beat else null)
             }
             Text("Compás ${score.beatsPerMeasureNum}/${score.beatUnit} · ${score.totalMeasures()} compases · tempo objetivo ${target.roundToInt()} negras/min",
@@ -192,7 +192,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     }
 }
 
-/** De dónde sale la partitura (PDF, Mutopia, IMSLP…) y qué toca cada mano: va debajo, para dejar arriba los controles y la partitura. */
+/** De dónde sale la partitura (Mutopia, IMSLP…) y qué toca cada mano: va debajo, para dejar arriba los controles y la partitura. */
 @Composable
 private fun PieceSourceInfo(vm: MainViewModel, piece: Piece) {
     val ctx = LocalContext.current
@@ -205,12 +205,7 @@ private fun PieceSourceInfo(vm: MainViewModel, piece: Piece) {
             Text("Partitura real incluida en la app: transcripción de MuseScore de dominio público (conjunto PDMX, CC BY 4.0).", style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.pdfUrl))) }) { Text("Buscar la edición original en IMSLP (PDF)") }
         }
-        is PieceSource.Importada -> src.pdfUri?.let { uri ->
-            OutlinedButton(onClick = {
-                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri), "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
-                    .onFailure { vm.toast = "No hay ninguna app para abrir PDF" }
-            }) { Text("Ver partitura (PDF)") }
-        }
+        is PieceSource.Importada -> {}
         is PieceSource.Oido -> {}
         is PieceSource.Escrita -> Text("Lectura de la Escuela PianoPRO. Antes de tocar, mira la clave, el compás, la primera nota de cada mano y dónde se repite la música.", style = MaterialTheme.typography.bodySmall)
         is PieceSource.Pop -> Text(if (src.spec.lead) "Lead sheet: la partitura trae la melodía y el cifrado. Tú tocas la melodía y acompañas con la izquierda a tu manera leyendo los acordes; la app evalúa solo la melodía." else when (src.spec.texture) {
@@ -938,7 +933,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     "con «Esperar mis notas» la partitura se para en cada nota hasta que la tocas.",
                 style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             val shownFrom = if (guided) task.fromBar else fromBar
-            ScoreOrPdf(vm, piece, score, pr.cursorBeat) {
+            AppScore {
                 // Siempre las dos manos; los compases que tocas, sombreados solo en la mano que ensayas
                 SheetMusic(score, cursorBeat = pr.cursorBeat, cursorWrong = pr.cursorWrong, cursorHint = pr.cursorHint,
                     shadeBars = if (guided) task.fromBar..task.toBar else fromBar..toBar,
@@ -960,22 +955,14 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
 }
 
 
-/** Partitura dibujada por la app o, si la canción tiene un PDF asociado, el PDF que pasa las páginas solo. */
+/** Partitura dibujada por la app. */
 @Composable
-private fun ScoreOrPdf(vm: MainViewModel, piece: Piece, score: Score, beat: Double?, appScore: @Composable () -> Unit) {
-    // El PDF es la partitura original: con un arreglo se muestra la partitura de la app
-    val pdf = (piece.source as? PieceSource.Importada)?.pdfUri
-        ?.takeIf { !com.pianopro.app.ui.Arrangements.isArranged(piece) }
-    var showPdf by remember(piece.id) { mutableStateOf(pdf != null) }
+private fun AppScore(appScore: @Composable () -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Label("Partitura")
         com.pianopro.app.ui.CursorToggle()
-        if (pdf == null || !showPdf) com.pianopro.app.ui.FingeringToggle()
-        if (pdf != null) {
-            FilterChip(selected = !showPdf, onClick = { showPdf = false }, label = { Text("De la app") })
-            FilterChip(selected = showPdf, onClick = { showPdf = true }, label = { Text("Mi PDF") })
-        }
+        com.pianopro.app.ui.FingeringToggle()
     }
-    if (pdf != null && showPdf) com.pianopro.app.ui.PdfFollower(vm, piece.id, pdf, score, beat)
-    else { com.pianopro.app.ui.BarsPerLineControl(Modifier.fillMaxWidth()); appScore() }
+    com.pianopro.app.ui.BarsPerLineControl(Modifier.fillMaxWidth())
+    appScore()
 }

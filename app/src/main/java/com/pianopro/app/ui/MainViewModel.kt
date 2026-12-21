@@ -504,16 +504,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------------- modo diversión
-    /** Guarda un PDF descargado dentro de la app y devuelve su dirección (content://) para asociarlo a una canción. */
-    fun savePdf(name: String, bytes: ByteArray): String? = runCatching {
-        val ctx = getApplication<Application>()
-        val dir = File(ctx.filesDir, "pdfs").apply { mkdirs() }
-        val f = File(dir, java.util.UUID.randomUUID().toString() + ".pdf")
-        f.writeBytes(bytes)
-        androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f).toString()
-    }.getOrNull()
-
-    fun funPieceTitle(id: String): String? = store.currentUser?.funPieces?.firstOrNull { it.id == id }?.title
 
     /** Importa un MIDI/MusicXML al modo diversión; devuelve el id de la canción creada (o null si falla). */
     fun importFun(name: String, bytes: ByteArray, forcedTitle: String? = null): String? {

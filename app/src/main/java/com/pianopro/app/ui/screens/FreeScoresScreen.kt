@@ -226,7 +226,7 @@ private fun searchImslp(q: String): List<FreeHit> {
     val arr = json.optJSONObject("query")?.optJSONArray("search") ?: return emptyList()
     return (0 until arr.length()).map { arr.getJSONObject(it) }.mapIndexed { i, o ->
         val title = o.optString("title")
-        FreeHit("IMSLP", title, "Se abre en el navegador: elige el MIDI o el PDF en la ficha", false,
+        FreeHit("IMSLP", title, "Se abre en el navegador: elige el MIDI en la ficha", false,
             "https://imslp.org/wiki/" + android.net.Uri.encode(title.replace(' ', '_'), "_(),'"), 9.0 - i * 0.4)
     }
 }

@@ -88,9 +88,6 @@ fun BrowserScreen(vm: MainViewModel) {
     var showChooser by remember { mutableStateOf(false) }
     val askedFor = remember { mutableSetOf<String>() }
     var query by remember { mutableStateOf("") }
-    var lastImported by remember { mutableStateOf<String?>(null) }
-    var lastImportedAt by remember { mutableStateOf(0L) }
-    var pendingPdf by remember { mutableStateOf<String?>(null) }
     // Búsqueda conjunta en todas las webs: navegadores ocultos dentro de [searchHolder].
     val searchHolder = remember { android.widget.FrameLayout(ctx) }
     val multi = remember { MultiSearch(ctx, searchHolder, scope) }
@@ -100,21 +97,9 @@ fun BrowserScreen(vm: MainViewModel) {
     fun handle(name: String, bytes: ByteArray) {
         val kind = ScoreFileKind.of(name, bytes)
         when (kind) {
-            ScoreFileKind.SCORE -> {
-                val id = vm.importFun(name, bytes)
-                if (id != null) { lastImported = id; lastImportedAt = System.currentTimeMillis() }
-            }
-            ScoreFileKind.PDF -> {
-                // El PDF se guarda en la app y se asocia a la canción recién descargada (o se pregunta a cuál).
-                val uri = vm.savePdf(name, bytes)
-                val recent = lastImported?.takeIf { System.currentTimeMillis() - lastImportedAt < 10 * 60_000 }
-                if (uri == null) vm.toast = "No se pudo guardar el PDF."
-                else if (recent != null && vm.funPieceTitle(recent) != null) {
-                    vm.store.setFunPdf(recent, uri)
-                    vm.toast = "PDF asociado a «${vm.funPieceTitle(recent)}»."
-                } else pendingPdf = uri
-            }
-            ScoreFileKind.OTHER -> vm.toast = "«$name» no es un MIDI, un MusicXML ni un PDF; no se puede importar."
+            ScoreFileKind.SCORE -> { vm.importFun(name, bytes) }
+            ScoreFileKind.PDF -> vm.toast = "PianoPRO ya no usa PDF: descarga el MIDI o el MusicXML."
+            ScoreFileKind.OTHER -> vm.toast = "«$name» no es un MIDI ni un MusicXML; no se puede importar."
         }
     }
 
@@ -152,12 +137,13 @@ fun BrowserScreen(vm: MainViewModel) {
                 }
                 @JavascriptInterface fun error(msg: String) { post { busy = null; vm.toast = "No se pudo descargar: $msg" } }
                 @JavascriptInterface fun found(pageUrl: String, json: String) {
-                    val list = parseFound(json)
+                    // Los PDF no se ofrecen: PianoPRO sigue la partitura que dibuja la app.
+                    val list = parseFound(json).filter { !it.isPdf }
                     post {
                         if (pageUrl != this@apply.url) return@post
                         found = list; foundOn = pageUrl
                         // Pregunta sola la primera vez que una página tiene descargas.
-                        if (list.any { !it.isPdf } && askedFor.add(pageUrl)) showChooser = true
+                        if (list.isNotEmpty() && askedFor.add(pageUrl)) showChooser = true
                     }
                 }
                 @JavascriptInterface fun clickFailed(msg: String) { post { busy = null; vm.toast = msg } }
@@ -220,10 +206,10 @@ fun BrowserScreen(vm: MainViewModel) {
         }
     }
 
-    /** Descarga varias cosas seguidas: primero la partitura (MIDI/MusicXML) y después el PDF, que se asocia a ella. */
+    /** Descarga varias partituras (MIDI/MusicXML) seguidas. */
     fun startDownloads(list: List<Found>) {
         showChooser = false
-        val ordered = list.sortedBy { if (it.isPdf) 1 else 0 }
+        val ordered = list
         scope.launch {
             for ((k, f) in ordered.withIndex()) {
                 startDownload(f)
@@ -276,18 +262,15 @@ fun BrowserScreen(vm: MainViewModel) {
     }
 
     if (showChooser && found.isNotEmpty()) {
-        // Por defecto: la primera partitura (MIDI/MusicXML) y el primer PDF.
+        // Por defecto: la primera partitura (MIDI/MusicXML).
         val chosen = remember(found) {
-            androidx.compose.runtime.mutableStateListOf<Int>().apply {
-                found.indexOfFirst { !it.isPdf }.takeIf { it >= 0 }?.let { add(it) }
-                found.indexOfFirst { it.isPdf }.takeIf { it >= 0 }?.let { add(it) }
-            }
+            androidx.compose.runtime.mutableStateListOf<Int>().apply { add(0) }
         }
         AlertDialog(onDismissRequest = { showChooser = false },
             title = { Text("¿Descargar a tu biblioteca?") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("He encontrado esto en la página. Marca lo que quieres: el PDF se asocia a la canción que descargues con él.", style = MaterialTheme.typography.bodySmall)
+                    Text("He encontrado esto en la página. Marca lo que quieres descargar.", style = MaterialTheme.typography.bodySmall)
                     found.forEachIndexed { i, f ->
                         fun toggle() { if (i in chosen) chosen.remove(i) else chosen.add(i) }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { toggle() }) {
@@ -305,23 +288,6 @@ fun BrowserScreen(vm: MainViewModel) {
             },
             confirmButton = { Button(enabled = chosen.isNotEmpty(), onClick = { startDownloads(chosen.sorted().map { found[it] }) }) { Text("Descargar") } },
             dismissButton = { TextButton(onClick = { showChooser = false }) { Text("Ahora no") } })
-    }
-
-    // PDF descargado sin canción reciente: se pregunta a cuál asociarlo.
-    pendingPdf?.let { uri ->
-        val pieces = vm.store.currentUser?.funPieces.orEmpty().sortedByDescending { it.addedAt }
-        AlertDialog(onDismissRequest = { pendingPdf = null },
-            title = { Text("¿A qué canción asocio este PDF?") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (pieces.isEmpty()) Text("Aún no tienes canciones en el modo diversión. Descarga primero el MIDI o el MusicXML.")
-                    for (p in pieces.take(30)) TextButton(onClick = {
-                        vm.store.setFunPdf(p.id, uri); vm.toast = "PDF asociado a «${p.title}»."; pendingPdf = null
-                    }, modifier = Modifier.fillMaxWidth()) { Text(p.title, modifier = Modifier.fillMaxWidth()) }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { pendingPdf = null }) { Text("Cancelar") } })
     }
 }
 
@@ -364,7 +330,7 @@ private fun SearchResults(multi: MultiSearch, modifier: Modifier, onOpen: (Searc
                     }, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     if (!multi.running && sorted.isEmpty())
                         Text("No he encontrado nada. Prueba con otras palabras (por ejemplo el compositor y el título) o entra en una web con los botones de arriba.")
-                    else Text("Toca un resultado para abrirlo; desde su página puedes descargar el MIDI, el MusicXML o el PDF a tu biblioteca.",
+                    else Text("Toca un resultado para abrirlo; desde su página puedes descargar el MIDI o el MusicXML a tu biblioteca.",
                         style = MaterialTheme.typography.bodySmall)
                 }
             }

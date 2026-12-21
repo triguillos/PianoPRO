@@ -58,7 +58,7 @@ private val HELP = listOf(
         "Simplifica una canción en varios grados (de sin arreglo a profundo) o mano por mano, y puede pasarla a una tonalidad fácil. La partitura, la digitación y la evaluación usan el arreglo, pero tocar con arreglo no cuenta para superar la pieza.",
         "Selector «Arreglo» en la ficha de la pieza."),
     HelpTopic("Modo diversión",
-        "Tu biblioteca de canciones en MIDI, MusicXML (.musicxml, .mxl) o MuseScore (.mscz, .mscx), con su PDF asociado si quieres leer la edición original. Se reproducen, ensayan y evalúan igual que las del programa. Se ordenan por fecha o alfabéticamente.",
+        "Tu biblioteca de canciones en MIDI, MusicXML (.musicxml, .mxl) o MuseScore (.mscz, .mscx). Se reproducen, ensayan y evalúan igual que las del programa. Se ordenan por fecha o alfabéticamente.",
         "Inicio > Modo diversión > «Importar MIDI, MusicXML o MuseScore»: puedes marcar varias canciones a la vez."),
     HelpTopic("Compartir con PianoPRO",
         "Desde el navegador, la carpeta de Descargas o cualquier app, una partitura MIDI, MusicXML o MuseScore se manda a PianoPRO con «Compartir» o «Abrir con», y entra sola en tu modo diversión (puedes mandar varias a la vez).",
@@ -91,6 +91,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.14.15" to "Se quita todo lo del PDF asociado a las canciones: el navegador de webs ya no descarga ni asocia PDF, y la ficha de la canción ya no muestra el PDF. Para seguir la música, usa la partitura de la app.",
     "0.14.14" to "Modo diversión: se quita el botón «Asociar PDF» (y «Cambiar PDF») de cada canción.",
     "0.14.13" to "Ensayo guiado: al pulsar el botón verde «Progresar» empiezas el paso siguiente al momento, sin tener que pulsar «Continuar el ensayo guiado». Y ya no vuelve a pasar que, tras pulsarlo, el ensayo se quedara sin cursor y sin escucharte hasta parar y volver a empezar.",
     "0.14.12" to "Compositor, «Desde mi idea» (antes «Terminar mi idea»): ahora tu melodía es la base de una obra nueva, no algo intocable. La app toma el dibujo de tu melodía (sus pasos y saltos) y lo transforma como haría un compositor: con el ritmo del estilo o el tuyo más rápido o más lento, invertido, al revés o con notas cambiadas, y con su propio tempo, compás, armonía, forma y matices. Puedes elegir el tempo o dejar el del estilo. Si prefieres lo de antes (tu melodía tal cual al principio y la app la completa), elige «Tal cual, y que la complete».",

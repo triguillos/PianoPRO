@@ -84,7 +84,6 @@ class AppStore(private val ctx: Context) {
     }
 
     fun setFunChords(id: String, chords: String?) = updateCurrent { u -> u.copy(funPieces = u.funPieces.map { if (it.id == id) it.copy(chords = chords) else it }) }
-    fun setFunPdf(id: String, pdfUri: String?) = updateCurrent { u -> u.copy(funPieces = u.funPieces.map { if (it.id == id) it.copy(pdfUri = pdfUri) else it }) }
     fun removeFunPiece(id: String) = updateCurrent { u ->
         u.funPieces.firstOrNull { it.id == id }?.let { File(funDir, it.fileName).delete() }
         u.copy(funPieces = u.funPieces.filter { it.id != id })

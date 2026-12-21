@@ -53,6 +53,9 @@ class ComposeLab(private val ctx: Context, player: Player) {
     var ideaFamily by mutableStateOf<String?>(null)
     var ideaStyleId by mutableStateOf<String?>(null)
     var ideaLength by mutableStateOf(PieceLength.MEDIA)
+    /** true = la idea es solo la semilla de una obra nueva; false = la obra empieza con la idea tal cual. */
+    var ideaAsSeed by mutableStateOf(true)
+    var ideaBpm by mutableStateOf<Int?>(null)
     var idea by mutableStateOf<Idea?>(null)
     var ideaResult by mutableStateOf<Composition?>(null)
 
@@ -88,7 +91,7 @@ class ComposeLab(private val ctx: Context, player: Player) {
 enum class ComposeTab(val label: String, val emoji: String) {
     ESTILOS("Por estilos", "🎨"),
     CLASICO("Clásico", "🏛️"),
-    IDEA("Terminar mi idea", "💡"),
+    IDEA("Desde mi idea", "💡"),
     IMPROVISAR("Improvisar", "🎷"),
     MEDIDA("Ejercicios a medida", "🎯"),
 }

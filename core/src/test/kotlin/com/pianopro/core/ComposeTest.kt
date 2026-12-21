@@ -64,6 +64,13 @@ class ComposeTest {
             assertTrue(rh.take(7).map { it.pitch } == ps.map { it.first }, "${st?.id}: la obra no empieza con la idea: ${rh.take(7).map { it.pitch }}")
             if (st == null) { println(c.summary); c.details.forEach { println("  $it") } }
         }
+        // Como semilla: obra nueva en todos los estilos, tocable
+        for ((n, st) in (listOf(null) + Styles.all).withIndex()) {
+            val c = com.pianopro.core.compose.IdeaCompleter.inspire(idea, st, PieceLength.MEDIA, 100L + n)
+            val rep = Playability.analyze(c.score)
+            assertTrue(rep.verdict.name != "NOT_PLAYABLE", "${st?.id}: ${rep.summary}")
+            if (n < 4) { println(c.summary + " · " + rep.verdict); c.details.forEach { println("  $it") } }
+        }
     }
 
     @Test

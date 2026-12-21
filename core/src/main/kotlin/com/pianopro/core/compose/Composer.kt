@@ -269,6 +269,13 @@ class PieceWriter(val style: ComposeStyle, var key: Key, private val rnd: Random
         return o
     }
 
+    /** Un ritmo típico del estilo (de un compás) con un número de notas lo más cercano posible a [count]. */
+    fun styleRhythm(count: Int): List<Pair<Double, Double>> {
+        val all = style.feel.flatMap { rhythmPool(it) }.map { rhythm(it) }.filter { it.isNotEmpty() }
+        val best = all.minOf { abs(it.size - count) }
+        return rnd.pick(all.filter { abs(it.size - count) == best })
+    }
+
     private fun newMotif(feel: Feel): Motif {
         val r = rhythm(rnd.pick(rhythmPool(feel)))
         return Motif(r, Melody.contour(rnd, r.size, style.leapy, durs = r.map { it.second }))

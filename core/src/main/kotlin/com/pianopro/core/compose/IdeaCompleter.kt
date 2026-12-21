@@ -167,6 +167,82 @@ object IdeaCompleter {
         return Composition(score, "Tu idea (${base.label})", summary, details, seed, base.id)
     }
 
+    /**
+     * Obra nueva inspirada en la idea: no la copia, la usa como semilla. Toma el contorno de tu melodía (sus pasos
+     * y saltos) y lo transforma como haría un compositor: con el ritmo, el compás y el tempo del estilo, aumentado
+     * o disminuido, invertido, al revés o variado; la armonía, la forma y los matices son los del estilo.
+     */
+    fun inspire(idea: Idea, style0: ComposeStyle?, length: PieceLength, seed: Long, bpm: Int? = null): Composition {
+        val rnd = Random(seed)
+        val style = style0 ?: autoStyle(idea, rnd)
+        // Misma tónica y mismo modo que la idea si el estilo los tiene (si no, el modo más cercano del estilo)
+        val key = Composer.chooseKey(style, ComposeRequest(tonic = idea.key.tonic, minor = idea.key.minor), rnd)
+        val tempo = bpm ?: (style.bpm.first + rnd.nextInt(style.bpm.last - style.bpm.first + 1))
+        val w = PieceWriter(style, key, rnd)
+        val barLen = style.barLen
+
+        // Contorno de la idea en grados de la escala, y sus «células» (grupos de 3 a 6 notas)
+        val degs = idea.notes.map { idea.key.pitchToDegree(it.pitch) }
+        val cells = ArrayList<IntRange>()
+        var i = 0
+        while (i < degs.size - 2) {
+            val n = minOf(degs.size - i, 3 + rnd.nextInt(4))
+            cells += i until i + n
+            i += n
+        }
+        if (cells.isEmpty()) cells += degs.indices
+        fun steps(r: IntRange) = r.map { degs[it] - degs[r.first] }
+
+        /** El ritmo de la célula: el suyo, encogido o estirado para que quepa en un compás, o uno del estilo. */
+        fun rhythmFor(r: IntRange, own: Boolean): Pair<List<Pair<Double, Double>>, String> {
+            if (own) {
+                val ns = r.map { idea.notes[it] }
+                val t0 = ns.first().start
+                val span = (ns.last().start + ns.last().dur) - t0
+                val f = listOf(0.5, 1.0, 2.0).filter { span * it <= barLen + 1e-6 }.maxByOrNull { -abs(span * it - barLen * 0.8) }
+                if (f != null) {
+                    val rr = ns.map { n -> (Math.round((n.start - t0) * f * 4) / 4.0) to maxOf(0.25, Math.round(n.dur * f * 4) / 4.0) }
+                    val fixed = rr.mapIndexed { k, (p, d) -> p to minOf(d, (rr.getOrNull(k + 1)?.first ?: barLen) - p).coerceAtLeast(0.25) }
+                    if (fixed.zipWithNext().all { (a, b) -> b.first > a.first }) return fixed to when (f) { 0.5 -> "a doble velocidad"; 2.0 -> "a la mitad de velocidad"; else -> "con tu ritmo" }
+                }
+            }
+            val sr = w.styleRhythm(r.count())
+            return sr to "con un ritmo de ${style.label.lowercase()}"
+        }
+
+        val used = ArrayList<String>()
+        val motifs = ArrayList<Motif>()
+        // Motivo 1: la cabeza de tu idea
+        val head = cells.first()
+        val (r1, how1) = rhythmFor(head, rnd.nextDouble() < 0.5)
+        val st1 = steps(head).take(r1.size).let { s -> s + List(r1.size - s.size) { k -> s.last() + (if (k % 2 == 0) 1 else -1) } }
+        motifs += Motif(r1, st1)
+        used += "el comienzo de tu melodía $how1"
+        // Motivo 2: otra célula o la misma transformada
+        val second = if (cells.size > 1) cells[1 + rnd.nextInt(cells.size - 1)] else head
+        val (r2, how2) = rhythmFor(second, rnd.nextDouble() < 0.35)
+        var m2 = Motif(r2, steps(second).take(r2.size).let { s -> s + List(r2.size - s.size) { k -> s.last() - k - 1 } })
+        val t = rnd.nextInt(4)
+        m2 = when (t) { 0 -> m2.inverted(); 1 -> m2.retro(); 2 -> m2.varied(rnd); else -> m2 }
+        used += (if (second == head) "tu comienzo otra vez" else "otro trozo de tu melodía") + " " +
+            listOf("invertido (lo que subía, baja)", "al revés (de la última nota a la primera)", "con una nota cambiada", "con el mismo dibujo").get(t) + ", $how2"
+        w.givenMotifs = motifs + m2
+
+        val form = Composer.formFor(style, length)
+        form.forEachIndexed { k, c -> w.section(c, form.getOrNull(k + 1)) }
+        val name = Composer.title(rnd)
+        val score = w.score("$name (${style.label})", tempo.toDouble())
+        val details = listOf(
+            "Tu idea: ${idea.description}.",
+            "La he usado como semilla, no tal cual: " + used.joinToString("; ") + ". Con esos dos motivos está hecha toda la melodía, transportados y variados.",
+            "Lo demás es nuevo: compás de ${style.num}/${style.den}, tempo de $tempo ppm, armonía, forma y matices del estilo ${style.label}.",
+            "Forma: " + form.joinToString(" – ") { Composer.SECTION_NAMES[it] ?: it.toString() } + ".",
+            "Mano izquierda: ${Composer.accompName(w.accomp)}.",
+        )
+        val summary = "${style.label} en ${key.name} · $tempo ppm · ${style.num}/${style.den} · ${w.bars} compases · a partir de tu idea"
+        return Composition(score, name, summary, details, seed, style.id)
+    }
+
     /** En menor, los acordes de las progresiones mayores pasan a su versión natural. */
     private fun adapt(sym: String, minor: Boolean): String = if (!minor) sym else sym.split(",").joinToString(",") { s ->
         when (s.substringBefore("7").substringBefore("maj")) { "I" -> "i"; "IV" -> "iv"; "vi" -> "bVI"; "iii" -> "bIII"; "ii" -> "iiø65"; else -> s }

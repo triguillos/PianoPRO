@@ -215,8 +215,9 @@ private fun IdeaTab(vm: MainViewModel, lab: ComposeLab, scope: CoroutineScope, s
         vm.midi.addListener(l)
         onDispose { vm.midi.removeListener(l) }
     }
-    Text("Toca con la derecha una melodía corta (dos a cuatro compases, a tu tempo) y la app la entiende, la armoniza y la convierte en una pieza " +
-        "completa: tu idea abre la obra, vuelve al final y en medio hay una parte que contrasta.",
+    Text("Toca con la derecha una melodía corta (dos a cuatro compases, a tu tempo) y la app compone una obra nueva a partir de ella: " +
+        "toma el dibujo de tu melodía como semilla y lo transforma (otro ritmo, otro tempo, más rápido o más lento, invertido, al revés, variado) " +
+        "con la armonía, la forma y los matices del estilo que elijas.",
         style = MaterialTheme.typography.bodySmall, color = Color.Gray)
     SectionCard(container = Navy) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -241,6 +242,14 @@ private fun IdeaTab(vm: MainViewModel, lab: ComposeLab, scope: CoroutineScope, s
         }
     }
     SectionCard {
+        Text("Cómo usar tu idea", style = MaterialTheme.typography.titleSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = lab.ideaAsSeed, onClick = { lab.ideaAsSeed = true }, label = { Text("🌱 Como base para algo nuevo") })
+            FilterChip(selected = !lab.ideaAsSeed, onClick = { lab.ideaAsSeed = false }, label = { Text("📌 Tal cual, y que la complete") })
+        }
+        Text(if (lab.ideaAsSeed) "La app compone desde cero usando tus motivos: cambia su ritmo, su tempo y su carácter para que encajen en el estilo."
+            else "Tu melodía abre la obra exactamente como la tocaste, con tu tempo, y la app la armoniza y la completa.",
+            style = MaterialTheme.typography.bodySmall)
         Text("Compás de tu idea", style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = lab.ideaMeter == null, onClick = { lab.ideaMeter = null }, label = { Text("Que lo deduzca") })
@@ -250,6 +259,10 @@ private fun IdeaTab(vm: MainViewModel, lab: ComposeLab, scope: CoroutineScope, s
         Text("Estilo de la pieza", style = MaterialTheme.typography.titleSmall)
         StylePicker(lab.ideaFamily, { lab.ideaFamily = it }, lab.ideaStyleId, { lab.ideaStyleId = it }, allowAuto = true,
             autoText = "La app elige el estilo que mejor le va a tu melodía (por su compás, su ritmo y su escala).")
+        if (lab.ideaAsSeed) {
+            Text("Tempo", style = MaterialTheme.typography.titleSmall)
+            TempoPicker(lab.ideaBpm, { lab.ideaBpm = it }, Styles.byId(lab.ideaStyleId)?.bpm)
+        }
         LengthPicker(lab.ideaLength) { lab.ideaLength = it }
     }
     val compose = {
@@ -259,11 +272,12 @@ private fun IdeaTab(vm: MainViewModel, lab: ComposeLab, scope: CoroutineScope, s
         else {
             lab.idea = idea
             scope.composeAsync(vm, lab, {
-                IdeaCompleter.complete(idea, Styles.byId(lab.ideaStyleId), lab.ideaLength, System.nanoTime())
+                if (lab.ideaAsSeed) IdeaCompleter.inspire(idea, Styles.byId(lab.ideaStyleId), lab.ideaLength, System.nanoTime(), lab.ideaBpm)
+                else IdeaCompleter.complete(idea, Styles.byId(lab.ideaStyleId), lab.ideaLength, System.nanoTime())
             }) { lab.ideaResult = it }
         }
     }
-    ComposeButton(lab, if (lab.ideaResult == null) "💡 Listo: termina mi idea" else "💡 Terminarla de otra forma", compose, enabled = lab.ideaNotes.size >= 3)
+    ComposeButton(lab, if (lab.ideaResult == null) (if (lab.ideaAsSeed) "💡 Componer desde mi idea" else "💡 Listo: termina mi idea") else "💡 Otra versión", compose, enabled = lab.ideaNotes.size >= 3)
     lab.idea?.let { Text("He entendido: ${it.description}", style = MaterialTheme.typography.bodySmall, color = Color.Gray) }
     lab.ideaResult?.let { ResultCard(vm, lab, scope, it, "idea", save) }
 }

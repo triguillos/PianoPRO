@@ -66,6 +66,10 @@ class PracticeController(
     private var listener: ((MidiIn) -> Unit)? = null
     private var out = Output.ALTAVOZ
     private val sounding = ConcurrentHashMap.newKeySet<Int>()
+    /** Autonivel: sigue tu fuerza y ajusta a ella la del acompañamiento (ver [com.pianopro.core.practice.AutoLevel]). */
+    private var level = com.pianopro.core.practice.AutoLevel()
+    /** Fuerza típica del acompañamiento del ensayo en marcha (para conservar sus matices al nivelarlo). */
+    private var accompRef = 0.0
 
     fun start(plan: PracticePlan, mode: PracticeMode, accompany: Boolean, loop: Boolean, ramp: Boolean, clicks: Boolean, output: Output, targetTempo: Double, continueOnError: Boolean = true) {
         stop()
@@ -73,6 +77,9 @@ class PracticeController(
         this.continueOnError = continueOnError
         if (plan.steps.isEmpty()) { message = "En esos compases no hay notas de la mano que quieres ensayar."; return }
         out = output
+        // Se parte de tu fuerza del ensayo anterior (o de un mezzoforte) y se ajusta con tus primeras notas.
+        level = com.pianopro.core.practice.AutoLevel(level.player)
+        accompRef = com.pianopro.core.practice.AutoLevel.reference(plan.accompaniment.map { it.velocity })
         correct = 0; wrong = 0; loops = 0; lastPercent = null; message = null; errorsByBar = emptyMap()
         D("start", "modo=$mode mano=${plan.practiced} compases=${plan.fromBar}-${plan.toBar} pasos=${plan.steps.size} acomp=$accompany bucle=$loop seguir=$continueOnError tempo=${Math.round(speed * 100)}% salida=$output")
         val ch = Channel<TimedNote>(Channel.UNLIMITED)
@@ -81,6 +88,7 @@ class PracticeController(
             if (ev is MidiIn.NoteOn && ev.velocity > 0 && !PauseClock.isPausedNow) {
                 // El eco de las notas que la app manda al piano ya lo descarta MidiController (misma fuerza exacta):
                 // aquí no se filtra por tecla, para no perder tus notas cuando coinciden con las del acompañamiento.
+                level.onPlayed(ev.velocity)
                 val t = if (ev.timeNanos > 0) ev.timeNanos else System.nanoTime()
                 // Tiempo en el reloj con pausa: lo que duraron las pausas no cuenta como retraso.
                 ch.trySend(TimedNote(ev.pitch, PauseClock.toPausedBase(t) / 1e6))
@@ -197,7 +205,9 @@ class PracticeController(
 
     private fun sound(n: ScoreNote, plan: PracticePlan, f: Double) {
         if (n.pitch in sounding) player.noteOffTo(out, n.pitch)
-        player.noteOnTo(out, n.pitch, n.velocity)
+        val prefs = com.pianopro.app.ui.UiPrefs
+        if (prefs.accompAutoLevel) player.noteOnRawTo(out, n.pitch, level.velocityFor(n.velocity, accompRef, prefs.accompBalance / 100.0))
+        else player.noteOnTo(out, n.pitch, n.velocity)
         sounding += n.pitch
         val dur = (msOf(plan, n.startBeat + n.durationBeats, f) - msOf(plan, n.startBeat, f)).coerceIn(80.0, 4000.0)
         accompJobs += scope.launch(Dispatchers.Default) {

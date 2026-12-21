@@ -161,6 +161,8 @@ class Player(private val synth: Synth, private val midi: MidiController) {
     fun scaled(v: Int): Int = Math.round(v * volume).coerceIn(1, 127)
     /** Para el modo ensayo: tocar notas sueltas con el volumen elegido. */
     fun noteOnTo(out: Output, p: Int, v: Int) { val sv = scaled(v); if (out == Output.PIANO) midi.noteOn(p, sv) else synth.noteOn(p, sv) }
+    /** Sin aplicar [volume]: para el autonivel del acompañamiento, que ya calcula la fuerza a partir de la tuya. */
+    fun noteOnRawTo(out: Output, p: Int, v: Int) { val sv = v.coerceIn(1, 127); if (out == Output.PIANO) midi.noteOn(p, sv) else synth.noteOn(p, sv) }
     fun noteOffTo(out: Output, p: Int) { if (out == Output.PIANO) midi.noteOff(p) else synth.noteOff(p) }
     fun allOffTo(out: Output) { synth.allOff(); if (out == Output.PIANO) midi.allNotesOff() }
 
@@ -179,7 +181,8 @@ class Clicker(private val synth: Synth, private val midi: MidiController, privat
      */
     fun click(accent: Boolean) {
         val prefs = com.pianopro.app.ui.UiPrefs
-        val gain = prefs.metroVolume / 100f
+        // El metrónomo va aparte: si la app ha bajado el volumen general del piano, el clic que suena en él lo compensa.
+        val gain = prefs.metroVolume / 100f / (if (toPiano) prefs.pianoMaster.coerceAtLeast(0.1f) else 1f)
         if (gain <= 0f) return
         val a = accent && prefs.metroAccentTone
         val sound = MetroSound.byId(prefs.metroSound)

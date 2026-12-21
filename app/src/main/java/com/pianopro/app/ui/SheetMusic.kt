@@ -356,6 +356,10 @@ object UiPrefs {
         keyByNote = prefs!!.getBoolean("armadura_nota_a_nota", false)
         followMode = prefs!!.getInt("seguimiento", 0).coerceIn(0, 2)
         metroVolume = prefs!!.getInt("metro_volumen", 100)
+        pianoVolumeOn = prefs!!.getBoolean("piano_volumen_on", false)
+        pianoVolume = prefs!!.getInt("piano_volumen", 100).coerceIn(10, 100)
+        accompAutoLevel = prefs!!.getBoolean("acomp_autonivel", true)
+        accompBalance = prefs!!.getInt("acomp_equilibrio", 90).coerceIn(50, 130)
         metroAccentTone = prefs!!.getBoolean("metro_doble_tono", true)
         metroSound = prefs!!.getString("metro_sonido", "agudo") ?: "agudo"
         fingeringLevel = prefs!!.getString("digitacion_nivel", null)
@@ -419,6 +423,23 @@ object UiPrefs {
     /** Volumen del clic del metrónomo en %: 0 = silencio, 100 = el de siempre, 200 = el doble. */
     var metroVolume by mutableIntStateOf(100); private set
     fun changeMetroVolume(v: Int) { metroVolume = v.coerceIn(0, 200); prefs?.edit()?.putInt("metro_volumen", metroVolume)?.apply() }
+    /** Controlar desde la app el volumen general del piano conectado (Master Volume por MIDI). */
+    var pianoVolumeOn by mutableStateOf(false); private set
+    fun changePianoVolumeOn(v: Boolean) { pianoVolumeOn = v; prefs?.edit()?.putBoolean("piano_volumen_on", v)?.apply() }
+    /** Volumen general del piano en % (10-100) cuando lo controla la app. */
+    var pianoVolume by mutableIntStateOf(100); private set
+    fun changePianoVolume(v: Int) { pianoVolume = v.coerceIn(10, 100); prefs?.edit()?.putInt("piano_volumen", pianoVolume)?.apply() }
+    /** Fracción que la app ha puesto al volumen del piano (1 si no lo controla): el metrónomo la compensa. */
+    val pianoMaster: Float get() = if (pianoVolumeOn) pianoVolume / 100f else 1f
+    /**
+     * Autonivel del acompañamiento en el ensayo: la app toca la otra mano (o la banda) con una fuerza que sigue
+     * a la tuya (media de tus últimas notas), en vez de con un volumen fijo. [accompBalance] = cuánto, en % de
+     * tu fuerza (90 % = un poco por debajo de ti, para que se oiga tu melodía; 100 % = igual que tú).
+     */
+    var accompAutoLevel by mutableStateOf(true); private set
+    fun changeAccompAutoLevel(v: Boolean) { accompAutoLevel = v; prefs?.edit()?.putBoolean("acomp_autonivel", v)?.apply() }
+    var accompBalance by mutableIntStateOf(90); private set
+    fun changeAccompBalance(v: Int) { accompBalance = v.coerceIn(50, 130); prefs?.edit()?.putInt("acomp_equilibrio", accompBalance)?.apply() }
     /** Doble tono: el primer pulso del compás suena distinto (acento). Si no, tono simple: todos iguales. */
     var metroAccentTone by mutableStateOf(true); private set
     /** Sonido del clic por el piano (ver [com.pianopro.app.audio.MetroSound]). */

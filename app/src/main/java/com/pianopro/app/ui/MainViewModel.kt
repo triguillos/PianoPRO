@@ -207,6 +207,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Volumen de lo que toca la app (10-100 %), por el altavoz y por el piano. */
     var volume by mutableStateOf(prefs.getFloat("volumen", 0.6f).also { pp.player.volume = it })
         private set
+    /** Volumen general del piano (lo que tocas tú y lo que toca la app), por MIDI. */
+    fun changePianoVolume(pct: Int) { UiPrefs.changePianoVolume(pct); if (UiPrefs.pianoVolumeOn) midi.masterVolume(UiPrefs.pianoVolume / 100f) }
+    fun changePianoVolumeOn(on: Boolean) {
+        UiPrefs.changePianoVolumeOn(on)
+        midi.masterVolume(if (on) UiPrefs.pianoVolume / 100f else 1f)   // al desactivarlo, el piano vuelve a su volumen normal
+    }
     fun changeVolume(v: Float) {
         val nv = v.coerceIn(0.1f, 1f)
         volume = nv; player.volume = nv
@@ -214,7 +220,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     init {
         viewModelScope.launch {
-            midi.canSend.collect { can -> output = if (can) Output.PIANO else Output.ALTAVOZ }
+            midi.canSend.collect { can ->
+                output = if (can) Output.PIANO else Output.ALTAVOZ
+                // Al conectar el piano, se le pone el volumen general elegido en la app
+                if (can && UiPrefs.pianoVolumeOn) midi.masterVolume(UiPrefs.pianoVolume / 100f)
+            }
         }
         viewModelScope.launch {
             androidx.compose.runtime.snapshotFlow { output }.collect { clicker.toPiano = it == Output.PIANO }

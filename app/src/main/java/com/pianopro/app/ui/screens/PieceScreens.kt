@@ -525,8 +525,54 @@ private val virtuosoAtStart = androidx.compose.runtime.mutableIntStateOf(0)
 /** Volumen de lo que toca la app (también lo que se manda al piano). */
 @Composable
 fun VolumeSlider(vm: MainViewModel) {
+    PianoVolumeControls(vm)
     Text("Volumen de la app: ${(vm.volume * 100).roundToInt()} %")
     Slider(value = vm.volume, onValueChange = { vm.changeVolume((it * 20).roundToInt() / 20f) }, valueRange = 0.1f..1f, steps = 17)
+}
+
+/**
+ * Volumen general del piano conectado, desde la app (como la rueda de volumen, pero sin tocarla):
+ * cambia a la vez lo que tocas tú y lo que toca la app. El metrónomo no cambia (lo compensa).
+ */
+@Composable
+fun PianoVolumeControls(vm: MainViewModel) {
+    val canSend by vm.midi.canSend.collectAsStateWithLifecycle()
+    if (!canSend) return
+    val prefs = com.pianopro.app.ui.UiPrefs
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Volumen del piano desde la app")
+            Text("Sube o baja todo lo que suena en el piano (tú y la app). La rueda del piano marca el máximo. El metrónomo no cambia.",
+                style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        }
+        Switch(checked = prefs.pianoVolumeOn, onCheckedChange = { vm.changePianoVolumeOn(it) })
+    }
+    if (prefs.pianoVolumeOn) {
+        Text("Volumen del piano: ${prefs.pianoVolume} %")
+        Slider(value = prefs.pianoVolume.toFloat(), onValueChange = { vm.changePianoVolume((it / 5).roundToInt() * 5) }, valueRange = 10f..100f, steps = 17)
+    }
+}
+
+/**
+ * Volumen del acompañamiento en el ensayo: con «Autonivel» sigue la fuerza con la que tocas
+ * (y el deslizador fija cuánto, respecto a ti); sin él, el volumen fijo de la app.
+ */
+@Composable
+fun AccompLevelControls(vm: MainViewModel) {
+    val prefs = com.pianopro.app.ui.UiPrefs
+    if (prefs.accompAutoLevel) PianoVolumeControls(vm)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Autonivel del acompañamiento")
+            Text("Suena con la misma fuerza con la que tocas tú", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        }
+        Switch(checked = prefs.accompAutoLevel, onCheckedChange = { prefs.changeAccompAutoLevel(it) })
+    }
+    if (prefs.accompAutoLevel) {
+        val b = prefs.accompBalance
+        Text("Acompañamiento: $b % de tu fuerza" + when { b < 85 -> " (más bajo que tú)"; b <= 105 -> " (parejo)"; else -> " (más fuerte que tú)" })
+        Slider(value = b.toFloat(), onValueChange = { prefs.changeAccompBalance(((it / 5).roundToInt() * 5)) }, valueRange = 50f..130f, steps = 15)
+    } else VolumeSlider(vm)
 }
 
 /**
@@ -792,6 +838,8 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                         FilterChip(selected = vm.output == Output.ALTAVOZ, onClick = { vm.output = Output.ALTAVOZ }, label = { Text("Metrónomo por el altavoz") })
                         FilterChip(selected = vm.output == Output.PIANO, onClick = { if (canSend) vm.output = Output.PIANO else vm.toast = "Conecta el piano por USB" }, label = { Text("Por mi piano") })
                     }
+                    // Mismos controles que en el ensayo libre; sin acompañamiento, solo el volumen general del piano
+                    if (twoHands && guideWithAccomp) AccompLevelControls(vm) else PianoVolumeControls(vm)
                 }
             }
             if (!session && !guided) {
@@ -875,7 +923,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                         FilterChip(selected = vm.output == Output.ALTAVOZ, onClick = { vm.output = Output.ALTAVOZ }, label = { Text("Acompañamiento por el altavoz") })
                         FilterChip(selected = vm.output == Output.PIANO, onClick = { if (canSend) vm.output = Output.PIANO else vm.toast = "Conecta el piano por USB" }, label = { Text("Por mi piano") })
                     }
-                    VolumeSlider(vm)
+                    AccompLevelControls(vm)
                 }
                 OutlinedButton(onClick = {
                     fromBar = minBar; toBar = total

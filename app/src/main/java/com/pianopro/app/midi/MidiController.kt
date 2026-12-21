@@ -247,6 +247,16 @@ class MidiController(private val ctx: Context) {
         send(byteArrayOf((0x90 or (ch and 15)).toByte(), pitch.toByte(), v.toByte()))
     }
     fun noteOffCh(ch: Int, pitch: Int) = send(byteArrayOf((0x80 or (ch and 15)).toByte(), pitch.toByte(), 0))
+    /**
+     * Volumen general del piano ([fraction] 0-1) con el mensaje universal MIDI «Master Volume»
+     * (F0 7F 7F 04 01 ll mm F7), el mismo tipo de control que usan las apps de los fabricantes (p. ej. Yamaha):
+     * cambia todo lo que suena en el piano, lo que tocas tú y lo que manda la app. El botón físico del piano
+     * sigue mandando por encima (es el tope).
+     */
+    fun masterVolume(fraction: Float) {
+        val v = Math.round(fraction.coerceIn(0f, 1f) * 16383)
+        send(byteArrayOf(0xF0.toByte(), 0x7F, 0x7F, 0x04, 0x01, (v and 0x7F).toByte(), ((v shr 7) and 0x7F).toByte(), 0xF7.toByte()))
+    }
     fun allNotesOff() {
         send(byteArrayOf(0xB0.toByte(), 64, 0))      // suelta el pedal
         send(byteArrayOf(0xB0.toByte(), 123, 0))     // all notes off

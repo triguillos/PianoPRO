@@ -89,6 +89,7 @@ class PracticeController(
         listener = l
         midi.addListener(l)
         running = true
+        val gen = synchronized(lock) { ++generation }
         job = scope.launch(Dispatchers.Default) {
             try {
                 when (mode) {
@@ -96,15 +97,32 @@ class PracticeController(
                     PracticeMode.TEMPO -> runTempo(plan, ch, accompany, loop, ramp, clicks, targetTempo)
                 }
             } finally {
-                withContext(kotlinx.coroutines.NonCancellable) { finish() }
+                // Solo cierra el ensayo si sigue siendo el suyo. Al cortar una vuelta para empezar otra (p. ej. «Progresar»),
+                // este bloque llega tarde, en otro hilo, cuando la vuelta nueva ya ha empezado: si cerrara, le quitaría
+                // el cursor y la escucha del piano y daría el ensayo por terminado.
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    synchronized(lock) { if (gen == generation) finish() else D("fin", "vuelta anterior cerrada (la nueva sigue)") }
+                }
             }
         }
     }
 
+    /** Cada vuelta lanzada lleva su número; parar o empezar otra lo cambia (ver el final de [start]). */
+    private val lock = Any()
+    private var generation = 0
+
     /** En el modo de esperar: si fallas, se apunta el fallo y se sigue (true) o se espera a que aciertes (false). */
     private var continueOnError = true
 
-    fun stop() { if (running) D("stop", "parado (botón o salida de pantalla)"); job?.cancel(); job = null; if (running) finish(); PauseClock.reset() }
+    fun stop() {
+        synchronized(lock) {
+            if (running) D("stop", "parado (botón o salida de pantalla)")
+            generation++
+            job?.cancel(); job = null
+            if (running) finish()
+        }
+        PauseClock.reset()
+    }
 
     /** Botón «Pausa»: congela el metrónomo, el acompañamiento y la evaluación; «Continuar» sigue desde el mismo punto. */
     fun togglePause() {

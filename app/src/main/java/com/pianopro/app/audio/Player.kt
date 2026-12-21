@@ -196,8 +196,7 @@ class Clicker(private val synth: Synth, private val midi: MidiController, privat
      */
     fun click(accent: Boolean) {
         val prefs = com.pianopro.app.ui.UiPrefs
-        // El metrónomo va aparte: si la app ha bajado el volumen general del piano, el clic que suena en él lo compensa.
-        val gain = prefs.metroVolume / 100f / (if (toPiano) prefs.pianoMaster.coerceAtLeast(0.1f) else 1f)
+        val gain = prefs.metroVolume / 100f   // el volumen del piano no le afecta: esa orden solo cambia las teclas
         if (gain <= 0f) return
         val a = accent && prefs.metroAccentTone
         val sound = MetroSound.byId(prefs.metroSound)

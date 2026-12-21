@@ -1,5 +1,6 @@
 package com.pianopro.app.midi
 
+import com.pianopro.core.midi.PianoVolume
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.midi.MidiDevice
@@ -215,6 +216,8 @@ class MidiController(private val ctx: Context) {
                     com.pianopro.app.debug.DebugLog.log("midi", "puertos ocupados en ${describe(info)}")
                     disconnect(); done(false); return@openDevice
                 }
+                // Antes que el volumen: se le pregunta quién es, como hace la app de Yamaha (la respuesta queda en el registro)
+                send(PianoVolume.IDENTITY_REQUEST)
                 _canSend.value = inputPort != null
                 _connected.value = nameOf(info)
                 handler.removeCallbacks(retryRunnable); retryAttempt = 0
@@ -237,7 +240,11 @@ class MidiController(private val ctx: Context) {
 
     // ------------------------------------------------------------ envío
     fun send(bytes: ByteArray) { runCatching { inputPort?.send(bytes, 0, bytes.size) } }
-    fun noteOn(pitch: Int, velocity: Int) = noteOnCh(0, pitch, velocity)
+    /**
+     * Nota de la app en el piano (canciones, acompañamiento…): sigue el volumen del piano elegido en la app, para que
+     * suba y baje junto con las teclas. El metrónomo usa [noteOnCh] y no cambia.
+     */
+    fun noteOn(pitch: Int, velocity: Int) = noteOnCh(0, pitch, Math.round(velocity * com.pianopro.app.ui.UiPrefs.pianoMaster).coerceIn(1, 127))
     fun noteOff(pitch: Int) = send(byteArrayOf(0x80.toByte(), pitch.toByte(), 0))
     /** Nota en un canal concreto (0-15). El canal 10 de MIDI (índice 9) es el de percusión. */
     fun noteOnCh(ch: Int, pitch: Int, velocity: Int) {
@@ -248,26 +255,18 @@ class MidiController(private val ctx: Context) {
     }
     fun noteOffCh(ch: Int, pitch: Int) = send(byteArrayOf((0x80 or (ch and 15)).toByte(), pitch.toByte(), 0))
     /**
-     * Volumen general del piano ([fraction] 0-1): cambia todo lo que suena en el piano, lo que tocas tú y lo que
-     * manda la app. El botón físico del piano sigue mandando por encima (es el tope).
-     * Cada piano entiende una orden distinta, así que se mandan las tres habituales:
-     *  - «Master Volume» universal (F0 7F 7F 04 01 ll mm F7);
-     *  - «Master Volume» XG de Yamaha (F0 43 10 4C 00 00 04 vv F7);
-     *  - volumen de canal (CC 7) en los canales 1 y 2, que en los Yamaha (ARIUS, Clavinova) son los de las
-     *    teclas (voz principal y la de «dual»). En la 0.14.18 solo iba la universal y el ARIUS no la obedecía.
-     * Con 100 % se deja todo como viene de fábrica (CC 7 = 100, el valor de Yamaha al encender).
+     * Volumen del piano desde la app ([fraction]: 1 = el de fábrica, hasta 1.4). Se mandan dos órdenes:
+     *  - la que usa Smart Pianist en los Yamaha (ARIUS, Clavinova): cambia lo que suena al tocar las teclas;
+     *  - el «Master Volume» universal, para otras marcas.
+     * El botón físico del piano sigue mandando por encima.
      */
     fun masterVolume(fraction: Float) {
-        val f = fraction.coerceIn(0f, 1f)
-        val v = Math.round(f * 16383)
         val r = ArrayList<String>()
         // send() calla los errores: aquí se apuntan, para saber si la orden ha salido hacia el piano
         fun put(name: String, b: ByteArray) { r += name + "=" + runCatching { inputPort?.let { it.send(b, 0, b.size); "enviado" } ?: "sin puerto" }.getOrElse { it.toString() } }
-        put("universal", byteArrayOf(0xF0.toByte(), 0x7F, 0x7F, 0x04, 0x01, (v and 0x7F).toByte(), ((v shr 7) and 0x7F).toByte(), 0xF7.toByte()))
-        put("XG", byteArrayOf(0xF0.toByte(), 0x43, 0x10, 0x4C, 0x00, 0x00, 0x04, Math.round(f * 127).toByte(), 0xF7.toByte()))
-        val cc = Math.round(f * 100).coerceIn(0, 127).toByte()
-        for (ch in 0..1) put("CC7 canal ${ch + 1}", byteArrayOf((0xB0 or ch).toByte(), 7, cc))
-        com.pianopro.app.debug.DebugLog.log("midi", "volumen del piano ${Math.round(f * 100)} %: ${r.joinToString()}")
+        put("universal", PianoVolume.universal(fraction))
+        put("Yamaha ${PianoVolume.yamahaValue(fraction)}", PianoVolume.yamahaKeyboard(fraction))
+        com.pianopro.app.debug.DebugLog.log("midi", "volumen del piano ${Math.round(fraction * 100)} %: ${r.joinToString()}")
     }
     fun allNotesOff() {
         send(byteArrayOf(0xB0.toByte(), 64, 0))      // suelta el pedal
@@ -278,10 +277,16 @@ class MidiController(private val ctx: Context) {
     private val receiver = object : MidiReceiver() {
         private var running = 0
         private var pending = IntArray(2); private var count = 0
+        private var sysex: StringBuilder? = null       // respuestas del piano (identidad, volumen…): solo para el registro
         override fun onSend(msg: ByteArray, offset: Int, length: Int, timestamp: Long) {
             for (i in offset until offset + length) {
                 val b = msg[i].toInt() and 0xFF
                 if (b >= 0xF8) continue                 // mensajes de tiempo real (clock, active sensing)
+                if (b == 0xF0) sysex = StringBuilder("F0")
+                else sysex?.let { s ->
+                    if (b < 0x80 || b == 0xF7) { if (s.length < 200) s.append(" %02X".format(b)) }
+                    if (b >= 0x80) { sysex = null; if (b == 0xF7) com.pianopro.app.debug.DebugLog.log("midi", "el piano responde: $s") }
+                }
                 if (b >= 0x80) { running = if (b < 0xF0) b else 0; count = 0; continue }
                 if (running == 0) continue
                 pending[count++] = b

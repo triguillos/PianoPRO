@@ -357,7 +357,7 @@ object UiPrefs {
         followMode = prefs!!.getInt("seguimiento", 0).coerceIn(0, 2)
         metroVolume = prefs!!.getInt("metro_volumen", 100)
         pianoVolumeOn = prefs!!.getBoolean("piano_volumen_on", false)
-        pianoVolume = prefs!!.getInt("piano_volumen", 100).coerceIn(10, 100)
+        pianoVolume = prefs!!.getInt("piano_volumen", 100).coerceIn(10, com.pianopro.core.midi.PianoVolume.MAX_PCT)
         accompAutoLevel = prefs!!.getBoolean("acomp_autonivel", true)
         accompBalance = prefs!!.getInt("acomp_equilibrio", 90).coerceIn(50, 130)
         metroAccentTone = prefs!!.getBoolean("metro_doble_tono", true)
@@ -423,13 +423,13 @@ object UiPrefs {
     /** Volumen del clic del metrónomo en %: 0 = silencio, 100 = el de siempre, 200 = el doble. */
     var metroVolume by mutableIntStateOf(100); private set
     fun changeMetroVolume(v: Int) { metroVolume = v.coerceIn(0, 200); prefs?.edit()?.putInt("metro_volumen", metroVolume)?.apply() }
-    /** Controlar desde la app el volumen general del piano conectado (Master Volume por MIDI). */
+    /** Controlar desde la app el volumen del piano conectado (ver MidiController.masterVolume). */
     var pianoVolumeOn by mutableStateOf(false); private set
     fun changePianoVolumeOn(v: Boolean) { pianoVolumeOn = v; prefs?.edit()?.putBoolean("piano_volumen_on", v)?.apply() }
-    /** Volumen general del piano en % (10-100) cuando lo controla la app. */
+    /** Volumen general del piano en % (10-140; 100 = el de fábrica) cuando lo controla la app. */
     var pianoVolume by mutableIntStateOf(100); private set
-    fun changePianoVolume(v: Int) { pianoVolume = v.coerceIn(10, 100); prefs?.edit()?.putInt("piano_volumen", pianoVolume)?.apply() }
-    /** Fracción que la app ha puesto al volumen del piano (1 si no lo controla): el metrónomo la compensa. */
+    fun changePianoVolume(v: Int) { pianoVolume = v.coerceIn(10, com.pianopro.core.midi.PianoVolume.MAX_PCT); prefs?.edit()?.putInt("piano_volumen", pianoVolume)?.apply() }
+    /** Fracción que la app ha puesto al volumen del piano (1 si no lo controla): la siguen las notas que la app toca en él. */
     val pianoMaster: Float get() = if (pianoVolumeOn) pianoVolume / 100f else 1f
     /**
      * Autonivel del acompañamiento en el ensayo: la app toca la otra mano (o la banda) con una fuerza que sigue

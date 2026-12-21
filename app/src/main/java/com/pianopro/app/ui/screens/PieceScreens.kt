@@ -550,7 +550,7 @@ fun PianoVolumeControls(vm: MainViewModel) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Volumen del piano desde la app")
-            Text("Sube o baja lo que tocas tú y lo que toca la app en el piano, además de la rueda. 100 % = volumen de fábrica. El metrónomo no cambia.",
+            Text("Sube o baja lo que tocas tú y lo que toca la app en el piano, además de la rueda. 100 % = volumen de fábrica. El metrónomo que suena por el piano también sube y baja.",
                 style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         }
         Switch(checked = prefs.pianoVolumeOn, onCheckedChange = { vm.changePianoVolumeOn(it) })

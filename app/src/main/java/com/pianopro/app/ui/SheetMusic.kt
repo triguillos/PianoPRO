@@ -429,8 +429,6 @@ object UiPrefs {
     /** Volumen general del piano en % (10-125; 100 = el de fábrica) cuando lo controla la app. */
     var pianoVolume by mutableIntStateOf(100); private set
     fun changePianoVolume(v: Int) { pianoVolume = v.coerceIn(10, com.pianopro.core.midi.PianoVolume.MAX_PCT); prefs?.edit()?.putInt("piano_volumen", pianoVolume)?.apply() }
-    /** Fracción que la app ha puesto al volumen del piano (1 si no lo controla): la siguen las notas que la app toca en él. */
-    val pianoMaster: Float get() = if (pianoVolumeOn) pianoVolume / 100f else 1f
     /**
      * Autonivel del acompañamiento en el ensayo: la app toca la otra mano (o la banda) con una fuerza que sigue
      * a la tuya (media de tus últimas notas), en vez de con un volumen fijo. [accompBalance] = cuánto, en % de

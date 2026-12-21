@@ -240,11 +240,7 @@ class MidiController(private val ctx: Context) {
 
     // ------------------------------------------------------------ envío
     fun send(bytes: ByteArray) { runCatching { inputPort?.send(bytes, 0, bytes.size) } }
-    /**
-     * Nota de la app en el piano (canciones, acompañamiento…): sigue el volumen del piano elegido en la app, para que
-     * suba y baje junto con las teclas. El metrónomo usa [noteOnCh] y no cambia.
-     */
-    fun noteOn(pitch: Int, velocity: Int) = noteOnCh(0, pitch, Math.round(velocity * com.pianopro.app.ui.UiPrefs.pianoMaster).coerceIn(1, 127))
+    fun noteOn(pitch: Int, velocity: Int) = noteOnCh(0, pitch, velocity)
     fun noteOff(pitch: Int) = send(byteArrayOf(0x80.toByte(), pitch.toByte(), 0))
     /** Nota en un canal concreto (0-15). El canal 10 de MIDI (índice 9) es el de percusión. */
     fun noteOnCh(ch: Int, pitch: Int, velocity: Int) {
@@ -256,7 +252,8 @@ class MidiController(private val ctx: Context) {
     fun noteOffCh(ch: Int, pitch: Int) = send(byteArrayOf((0x80 or (ch and 15)).toByte(), pitch.toByte(), 0))
     /**
      * Volumen del piano desde la app ([fraction]: 1 = el de fábrica, hasta 1.25). Se mandan dos órdenes:
-     *  - la que usa Smart Pianist en los Yamaha (ARIUS, Clavinova): cambia lo que suena al tocar las teclas;
+     *  - la que usa Smart Pianist en los Yamaha (ARIUS, Clavinova): cambia lo que suena al tocar las teclas
+     *    y también las notas que manda la app por el canal 1 (acompañamiento, clic «Notas agudas»);
      *  - el «Master Volume» universal, para otras marcas.
      * El botón físico del piano sigue mandando por encima.
      */

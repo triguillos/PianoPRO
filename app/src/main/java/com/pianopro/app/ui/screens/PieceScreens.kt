@@ -573,14 +573,14 @@ fun AccompLevelControls(vm: MainViewModel, volumes: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Autonivel del acompañamiento")
-            Text("Suena con la misma fuerza con la que tocas tú", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            Text("Sigue la fuerza con la que tocas tú; con el deslizador eliges cuánto", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         }
         Switch(checked = prefs.accompAutoLevel, onCheckedChange = { prefs.changeAccompAutoLevel(it) })
     }
     if (prefs.accompAutoLevel) {
         val b = prefs.accompBalance
-        Text("Acompañamiento: $b % de tu fuerza" + when { b < 85 -> " (más bajo que tú)"; b <= 105 -> " (parejo)"; else -> " (más fuerte que tú)" })
-        Slider(value = b.toFloat(), onValueChange = { prefs.changeAccompBalance(((it / 5).roundToInt() * 5)) }, valueRange = 50f..130f, steps = 15)
+        Text("Acompañamiento: $b % de tu fuerza" + when { b < 85 -> " (más bajo que tú)"; b <= 110 -> " (parejo)"; else -> " (más fuerte que tú)" })
+        Slider(value = b.toFloat(), onValueChange = { prefs.changeAccompBalance(((it / 5).roundToInt() * 5)) }, valueRange = 50f..160f, steps = 21)
     } else if (volumes) VolumeSlider(vm)
 }
 

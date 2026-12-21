@@ -359,7 +359,13 @@ object UiPrefs {
         pianoVolumeOn = prefs!!.getBoolean("piano_volumen_on", false)
         pianoVolume = prefs!!.getInt("piano_volumen", 100).coerceIn(10, com.pianopro.core.midi.PianoVolume.MAX_PCT)
         accompAutoLevel = prefs!!.getBoolean("acomp_autonivel", true)
-        accompBalance = prefs!!.getInt("acomp_equilibrio", 90).coerceIn(50, 130)
+        // 0.14.21: el equilibrio de serie pasa del 90 al 115 %; quien tuviera el 90 de antes sube una sola vez
+        if (!prefs!!.getBoolean("acomp_equilibrio_v2", false)) {
+            val e = prefs!!.edit().putBoolean("acomp_equilibrio_v2", true)
+            if (prefs!!.getInt("acomp_equilibrio", 90) == 90) e.putInt("acomp_equilibrio", 115)
+            e.apply()
+        }
+        accompBalance = prefs!!.getInt("acomp_equilibrio", 115).coerceIn(50, 160)
         metroAccentTone = prefs!!.getBoolean("metro_doble_tono", true)
         metroSound = prefs!!.getString("metro_sonido", "agudo") ?: "agudo"
         fingeringLevel = prefs!!.getString("digitacion_nivel", null)
@@ -436,8 +442,8 @@ object UiPrefs {
      */
     var accompAutoLevel by mutableStateOf(true); private set
     fun changeAccompAutoLevel(v: Boolean) { accompAutoLevel = v; prefs?.edit()?.putBoolean("acomp_autonivel", v)?.apply() }
-    var accompBalance by mutableIntStateOf(90); private set
-    fun changeAccompBalance(v: Int) { accompBalance = v.coerceIn(50, 130); prefs?.edit()?.putInt("acomp_equilibrio", accompBalance)?.apply() }
+    var accompBalance by mutableIntStateOf(115); private set
+    fun changeAccompBalance(v: Int) { accompBalance = v.coerceIn(50, 160); prefs?.edit()?.putInt("acomp_equilibrio", accompBalance)?.apply() }
     /** Doble tono: el primer pulso del compás suena distinto (acento). Si no, tono simple: todos iguales. */
     var metroAccentTone by mutableStateOf(true); private set
     /** Sonido del clic por el piano (ver [com.pianopro.app.audio.MetroSound]). */

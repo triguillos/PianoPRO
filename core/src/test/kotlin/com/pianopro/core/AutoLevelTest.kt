@@ -40,5 +40,13 @@ class AutoLevelTest {
         assertTrue(a.velocityFor(62, 62.0, 0.5) >= AutoLevel.MIN_OUT)
     }
 
+    @Test fun louderThanThePlayerWithoutPassingTheMaximum() {
+        val a = AutoLevel()
+        repeat(30) { a.onPlayed(80) }
+        assertTrue(a.velocityFor(62, 62.0, 1.15) in 90..94)
+        repeat(30) { a.onPlayed(120) }
+        assertEquals(127, a.velocityFor(62, 62.0, 1.6))
+    }
+
     @Test fun median() { assertEquals(62.0, AutoLevel.reference(listOf(56, 62, 62, 90))) }
 }

@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
  *   apenas la mueven), así el acompañamiento no da saltos.
  * - El acompañamiento conserva sus propios matices: una nota que en la partitura es más suave que las demás
  *   sigue siéndolo, solo que alrededor de tu nivel.
- * - [balance] = el acompañamiento respecto a ti (0.9 = un poco por debajo, para que tu melodía se oiga encima).
+ * - [balance] = el acompañamiento respecto a ti (1.15 = algo más fuerte que tú).
  */
 class AutoLevel(start: Double = DEFAULT_PLAYER) {
     /** Tu fuerza media (1-127). */
@@ -42,7 +42,7 @@ class AutoLevel(start: Double = DEFAULT_PLAYER) {
         private const val MIN = 15.0
         private const val MAX = 127.0
         /** Ni siquiera tocando muy suave baja de aquí: que el acompañamiento no desaparezca. */
-        const val MIN_OUT = 20
+        const val MIN_OUT = 35
 
         /** Fuerza típica de unas notas (la mediana: unos acentos sueltos no la cambian). */
         fun reference(velocities: List<Int>): Double {

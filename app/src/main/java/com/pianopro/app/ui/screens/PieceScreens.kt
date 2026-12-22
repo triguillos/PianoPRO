@@ -674,11 +674,14 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             // ---- Ensayo guiado: la app decide qué toca ensayar y cuándo pasar al siguiente paso
             val allPhrases = remember(score) { com.pianopro.core.practice.PhraseFinder.find(score) }
             val coach = remember(score) {
+                val stored = GuidedStore.load(guidePrefs, progKey, target, piece.id)
                 com.pianopro.core.practice.GuidedCoach(allPhrases, total, score.hasLeftHand, score.hasRightHand,
                     startSpeed = maxOf(guidePrefs.getInt("inicio", 40) / 100.0, minSpeed), phraseSpeed = maxOf(guidePrefs.getInt("objetivo", 60) / 100.0, minSpeed),
-                    slowDownOnMistakes = guidePrefs.getBoolean("bajarAlFallar", true))
-                    .also { it.restore(guidePrefs.getString(progKey, null)) }
+                    slowDownOnMistakes = guidePrefs.getBoolean("bajarAlFallar", true),
+                    explore = true, hardBars = if (stored == null || ";READ;" in stored.first || ";HARD;" in stored.first) com.pianopro.core.practice.HardSpot.find(score, target) else null, alternate = true)
+                    .also { c -> stored?.let { (s, ratio) -> c.restore(s, ratio) } }
             }
+            fun saveCoach() = GuidedStore.save(guidePrefs, progKey, target, coach)
             var guided by remember(pieceId) { mutableStateOf(sv(0)?.toBoolean() ?: true) }   // pestaña: guiado o libre
             var guideWithAccomp by remember { mutableStateOf(guidePrefs.getBoolean("acompañar", false)) }
             // «Bajar la velocidad al fallar» (vale para todas las obras, en el ensayo guiado y en el libre)
@@ -692,6 +695,8 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             var stageChanged by remember { mutableStateOf(false) }
             val task = remember(coachTick, score) { coach.task }
             fun startGuidedRound() {
+                // Primera vuelta del día: se comprueba si recuerdas lo que aprendiste otro día
+                if (!guideOn && GuidedStore.newDay(guidePrefs, progKey, coach)) { coachMsg = coach.instruction(); coachTick++ }
                 val t = coach.task
                 if (t.stage == com.pianopro.core.practice.GuidedStage.DONE) { guideOn = false; return }
                 if (t.atTempo) pr.speed = t.speed   // esperando tus notas, la velocidad es la que elijas tú (pr.waitSpeed)
@@ -711,9 +716,9 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 val pct = pr.lastPercent
                 if (pct == null || !guideOn) { guideOn = false; return@LaunchedEffect }
                 val before = coach.stage to coach.phraseIndex
-                coachMsg = coach.onRound(pct, pr.errorsByBar)
+                coachMsg = coach.onRound(pct, pr.errorsByBar) + (pr.rhythmNote?.let { " $it" } ?: "")
                 com.pianopro.app.debug.DebugLog.log("guiado", "vuelta $pct % -> frase ${coach.phraseIndex + 1} paso ${coach.stage} tempo ${Math.round(coach.speed * 100)}% listo=${coach.ready}: $coachMsg")
-                guidePrefs.edit().putString(progKey, coach.save()).apply()
+                saveCoach()
                 coachTick++
                 stageChanged = (coach.stage to coach.phraseIndex) != before
                 if (coach.stage == com.pianopro.core.practice.GuidedStage.DONE) { guideOn = false; return@LaunchedEffect }
@@ -733,7 +738,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     if (pr.running) pr.stop()
                     coachMsg = coach.advanceNow()
                     com.pianopro.app.debug.DebugLog.log("guiado", "Progresar pulsado -> frase ${coach.phraseIndex + 1} paso ${coach.stage}")
-                    guidePrefs.edit().putString(progKey, coach.save()).apply()
+                    saveCoach()
                     coachTick++
                     if (wasOn) startGuidedRound()
                 }) else null
@@ -779,7 +784,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             if (!session && guided) {
                 SectionCard {
                     Label("Ensayo guiado")
-                    Text("Frase a frase: mano derecha, mano izquierda, manos juntas sin prisa, manos juntas al ritmo y encadenar con la anterior. " +
+                    Text("Primero una pasada para conocer la obra y lo más difícil; después, frase a frase: mano derecha, mano izquierda, manos juntas sin prisa, manos juntas al ritmo y encadenar con la anterior. " +
                         "Cuando lo tocas bien varias veces seguidas aparece abajo el botón «Progresar»; si no lo pulsas, seguimos con lo mismo. Si te atascas en un compás, lo ensayamos aparte; y si tropiezas al pasar de una frase a otra, ensayamos esa unión.",
                         style = MaterialTheme.typography.bodySmall)
                     if (twoHands) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -823,7 +828,8 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     androidx.compose.material3.LinearProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxWidth())
                     val t = task
                     Text(if (t.stage == com.pianopro.core.practice.GuidedStage.DONE) "Obra completada"
-                        else if (t.stage == com.pianopro.core.practice.GuidedStage.JOIN) "Unión · compases ${t.fromBar}–${t.toBar} · ${(t.speed * 100).roundToInt()} % del tempo"
+                        else if (t.stage in listOf(com.pianopro.core.practice.GuidedStage.JOIN, com.pianopro.core.practice.GuidedStage.REVIEW, com.pianopro.core.practice.GuidedStage.READ, com.pianopro.core.practice.GuidedStage.HARD))
+                            "${t.stage.etiqueta} · compases ${t.fromBar}–${t.toBar}" + (if (t.atTempo) " · ${(t.speed * 100).roundToInt()} % del tempo" else "")
                         else "Frase ${t.phraseIndex + 1} de ${allPhrases.size} · ${t.stage.etiqueta} · compases ${t.fromBar}–${t.toBar}" +
                             (if (t.atTempo) " · ${(t.speed * 100).roundToInt()} % del tempo" else ""),
                         fontWeight = FontWeight.Medium)
@@ -837,8 +843,8 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                             Text(if (prog > 0f || coach.rounds > 0) "▶ Continuar el ensayo guiado" else "▶ Empezar el ensayo guiado", fontSize = 17.sp)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { coachMsg = coach.skip(); guidePrefs.edit().putString(progKey, coach.save()).apply(); coachTick++; guideOn = false }) { Text("Ya me lo sé: saltar paso") }
-                            TextButton(onClick = { coachMsg = coach.restartPhrase(); guidePrefs.edit().putString(progKey, coach.save()).apply(); coachTick++; guideOn = false }) { Text("Repetir la frase desde el principio") }
+                            TextButton(onClick = { coachMsg = coach.skip(); saveCoach(); coachTick++; guideOn = false }) { Text("Ya me lo sé: saltar paso") }
+                            TextButton(onClick = { coachMsg = coach.restartPhrase(); saveCoach(); coachTick++; guideOn = false }) { Text("Repetir la frase desde el principio") }
                         }
                     }
                     Text("Aprendizaje de ${com.pianopro.app.ui.Arrangements.versionName(piece)} (cada arreglo lleva el suyo)",
@@ -850,8 +856,8 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                         text = { Text("Se borra lo que llevas aprendido de ${com.pianopro.app.ui.Arrangements.versionName(piece)} en el ensayo guiado y vuelves a empezar por la primera frase. Las notas de tus evaluaciones no se borran.") },
                         confirmButton = { TextButton(onClick = {
                             confirmForget = false
-                            guidePrefs.edit().remove(progKey).apply()
-                            coach.restore("0;${if (twoHands) "RIGHT" else "BOTH_WAIT"};${coach.startSpeed}")
+                            GuidedStore.forget(guidePrefs, progKey)
+                            coach.reset()
                             coachMsg = coach.instruction(); coachTick++; guideOn = false
                         }) { Text("Olvidar") } },
                         dismissButton = { TextButton(onClick = { confirmForget = false }) { Text("Cancelar") } })

@@ -74,9 +74,11 @@ object Arrangements {
      * de siempre (el id de la pieza), así no se pierde lo aprendido antes de esta versión.
      */
     fun progressKey(p: Piece): String {
-        if (!isArranged(p)) return p.id
+        // Los escalones del 60 y el 80 % son la misma obra: comparten el ensayo
+        val id = com.pianopro.core.curriculum.stageBase(p.id)
+        if (!isArranged(p)) return id
         val a = get(p.id)
-        return "${p.id}#arreglo:${a.right.name},${a.left.name},${if (a.easyKey) 1 else 0}"
+        return "$id#arreglo:${a.right.name},${a.left.name},${if (a.easyKey) 1 else 0}"
     }
 
     /** «la obra original» o «el arreglo medio», para los textos del modo ensayo. */

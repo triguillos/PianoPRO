@@ -627,11 +627,11 @@ class GuidedTest {
         c.skip(); c.skip()
         kotlin.test.assertEquals(com.pianopro.core.practice.GuidedStage.WHOLE, c.stage)
         kotlin.test.assertEquals(0.4, c.speed, 1e-9)
-        repeat(5) { c.onRound(100, emptyMap()) }          // 0.4 → 0.6 y superada
+        repeat(3) { c.onRound(100, emptyMap()) }          // 0.4 → 0.55 → 0.6 y superada
         c.advanceNow()
         kotlin.test.assertEquals(com.pianopro.core.practice.GuidedStage.POLISH, c.stage)
         kotlin.test.assertEquals(0.65, c.speed, 1e-9)
-        repeat(7) { c.onRound(100, emptyMap()) }          // sube hasta el 100 %
+        repeat(3) { c.onRound(100, emptyMap()) }          // sube hasta el 100 %
         kotlin.test.assertEquals(1.0, c.speed, 1e-9)
         c.onRound(100, emptyMap()); c.advanceNow()
         kotlin.test.assertEquals(com.pianopro.core.practice.GuidedStage.DONE, c.stage)

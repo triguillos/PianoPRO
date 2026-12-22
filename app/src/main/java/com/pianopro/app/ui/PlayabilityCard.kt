@@ -43,7 +43,8 @@ private fun keyName(p: Int): String {
 fun PlayabilityCard(vm: MainViewModel, piece: Piece) {
     if (piece.source !is PieceSource.Importada) return
     val arr = Arrangements.get(piece.id)
-    val key = "${piece.id}|${arr.right}|${arr.left}|${arr.easyKey}"
+    val hands = vm.store.currentUser?.hands
+    val key = "${piece.id}|${arr.right}|${arr.left}|${arr.easyKey}|${hands?.left}|${hands?.right}"
     var check by remember(key) { mutableStateOf(cache[key]) }
     var open by rememberSaveable(piece.id) { mutableStateOf(false) }
     LaunchedEffect(key) {
@@ -51,9 +52,9 @@ fun PlayabilityCard(vm: MainViewModel, piece: Piece) {
         check = runCatching {
             withContext(Dispatchers.Default) {
                 val original = vm.scores.load(piece)
-                val r0 = Playability.analyze(original)
-                val sug = Playability.suggest(original, r0)
-                val cur = if (arr.isOriginal) null else Playability.analyze(Arrangements.apply(piece, original))
+                val r0 = Playability.analyze(original, hands)
+                val sug = Playability.suggest(original, r0, hands)
+                val cur = if (arr.isOriginal) null else Playability.analyze(Arrangements.apply(piece, original), hands)
                 PlayCheck(r0, sug, cur)
             }
         }.getOrNull()?.also { cache[key] = it }

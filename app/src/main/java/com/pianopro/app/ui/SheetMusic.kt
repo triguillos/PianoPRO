@@ -577,6 +577,10 @@ object FingeringCache {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Score, Map<ScoreNote, Int>>?) = size > 6
     }
 
+    /** Manos del alumno actual: al cambiar, los dedos ya calculados dejan de valer. */
+    var hands: com.pianopro.core.fingering.HandProfile? = null
+        @Synchronized set(v) { if (field != v) { field = v; cache.clear() } }
+
     /** Digitación completa de una partitura con tus correcciones ya puestas como dedos escritos. */
     @Synchronized private fun full(applied: Score): Map<ScoreNote, Int> = cache.getOrPut(applied) {
         val auto = AutoFingering.compute(applied)

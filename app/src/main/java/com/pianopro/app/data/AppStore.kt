@@ -55,6 +55,9 @@ class AppStore(private val ctx: Context) {
     }
     fun setManualLevel(level: LevelRef?) = updateCurrent { it.copy(manualLevel = level) }
 
+    /** Lo que abarcan las manos del alumno actual (null = quitar la medida). */
+    fun setHands(hands: com.pianopro.core.fingering.HandProfile?) = updateCurrent { it.copy(hands = hands) }
+
     // ---------------- progreso
     fun addRecord(r: EvalRecord) = updateCurrent { it.copy(history = it.history + r) }
     fun setChoice(itemId: String, pieceIds: List<String>) = updateCurrent { it.copy(choices = it.choices + (itemId to pieceIds)) }

@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +58,8 @@ fun PScaffold(
     actions: @Composable () -> Unit = {},
     scroll: Boolean = true,
     bottomBar: @Composable () -> Unit = {},
+    /** true = la pantalla se encoge con el teclado abierto, para que no tape las casillas. */
+    imeAware: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold(
@@ -92,7 +96,8 @@ fun PScaffold(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad)) {
+        val body = Modifier.fillMaxSize().padding(pad)
+        Column(if (imeAware) body.consumeWindowInsets(pad).imePadding() else body) {
             val m = Modifier.fillMaxWidth().weight(1f)
             // Las pantallas de menús y textos no se estiran más de ~900 dp (en la tablet en horizontal quedan centradas
             // y se leen mejor); las de partitura usan todo el ancho.

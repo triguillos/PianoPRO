@@ -8,6 +8,7 @@ import com.pianopro.core.curriculum.MethodsData
 import com.pianopro.core.curriculum.TeachingMethod
 import com.pianopro.core.curriculum.Piece
 import com.pianopro.core.curriculum.Step
+import com.pianopro.core.fingering.HandProfile
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -62,6 +63,8 @@ data class UserProfile(
     /** Pieza elegida por el alumno en cada hueco (itemId -> pieceIds elegidas). */
     val choices: Map<String, List<String>> = emptyMap(),
     val funPieces: List<FunPiece> = emptyList(),
+    /** Lo que abarcan sus manos (pantalla «Mi mano»); null = sin medir. */
+    val hands: HandProfile? = null,
 )
 
 @Serializable
@@ -90,6 +93,7 @@ object ProgressJson {
         choices = b.choices + a.choices,
         funPieces = (a.funPieces + b.funPieces).distinctBy { it.id },
         manualLevel = a.manualLevel ?: b.manualLevel,
+        hands = listOfNotNull(a.hands, b.hands).maxByOrNull { it.updatedAt },
     )
 }
 

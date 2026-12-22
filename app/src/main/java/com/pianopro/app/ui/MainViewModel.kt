@@ -61,6 +61,8 @@ sealed class Screen {
     object Conservatory : Screen()
     object Help : Screen()
     object Friends : Screen()
+    /** Mi mano: cuánto abarca cada mano. */
+    object MyHands : Screen()
     data class MethodDetail(val methodId: String) : Screen()
     /** Curso por unidades (Piano moderno, Escuela), una unidad y la sesión de hoy. */
     data class UnitCourseS(val courseId: String) : Screen()
@@ -88,6 +90,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val scores = pp.scores
     val orchestra = pp.orchestra
     val accompanist = pp.accompanist
+    init { viewModelScope.launch { store.data.collect { FingeringCache.hands = it.currentUser?.hands } } }
     val composeLab by lazy { ComposeLab(app, pp.player) }
     val clicker = com.pianopro.app.audio.Clicker(pp.synth, pp.midi, pp.player)
     private val metronome = Metronome(clicker)

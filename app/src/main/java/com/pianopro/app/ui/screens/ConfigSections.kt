@@ -62,7 +62,7 @@ fun ConfigSections(vm: MainViewModel) {
         MetroSoundSettings(vm)
     }
     SheetSection()
-    Fold("🎹", "Cómo toca la app", "Pianista virtuoso al escuchar canciones y playlists") { VirtuosoSwitch() }
+    Fold("🎹", "Cómo toca la app", "Pianista virtuoso al escuchar canciones y playlists de Diversión (en los cursos suena siempre exacto)") { VirtuosoSwitch() }
     PracticeSection()
     Fold("🎉", "Diversión y playlists", "Orden de tus canciones, aleatoria y continua") {
         Text("Orden de las canciones")

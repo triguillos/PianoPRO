@@ -164,7 +164,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     }
                     HandChips(vm, score)
                     val vLabel by vm.player.virtuosoLabel.collectAsStateWithLifecycle()
-                    VirtuosoSwitch(playing, vLabel)
+                    if (vm.isFunPiece(piece.id)) VirtuosoSwitch(playing, vLabel)
                     VolumeSlider(vm)
                     Text("Velocidad: ${(vm.speed * 100).roundToInt()} % (${(target * vm.speed).roundToInt()} negras/min)")
                     Slider(value = vm.speed.toFloat(), onValueChange = { vm.speed = (it * 20).roundToInt() / 20.0 }, valueRange = 0.4f..1.2f, steps = 15)
@@ -494,6 +494,8 @@ fun VirtuosoSwitch(playing: Boolean = false, label: String? = null) {
                 else -> "Además entiende la obra: frases, repeticiones y clímax, la armonía (disonancias, cadencias, acordes sorpresa), el estilo, " +
                     "medio pedal, una corda, voces interiores y adornos. En la playlist su ánimo cambia de canción en canción."
             },
+            style = MaterialTheme.typography.bodySmall, color = gray)
+        Text("Solo en Diversión y la playlist. En los cursos y métodos la app toca siempre la partitura exacta, para no confundirte al estudiar.",
             style = MaterialTheme.typography.bodySmall, color = gray)
         if (level == 2) {
             Text("Pianista", style = MaterialTheme.typography.labelMedium)

@@ -202,8 +202,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun play(p: Piece, s: Score) {
         val out = if (output == Output.PIANO && midi.canSend.value) Output.PIANO else Output.ALTAVOZ
-        player.play(viewModelScope, p.id, s, out, speed, hands, virtuoso = com.pianopro.app.ui.UiPrefs.virtuoso)
+        // El Pianista virtuoso solo toca en Diversión: en cursos y métodos el alumno escucha la partitura exacta
+        player.play(viewModelScope, p.id, s, out, speed, hands, virtuoso = com.pianopro.app.ui.UiPrefs.virtuoso && isFunPiece(p.id))
     }
+    /** Pieza del modo Diversión (no de un curso ni de un método). */
+    fun isFunPiece(id: String) = id.startsWith("fun-")
     fun stop() = player.stop()
 
     // ---------------- playlist del modo diversión

@@ -146,7 +146,7 @@ fun OrchestraScreen(vm: MainViewModel) {
             Slider(value = width, onValueChange = { width = it; orch.width = it }, valueRange = 0f..1f)
             Text("Retraso del búfer de audio de la app: unos $latency ms. A eso se suma el de la tablet y el USB.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         }
-        Text("Instrumentos de muestras: GeneralUser GS, de S. Christian Collins (licencia libre). Handpan, tambor de lengüetas, sonidos retro y de sintetizador: hechos por PianoPRO.",
+        Text("Instrumentos de muestras: GeneralUser GS, de S. Christian Collins (licencia libre). Handpan, tambor de lengüetas, sonidos retro y de sintetizador: hechos por PianoPRO. Piano de la app: Salamander Grand Piano, de Alexander Holm (CC BY 3.0).",
             style = MaterialTheme.typography.bodySmall, color = Color.Gray)
     }
 }

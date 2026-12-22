@@ -41,6 +41,7 @@ class PianoProApp : Application() {
             am.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() ?: 48000,
             am.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull() ?: 192,
         )
+        com.pianopro.app.audio.PianoSamples.prepare(this, synth)
         player = Player(synth, midi)
         orchestra = com.pianopro.app.audio.OrchestraMode(this, synth, midi)
         accompanist = com.pianopro.app.audio.AccompanistMode(this, synth, midi, orchestra)

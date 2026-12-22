@@ -15,6 +15,9 @@ body.moving{overflow:hidden} body.moving #score{will-change:transform}
 .fol.halo.bad{opacity:.9 !important;transform:none !important;border-color:rgba(220,45,40,1);background:rgba(229,57,53,.22)}
 .fol.halo.wait{animation:folpulse .8s ease-in-out infinite}
 @keyframes folpulse{0%,100%{transform:scale(1.1);opacity:.75}50%{transform:scale(1.6);opacity:1}}
+/* Dedos cambiados por ti, solo al editar: destello encima del número (solo cambia la opacidad de una capa propia: no repinta la partitura) */
+.mine{position:absolute;pointer-events:none;box-sizing:border-box;border-radius:50%;border:2px solid rgba(255,110,0,1);background:rgba(255,190,0,.5);z-index:4;will-change:opacity;animation:minepulse 1.2s ease-in-out infinite}
+@keyframes minepulse{0%,100%{opacity:1}50%{opacity:.1}}
 .fol.line{left:0;width:4px;margin-left:-2px;border-radius:2px;background:rgba(30,136,229,.45);z-index:5;will-change:transform}
 .fol.line.fixed{position:fixed;top:0;bottom:0}
 </style>
@@ -59,7 +62,7 @@ function render(xml, zoom){
       cursorsOptions: [{type: 0, color: '#1E88E5', alpha: 0.45, follow: false}] });
     else osmd.setOptions({renderSingleHorizontalStaffline: follow === 2});
     stamps = null; curIdx = -1; lastTop = -1; shown = false;
-    osmd.load(xml).then(function(){ osmd.zoom = (zoom || 0.75) * (follow === 2 ? 1.3 : 1); spacing(); osmd.render(); window.__done = true; drawShade(); drawDurations(); buildFollow(); setTimeout(report, 50); })
+    osmd.load(xml).then(function(){ osmd.zoom = (zoom || 0.75) * (follow === 2 ? 1.3 : 1); spacing(); osmd.render(); window.__done = true; drawShade(); drawMine(); drawDurations(); buildFollow(); setTimeout(report, 50); })
       .catch(function(e){ document.getElementById('msg').style.display='block'; document.getElementById('msg').innerText = 'No se pudo dibujar la partitura: ' + e; report(); });
   } catch(e) { document.getElementById('msg').style.display='block'; document.getElementById('msg').innerText = 'Error: ' + e; report(); }
 }
@@ -85,6 +88,29 @@ function drawShade(){
       });
     });
   } catch(e) { console.log('shade: ' + e); if (window.Android && Android.log) Android.log('error del sombreado: ' + e); }
+}
+/** Dedos cambiados a mano que destellan mientras se editan: lista de "pentagrama:altura MIDI:pulso*48" (null = ninguno). */
+var mineSpec = null;
+function setMine(json){ mineSpec = json ? JSON.parse(json) : null; drawMine(); }
+function drawMine(){
+  try {
+    var old = document.querySelectorAll('.mine'); for (var i = 0; i < old.length; i++) old[i].remove();
+    if (!mineSpec || !mineSpec.length || !osmd || !window.__done || !osmd.GraphicSheet) return;
+    var want = {}; mineSpec.forEach(function(k){ want[k] = true; });
+    var root = document.getElementById('score'), u = 10 * osmd.zoom;
+    osmd.GraphicSheet.MeasureList.forEach(function(row){ if (!row) return; row.forEach(function(gm, si){
+      if (!gm || !gm.staffEntries) return;
+      gm.staffEntries.forEach(function(se){ (se.FingeringEntries || []).forEach(function(l){
+        var n = l.sourceNote; if (!n || !n.Pitch) return;
+        if (!want[si + ':' + (n.halfTone + 12) + ':' + Math.round(n.getAbsoluteTimestamp().RealValue * 192)]) return;
+        var b = l.PositionAndShape, a = b.AbsolutePosition, d = 2.4 * u;
+        var cx = (a.x + (b.BorderLeft + b.BorderRight) / 2) * u, cy = (a.y + (b.BorderTop + b.BorderBottom) / 2) * u;
+        var e = document.createElement('div'); e.className = 'mine';
+        e.style.left = (cx - d / 2) + 'px'; e.style.top = (cy - d / 2) + 'px'; e.style.width = e.style.height = d + 'px';
+        root.appendChild(e);
+      }); });
+    }); });
+  } catch(e) { if (window.Android && Android.log) Android.log('error al marcar los dedos cambiados: ' + e); }
 }
 /** Duraciones a la vista: barras proporcionales detrás de cada nota y líneas de subdivisión dentro del compás. */
 var propOn = false;   // barra horizontal tan larga como lo que dura la nota
@@ -688,5 +714,5 @@ document.getElementById('score').addEventListener('click', function(ev){
 /* Solo si cambia el ancho: la WebView recibe «resize» sin cambiar de tamaño cada vez que la app recoloca la página
    (p. ej. al bajar al siguiente sistema), y rehacer todo lo de encima de la partitura obligaba a volver a pintarla entera */
 var lastW = window.innerWidth;
-window.addEventListener('resize', function(){ if (window.innerWidth === lastW) return; lastW = window.innerWidth; setTimeout(function(){ if (shown && osmd) { osmd.cursor.update(); if (follow !== 1) layCursor(osmd.cursor.cursorElement); lastTop = -1; } drawShade(); drawDurations(); buildFollow(); report(); }, 200); });
+window.addEventListener('resize', function(){ if (window.innerWidth === lastW) return; lastW = window.innerWidth; setTimeout(function(){ if (shown && osmd) { osmd.cursor.update(); if (follow !== 1) layCursor(osmd.cursor.cursorElement); lastTop = -1; } drawShade(); drawMine(); drawDurations(); buildFollow(); report(); }, 200); });
 </script></body></html>

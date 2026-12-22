@@ -58,6 +58,7 @@ object AutoFingering {
     private val SAME = prm("SAME", 1.0)
     private val SHIFT = prm("SHIFT", 8.0)
     private val SAMEREL = prm("SAMEREL", 0.5)
+    private val KEEP = prm("KEEP", 4.0)
     private val RELIOI = prm("RELIOI", 1.45)
     private val W4 = prm("W4", 1.0)
     private val W5 = prm("W5", 0.25)
@@ -465,6 +466,30 @@ object AutoFingering {
             }
             for (idx in bars) idx.forEachIndexed { k, i -> events[i].forced = bestVariant!![k] }
             path = best.first
+        }
+        // Un compás igual que el anterior (mismas notas) pero con otro contexto al final (por ejemplo, un acorde en el
+        // compás siguiente) no queda agrupado arriba. Cambiarle los dedos solo por ahorrar un poco en el enlace confunde:
+        // se mantienen los del compás anterior salvo que cambiarlos ahorre de verdad
+        fun content(idx: List<Int>, bar: Int): String {
+            val t0 = meter.start(bar)
+            return idx.joinToString(";") { i ->
+                val e = events[i]
+                "${Math.round((e.onset - t0) * 48)}:" + e.notes.joinToString(",") { "${it.y}/${Math.round(it.note.durationBeats * 12)}" }
+            }
+        }
+        val bars = byBar.keys.sorted()
+        var cost = Double.NaN
+        for (k in 1 until bars.size) {
+            val a = byBar.getValue(bars[k - 1]); val b = byBar.getValue(bars[k])
+            if (bars[k] != bars[k - 1] + 1 || a.size != b.size || content(a, bars[k - 1]) != content(b, bars[k])) continue
+            val va = a.map { path[it] }
+            if (b.indices.all { path[b[it]] == va[it] }) continue
+            if (b.any { events[it].forced != -1 }) continue
+            if (cost.isNaN()) cost = solve(events).second
+            b.forEachIndexed { j, i -> events[i].forced = va[j] }
+            val r = solve(events)
+            if (r.second <= cost + KEEP) { path = r.first; cost = r.second }
+            else b.forEach { events[it].forced = -1 }
         }
         return path
     }

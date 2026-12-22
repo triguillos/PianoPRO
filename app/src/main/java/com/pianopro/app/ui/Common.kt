@@ -60,6 +60,12 @@ fun PScaffold(
 ) {
     Scaffold(
         bottomBar = bottomBar,
+        // Al corregir dedos: salir de la edición sin tener que volver arriba
+        floatingActionButton = {
+            if (UiPrefs.editingSheets > 0) androidx.compose.material3.ExtendedFloatingActionButton(
+                onClick = { UiPrefs.editFingers = false }, containerColor = Navy, contentColor = Color.White,
+            ) { Text("Terminar edición", fontWeight = FontWeight.Bold) }
+        },
         topBar = {
             TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },

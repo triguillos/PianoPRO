@@ -173,7 +173,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 com.pianopro.app.ui.NextStepButton(vm, piece.id, itemId, primary = false)
             }
             SectionCard { MetronomeBar(vm, piece.id, target, score.beatsPerMeasureNum) }
-            AppScore {
+            AppScore(score) {
                 SheetMusic(score, cursorBeat = if (playing) playState.beat else null)
             }
             Text("Compás ${score.beatsPerMeasureNum}/${score.beatUnit} · ${score.totalMeasures()} compases · tempo objetivo ${target.roundToInt()} negras/min",
@@ -353,7 +353,7 @@ private fun EvalSheet(vm: MainViewModel, score: Score) {
         Text("Partitura oculta: has indicado que la tocas de memoria.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         return
     }
-    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Label("Partitura"); com.pianopro.app.ui.CursorToggle(); com.pianopro.app.ui.FingeringToggle() }
+    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Label("Partitura"); com.pianopro.app.ui.CursorToggle(); com.pianopro.app.ui.FingeringToggle(score) }
     com.pianopro.app.ui.BarsPerLineControl(Modifier.fillMaxWidth())
     val shown = remember(score, vm.hands) { score.filterHands(vm.hands) }
     // Esperando tu primera nota el cursor ya está en el principio: así la partitura se coloca al pulsar «Estoy listo»
@@ -996,7 +996,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     "con «Esperar mis notas» la partitura se para en cada nota hasta que la tocas.",
                 style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             val shownFrom = if (guided) task.fromBar else fromBar
-            AppScore {
+            AppScore(score) {
                 // Siempre las dos manos; los compases que tocas, sombreados solo en la mano que ensayas
                 SheetMusic(score, cursorBeat = pr.cursorBeat, cursorWrong = pr.cursorWrong, cursorHint = pr.cursorHint,
                     shadeBars = if (guided) task.fromBar..task.toBar else fromBar..toBar,
@@ -1020,11 +1020,11 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
 
 /** Partitura dibujada por la app. */
 @Composable
-private fun AppScore(appScore: @Composable () -> Unit) {
+private fun AppScore(score: Score, appScore: @Composable () -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Label("Partitura")
         com.pianopro.app.ui.CursorToggle()
-        com.pianopro.app.ui.FingeringToggle()
+        com.pianopro.app.ui.FingeringToggle(score)
     }
     com.pianopro.app.ui.BarsPerLineControl(Modifier.fillMaxWidth())
     appScore()

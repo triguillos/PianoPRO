@@ -40,6 +40,16 @@ class FingeringTest {
         assertEquals(listOf(3, 3, 4, 5, 5, 4, 3, 2, 1, 1, 2, 3, 3, 2, 2), fingers(line(m)))
     }
 
+    @Test fun compasRepetidoMantieneDedosAunqueCambieLoQueSigue() {
+        // Game of Thrones c.5-9: Sol Do Mi Fa repetido y, al final, la octava Sol3+Sol4
+        val notes = (0 until 4).flatMap { b ->
+            val t = b * 3.0
+            listOf(ScoreNote(67, t, 0.95), ScoreNote(60, t + 1, 0.95), ScoreNote(64, t + 2, 0.47), ScoreNote(65, t + 2.5, 0.47))
+        } + listOf(ScoreNote(55, 12.0, 2.85), ScoreNote(67, 12.0, 2.85))
+        val f = fingers(Score("got", notes, beatsPerMeasureNum = 3, beatUnit = 4))
+        for (b in 0 until 4) assertEquals(listOf(5, 1, 3, 4), f.subList(b * 4, b * 4 + 4), "compás ${b + 1}")
+    }
+
     @Test fun acordesYRespetarDigitacionEscrita() {
         val chord = Score("c", listOf(60, 64, 67).map { ScoreNote(it, 0.0, 1.0) } + listOf(48, 52, 55).map { ScoreNote(it, 0.0, 1.0, hand = Hand.LEFT) })
         val f = AutoFingering.compute(chord)
@@ -81,15 +91,21 @@ class FingeringTest {
     @Test fun repertorio() {
         val dir = File("../app/src/main/assets/repertorio").takeIf { it.isDirectory } ?: return
         val t0 = System.currentTimeMillis()
-        for (f in dir.listFiles()!!.filter { it.name.endsWith(".mid") }.sortedBy { it.name }) {
-            val s = runCatching { MidiFileReader.read(f.readBytes(), f.name) }.getOrNull() ?: continue
+        // En varios hilos (una obra por hilo): en serie tardaba casi 5 minutos
+        val pool = java.util.concurrent.Executors.newFixedThreadPool((Runtime.getRuntime().availableProcessors() / 3).coerceAtLeast(1))
+        val jobs = dir.listFiles()!!.filter { it.name.endsWith(".mid") }.sortedBy { it.name }.map { f -> pool.submit {
+            val s = runCatching { MidiFileReader.read(f.readBytes(), f.name) }.getOrNull() ?: return@submit
+            val t1 = System.currentTimeMillis()
             val fm = AutoFingering.compute(s)
+            val ms = System.currentTimeMillis() - t1
+            if (ms > 3000) println("LENTA ${f.name}: $ms ms")
             assertTrue(s.notes.all { it in fm }, f.name)
             if (System.getenv("PRINT_FINGERING") != null) for (h in Hand.entries) {
                 val ns = s.notes.filter { it.hand == h }.sortedWith(compareBy({ it.startBeat }, { it.pitch })).take(40)
                 println("${f.name} $h: " + ns.joinToString(" ") { pitchName(it.pitch) + "·" + fm[it] })
             }
-        }
+        } }
+        try { jobs.forEach { it.get() } } finally { pool.shutdownNow() }
         println("Repertorio digitado en ${System.currentTimeMillis() - t0} ms")
     }
 }

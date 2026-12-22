@@ -61,6 +61,21 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
     // Dedos corregidos a mano: al cambiar uno se vuelve a calcular y dibujar la digitación
     val overridesVersion = FingerOverrides.version
     val editing = showFingers && UiPrefs.editFingers
+    // Mientras haya una partitura editándose a la vista, la pantalla muestra el botón flotante «Terminar edición»
+    androidx.compose.runtime.DisposableEffect(editing) {
+        if (editing) UiPrefs.editingSheets++
+        onDispose { if (editing) UiPrefs.editingSheets-- }
+    }
+    // Dedos cambiados por ti: destellan solo mientras se editan
+    val mineJson = remember(score, overridesVersion, editing) {
+        if (!editing) "null" else {
+            val two = score.hasLeftHand && score.hasRightHand
+            JSONObject.quote(FingerOverrides.mine(score).joinToString(",", "[", "]") { n ->
+                "\"${if (two && n.hand == com.pianopro.core.model.Hand.LEFT) 1 else 0}:${n.pitch}:${Math.round(n.startBeat * 48)}\""
+            })
+        }
+    }
+    val sentMine = remember { arrayOf<String?>(null) }
     var tapped by remember { mutableStateOf<ScoreNote?>(null) }
     val scoreNow by androidx.compose.runtime.rememberUpdatedState(score)
     val sentTap = remember { arrayOf<Boolean?>(null) }
@@ -221,6 +236,7 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
                 sentShade[0] = null
             }
             if (ready && sentShade[0] != shadeJson) { sentShade[0] = shadeJson; wv.evaluateJavascript("shade($shadeJson);", null) }
+            if (ready && sentMine[0] != mineJson) { sentMine[0] = mineJson; wv.evaluateJavascript("setMine($mineJson);", null) }
             if (ready && sentWrong[0] != cursorWrong) { sentWrong[0] = cursorWrong; wv.evaluateJavascript("setCursorWrong($cursorWrong);", null) }
             if (ready && sentHint[0] != cursorHint) { sentHint[0] = cursorHint; wv.evaluateJavascript("setCursorHint($cursorHint);", null) }
             if (ready && sentDur[0] != durSpec) { sentDur[0] = durSpec; wv.evaluateJavascript("setDurations($durSpec);", null) }
@@ -319,6 +335,20 @@ object FingerOverrides {
         if (finger == null) m.remove(noteKey(note)) else m[noteKey(note)] = finger
         prefs?.edit()?.apply { if (m.isEmpty()) remove(key) else putString(key, m.entries.joinToString(";") { "${it.key}=${it.value}" }) }?.apply()
         com.pianopro.app.debug.DebugLog.log("digitación", "dedo corregido: ${noteKey(note)} ${note.hand} -> ${finger ?: "automático"}")
+        version++
+    }
+
+    /** Notas de la partitura cuyo dedo has cambiado tú. */
+    fun mine(score: Score): List<ScoreNote> {
+        val byHand = com.pianopro.core.model.Hand.entries.associateWith { read(handKey(score, it)) }
+        return score.notes.filter { byHand[it.hand]?.containsKey(noteKey(it)) == true }
+    }
+
+    /** Borra tus dedos de esta obra (las dos manos de esta partitura); las demás obras y arreglos no se tocan. */
+    fun clear(score: Score) {
+        val keys = com.pianopro.core.model.Hand.entries.map { handKey(score, it) }
+        prefs?.edit()?.apply { keys.forEach { remove(it) } }?.apply()
+        com.pianopro.app.debug.DebugLog.log("digitación", "redigitar: borradas las correcciones de esta obra")
         version++
     }
 
@@ -469,6 +499,8 @@ object UiPrefs {
 
     /** Modo «Corregir dedos»: tocar una nota de la partitura para elegir su dedo (no se guarda al salir). */
     var editFingers by mutableStateOf(false)
+    /** Partituras a la vista que se están editando (si hay alguna, sale el botón flotante «Terminar edición»). */
+    var editingSheets by mutableIntStateOf(0)
 
     fun nextFingeringLevel() = changeFingeringLevel(fingeringLevel.next())
     fun changeFingeringLevel(l: com.pianopro.core.fingering.FingeringLevel) {
@@ -487,9 +519,27 @@ fun CursorToggle() {
         label = { androidx.compose.material3.Text(if (UiPrefs.measureNumbers) "Nº de compás: sí" else "Nº de compás: no") })
 }
 
+/** «Redigitar»: borra (con confirmación) los dedos que has cambiado en esta obra y vuelve a los automáticos. */
+@Composable
+private fun RedigitarButton(score: Score) {
+    val version = FingerOverrides.version
+    val count = remember(score, version) { FingerOverrides.mine(score).size }
+    var ask by remember { mutableStateOf(false) }
+    androidx.compose.material3.AssistChip(onClick = { ask = true }, enabled = count > 0,
+        label = { androidx.compose.material3.Text("Redigitar") })
+    if (ask) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { ask = false },
+        title = { androidx.compose.material3.Text("Redigitar") },
+        text = { androidx.compose.material3.Text("¿Borrar tus cambios de dedos en esta obra y volver a digitarla? " +
+            if (count == 1) "Has cambiado 1 dedo." else "Has cambiado $count dedos.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { ask = false; FingerOverrides.clear(score) }) { androidx.compose.material3.Text("Redigitar") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { ask = false }) { androidx.compose.material3.Text("Cancelar") } },
+    )
+}
+
 /** Botón que cambia el modo de digitación de la partitura (vale para toda la app). */
 @Composable
-fun FingeringToggle() {
+fun FingeringToggle(score: Score? = null) {
     // Cada toque pasa al modo siguiente: no → básica → media → completa → no
     val lv = UiPrefs.fingeringLevel
     androidx.compose.material3.FilterChip(selected = lv != com.pianopro.core.fingering.FingeringLevel.NONE, onClick = { UiPrefs.nextFingeringLevel() },
@@ -497,6 +547,7 @@ fun FingeringToggle() {
     if (lv != com.pianopro.core.fingering.FingeringLevel.NONE)
         androidx.compose.material3.FilterChip(selected = UiPrefs.editFingers, onClick = { UiPrefs.editFingers = !UiPrefs.editFingers },
             label = { androidx.compose.material3.Text(if (UiPrefs.editFingers) "Toca una nota para cambiar su dedo" else "Corregir dedos") })
+    if (score != null && lv != com.pianopro.core.fingering.FingeringLevel.NONE && UiPrefs.editFingers) RedigitarButton(score)
 }
 
 /**

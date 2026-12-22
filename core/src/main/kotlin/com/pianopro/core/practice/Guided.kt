@@ -10,6 +10,7 @@ enum class GuidedStage(val etiqueta: String) {
     BOTH_TEMPO("Manos juntas, al ritmo"),
     CHAIN("Encadenar con la frase anterior"),
     FIX_BAR("Compás difícil, despacio"),
+    JOIN("Unión"),
     WHOLE("Obra completa, al ritmo"),
     POLISH("Obra completa, subiendo al tempo real"),
     DONE("Obra aprendida");
@@ -40,6 +41,9 @@ data class GuidedTask(
  *  - Con la obra completa al [phraseSpeed], se sigue subiendo poco a poco hasta el tempo real.
  *  - Si te atascas (dos vueltas flojas seguidas con fallos en el mismo compás), te manda ese compás solo,
  *    sin prisa, y luego vuelve a donde estabas.
+ *  - Si al tocar frases seguidas el tropiezo está en el paso de una a otra ([JOIN_ROUNDS] vueltas seguidas con la mayoría
+ *    de los fallos en el último compás de una o el primero de la siguiente), ensaya solo esos dos compases, al mismo
+ *    tempo, hasta que salgan bien [GOOD_STREAK] veces seguidas, y vuelve solo a donde estabas.
  */
 class GuidedCoach(
     val phrases: List<Phrase>,
@@ -57,6 +61,11 @@ class GuidedCoach(
         const val GOOD = 90
         const val GOOD_STREAK = 3
         const val MIN_SPEED = 0.25
+        /** Vueltas seguidas tropezando en la misma unión para ensayarla aparte. */
+        const val JOIN_ROUNDS = 2
+        /** Fallos mínimos en la unión para que la vuelta cuente como tropiezo (uno suelto no cuenta). */
+        const val JOIN_ERRORS = 2
+        private const val JOIN_MARK = "UNION"
     }
 
     var phraseIndex = 0; private set
@@ -69,6 +78,12 @@ class GuidedCoach(
     private var fixBar: Int? = null
     private var fixReturn: GuidedStage? = null
     private var lastWeakBar: Int? = null
+    /** Unión que se está ensayando: índice de la frase que acaba en ella (la siguiente empieza en el otro compás). */
+    private var join: Int? = null
+    private var joinReturn: GuidedStage? = null
+    /** Unión en la que se tropezó en la última vuelta, y cuántas vueltas seguidas van. */
+    private var lastJoin: Int? = null
+    private var joinMisses = 0
     /** Porcentaje de la primera vuelta de cada mano en la frase actual (para dar más trabajo a la más débil). */
     private var rightFirst: Int? = null
     private var leftFirst: Int? = null
@@ -81,6 +96,31 @@ class GuidedCoach(
     private val goal: Double get() = if (stage == GuidedStage.POLISH) 1.0 else maxOf(phraseSpeed, startSpeed)
 
     private fun firstStage() = if (twoHands) GuidedStage.RIGHT else GuidedStage.BOTH_WAIT
+
+    /** El paso en el que se está, sin contar los desvíos (compás difícil, unión). */
+    private val baseStage: GuidedStage get() = when (stage) {
+        GuidedStage.FIX_BAR -> fixReturn ?: GuidedStage.BOTH_WAIT
+        GuidedStage.JOIN -> joinReturn ?: GuidedStage.CHAIN
+        else -> stage
+    }
+
+    /** Uniones entre frases que caen dentro de un paso (índice de la frase que acaba en cada una). */
+    private fun joinsIn(st: GuidedStage): IntRange = when (st) {
+        GuidedStage.CHAIN -> (phraseIndex - 1)..(phraseIndex - 1)
+        GuidedStage.WHOLE, GuidedStage.POLISH -> 0..(phrases.size - 2)
+        else -> IntRange.EMPTY
+    }
+
+    /** La unión donde caen la mayoría de los fallos de la vuelta, si la hay. */
+    private fun stumbledJoin(errorsByBar: Map<Int, Int>): Int? {
+        val total = errorsByBar.values.sum()
+        val t = task
+        fun errors(i: Int) = (errorsByBar[phrases[i].toBar] ?: 0) + (errorsByBar[phrases[i + 1].fromBar] ?: 0)
+        return joinsIn(stage)
+            .filter { phrases[it].toBar > t.fromBar || phrases[it + 1].fromBar < t.toBar }   // si el paso ya es solo la unión, no hay nada que separar
+            .filter { errors(it) >= JOIN_ERRORS && errors(it) * 2 > total }
+            .maxByOrNull { errors(it) }
+    }
 
     /** Orden de pasos de una frase. */
     private fun order(): List<GuidedStage> {
@@ -100,6 +140,7 @@ class GuidedCoach(
             GuidedStage.BOTH_TEMPO -> GuidedTask(stage, phraseIndex, ph.fromBar, ph.toBar, HandSelection.BOTH, true, speed)
             GuidedStage.CHAIN -> GuidedTask(stage, phraseIndex, phrases[phraseIndex - 1].fromBar, ph.toBar, HandSelection.BOTH, true, speed)
             GuidedStage.FIX_BAR -> GuidedTask(stage, phraseIndex, fixBar!!, fixBar!!, HandSelection.BOTH, false, speed)
+            GuidedStage.JOIN -> GuidedTask(stage, phraseIndex, phrases[join!!].toBar, phrases[join!! + 1].fromBar, HandSelection.BOTH, true, speed)
             GuidedStage.WHOLE, GuidedStage.POLISH, GuidedStage.DONE -> GuidedTask(stage, phraseIndex, phrases.first().fromBar, totalBars, HandSelection.BOTH, true, speed)
         }
     }
@@ -116,11 +157,14 @@ class GuidedCoach(
             GuidedStage.BOTH_TEMPO -> "Ahora al ritmo, con cuenta de entrada, al ${pct(speed)} % del tempo ($c). Subo el tempo cada vez que la toques bien; la doy por buena al ${pct(goal)} %."
             GuidedStage.CHAIN -> "Encadena la frase anterior con esta ($c), al ritmo, al ${pct(speed)} % del tempo, sin pararte entre las dos."
             GuidedStage.FIX_BAR -> "Te atascas en el compás ${fixBar}. Tócalo solo, muy despacio, hasta que salga limpio $GOOD_STREAK veces; luego volvemos a lo de antes."
+            GuidedStage.JOIN -> "El tropiezo está en la unión: $c. Ensayamos solo esos dos hasta que salgan bien $GOOD_STREAK veces seguidas y volvemos a ${joinBack()}."
             GuidedStage.WHOLE -> "¡Ya tienes todas las frases! Ahora la obra completa al ritmo, al ${pct(speed)} % del tempo, hasta llegar al ${pct(goal)} %."
             GuidedStage.POLISH -> "¡La obra completa ya sale al ${pct(phraseSpeed)} %! Ahora la subimos poco a poco hasta el tempo real (100 %). Vamos al ${pct(speed)} %."
             GuidedStage.DONE -> "¡Obra aprendida al tempo real! Enhorabuena."
         }
     }
+
+    private fun joinBack() = if (baseStage == GuidedStage.CHAIN) "las frases juntas" else "la obra completa"
 
     private fun pct(x: Double) = Math.round(x * 100).toInt()
 
@@ -134,6 +178,18 @@ class GuidedCoach(
         val good = percent >= GOOD
         val atTempo = task.atTempo
         var msg = "Vuelta $rounds: $percent %."
+
+        if (stage == GuidedStage.JOIN) return "$msg " + onJoinRound(percent, good)
+
+        // ¿Tropiezo en el paso de una frase a otra? (va antes que el compás difícil: aquí se ensayan los dos compases)
+        val stumbled = stumbledJoin(errorsByBar)
+        joinMisses = if (stumbled == null) 0 else if (stumbled == lastJoin) joinMisses + 1 else 1
+        lastJoin = stumbled
+        if (stumbled != null && joinMisses >= JOIN_ROUNDS) {
+            joinReturn = stage; join = stumbled; stage = GuidedStage.JOIN
+            streak = 0; rounds = 0; lastWeakBar = null; lastJoin = null; joinMisses = 0
+            return "$msg " + instruction()
+        }
 
         // ¿Atasco en un compás? (pasos con las dos manos, dos vueltas flojas seguidas en el mismo compás)
         val weak = errorsByBar.entries.filter { it.value >= 2 }.maxByOrNull { it.value }?.key
@@ -168,6 +224,32 @@ class GuidedCoach(
         return msg
     }
 
+    /** Una vuelta de la unión: mismo tempo hasta que sale bien varias veces seguidas; si sale muy mal, baja como en los demás pasos. */
+    private fun onJoinRound(percent: Int, good: Boolean): String {
+        if (good) {
+            streak++
+            return if (streak >= GOOD_STREAK) leaveJoin("¡Unión resuelta!") else "Bien: llevas $streak de $GOOD_STREAK seguidas."
+        }
+        streak = 0
+        if (percent < 70 && speed > MIN_SPEED + 1e-6 && slowDownOnMistakes) {
+            speed = maxOf(MIN_SPEED, speed - 0.05)
+            return "Bajo el tempo al ${pct(speed)} % para que la unión salga limpia."
+        }
+        return "Otra vez la unión, al mismo tempo."
+    }
+
+    /** Vuelve al paso en el que se estaba antes de la unión (si ya estaba superado, sigue superado). */
+    private fun leaveJoin(intro: String): String {
+        val back = joinBack()
+        stage = baseStage; clearDetours(); streak = 0; rounds = 0
+        return "$intro Volvemos a $back."
+    }
+
+    private fun clearDetours() {
+        fixBar = null; fixReturn = null; lastWeakBar = null
+        join = null; joinReturn = null; lastJoin = null; joinMisses = 0
+    }
+
     /** Paso superado: el compás difícil vuelve solo a lo de antes; lo demás espera a que pulses «Progresar». */
     private fun passedMsg(): String {
         if (stage == GuidedStage.FIX_BAR) return "¡Superado! " + advance()
@@ -179,20 +261,23 @@ class GuidedCoach(
 
     /** Qué viene después del paso actual (para el botón «Progresar»). */
     fun nextLabel(): String {
-        if (stage == GuidedStage.WHOLE) return GuidedStage.POLISH.etiqueta.lowercase()
-        if (stage == GuidedStage.POLISH) return "terminar"
+        if (baseStage == GuidedStage.WHOLE) return GuidedStage.POLISH.etiqueta.lowercase()
+        if (baseStage == GuidedStage.POLISH) return "terminar"
         val o = order()
-        val i = o.indexOf(if (stage == GuidedStage.FIX_BAR) (fixReturn ?: GuidedStage.BOTH_WAIT) else stage)
+        val i = o.indexOf(baseStage)
         if (i >= 0 && i + 1 < o.size) return o[i + 1].etiqueta.lowercase()
         return if (phraseIndex + 1 < phrases.size) "frase ${phraseIndex + 2}" else "obra completa"
     }
 
-    /** El alumno pulsa «Progresar»: pasa al siguiente paso. */
-    fun advanceNow(): String = advance()
+    /** El alumno pulsa «Progresar»: pasa al siguiente paso (también desde la unión: el paso ya estaba superado). */
+    fun advanceNow(): String {
+        if (stage == GuidedStage.JOIN) { stage = baseStage; clearDetours() }
+        return advance()
+    }
 
     /** Pasa al siguiente paso y devuelve su instrucción. */
     private fun advance(): String {
-        streak = 0; rounds = 0; lastWeakBar = null; ready = false
+        streak = 0; rounds = 0; lastWeakBar = null; lastJoin = null; joinMisses = 0; ready = false
         if (stage == GuidedStage.FIX_BAR) {
             stage = fixReturn ?: GuidedStage.BOTH_WAIT; fixBar = null; fixReturn = null
             return instruction()
@@ -218,17 +303,21 @@ class GuidedCoach(
         return instruction()
     }
 
-    /** Salta el paso actual (si el alumno ya lo domina). */
-    fun skip(): String = advance()
+    /** Salta el paso actual (si el alumno ya lo domina). En la unión, salta solo la unión y vuelve a donde estaba. */
+    fun skip(): String = if (stage == GuidedStage.JOIN) leaveJoin("Dejamos la unión.") else advance()
 
     /** Vuelve a empezar la frase actual desde el primer paso. */
     fun restartPhrase(): String {
-        ready = false; stage = firstStage(); streak = 0; rounds = 0; speed = startSpeed; fixBar = null; fixReturn = null; lastWeakBar = null; rightFirst = null; leftFirst = null
+        ready = false; stage = firstStage(); streak = 0; rounds = 0; speed = startSpeed; clearDetours(); rightFirst = null; leftFirst = null
         return instruction()
     }
 
-    /** Estado para guardar el progreso: "frase;paso;velocidad". */
-    fun save(): String = "$phraseIndex;${if (stage == GuidedStage.FIX_BAR) (fixReturn ?: GuidedStage.BOTH_WAIT).name else stage.name};$speed"
+    /**
+     * Estado para guardar el progreso: "frase;paso;velocidad" y, si se está ensayando una unión, ";UNION;compás" detrás
+     * (el paso guardado es aquel al que se vuelve, así que las versiones anteriores también lo entienden).
+     */
+    fun save(): String = "$phraseIndex;${baseStage.name};$speed" +
+        (if (stage == GuidedStage.JOIN) ";$JOIN_MARK;${phrases[join!!].toBar}" else "")
 
     fun restore(s: String?) {
         val p = s?.split(";") ?: return
@@ -237,13 +326,19 @@ class GuidedCoach(
         val st = runCatching { GuidedStage.valueOf(p[1]) }.getOrNull() ?: return
         if (pi !in phrases.indices) return
         phraseIndex = pi
+        clearDetours()
         stage = when {
+            st == GuidedStage.JOIN || st == GuidedStage.FIX_BAR -> GuidedStage.BOTH_WAIT   // no se guardan así
             (st == GuidedStage.RIGHT || st == GuidedStage.LEFT) && !twoHands -> GuidedStage.BOTH_WAIT
             st == GuidedStage.CHAIN && pi == 0 -> GuidedStage.BOTH_TEMPO
             else -> st
         }
         speed = p[2].toDoubleOrNull()?.coerceIn(MIN_SPEED, 1.0) ?: startSpeed
         streak = 0; rounds = 0; ready = false
+        if (p.size >= 5 && p[3] == JOIN_MARK) {
+            val bar = p[4].toIntOrNull()
+            joinsIn(stage).firstOrNull { phrases[it].toBar == bar }?.let { joinReturn = stage; join = it; stage = GuidedStage.JOIN }
+        }
     }
 
     /** Pasos completados sobre el total (para la barra de progreso). */
@@ -251,13 +346,12 @@ class GuidedCoach(
         val perPhrase = (if (twoHands) 2 else 0) + 2
         val total = phrases.size * perPhrase + (phrases.size - 1) + 1
         if (stage == GuidedStage.DONE) return 1f
-        if (stage == GuidedStage.WHOLE) return (total - 1).toFloat() / total
-        if (stage == GuidedStage.POLISH) return (total - 0.5f) / total
+        if (baseStage == GuidedStage.WHOLE) return (total - 1).toFloat() / total
+        if (baseStage == GuidedStage.POLISH) return (total - 0.5f) / total
         var done = 0
         for (k in 0 until phraseIndex) done += perPhrase + (if (k > 0) 1 else 0)
         val o = order()
-        val cur = if (stage == GuidedStage.FIX_BAR) (fixReturn ?: GuidedStage.BOTH_WAIT) else stage
-        done += o.indexOf(cur).coerceAtLeast(0)
+        done += o.indexOf(baseStage).coerceAtLeast(0)
         return done.toFloat() / total
     }
 }

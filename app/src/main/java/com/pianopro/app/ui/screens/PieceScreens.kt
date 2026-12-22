@@ -771,7 +771,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 SectionCard {
                     Label("Ensayo guiado")
                     Text("Frase a frase: mano derecha, mano izquierda, manos juntas sin prisa, manos juntas al ritmo y encadenar con la anterior. " +
-                        "Cuando lo tocas bien varias veces seguidas aparece abajo el botón «Progresar»; si no lo pulsas, seguimos con lo mismo. Si te atascas en un compás, lo ensayamos aparte.",
+                        "Cuando lo tocas bien varias veces seguidas aparece abajo el botón «Progresar»; si no lo pulsas, seguimos con lo mismo. Si te atascas en un compás, lo ensayamos aparte; y si tropiezas al pasar de una frase a otra, ensayamos esa unión.",
                         style = MaterialTheme.typography.bodySmall)
                     if (twoHands) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = !guideWithAccomp, onClick = { guideWithAccomp = false; guidePrefs.edit().putBoolean("acompañar", false).apply() },
@@ -814,6 +814,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     androidx.compose.material3.LinearProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxWidth())
                     val t = task
                     Text(if (t.stage == com.pianopro.core.practice.GuidedStage.DONE) "Obra completada"
+                        else if (t.stage == com.pianopro.core.practice.GuidedStage.JOIN) "Unión · compases ${t.fromBar}–${t.toBar} · ${(t.speed * 100).roundToInt()} % del tempo"
                         else "Frase ${t.phraseIndex + 1} de ${allPhrases.size} · ${t.stage.etiqueta} · compases ${t.fromBar}–${t.toBar}" +
                             (if (t.atTempo) " · ${(t.speed * 100).roundToInt()} % del tempo" else ""),
                         fontWeight = FontWeight.Medium)
@@ -956,7 +957,8 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     Text("Aciertos ${pr.correct} · Fallos ${pr.wrong} · Vueltas ${pr.loops}" + (pr.lastPercent?.let { " · Última: $it %" } ?: ""),
                         style = MaterialTheme.typography.bodyMedium)
                     if (guided && guideOn) {
-                        Text("Frase ${task.phraseIndex + 1} de ${allPhrases.size} · ${task.stage.etiqueta}", fontWeight = FontWeight.Medium)
+                        Text(if (task.stage == com.pianopro.core.practice.GuidedStage.JOIN) "Unión · compases ${task.fromBar}–${task.toBar}"
+                            else "Frase ${task.phraseIndex + 1} de ${allPhrases.size} · ${task.stage.etiqueta}", fontWeight = FontWeight.Medium)
                         Text("Compases ${task.fromBar}–${task.toBar} · tempo ${((if (task.atTempo) pr.speed else pr.waitSpeed) * 100).roundToInt()} %", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                         Text(coachMsg, style = MaterialTheme.typography.bodyMedium)
                     } else Text("Compases $fromBar–$toBar · tempo ${((if (mode == com.pianopro.app.practice.PracticeMode.WAIT) pr.waitSpeed else pr.speed) * 100).roundToInt()} %", style = MaterialTheme.typography.bodySmall, color = Color.Gray)

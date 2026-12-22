@@ -538,6 +538,89 @@ class GuidedTest {
         }
     }
 
+    // ---- Unión de dos frases (compases 4 y 5)
+    private fun atChain() = coach().also { it.restore("1;CHAIN;0.5") }
+    private val stages = com.pianopro.core.practice.GuidedStage.entries.associateBy { it.name }
+    private fun assertStage(name: String, c: com.pianopro.core.practice.GuidedCoach) = kotlin.test.assertEquals(stages[name], c.stage)
+
+    @kotlin.test.Test fun joinIsPractisedAloneAndReturnsToChain() {
+        val c = atChain()
+        c.onRound(80, mapOf(4 to 3, 2 to 1))
+        assertStage("CHAIN", c)                                    // una sola vuelta no basta
+        val msg = c.onRound(80, mapOf(5 to 2, 7 to 1))             // da igual cuál de los dos compases falle
+        assertStage("JOIN", c)
+        kotlin.test.assertTrue("compases 4–5" in msg, msg)
+        kotlin.test.assertEquals(4, c.task.fromBar); kotlin.test.assertEquals(5, c.task.toBar)
+        kotlin.test.assertTrue(c.task.atTempo); kotlin.test.assertEquals(0.5, c.task.speed, 1e-9)
+        kotlin.test.assertEquals(com.pianopro.core.model.HandSelection.BOTH, c.task.hand)
+        c.onRound(95, emptyMap()); c.onRound(95, emptyMap())
+        c.onRound(80, mapOf(4 to 2))                               // rompe la racha, sigue en la unión
+        c.onRound(95, emptyMap()); c.onRound(95, emptyMap())
+        assertStage("JOIN", c)
+        val out = c.onRound(95, emptyMap())
+        kotlin.test.assertTrue("¡Unión resuelta! Volvemos a las frases juntas." in out, out)
+        assertStage("CHAIN", c)
+        kotlin.test.assertEquals(1, c.task.fromBar); kotlin.test.assertEquals(8, c.task.toBar)
+        kotlin.test.assertEquals(0.5, c.speed, 1e-9)
+    }
+
+    @kotlin.test.Test fun joinIsDetectedEvenInRoundsAbove90() {
+        val c = atChain()                                          // frases largas: la unión falla y aun así sale un 92 %
+        c.onRound(92, mapOf(4 to 1, 5 to 1)); c.onRound(92, mapOf(5 to 3))
+        assertStage("JOIN", c)
+    }
+
+    @kotlin.test.Test fun joinNotTriggeredByOtherErrors() {
+        for (bar in listOf(2, 3, 6, 7)) {                          // en mitad de A o de B: el compás difícil de siempre
+            val c = atChain()
+            c.onRound(80, mapOf(bar to 3, 4 to 1)); c.onRound(80, mapOf(bar to 3, 5 to 1))
+            assertStage("FIX_BAR", c)
+            kotlin.test.assertEquals(bar, c.task.fromBar)
+        }
+        val alt = atChain()                                        // vueltas no seguidas
+        alt.onRound(80, mapOf(4 to 3)); alt.onRound(95, emptyMap()); alt.onRound(80, mapOf(4 to 3))
+        assertStage("CHAIN", alt)
+        val single = atChain()                                     // un fallo suelto por vuelta no es un tropiezo
+        repeat(2) { single.onRound(85, mapOf(4 to 1)) }
+        assertStage("CHAIN", single)
+        val alone = coach().also { it.restore("1;BOTH_TEMPO;0.5") }   // la frase B sola no tiene unión
+        repeat(2) { alone.onRound(80, mapOf(5 to 3)) }
+        assertStage("FIX_BAR", alone)
+    }
+
+    @kotlin.test.Test fun joinInWholePieceReturnsToWholePiece() {
+        val c = coach().also { it.restore("1;WHOLE;0.5") }
+        repeat(2) { c.onRound(80, mapOf(4 to 2, 5 to 2)) }
+        assertStage("JOIN", c)
+        repeat(3) { c.onRound(100, emptyMap()) }
+        assertStage("WHOLE", c)
+    }
+
+    @kotlin.test.Test fun joinSavesAndRestores() {
+        val c = atChain(); repeat(2) { c.onRound(80, mapOf(4 to 3)) }
+        val c2 = coach(); c2.restore(c.save())
+        assertStage("JOIN", c2); kotlin.test.assertEquals(4, c2.task.fromBar)
+        repeat(3) { c2.onRound(100, emptyMap()) }
+        assertStage("CHAIN", c2)
+        kotlin.test.assertEquals("1;CHAIN;0.5", c2.save())         // sin unión, el formato de siempre
+        kotlin.test.assertTrue(c.save().startsWith("1;CHAIN;0.5"))  // las versiones anteriores leen los tres primeros campos
+        val bad = coach(); bad.restore("1;CHAIN;0.5;UNION;3")      // unión que ya no existe: se ignora
+        assertStage("CHAIN", bad)
+        c.restore("0;RIGHT;0.4")                                   // «Olvidar» en plena unión
+        assertStage("RIGHT", c); kotlin.test.assertEquals("0;RIGHT;0.4", c.save())
+    }
+
+    @kotlin.test.Test fun joinButtonsLeaveCoherently() {
+        fun inJoin() = atChain().also { c -> repeat(2) { c.onRound(80, mapOf(4 to 3)) }; assertStage("JOIN", c) }
+        val s = inJoin(); s.skip(); assertStage("CHAIN", s)         // saltar: solo la unión
+        val r = inJoin(); r.restartPhrase(); assertStage("RIGHT", r); kotlin.test.assertEquals(1, r.phraseIndex)
+        val p = coach().also { it.restore("1;CHAIN;0.6") }
+        p.onRound(95, emptyMap()); kotlin.test.assertTrue(p.ready)  // encadenar ya superado y luego tropieza
+        repeat(2) { p.onRound(80, mapOf(5 to 3)) }
+        assertStage("JOIN", p); kotlin.test.assertTrue(p.ready); kotlin.test.assertEquals("obra completa", p.nextLabel())
+        p.advanceNow(); assertStage("WHOLE", p); kotlin.test.assertFalse(p.ready)
+    }
+
     @kotlin.test.Test fun finishesWithWholePiece() {
         val c = com.pianopro.core.practice.GuidedCoach(listOf(com.pianopro.core.practice.Phrase(1, 4)), 4, hasLeft = false, hasRight = true)
         kotlin.test.assertEquals(com.pianopro.core.practice.GuidedStage.BOTH_WAIT, c.stage)

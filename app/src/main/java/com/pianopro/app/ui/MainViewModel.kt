@@ -412,17 +412,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val perf = r.finish(endMs, fromMemory)
             val sel = hands
+            // Los fallos del intento anterior de esta pieza: repetirlos en el mismo sitio no deja superarla
+            val previous = if (Arrangements.isArranged(p)) emptyList() else store.currentUser?.history
+                ?.lastOrNull { it.pieceId == p.id && it.itemId == itemId && it.manos == sel.etiqueta }?.fallos.orEmpty()
             val result = withContext(Dispatchers.Default) {
                 val kind = if (p.source is PieceSource.Tecnica) EvalKind.TECNICA else EvalKind.PIEZA
-                Evaluator.evaluate(s.filterHands(sel), perf, kind, scores.targetTempo(p, s))
+                Evaluator.evaluate(s.filterHands(sel), perf, kind, scores.targetTempo(p, s), previous)
             }
             // En piezas a dos manos, tocar una sola mano no cuenta para avanzar
             val handsOk = sel == HandSelection.BOTH || !(s.hasLeftHand && s.hasRightHand)
-            val handsResult = if (handsOk) result else result.copy(superado = false,
+            val handsResult = if (handsOk) result else result.copy(superado = false, dominada = false,
                 consejos = result.consejos + "Has evaluado solo la ${sel.etiqueta.lowercase()}. Para superar la pieza tócala con las dos manos.")
             // Un arreglo simplificado sirve para practicar, pero no cuenta para superar la pieza
             val finalResult = if (!Arrangements.isArranged(p)) handsResult
-                else handsResult.copy(superado = false, consejos = handsResult.consejos + "Has tocado el arreglo ${Arrangements.describe(Arrangements.get(p.id))}. Para superar la pieza tócala sin arreglo.")
+                else handsResult.copy(superado = false, dominada = false, consejos = handsResult.consejos + "Has tocado el arreglo ${Arrangements.describe(Arrangements.get(p.id))}. Para superar la pieza tócala sin arreglo.")
             lastResult = finalResult
             lastEvalHands = sel
             lastEvalScore = s.filterHands(sel)
@@ -433,7 +436,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val before = store.currentUser
                 store.addRecord(EvalRecord(itemId, p.id, p.title, ts, finalResult.nota, finalResult.superado,
                     finalResult.tempoTocado, finalResult.tempoObjetivo, sel.etiqueta,
-                    "${finalResult.notasCorrectas}/${finalResult.notasEsperadas} notas · ${finalResult.calificacion}", file))
+                    "${finalResult.notasCorrectas}/${finalResult.notasEsperadas} notas · ${finalResult.calificacion}", file,
+                    fallos = if (Arrangements.isArranged(p)) emptyList() else finalResult.sitiosFallo, dominada = finalResult.dominada))
                 if (finalResult.superado) checkDayEnd(before, itemId)
                 // Ejercicios a medida: aprender qué notas le cuestan al alumno
                 before?.id?.let { uid -> composeLab.recordEvaluation(uid, s.filterHands(sel), finalResult) }
@@ -468,7 +472,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val kind = if (p.source is PieceSource.Tecnica) EvalKind.TECNICA else EvalKind.PIEZA
                     Evaluator.evaluate(s.filterHands(sel), perf, kind, scores.targetTempo(p, s))
                 }
-                lastResult = res.copy(nota = r.nota, superado = r.superado, calificacion = Evaluator.calificacion(r.nota))
+                lastResult = res.copy(nota = r.nota, superado = r.superado, dominada = r.dominada, calificacion = Evaluator.calificacion(r.nota))
                 lastEvalHands = sel; lastEvalScore = s.filterHands(sel); lastPerformance = perf
                 go(Screen.ResultS(p.id, r.itemId))
             }.onFailure { toast = "No se pudo abrir la grabación: ${it.message}" }

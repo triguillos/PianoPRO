@@ -51,7 +51,7 @@ data class EvaluationResult(
     val nota: Double,
     val calificacion: String,
     val aprobado: Boolean,
-    /** Superado = cuenta para avanzar en el programa (nota >= 7 y tempo suficiente). */
+    /** Superado = cuenta para avanzar en el programa (ver [Evaluator.evaluate], apartado «Superar»). */
     val superado: Boolean,
     val criterios: List<Criterion>,
     val problemas: List<String>,
@@ -73,6 +73,15 @@ data class EvaluationResult(
     val tocadas: List<PlayedMark> = emptyList(),
     /** Por qué no cuenta como superada (vacío si está superada). */
     val motivosNoSuperado: List<String> = emptyList(),
+    /** Superada sin un solo fallo. */
+    val dominada: Boolean = false,
+    /** Lo exigente que es la pieza y cuántos fallos se admiten en ella. */
+    val exigencia: Exigencia = Exigencia.MUY_SENCILLA,
+    val fallosAdmitidos: Int = 0,
+    /** Notas falladas que cuentan (equivocadas, sin tocar y claramente de más). */
+    val fallos: Int = 0,
+    /** Dónde están los fallos (pulsos de la partitura): sirve para ver si en el siguiente intento se repiten. */
+    val sitiosFallo: List<Double> = emptyList(),
 )
 
 /**
@@ -87,9 +96,15 @@ object Evaluator {
     /** A partir de este desfase (en pulsos) la nota se marca como «fuera de tiempo» en la partitura. */
     const val DESFASE_MARCADO = 0.2
 
+    /** Un parón: la mano se detiene más de esto (ms) y de [PARON_PULSOS] por encima de lo que pide la partitura. */
+    const val PARON_MS = 1200.0
+    const val PARON_PULSOS = 1.5
+
     private class Match(val e: Int, val p: Int)
 
-    fun evaluate(score: Score, perf: Performance, kind: EvalKind = EvalKind.PIEZA, targetTempo: Double = score.baseTempo): EvaluationResult {
+    /** [fallosAnteriores] = sitios (pulsos) donde se falló en el intento anterior de esta misma pieza. */
+    fun evaluate(score: Score, perf: Performance, kind: EvalKind = EvalKind.PIEZA, targetTempo: Double = score.baseTempo,
+                 fallosAnteriores: List<Double> = emptyList()): EvaluationResult {
         val exp = score.notes.sortedWith(compareBy({ it.startBeat }, { it.pitch }))
         val played = clusterSort(perf.notes)
         if (exp.isEmpty()) error("Partitura vacía")
@@ -294,24 +309,49 @@ object Evaluator {
             problemas += "No has llegado al final de la pieza (has tocado aproximadamente el ${(coverage * 100).roundToInt()} %)."
         }
         val nota = (Math.round(finalGrade.coerceIn(0.0, 10.0) * 4) / 4.0)
-        // Superar = nota >= 7, todas las notas correctas, cada criterio >= 7, tempo suficiente y pieza completa
+        // Superar = nota >= 7, no más fallos de los que admite la pieza según su dificultad ni repetidos en el mismo sitio,
+        // sin parones, cada criterio >= 7, tempo suficiente y pieza completa
         val motivos = mutableListOf<String>()
         if (nota < NOTA_SUPERADO) motivos += "La nota es ${fmtNota(nota)} y necesitas al menos un ${fmtNota(NOTA_SUPERADO)}."
         // Un roce (tecla vecina rozada a la vez que la buena, flojo o muy corto) se tolera; una nota de más clara, no
         val medVel = percentile(played.map { it.velocity.toDouble() }.sorted(), 0.5)
         val goodPlayed = correct.map { played[it.p] }
-        val claras = extraIdx.count { i ->
+        val clarasIdx = extraIdx.filter { i ->
             val e = played[i]
             val vecina = goodPlayed.any { abs(it.onsetMs - e.onsetMs) <= 90 && abs(it.pitch - e.pitch) in 1..2 }
             val flojo = e.velocity <= medVel * 0.75 || (e.offsetMs - e.onsetMs) < 150
             !(vecina && flojo)
         }
-        if (w > 0 || missedIdx.isNotEmpty() || claras > 0) motivos += "Tienen que estar todas las notas bien: " +
+        val claras = clarasIdx.size
+        val exigencia = Exigencia.de(score)
+        val admitidos = exigencia.fallosAdmitidos(n)
+        val fallos = w + missedIdx.size + claras
+        val sitiosFallo = (wrong.map { exp[it.e].startBeat } + missedIdx.map { exp[it].startBeat } +
+            clarasIdx.map { Math.round(map.timeToBeat(played[it].onsetMs) * 4) / 4.0 }).map { round2(it) }.distinct().sorted()
+        if (fallos > admitidos) motivos += (if (admitidos == 0) "Es una pieza ${exigencia.etiqueta} y se pide sin fallos: "
+            else "Es una pieza ${exigencia.etiqueta} y admite ${exigencia.textoFallos(n)}: ") +
             listOfNotNull(
                 if (w > 0) "$w equivocada${if (w == 1) "" else "s"}" else null,
                 if (missedIdx.isNotEmpty()) "${missedIdx.size} sin tocar" else null,
                 if (claras > 0) "$claras de más" else null,
             ).joinToString(", ") + " (los roces pequeños no cuentan)."
+        else if (fallos > 0) {
+            // Un desliz suelto se perdona; fallar en el mismo sitio quiere decir que ese pasaje no está aprendido.
+            // En piezas con muchos fallos admitidos alguno puede coincidir por casualidad: se deja una octava parte.
+            val margen = admitidos / 8
+            val repetidos = sitiosFallo.filter { b -> fallosAnteriores.any { abs(it - b) < 0.13 } }
+            val enVueltas = failedInRepeats(score, exp, wrong.map { it.e } + missedIdx)
+            val sitio = when { repetidos.size > margen -> repetidos; enVueltas.size > margen -> enVueltas; else -> emptyList() }
+            if (sitio.isNotEmpty()) {
+                val bars = sitio.map { maxOf(1, score.measureOf(it)) }.distinct().take(4)
+                motivos += (if (bars.size == 1) "Compás ${bars[0]}: " else "Compases ${bars.joinToString(", ")}: ") +
+                    (if (repetidos.size > margen) "has vuelto a fallar en el mismo sitio que la vez anterior" else "has fallado en el mismo sitio cada vez que se repite") +
+                    ". Ensaya ese pasaje y vuelve a evaluarla."
+            }
+        }
+        pauses(score, exp, played, correct, msPerBeatGlobal).takeIf { it.isNotEmpty() }?.let { bars ->
+            motivos += "Te has parado en ${if (bars.size == 1) "el compás ${bars[0]}" else "los compases ${bars.take(4).joinToString(", ")}"}: si fallas una nota, sigue adelante sin detenerte."
+        }
         for (cr in crit) {
             val v = cr.nota ?: continue
             val r = Math.round(v * 4) / 4.0
@@ -395,8 +435,31 @@ object Evaluator {
             criterios = crit, problemas = problemas.distinct().take(8), consejos = consejos, fortalezas = fortalezas,
             notasEsperadas = n, notasCorrectas = c, notasEquivocadas = w, notasOmitidas = missedIdx.size, notasDeMas = x,
             tempoTocado = round2(playedTempo), tempoObjetivo = targetTempo, cobertura = round2(coverage), estadoNotas = status,
-            desfases = desfases, tocadas = tocadas, motivosNoSuperado = motivos,
+            desfases = desfases, tocadas = tocadas, motivosNoSuperado = motivos, dominada = superado && fallos == 0,
+            exigencia = exigencia, fallosAdmitidos = admitidos, fallos = fallos, sitiosFallo = sitiosFallo,
         )
+    }
+
+    /** Sitios (pulsos) fallados en el mismo punto de dos o más compases idénticos. */
+    private fun failedInRepeats(score: Score, exp: List<ScoreNote>, failed: List<Int>): List<Double> {
+        if (failed.size < 2) return emptyList()
+        val byBar = exp.groupBy { score.measureOf(it.startBeat) }
+        fun content(bar: Int): String { val s = score.measureStart(bar)
+            return byBar[bar].orEmpty().joinToString(";") { "${((it.startBeat - s) * 48).roundToInt()}:${it.pitch}" } }
+        return failed.map { exp[it] }.groupBy { e -> val b = score.measureOf(e.startBeat)
+            Triple(content(b), ((e.startBeat - score.measureStart(b)) * 48).roundToInt(), e.pitch) }
+            .values.filter { it.size >= 2 }.flatMap { l -> l.map { it.startBeat } }.distinct().sorted()
+    }
+
+    /** Compases en los que el alumno se para (sin contar los dos últimos, donde es normal retener el final). */
+    private fun pauses(score: Score, exp: List<ScoreNote>, pl: List<PlayedNote>, correct: List<Match>, msPerBeat: Double): List<Int> {
+        val lastBar = score.measureOf(exp.last().startBeat)
+        val at = correct.groupBy { exp[it.e].startBeat }.toSortedMap().map { (b, l) -> b to l.minOf { pl[it.p].onsetMs } }
+        return at.zipWithNext().mapNotNull { (a, b) ->
+            val over = (b.second - a.second) - (b.first - a.first) * msPerBeat
+            val bar = maxOf(1, score.measureOf(b.first))
+            bar.takeIf { over > PARON_MS && over > PARON_PULSOS * msPerBeat && bar < lastBar - 1 }
+        }.distinct()
     }
 
     /** Altura que separa las manos para colocar las notas de más. */

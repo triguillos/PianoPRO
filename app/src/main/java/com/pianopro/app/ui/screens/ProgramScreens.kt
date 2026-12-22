@@ -268,7 +268,7 @@ fun ReviewScreen(vm: MainViewModel) {
         Text("Aquí tienes todas las obras y ejercicios que ya has superado. Puedes volver a tocarlos y evaluarlos cuando quieras: " +
             "una nota más baja no te quita lo que ya tenías superado.", style = MaterialTheme.typography.bodyMedium)
         if (passedIds.isEmpty()) {
-            SectionCard { Text("Todavía no has superado ninguna pieza. Cuando la superes (un 7 o más, todas las notas bien y cada criterio con al menos un 7), aparecerá aquí.") }
+            SectionCard { Text("Todavía no has superado ninguna pieza. Cuando la superes (un 7 o más, sin más fallos de los que admite su dificultad y cada criterio con al menos un 7), aparecerá aquí.") }
             return@PScaffold
         }
         val sections = com.pianopro.core.curriculum.UnitCourses.all.flatMap { c -> c.units.map { "${com.pianopro.app.ui.LastActivity.shortTitle(c.title)} · ${it.step.title}" to it.step } } +

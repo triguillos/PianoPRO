@@ -79,7 +79,7 @@ enum class CallKind(val id: String, val label: String) {
  * Cuenta de Google, amigos, canciones compartidas e invitaciones, guardado en Firebase (Realtime Database).
  *
  * Estructura en la base de datos (las reglas de seguridad están en database.rules.json):
- *   users/{uid}             nombre, email, online
+ *   users/{uid}             nombre, online, última visita (el correo no se guarda aquí: solo lo ven tus amigos)
  *   emails/{email}          uid (para buscar a alguien por su Gmail; los puntos van como comas)
  *   friends/{uid}/{otro}    state = sent | received | friends, name, email
  *   inbox/{uid}/{id}        canción que te envía un amigo (fichero en base64)
@@ -131,7 +131,7 @@ class Social(private val ctx: Context) {
         val mail = (email ?: "").lowercase()
         val me = Me(uid, name?.takeIf { it.isNotBlank() } ?: mail.substringBefore('@'), mail)
         _me.value = me
-        db.child("users").child(uid).updateChildren(mapOf("name" to me.name, "email" to mail, "seen" to ServerValue.TIMESTAMP))
+        db.child("users").child(uid).updateChildren(mapOf("name" to me.name, "email" to null, "seen" to ServerValue.TIMESTAMP))
         if (mail.isNotEmpty()) db.child("emails").child(emailKey(mail)).setValue(uid)
         // Conectado / desconectado (Firebase lo pone a false solo si se pierde la conexión)
         val presence = db.child("users").child(uid).child("online")
@@ -142,7 +142,8 @@ class Social(private val ctx: Context) {
             val seen = HashSet<String>()
             for (c in s.children) {
                 val fid = c.key ?: continue; seen += fid
-                val isNew = fid !in friendRaw
+                // Si está conectado solo se puede leer (y solo interesa) cuando ya sois amigos
+                val isNew = c.str("state") == Friend.STATE_FRIENDS && friendRaw[fid]?.isFriend != true
                 friendRaw[fid] = Friend(fid, c.str("name"), c.str("email"), c.str("state"))
                 if (isNew) watch(db.child("users").child(fid).child("online"), value { o -> online[fid] = o.getValue(Boolean::class.java) == true; publishFriends() })
             }

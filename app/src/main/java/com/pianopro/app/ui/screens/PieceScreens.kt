@@ -272,7 +272,7 @@ fun EvaluateScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("La toco de memoria (sin partitura)", modifier = Modifier.weight(1f)); Switch(vm.fromMemory, { vm.fromMemory = it })
                             }
-                            Text("Para superarla: nota de 7 o más, todas las notas correctas, cada criterio con al menos un 7 y tempo de al menos ${(target * 0.8).roundToInt()} negras/min (el 80 % de ${target.roundToInt()}). Toca la pieza sin repeticiones.",
+                            Text("Para superarla: nota de 7 o más, ${mistakesRule(score.filterHands(vm.hands))}, sin parones, cada criterio con al menos un 7 y tempo de al menos ${(target * 0.8).roundToInt()} negras/min (el 80 % de ${target.roundToInt()}). Toca la pieza sin repeticiones.",
                                 style = MaterialTheme.typography.bodySmall)
                         }
                         Button(onClick = { vm.startRecording(piece, itemId, score) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Estoy listo", fontSize = 17.sp) }
@@ -374,6 +374,14 @@ private fun BigStatus(title: String, text: String, actions: @Composable () -> Un
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) { actions() }
 }
 
+/** Lo que se pide en notas según la dificultad: «sin fallos (pieza muy sencilla)» o «como mucho 2 fallos, …». */
+private fun mistakesRule(score: com.pianopro.core.model.Score): String {
+    val e = com.pianopro.core.eval.Exigencia.de(score)
+    val n = score.notes.size
+    return if (e.fallosAdmitidos(n) == 0) "sin fallos (pieza ${e.etiqueta})"
+    else "como mucho ${e.textoFallos(n)} (pieza ${e.etiqueta} de $n notas), sin repetirlos en el mismo sitio"
+}
+
 @Composable
 fun ResultScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     val piece = vm.piece(pieceId) ?: return
@@ -385,7 +393,8 @@ fun ResultScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             Text(fmtGrade(r.nota), fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             Text(r.calificacion, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium)
             Text(when {
-                r.superado -> "¡Superada! Cuenta para avanzar en el programa."
+                r.dominada -> "¡Dominada! Superada sin un solo fallo."
+                r.superado -> "¡Superada! Cuenta para avanzar en el programa." + if (r.fallos > 0) " Has fallado ${r.fallos} de ${r.notasEsperadas} notas y se admitía${if (r.fallosAdmitidos == 1) "" else "n"} ${r.fallosAdmitidos}: tócala limpia para dominarla." else ""
                 r.aprobado -> "Aprobada, pero todavía no cuenta para avanzar."
                 else -> "Aún no está lista. ¡Sigue practicando!"
             }, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())

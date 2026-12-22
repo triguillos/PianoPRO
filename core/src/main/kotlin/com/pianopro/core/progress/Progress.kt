@@ -26,6 +26,10 @@ data class EvalRecord(
     val resumen: String = "",
     /** Fichero con la grabación (lo tocado) en filesDir/grabaciones, si se guardó. */
     val grabacion: String? = null,
+    /** Dónde se falló (pulsos de la partitura), para ver si en el siguiente intento se repite el fallo. */
+    val fallos: List<Double> = emptyList(),
+    /** Superada sin un solo fallo. */
+    val dominada: Boolean = false,
 )
 
 /** Pieza importada en el modo diversión. [dataBase64] solo se rellena al exportar. */

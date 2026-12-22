@@ -166,10 +166,12 @@ fun UnitScreen(vm: MainViewModel, stepId: String) {
             for (g in lesson.goals) Text("• $g")
         }
         Label("Clase")
-        for (s in lesson.sections) SectionCard {
+        val figures = androidx.compose.runtime.remember(lesson) { com.pianopro.core.curriculum.TheoryFigures.forLesson(lesson) }
+        lesson.sections.forEachIndexed { i, s -> SectionCard {
             Text(s.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Navy)
             Text(s.text)
-        }
+            for (f in figures[i]) com.pianopro.app.ui.TheoryFigure(f.id)
+        } }
         SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
             Label("Cómo estudiarla")
             Text(lesson.practice)

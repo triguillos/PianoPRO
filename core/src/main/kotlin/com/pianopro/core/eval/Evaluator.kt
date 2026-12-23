@@ -239,8 +239,9 @@ object Evaluator {
         val expVel = pairs.map { it.first.velocity.toDouble() }
         val plVel = pairs.map { it.second.velocity.toDouble() }
         var dynDetail = ""
-        // Si la partitura no marca matices, lo que se diga de ellos es un consejo: no impide superar la pieza
-        val marksDynamics = Hand.values().any { h -> std(pairs.filter { it.first.hand == h }.map { it.first.velocity.toDouble() }) >= 6.0 }
+        // Si la partitura no marca matices, lo que se diga de ellos es un consejo: no impide superar la pieza.
+        // Un teclado sin sensibilidad manda siempre la misma fuerza: tampoco se le puede exigir
+        val marksDynamics = plVel.distinct().size > 1 && Hand.values().any { h -> std(pairs.filter { it.first.hand == h }.map { it.first.velocity.toDouble() }) >= 6.0 }
         val dynScore: Double? = when {
             pairs.size >= 8 && marksDynamics -> {
                 val r = pearson(expVel, plVel)

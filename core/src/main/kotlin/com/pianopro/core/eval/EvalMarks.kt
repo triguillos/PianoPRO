@@ -56,7 +56,7 @@ object EvalMarks {
                 offTime -> colors[n] = NARANJA
             }
         }
-        val s = evaluated.copy(title = "Lo que has tocado", notes = notes, pedal = emptyList())
+        val s = evaluated.copy(title = "Lo que has tocado", notes = notes, pedal = emptyList(), marks = emptyList())
         return s to colors
     }
 }

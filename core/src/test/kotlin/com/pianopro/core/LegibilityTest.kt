@@ -140,4 +140,11 @@ class LegibilityTest {
         assertEquals(1, Regex("<print new-system=\"yes\"/>").findAll(xml).count())
         assertTrue(Regex("<measure number=\"9\"><print new-system").containsMatchIn(xml))
     }
+
+    @Test fun elFinalDeUnaLigaduraNoSeEscribeComoSemicorcheaYSilencio() {
+        // MuseScore acorta una semicorchea la última nota de cada ligadura: una redonda dura 3,75 pulsos
+        fun xml(len: Double) = MusicXmlWriter.write(Score("x", (0 until 4).flatMap { b -> listOf(ScoreNote(67, b * 8.0, 4.0, 80, Hand.RIGHT), ScoreNote(69, b * 8.0 + 4, len, 80, Hand.RIGHT)) }))
+        assertTrue("<rest" !in xml(3.75) && "<tie" !in xml(3.75))
+        assertTrue("<rest" in xml(3.0), "un silencio de verdad se conserva")
+    }
 }

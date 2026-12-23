@@ -74,7 +74,7 @@ object SchoolEP2 {
             "F. Chopin: la izquierda corre en semicorcheas como un arroyo y la derecha canta tranquila. Se estudia como un estudio para la izquierda.")
         // Barroco
         val s3 = sinf(143, 3, "Re mayor", 70.0, "J. S. Bach: luminosa, con una voz central que hay que repartir entre las manos.")
-        val s4 = sinf(172, 4, "Re menor", 60.0, "J. S. Bach: lenta y expresiva, sobre un bajo que desciende cromáticamente.")
+        val s4 = sinf(172, 4, "Re menor", 60.0, "J. S. Bach: lenta y expresiva, con líneas que descienden cromáticamente.")
         val s7 = sinf(175, 7, "Mi menor", 80.0, "J. S. Bach: en 3/4, de carácter doloroso y con muchas disonancias que se resuelven.")
         val s9 = sinf(199, 9, "Fa menor", 70.0, "J. S. Bach: una de las obras más intensas de Bach para teclado: un lamento con cromatismos en las tres voces.")
         val s11 = sinf(200, 11, "Sol menor", 60.0, "J. S. Bach: en 3/8, fluida, casi una danza.")
@@ -172,7 +172,7 @@ object SchoolEP2 {
                     "Scarlatti escribió para el clave, que no tiene pedal ni matices de pulsación: la claridad sale de la articulación. Toca sin pedal y con los dedos muy activos.",
                     "Toca una frase de Scarlatti como sonaría en un clave (todo igual, sin matices) y después como en un piano moderno. ¿Qué cambia?",
                     "El clave" to "Instrumento de teclado en el que las cuerdas se pulsan con plectros. No permite matices por la fuerza del dedo; los contrastes se hacen con registros y articulación.",
-                    "El bajo cromático" to "Un bajo que desciende por semitonos es un símbolo de dolor en la música barroca (el «lamento»). La Sinfonía n.º 4 está construida sobre uno.",
+                    "El bajo cromático" to "Un bajo que desciende por semitonos es un símbolo de dolor en la música barroca (el «lamento»). La Sinfonía n.º 9, en Fa menor, está construida sobre uno; en la n.º 4 asoman líneas cromáticas parecidas.",
                 ), MIN,
                 listOf(tec(13, 1, ESCALA, "Bm", TMJ, 96.0, octaves = 4, value = 0.5), tec(13, 2, ARPEGIO, "Bm", TMJ, 84.0, octaves = 4, value = 0.5),
                     tec(13, 3, ESCALA_CONTRARIA, "E", TMJ, 92.0, octaves = 2, value = 0.5)),

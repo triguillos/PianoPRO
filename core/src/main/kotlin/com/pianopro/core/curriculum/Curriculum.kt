@@ -21,15 +21,23 @@ sealed class PieceSource {
      * [hand] = "R" o "L" para trabajar solo la parte de una mano (primer paso antes de juntar las manos).
      */
     @Serializable @SerialName("repertorio")
-    data class Repertorio(val file: String, val imslp: String, val from: Double? = null, val to: Double? = null, val hand: String? = null) : PieceSource() {
+    data class Repertorio(val file: String, val imslp: String, val from: Double? = null, val to: Double? = null, val hand: String? = null,
+                           /** Semitonos que se mueve cada mano: las primeras obras se escriben en la posición que ya se conoce. */
+                           val transposeR: Int = 0, val transposeL: Int = 0) : PieceSource() {
         /** Aplica recorte y mano a la partitura completa del fichero. */
         fun apply(full: com.pianopro.core.model.Score): com.pianopro.core.model.Score {
-            val cropped = if (from != null && to != null) full.crop(from, to) else full
+            val cropped = (if (from != null && to != null) full.crop(from, to) else full).let { if (transposeR == 0 && transposeL == 0) it else moved(it) }
             return when (hand) {
                 "R" -> cropped.filterHands(com.pianopro.core.model.HandSelection.RIGHT)
                 "L" -> cropped.filterHands(com.pianopro.core.model.HandSelection.LEFT)
                 else -> cropped
             }
+        }
+        private fun moved(s: com.pianopro.core.model.Score): com.pianopro.core.model.Score {
+            fun by(h: com.pianopro.core.model.Hand) = if (h == com.pianopro.core.model.Hand.LEFT) transposeL else transposeR
+            // Mover octavas no cambia la armadura; otra distancia, sí: se deduce de las notas
+            val sameKey = (if (hand == "L") transposeL else transposeR) % 12 == 0
+            return s.copy(notes = s.notes.map { it.copy(pitch = it.pitch + by(it.hand)) }, keyFifths = if (sameKey) s.keyFifths else null)
         }
         val assetPath get() = "repertorio/$file"
         /** Búsqueda de la obra en IMSLP (PDF de ediciones originales). */

@@ -75,7 +75,11 @@ data class UserProfile(
     val placedUnits: Map<String, Int> = emptyMap(),
     /** Lo que abarcan sus manos (pantalla «Mi mano»); null = sin medir. */
     val hands: HandProfile? = null,
-)
+) {
+    /** Todas las piezas superadas alguna vez, con las nuevas que sustituyen a otras ya superadas (ver Substitutions). */
+    fun passedPieceIds(): Set<String> =
+        history.filter { it.superado }.flatMapTo(mutableSetOf()) { com.pianopro.core.curriculum.Substitutions.passedBy(it.pieceId, it.timestamp) }
+}
 
 @Serializable
 data class AppData(val version: Int = 1, val users: List<UserProfile> = emptyList(), val currentUserId: String? = null) {
@@ -172,7 +176,7 @@ class ProgressCalculator(private val user: UserProfile) {
         }
         val passed = if (MethodsData.isMethodItem(item.id) || com.pianopro.core.curriculum.UnitCourses.isUnitItem(item.id)) {
             val ids = item.options.map { it.id }.toSet()
-            val now = user.history.filter { it.superado && it.pieceId in ids }.map { it.pieceId }.toSet()
+            val now = user.passedPieceIds().filterTo(mutableSetOf()) { it in ids }
             // Una prueba a primera vista ya superada vale aunque después haya cambiado su canción
             if (now.isEmpty() && item.kind == ItemKind.PRIMERA_VISTA && recs.any { it.superado }) ids else now
         } else recs.filter { it.superado }.map { it.pieceId }.toSet()

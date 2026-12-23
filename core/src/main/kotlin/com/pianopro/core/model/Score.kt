@@ -40,6 +40,15 @@ data class ChordSymbol(val beat: Double, val text: String)
 /** Cambio de tempo: a partir de [beat], [bpm] negras por minuto. */
 data class TempoChange(val beat: Double, val bpm: Double)
 
+/** Lo que se escribe en la partitura además de las notas: matices, reguladores, ligaduras de expresión y staccato. */
+enum class MarkKind { P, MP, MF, F, CRESC, DIM, LIGADURA, STACCATO }
+
+/**
+ * Una indicación de la partitura para la mano [hand]. Los matices van en [beat]; los reguladores y las ligaduras abarcan de [beat]
+ * a [endBeat] (el final del regulador, o el principio de la última nota ligada); en el staccato, [endBeat] es lo que duraría la nota escrita (suena más corta).
+ */
+data class ScoreMark(val kind: MarkKind, val beat: Double, val endBeat: Double = beat, val hand: Hand = Hand.RIGHT)
+
 data class Score(
     val title: String,
     val notes: List<ScoreNote>,
@@ -64,6 +73,8 @@ data class Score(
      * No se dibujan ni se evalúan.
      */
     val backing: List<ScoreNote> = emptyList(),
+    /** Matices, ligaduras y staccato escritos (solo en lo que escribe la app: los MIDI no los traen). */
+    val marks: List<ScoreMark> = emptyList(),
 ) {
     /** Longitud de un compás en negras. */
     val measureLengthBeats: Double get() = beatsPerMeasureNum * 4.0 / beatUnit
@@ -123,7 +134,7 @@ data class Score(
     }
 
     fun filterHands(sel: HandSelection): Score =
-        if (sel == HandSelection.BOTH) this else copy(notes = notes.filter { sel.includes(it.hand) })
+        if (sel == HandSelection.BOTH) this else copy(notes = notes.filter { sel.includes(it.hand) }, marks = marks.filter { sel.includes(it.hand) })
 
     /**
      * Une otra partitura a continuación de esta (p. ej. la página siguiente de un escaneo).
@@ -140,7 +151,8 @@ data class Score(
             val (cn, cd) = meters.sortedBy { it.beat }.lastOrNull()?.let { it.num to it.den } ?: (beatsPerMeasureNum to beatUnit)
             if (next.beatsPerMeasureNum != cn || next.beatUnit != cd)
                 listOf(MeterChange(offset + next.pickupBeats, next.beatsPerMeasureNum, next.beatUnit)) + l else l }
-        return copy(notes = (notes + moved).sortedWith(compareBy({ it.startBeat }, { it.pitch })), tempos = tempos + ts, pedal = pedal + ped, meters = meters + mts)
+        val mks = next.marks.map { it.copy(beat = it.beat + offset, endBeat = it.endBeat + offset) }
+        return copy(marks = marks + mks, notes = (notes + moved).sortedWith(compareBy({ it.startBeat }, { it.pitch })), tempos = tempos + ts, pedal = pedal + ped, meters = meters + mts)
     }
 
     /** Fragmento [from, to) de la partitura, desplazado para empezar en 0 (para ficheros con varias piezas seguidas). */
@@ -157,12 +169,19 @@ data class Score(
         val bk = backing.filter { it.startBeat >= from - 1e-6 && it.startBeat < to - 1e-6 }
             .map { it.copy(startBeat = it.startBeat - from, durationBeats = minOf(it.durationBeats, to - it.startBeat)) }
         val chs = chords.filter { it.beat >= from - 1e-6 && it.beat < to - 1e-6 }.map { it.copy(beat = it.beat - from) }
-        return copy(notes = ns, backing = bk, chords = chs, tempos = listOf(TempoChange(0.0, startBpm)) + inner, pedal = ped, pickupBeats = 0.0,
+        // Una ligadura o un regulador que se corta empieza o acaba en el borde del fragmento
+        val mks = marks.filter { if (it.endBeat > it.beat) it.endBeat > from + 1e-6 && it.beat < to - 1e-6 else it.beat >= from - 1e-6 && it.beat < to - 1e-6 }
+            .mapNotNull { m ->
+                if (m.kind != MarkKind.LIGADURA) return@mapNotNull m.copy(beat = maxOf(from, m.beat) - from, endBeat = minOf(to, m.endBeat) - from)
+                val inside = ns.filter { it.hand == m.hand && it.startBeat + from in (m.beat - 1e-6)..(m.endBeat + 1e-6) }.map { it.startBeat }
+                if (inside.distinct().size < 2) null else m.copy(beat = inside.min(), endBeat = inside.max())
+            }
+        return copy(notes = ns, marks = mks, backing = bk, chords = chs, tempos = listOf(TempoChange(0.0, startBpm)) + inner, pedal = ped, pickupBeats = 0.0,
             beatsPerMeasureNum = startMeter?.num ?: beatsPerMeasureNum, beatUnit = startMeter?.den ?: beatUnit, meters = innerMeters)
     }
 
     /** Elimina silencio inicial: desplaza todo para que la primera nota empiece en un compás completo cercano. */
-    fun totalMeasures(): Int = measureOf(maxOf(0.0, endBeat - 1e-6))
+    fun totalMeasures(): Int = measureOf(maxOf(0.0, endBeat - 1e-3))
 }
 
 private val NOMBRES = arrayOf("Do", "Do#", "Re", "Mi♭", "Mi", "Fa", "Fa#", "Sol", "La♭", "La", "Si♭", "Si")

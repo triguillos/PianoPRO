@@ -58,6 +58,7 @@ object SchoolEB1 {
     private fun UnitBuilder.build() = with(k) {
         val schPesar = mut(676, "Primer pesar, Álbum para la juventud Op. 68 n.º 16", "R. Schumann", 72.0, "R. Schumann: Primer pesar. Las ligaduras cortas dibujan los sollozos.")
         // ================================================================== PRIMER TRIMESTRE
+        matices = 14
         level(1, "Primer trimestre · Articulación y fraseo", "Legato y staccato, el compás de 2/4, Sol mayor y Mi menor, las dinámicas.", "Semanas 1-9") {
             unidad(11, "Legato y staccato",
                 "Las dos maneras básicas de unir o separar las notas, y la escala de dos octavas.",
@@ -80,8 +81,7 @@ object SchoolEB1 {
                     "Suenan dos notas, primero seguidas y luego juntas. Cántalas: la segunda es la nota de al lado, la quinta es el principio de «Estrellita», la octava, la misma nota más aguda."),
                 obra(cd.duv1, 92.0, "J.-B. Duvernoy, Estudios elementales Op. 176: igualdad de los cinco dedos."),
                 listOf(ItemKind.ROMANTICA to obra(cd.sch1, 92.0, "R. Schumann: la primera pieza del Álbum para la juventud. Melodía legato y acompañamiento más suave."),
-                    ItemKind.BARROCA to rep("handel-gavota-sol", "Gavota en Sol mayor", "G. F. Händel", "Handel Gavotte G major HWV 491", 96.0,
-                        "Una danza barroca: las corcheas, ligeramente separadas; las negras, con peso.")),
+                    ItemKind.BARROCA to obra(cd.lmMinueto, 84.0, "L. Mozart: un minueto en Fa mayor, del cuaderno con el que enseñó a sus hijos. Las corcheas, ligadas; las negras, un poco separadas.")),
                 listOf(obra(cd.czerny821[0], 76.0), rep("telemann-gavota", "Gavota", "G. Ph. Telemann", "Telemann Gavotte", 100.0)),
             )
             unidad(12, "El compás de 2/4 y los acentos",
@@ -95,6 +95,8 @@ object SchoolEB1 {
                         "Acentuar no es golpear: es dejar caer algo más de peso y soltar.",
                     "La escocesa y la danza alemana" to "Danzas rápidas en 2/4 y 3/4 del siglo XVIII que Haydn, Mozart y Beethoven escribieron para el piano. " +
                         "Son cortas, con dos partes que se repiten (forma binaria: A A B B).",
+                    "El 2/2" to "También es binario, pero el pulso es de blanca: dos blancas por compás. Se escribe 2/2 o con una C atravesada por una raya (¢, «compás partido»). " +
+                        "Se lee igual que el 4/4, pero se siente a dos: por eso suena más ligero.",
                 ), MIN,
                 listOf(tec(12, 1, ACORDES, "C", TMJ, 66.0, note = "Los acordes, con el peso del brazo y las tres notas a la vez."),
                     tec(12, 2, ESTUDIO, "C", TMD, 80.0, pattern = 6)),
@@ -102,8 +104,7 @@ object SchoolEB1 {
                 ear(12, "Ritmos en 2/4 y 4/4 con corcheas", rhythm("q", "e", "h", "q.", bars = 2), "Dos compases de ritmo: escucha la entrada y repítelo."),
                 obra(cd.lem1, 108.0, "H. Lemoine, Estudios infantiles Op. 37: corcheas regulares en la derecha."),
                 listOf(ItemKind.ROMANTICA to obra(cd.sch2, 100.0, "R. Schumann: Marcha militar. Staccato enérgico y acordes en la izquierda."),
-                    ItemKind.CLASICA to rep("beethoven-escocesa", "Escocesa en Sol mayor, WoO 23", "L. van Beethoven", "Beethoven Ecossaise WoO 23", 104.0,
-                        "L. van Beethoven: una danza viva en 2/4. Sol mayor: ¡ojo al fa sostenido!")),
+                    ItemKind.CLASICA to obra(cd.gurlittSonatina, 100.0, "C. Gurlitt: la pequeña sonatina que conociste en Iniciación, ahora en su octava original y a tempo: corcheas iguales y acento en la parte fuerte.")),
                 listOf(obra(cd.czerny821[9], 76.0), obra(cd.bfc8, 104.0)),
             )
             unidad(13, "Sol mayor",
@@ -145,7 +146,7 @@ object SchoolEB1 {
                 obra(cd.duv2, 100.0, "J.-B. Duvernoy: un estudio de igualdad y de matices."),
                 listOf(ItemKind.ROMANTICA to obra(cd.sch3, 88.0, "R. Schumann: Canción tarareada. Una melodía legato que pasa de una mano a otra."),
                     ItemKind.MODERNA to obra(cd.bfc9, 84.0, "B. Bartók, Para niños: canción popular húngara. Cuida las dinámicas que pide Bartók.")),
-                listOf(obra(cd.bfc26, 75.0), obra(cd.bfc11, 66.0)),
+                listOf(obra(cd.bfc11, 66.0)),
             )
             examen(19, "Examen del primer trimestre",
                 "Escala, un estudio, dos obras, primera vista y oído.",
@@ -157,7 +158,7 @@ object SchoolEB1 {
                 listOf(tec(19, 1, ESCALA, "G", TMD, 72.0, octaves = 2)),
                 listOf(obra(cd.duv1, 92.0), obra(cd.lem1, 108.0), obra(cd.czerny821b[6], 80.0), obra(cd.duv2, 100.0)),
                 listOf(obra(cd.sch1, 92.0), obra(cd.sch2, 100.0), obra(cd.anh114, 104.0), obra(cd.tchPrayer, 60.0), obra(cd.sch3, 88.0),
-                    rep("handel-gavota-sol", "Gavota en Sol mayor", "G. F. Händel", "Handel Gavotte G major HWV 491", 96.0)),
+                    obra(cd.lmMinueto, 84.0)),
                 rd("G", listOf(BLANCAS), Rh.P4, 66.0),
                 ear(19, "Oído: intervalos", interval("2M", "3m", "3M", "4J", "5J", "8J"), "Doce preguntas; hay que acertar nueve."),
             )
@@ -175,6 +176,8 @@ object SchoolEB1 {
                         "La regla general: el pulgar nunca toca una tecla negra en las escalas.",
                     "El minueto" to "Danza cortesana en 3/4, elegante y moderada, con el primer tiempo apoyado. Casi todos tienen dos partes que se repiten. " +
                         "Bach, Mozart y Haydn escribieron decenas: es la puerta de entrada al repertorio clásico.",
+                    "El 6/8" to "La «Canción del mar» está en 6/8: seis corcheas por compás, que se sienten en dos grupos de tres (UN-dos-tres, CUA-cinco-seis), como un balanceo. " +
+                        "Cuenta seis al estudiarla y solo dos cuando ya fluya. El 3/8 es la mitad: un solo grupo de tres. Volverás al 6/8 en 2.º.",
                 ), MIN,
                 listOf(tec(21, 1, ESCALA, "F", TMD, 63.0, octaves = 2, note = "El 4 en el Si♭: 1-2-3-4-1-2-3-4."), tec(21, 2, ESCALA, "F", TMI, 63.0, octaves = 2)),
                 rd("F", listOf(MD, BLANCAS, MI), Rh.P4, 72.0),
@@ -183,7 +186,7 @@ object SchoolEB1 {
                 listOf(ItemKind.BARROCA to obra(cd.anh113, 100.0, "Cuaderno de Ana Magdalena Bach: minueto en Fa mayor. Las dos manos dialogan."),
                     ItemKind.ROMANTICA to rep("gurlitt-lied-meer", "Canción del mar (Lied vom Meer)", "C. Gurlitt", "Gurlitt", 92.0,
                         "C. Gurlitt: una melodía amplia sobre un acompañamiento ondulante.")),
-                listOf(obra(cd.air131, 80.0), obra(cd.lmMinueto, 100.0)),
+                listOf(obra(cd.air131, 80.0), obra(cd.lmMinueto, 100.0), obra(cd.bfc26, 75.0)),
             )
             unidad(22, "La menor: el carácter",
                 "El modo menor como expresión; la escala de La menor con las dos manos.",
@@ -192,8 +195,8 @@ object SchoolEB1 {
                     "Toca la misma frase en La mayor y en La menor (cambiando solo el Do por Do♯) y escucha la diferencia de carácter.",
                     "Menor natural, armónica y melódica" to "La menor natural es la de las teclas blancas desde La. La armónica sube el séptimo grado (Sol♯), y la melódica sube el sexto y el séptimo al subir " +
                         "(Fa♯, Sol♯) y los devuelve al bajar. En el conservatorio se estudia sobre todo la armónica.",
-                    "Escala con las dos manos" to "Al tocar con las dos manos juntas, los pulgares coinciden en La y en Mi en Do mayor y en La menor; " +
-                        "fíjate en los puntos donde los dos pasan a la vez y en los que no. Empieza muy despacio: la coordinación se construye.",
+                    "Escala con las dos manos" to "Con las dos manos juntas, los pulgares solo coinciden en la tónica (La en La menor, Do en Do mayor); " +
+                        "donde sí coinciden siempre es en el dedo 3: en Do y en Fa en La menor, en Mi y en La en Do mayor. Usa esas notas como puntos de apoyo. Empieza muy despacio: la coordinación se construye.",
                     "El carácter" to "Las indicaciones como «Andante», «Dolce» o «Lamentoso» dicen cómo debe sonar la obra. Leerlas forma parte de la lectura.",
                 ), MIN,
                 listOf(tec(22, 1, ESCALA, "Am", TMJ, 60.0, octaves = 2), tec(22, 2, ARPEGIO, "Am", TMD, 60.0, octaves = 2)),
@@ -207,7 +210,7 @@ object SchoolEB1 {
             unidad(23, "Re mayor: dos sostenidos",
                 "La armadura de dos sostenidos y las danzas barrocas en Re.",
                 L(listOf("Leer con dos sostenidos", "La escala de Re mayor en dos octavas", "Tocar una musette con el bajo pedal"),
-                    "En Re mayor el tercer dedo cae en Fa♯ y en Do♯: la mano se adelanta un poco hacia las teclas negras. Deja que lo haga, sin forzar la muñeca.",
+                    "En Re mayor, en la derecha, el 3 cae en Fa♯ y el 4 en Do♯: la mano se adelanta un poco hacia las teclas negras. Deja que lo haga, sin forzar la muñeca.",
                     "Improvisa sobre un bajo de Re y La (quinta) en la izquierda, como una gaita: es la idea de la musette.",
                     "Re mayor" to "Dos sostenidos: Fa♯ y Do♯ (los sostenidos de la armadura siempre aparecen en el mismo orden: Fa, Do, Sol, Re, La, Mi, Si). " +
                         "La digitación de la escala es la misma que en Do y en Sol.",
@@ -216,7 +219,7 @@ object SchoolEB1 {
                 listOf(tec(23, 1, ESCALA, "D", TMD, 66.0, octaves = 2), tec(23, 2, ESCALA, "D", TMI, 66.0, octaves = 2)),
                 rd("D", listOf(MD, QUINTAS, ALTERNAS), Rh.P4, 72.0),
                 ear(23, "Intervalos: añadimos la sexta", interval("3m", "3M", "4J", "5J", "6M", "8J"), "La sexta mayor es el principio de «My Bonnie»; si dudas, cántala."),
-                obra(cd.lem2, 112.0, "H. Lemoine: un estudio de agilidad en la derecha."),
+                obra(cd.lem2, 112.0, "H. Lemoine: un estudio de agilidad para la izquierda."),
                 listOf(ItemKind.BARROCA to obra(cd.musette, 92.0, "Musette en Re mayor (Cuaderno de Ana Magdalena): la izquierda salta de octava; mantén el pulso firme."),
                     ItemKind.CLASICA to rep("haydn-danza-alemana", "Danza alemana en Re mayor", "J. Haydn", "Haydn Deutsche Tänze", 126.0,
                         "J. Haydn: una danza alemana, antecesora del vals. Un acento en cada primer tiempo.")),
@@ -236,7 +239,7 @@ object SchoolEB1 {
                 rd("D", listOf(BLANCAS, MD, BORDON), Rh.P3, 76.0, beats = 3),
                 ear(24, "Ritmos con puntillo", rhythm("q", "q.", "e", "h", bars = 2), "Largo-corto: la negra con puntillo y la corchea."),
                 obra(cd.czerny840[0], 100.0, "C. Czerny, Op. 840: estudio melódico. La melodía, por encima de las figuraciones."),
-                listOf(ItemKind.ROMANTICA to obra(cd.candeur, 96.0, "F. Burgmüller, 25 estudios fáciles Op. 100: La candeur. La derecha canta legato; la izquierda, en semicorcheas, muy suave."),
+                listOf(ItemKind.ROMANTICA to obra(cd.candeur, 96.0, "F. Burgmüller, 25 estudios fáciles Op. 100: La candeur. La derecha, en corcheas muy ligadas; la izquierda, acordes tenidos, muy suave."),
                     ItemKind.CLASICA to obra(cd.mozartKV2, 100.0, "W. A. Mozart (a los seis años): Minueto KV 2.")),
                 listOf(obra(cd.streabbog, 120.0), obra(cd.bfc10, 120.0)),
             )
@@ -270,10 +273,11 @@ object SchoolEB1 {
                 listOf(tec(31, 1, ESCALA, "Dm", TMD, 63.0, octaves = 2), tec(31, 2, ARPEGIO, "Dm", TMI, 60.0, octaves = 2)),
                 rd("Dm", listOf(MD, BLANCAS, MI), Rh.P3, 72.0, beats = 3),
                 ear(31, "Intervalos: segundas mayores y menores", interval("2m", "2M", "3m", "3M", "4J", "5J"), "La segunda menor es la distancia más pequeña: el tiburón de la película."),
-                obra(cd.duv7, 100.0, "J.-B. Duvernoy: un estudio con ligaduras de dos notas."),
-                listOf(ItemKind.BARROCA to obra(cd.anh132, 100.0, "Cuaderno de Ana Magdalena Bach: minueto en Re menor."),
+                obra(cd.duv7, 100.0, "J.-B. Duvernoy: corcheas ligadas por grados: que no se note ningún corte."),
+                listOf(ItemKind.BARROCA to rep("handel-gavota-sol", "Gavota en Sol mayor", "G. F. Händel", "Handel Gavotte G major HWV 491", 96.0,
+                        "G. F. Händel: una danza barroca. Las ligaduras cortas, con apoyo en la primera nota; las corcheas sueltas, ligeramente separadas."),
                     ItemKind.ROMANTICA to schPesar),
-                listOf(obra(cd.pol128, 92.0), obra(cd.bfc18, 80.0)),
+                listOf(obra(cd.pol128, 92.0)),
             )
             unidad(32, "Las semicorcheas",
                 "Cuatro notas por pulso: igualdad y control.",
@@ -290,9 +294,11 @@ object SchoolEB1 {
                 rd("G", listOf(MD, BLANCAS, ALTERNAS), Rh.P4 + Rh.S4, 66.0, focus = Rh.S4),
                 ear(32, "Ritmos con semicorcheas (2)", rhythm("q", "e", "s", "h", bars = 2, tempo = 66.0), "Dos compases; escucha bien dónde caen las semicorcheas."),
                 obra(cd.lem4, 108.0, "H. Lemoine: un estudio con semicorcheas en la derecha."),
-                listOf(ItemKind.ROMANTICA to obra(cd.sch5, 92.0, "R. Schumann: Pequeña pieza. Melodía y acompañamiento en la misma mano."),
-                    ItemKind.BARROCA to obra(cd.anh122, 96.0, "C. P. E. Bach: Marcha en Re mayor. Ritmo firme y las corcheas, ligeras.")),
-                listOf(obra(cd.czerny821b[1], 80.0), obra(cd.bfc15, 110.0)),
+                listOf(ItemKind.ROMANTICA to obra(cd.sch5, 92.0, "R. Schumann: Pequeña pieza. La melodía, en la derecha; la izquierda acompaña con corcheas muy suaves."),
+                    ItemKind.BARROCA to obra(cd.anh132, 100.0, "Cuaderno de Ana Magdalena Bach: minueto en Re menor.")),
+                listOf(obra(cd.anh122, 96.0, "C. P. E. Bach: Marcha en Re mayor. Ritmo firme y las corcheas, ligeras."), obra(cd.czerny821b[1], 80.0), obra(cd.bfc15, 110.0), obra(cd.bfc18, 80.0),
+                    rep("schytte-op160", "Pequeña pieza, Op. 160", "L. Schytte", "Schytte Op.160", 96.0),
+                    rep("pop-alouette", "Alouette", "Canción popular canadiense", "Alouette", 96.0)),
             )
             unidad(33, "El bajo Alberti",
                 "El acompañamiento clásico por excelencia y los grados I, IV y V.",
@@ -309,7 +315,8 @@ object SchoolEB1 {
                 rd("C", listOf(BLANCAS, QUINTAS, MELODIA_MI), Rh.P4, 76.0),
                 ear(33, "Grados: I, IV o V", degrees("I", "IV", "V", rounds = 10, pass = 8), "Primero suena la cadencia de Do mayor; después, un acorde."),
                 obra(cd.duv8, 88.0, "J.-B. Duvernoy: un estudio de acompañamiento en la izquierda."),
-                listOf(ItemKind.CLASICA to obra(cd.gurlittSonatina, 100.0, "C. Gurlitt: pequeña sonatina con acompañamiento clásico."),
+                listOf(ItemKind.CLASICA to rep("beethoven-escocesa", "Escocesa en Sol mayor, WoO 23", "L. van Beethoven", "Beethoven Ecossaise WoO 23", 104.0,
+                        "L. van Beethoven: una danza viva en 2/4, con semicorcheas en la derecha y acordes en la izquierda. Sol mayor: ¡ojo al fa sostenido!"),
                     ItemKind.ROMANTICA to obra(cd.spindlerCanc, 84.0, "F. Spindler: canción sin palabras. Que la melodía cante por encima del acompañamiento.")),
                 listOf(rep("hummel-dialogo", "Diálogo juguetón", "J. N. Hummel", "Hummel", 100.0), obra(cd.bfc19, 112.0)),
             )
@@ -324,6 +331,9 @@ object SchoolEB1 {
                     "La sonatina" to "Una sonata pequeña, en varios movimientos de carácter distinto (rápido-lento-rápido). Es el repertorio central de los primeros cursos: " +
                         "Clementi, Kuhlau, Diabelli, Beethoven.",
                     "Movimiento contrario" to "Las dos manos empiezan en la misma nota y se separan. Es más fácil que el paralelo porque los dedos coinciden en las dos manos.",
+                    "El pedal de resonancia" to "El de la derecha. Se pisa con la punta del pie, el talón siempre en el suelo. Hay dos maneras: rítmico (se pisa con el acorde y se suelta al final) y " +
+                        "sincopado: el pie sube justo cuando bajan las teclas del acorde nuevo y vuelve a bajar enseguida, así un acorde se une al siguiente sin mezclarse. " +
+                        "Practícalo con I-IV-V-I en blancas, escuchando que no quede nada del acorde anterior. Es la preparación para las obras con pedal de 2.º.",
                 ), MIN,
                 listOf(tec(34, 1, ESCALA_CONTRARIA, "C", TMJ, 66.0, octaves = 2), tec(34, 2, ARPEGIO, "G", TMJ, 60.0)),
                 rd("F", listOf(BORDON, MD, MELODIA_MI), Rh.P3, 76.0, beats = 3),
@@ -342,7 +352,9 @@ object SchoolEB1 {
                 ), MIN,
                 listOf(tec(39, 1, ESCALA, "G", TMJ, 72.0, octaves = 2), tec(39, 2, ESCALA_CONTRARIA, "C", TMJ, 72.0, octaves = 2)),
                 listOf(obra(cd.duv7, 100.0), obra(cd.lem4, 108.0), obra(cd.duv8, 88.0), obra(cd.czerny840[1], 100.0)),
-                listOf(obra(cd.anh132, 100.0), schPesar, obra(cd.sch5, 92.0), obra(cd.anh122, 96.0), obra(cd.gurlittSonatina, 100.0), obra(cd.spindlerCanc, 84.0),
+                listOf(obra(cd.anh132, 100.0), schPesar, obra(cd.sch5, 92.0),
+                    rep("handel-gavota-sol", "Gavota en Sol mayor", "G. F. Händel", "Handel Gavotte G major HWV 491", 96.0),
+                    rep("beethoven-escocesa", "Escocesa en Sol mayor, WoO 23", "L. van Beethoven", "Beethoven Ecossaise WoO 23", 104.0), obra(cd.gurlittSonatina, 100.0), obra(cd.spindlerCanc, 84.0),
                     obra(cd.kuhlauAndante, 66.0), obra(cd.bartokEslovaca, 104.0)),
                 rd("D", listOf(BLANCAS), Rh.P4, 66.0),
                 ear(39, "Oído: grados I, IV y V", degrees("I", "IV", "V", rounds = 10, pass = 8), "Diez preguntas."),

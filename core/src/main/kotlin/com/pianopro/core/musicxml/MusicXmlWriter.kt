@@ -1,7 +1,9 @@
 package com.pianopro.core.musicxml
 
 import com.pianopro.core.model.Hand
+import com.pianopro.core.model.MarkKind
 import com.pianopro.core.model.Score
+import com.pianopro.core.model.ScoreMark
 import com.pianopro.core.model.ScoreNote
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -105,6 +107,15 @@ object MusicXmlWriter {
             val sequenced = isSequenced(ns)
             buildVoices(quantize(ns, cells, mainStart, release = !sequenced), bars, legato = !sequenced)
         }
+        // Staccato escrito: la nota se dibuja con todo su valor y un punto, no como una nota corta y un silencio
+        val staffOf: (ScoreMark) -> Int = { m -> if (twoStaves && m.hand == Hand.LEFT) 1 else 0 }
+        for (m in score.marks) if (m.kind == MarkKind.STACCATO) voicesPerStaff[staffOf(m)].forEach { v ->
+            val i = v.indexOfFirst { it.start == tk(m.beat) }
+            if (i < 0 || v[i].notes.any { it.cont || it.tiedOut }) return@forEach
+            v[i].end = minOf(tk(m.endBeat), v.getOrNull(i + 1)?.start ?: Int.MAX_VALUE, bars.first { it.end > v[i].start }.end)
+            v[i].staccato = true
+        }
+        val marksPerStaff = staffNotes.indices.map { si -> StaffMarks(score.marks.filter { staffOf(it) == si }) }
         // Cada nota de adorno se dibuja pequeña delante de la nota a la que lleva
         val graceOf = HashMap<Chord, MutableList<ScoreNote>>()
         staffNotes.forEachIndexed { si, l ->
@@ -158,7 +169,7 @@ object MusicXmlWriter {
                         stem = if (!multi) null else if (vi == upper) "up" else "down",
                         fingerAbove = if (staffNotes.size == 2) si == 0 else staffNotes[si].firstOrNull()?.hand != Hand.LEFT,
                         colors = colors, fingerOf = fingerOf, graceOf = graceOf, letterColors = letterColors,
-                        harmonies = if (vi == 0) harm else null)
+                        harmonies = if (vi == 0) harm else null, marks = if (vi == 0) marksPerStaff[si] else null, barStart = bar.start)
                 }
             }
             if (mi == bars.lastIndex) sb.append("<barline location=\"right\"><bar-style>light-heavy</bar-style></barline>")
@@ -324,23 +335,25 @@ object MusicXmlWriter {
 
     private fun quantize(notes: List<ScoreNote>, cells: List<Cell>, mainStart: Map<ScoreNote, Double>, release: Boolean = false): List<QNote> {
         val onsets = notes.map { (mainStart[it] ?: it.startBeat) * DIV }.sorted().toDoubleArray()
-        return notes.map { n -> quantizeOne(n, cells, mainStart, if (release) onsets else null) }
+        return notes.map { n -> quantizeOne(n, cells, mainStart, onsets, release) }
     }
 
     /**
      * En un MIDI tocado a mano las notas se sueltan un poco antes de tiempo (una blanca con puntillo dura 2,85 pulsos).
-     * Si [onsets] no es null, una nota de un pulso o más que acaba poco antes del final de un pulso se alarga hasta él,
+     * Con [release], una nota de un pulso o más que acaba poco antes del final de un pulso se alarga hasta él,
      * salvo que otra nota del pentagrama empiece antes: así no aparecen ligaduras con semicorcheas y silencios raros.
+     * En los exactos ([release] = false) pasa lo mismo con la última nota de una ligadura, que MuseScore acorta una semicorchea
+     * (3,75 pulsos en vez de 4): también se escribe entera si después no suena nada.
      */
-    private fun quantizeOne(n: ScoreNote, cells: List<Cell>, mainStart: Map<ScoreNote, Double>, onsets: DoubleArray?): QNote {
+    private fun quantizeOne(n: ScoreNote, cells: List<Cell>, mainStart: Map<ScoreNote, Double>, onsets: DoubleArray, release: Boolean): QNote {
         val s0 = (mainStart[n] ?: n.startBeat) * DIV
         val cs = cellAt(cells, s0 + 3.0)
         val s = cs.start + ((s0 - cs.start) / cs.grid).roundToInt() * cs.grid
         var e0 = (n.startBeat + n.durationBeats) * DIV
-        if (onsets != null && n.durationBeats >= 0.75) {
+        if (n.durationBeats >= if (release) 0.75 else 1.0) {
             val c = cellAt(cells, e0 - 1.0)
             val boundary = (c.start + c.len).toDouble()
-            val tol = (0.06 * n.durationBeats + 0.03) * DIV
+            val tol = if (release) (0.06 * n.durationBeats + 0.03) * DIV else 0.26 * DIV
             val nextOnset = onsets.firstOrNull { it > e0 - 1.0 } ?: Double.MAX_VALUE
             if (boundary > e0 && boundary - e0 <= tol && nextOnset >= boundary - 1.0) e0 = boundary
         }
@@ -639,15 +652,19 @@ object MusicXmlWriter {
         sb: StringBuilder, units: List<Unit>, staff: Int, staves: Int, voiceNo: Int, fifths: Int, stem: String?,
         fingerAbove: Boolean, colors: Map<ScoreNote, String>, fingerOf: (ScoreNote) -> Int?,
         graceOf: Map<Chord, List<ScoreNote>> = emptyMap(), letterColors: List<String?>? = null,
-        harmonies: MutableMap<Int, List<String>>? = null,
+        harmonies: MutableMap<Int, List<String>>? = null, marks: StaffMarks? = null, barStart: Int = 0,
     ) {
         // Color por nombre de nota (solo la cabeza; la plica sigue negra)
         fun letterColor(p: Int): String? = letterColors?.getOrNull(LETTERS.indexOf(spell(p, fifths).first))
         val staffTag = if (staves > 1) "<staff>$staff</staff>" else ""
         val tm = "<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>"
+        fun closeWedge(u: Unit) {
+            val t = barStart + u.pos
+            if (marks != null && marks.closesWedge(t, t + u.dur)) sb.append("<direction placement=\"below\"><direction-type><wedge type=\"stop\"/></direction-type>$staffTag</direction>")
+        }
         for ((ui, u) in units.withIndex()) {
             harmonies?.remove(u.pos)?.forEach { h -> harmonyXml(h)?.let { sb.append(it) } }
-            if (u.forward) { sb.append("<forward><duration>${u.dur}</duration><voice>$voiceNo</voice>$staffTag</forward>"); continue }
+            if (u.forward) { sb.append("<forward><duration>${u.dur}</duration><voice>$voiceNo</voice>$staffTag</forward>"); closeWedge(u); continue }
             val type = typeOf(u)
             val typeXml = when {
                 u.measureRest -> ""
@@ -670,7 +687,17 @@ object MusicXmlWriter {
                 sb.append("<note><rest${if (u.measureRest) " measure=\"yes\"" else ""}/><duration>${u.dur}</duration><voice>$voiceNo</voice>$typeXml$staffTag")
                 if (tupletXml.isNotEmpty()) sb.append("<notations>$tupletXml</notations>")
                 sb.append("</note>")
+                closeWedge(u)
                 continue
+            }
+            val at = barStart + u.pos
+            val opens = if (u.firstPiece) marks?.opening(at).orEmpty() else emptyList()
+            for (m in opens) marks?.direction(m)?.let { sb.append("<direction placement=\"below\"><direction-type>$it</direction-type>$staffTag</direction>") }
+            val slurs = buildString {
+                if (u.firstPiece && marks != null) {
+                    if (marks.endsSlur(at)) append("<slur type=\"stop\" number=\"1\"/>")
+                    if (opens.any { it.kind == MarkKind.LIGADURA }) append("<slur type=\"start\" number=\"1\"/>")
+                }
             }
             if (u.firstPiece) graceOf[c]?.let { gs ->
                 // Notas de adorno (acciacaturas): sin duración, antes de la nota principal
@@ -712,17 +739,41 @@ object MusicXmlWriter {
                 val finger = if (tStop) null else ns.firstNotNullOfOrNull(fingerOf)
                 val tup = if (ci == 0) tupletXml else ""
                 val stacc = ci == 0 && c.staccato && u.firstPiece
-                if (tStop || tStart || finger != null || tup.isNotEmpty() || stacc) {
+                val slur = if (ci == 0) slurs else ""
+                if (tStop || tStart || finger != null || tup.isNotEmpty() || stacc || slur.isNotEmpty()) {
                     sb.append("<notations>")
                     if (tStop) sb.append("<tied type=\"stop\"/>")
                     if (tStart) sb.append("<tied type=\"start\"/>")
-                    sb.append(tup)
+                    sb.append(slur).append(tup)
                     if (stacc) sb.append("<articulations><staccato/></articulations>")
                     if (finger != null) sb.append("<technical><fingering placement=\"${if (fingerAbove) "above" else "below"}\">$finger</fingering></technical>")
                     sb.append("</notations>")
                 }
                 sb.append("</note>")
             }
+            closeWedge(u)
+        }
+    }
+
+    /** Las indicaciones de un pentagrama, por posición. */
+    private class StaffMarks(all: List<ScoreMark>) {
+        private val slurs = all.filter { it.kind == MarkKind.LIGADURA }
+        private val wedges = all.filter { it.kind == MarkKind.CRESC || it.kind == MarkKind.DIM }
+        private val byStart = all.filter { it.kind != MarkKind.STACCATO }.groupBy { tk(it.beat) }
+        /** El final de una ligadura se guarda como el principio de su última nota. */
+        private val slurEnds = slurs.map { tk(it.endBeat) }.toSet()
+        private val wedgeEnds = wedges.map { tk(it.endBeat) }
+        fun opening(t: Int): List<ScoreMark> = byStart[t].orEmpty()
+        fun endsSlur(t: Int) = t in slurEnds
+        fun closesWedge(from: Int, to: Int) = wedgeEnds.any { it in (from + 1)..to }
+        fun direction(m: ScoreMark): String? = when (m.kind) {
+            MarkKind.P -> "<dynamics><p/></dynamics>"
+            MarkKind.MP -> "<dynamics><mp/></dynamics>"
+            MarkKind.MF -> "<dynamics><mf/></dynamics>"
+            MarkKind.F -> "<dynamics><f/></dynamics>"
+            MarkKind.CRESC -> "<wedge type=\"crescendo\"/>"
+            MarkKind.DIM -> "<wedge type=\"diminuendo\"/>"
+            else -> null
         }
     }
 

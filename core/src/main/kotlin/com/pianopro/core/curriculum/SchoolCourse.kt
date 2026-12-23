@@ -50,21 +50,31 @@ object SchoolCourse {
     /** Una lectura graduada (generada con semilla fija: siempre la misma). */
     private fun lectura(unit: Int, k: Int, pos: String, hands: ReadingHands, rh: List<String>, lh: List<String>, rhythms: List<String>,
                         tempo: Double = 66.0, beats: Int = 4, fifths: Int = 0, minor: Boolean = false, bars: Int = 8, leap: Int = 2, vista: Boolean = false,
-                        focus: List<String> = emptyList()): Piece {
+                        focus: List<String> = emptyList(), expr: Expresion? = null): Piece {
         val seed = unit * 100 + k + if (vista) 50 else 0
-        val spec = R.generate(seed, hands, rh, lh, rhythms, beats, bars, tempo, fifths, minor, leap, focus)
+        val base = R.generate(seed, hands, rh, lh, rhythms, beats, bars, tempo, fifths, minor, leap, focus)
+        // A primera vista basta con las notas y el ritmo: sin matices escritos
+        val ex = expr ?: when {
+            unit < 16 -> null
+            unit < 23 -> Expresion(listOf("mf", "p"))
+            unit < 31 -> Expresion(listOf("mf", "p"), listOf("l", "s"))
+            else -> Expresion(listOf("mf", "f", "p"), listOf("l", "l", "s"))
+        }
+        val spec = if (ex == null || vista) base else base.copy(dinamica = ex.dinamica.desde(k - 1), articulacion = ex.articulacion.desde(k - 1), evaluarMatices = ex.evaluar)
         val id = if (vista) "esc-vista-$unit-$k" else "esc-lec-$unit-$k"
         val title = (if (vista) "Primera vista" else "Lectura") + " ${unit / 10}.${unit % 10}.$k · $pos · ${hands.label}" + if (beats == 3) " · 3/4" else ""
         return Piece(id, title, SCHOOL, PieceSource.Escrita(spec), tempo,
             if (vista) "Sin ensayar: lee un minuto en silencio y tócala una vez, sin pararte aunque falles." else null)
     }
 
+    private fun <T> List<T>.desde(i: Int): List<T> = if (isEmpty()) this else drop(i % size) + take(i % size)
+
     /** Tres lecturas de la unidad (obligatorias) y [extra] más opcionales. */
     private fun UnitBuilder.lecturas(unit: Int, pos: String, hands: List<ReadingHands>, rh: List<String>, lh: List<String>, rhythms: List<String>,
                                      tempo: Double = 66.0, beats: Int = 4, fifths: Int = 0, minor: Boolean = false, bars: Int = 8, leap: Int = 2,
-                                     focus: List<String> = emptyList()): List<(String) -> Item> {
-        val main = (1..3).map { k -> lectura(unit, k, pos, hands[(k - 1) % hands.size], rh, lh, rhythms, tempo, beats, fifths, minor, bars, leap, focus = focus) }
-        val extra = (4..7).map { k -> lectura(unit, k, pos, hands[(k - 1) % hands.size], rh, lh, rhythms, tempo, beats, fifths, minor, bars, leap, focus = focus) }
+                                     focus: List<String> = emptyList(), expr: Expresion? = null): List<(String) -> Item> {
+        val main = (1..3).map { k -> lectura(unit, k, pos, hands[(k - 1) % hands.size], rh, lh, rhythms, tempo, beats, fifths, minor, bars, leap, focus = focus, expr = expr) }
+        val extra = (4..7).map { k -> lectura(unit, k, pos, hands[(k - 1) % hands.size], rh, lh, rhythms, tempo, beats, fifths, minor, bars, leap, focus = focus, expr = expr) }
         return main.map { piece(ItemKind.LECTURA, it) } + optional(ItemKind.LECTURA, "Más lecturas, si quieres leer más", extra,
             "Opcionales. Leer mucho y fácil es lo que más hace avanzar la lectura.")
     }
@@ -79,11 +89,21 @@ object SchoolCourse {
         return Piece("esc-tec-$unit-$k", spec.title, "Técnica", PieceSource.Tecnica(spec), tempo, note)
     }
 
-    private fun cancion(songId: String, arr: Arrangement, tempo: Double, transpose: Int = 0, note: String? = null): Piece {
-        val s = SongBook.song(songId)
-        val id = "esc-can-$songId-${arr.sufijo}" + (if (transpose != 0) "-tr$transpose" else "") + "-" + tempo.toInt()
-        return Piece(id, s.title + if (transpose != 0) " (en otra tonalidad)" else "", s.origin, PieceSource.Cancion(songId, arr, transpose), tempo, note ?: arr.descripcion)
+    /**
+     * Canción del cancionero. Si tiene versión sencilla (sin las figuras que aún no se han enseñado) se usa esa, con el id de siempre;
+     * [original] = la melodía tal como es, para cuando ya se sabe leer.
+     */
+    private fun cancion(songId: String, arr: Arrangement, tempo: Double, transpose: Int = 0, note: String? = null, original: Boolean = false): Piece {
+        val easy = SongBook.songs.any { it.id == songId + SongBook.FACIL }
+        val src = if (easy && !original) songId + SongBook.FACIL else songId
+        val s = SongBook.song(src)
+        val id = "esc-can-$songId-${arr.sufijo}" + (if (easy && original) "-original" else "") + (if (transpose != 0) "-tr$transpose" else "") + "-" + tempo.toInt()
+        return Piece(id, s.title + (if (transpose != 0) " (en otra tonalidad)" else "") + (if (easy && original) " · ritmo original" else ""), s.origin,
+            PieceSource.Cancion(src, arr, transpose), tempo, note ?: arr.descripcion)
     }
+
+    /** Obra real con cada mano movida [r] y [l] semitonos, para empezar en la posición de la unidad (el original está más agudo). */
+    private fun mover(p: Piece, r: Int = 0, l: Int = 0) = p.copy(source = (p.source as PieceSource.Repertorio).copy(transposeR = r, transposeL = l))
 
     /** Obra del repertorio incluido, con tempo de Iniciación (id propio de la Escuela). */
     private fun obra(p: Piece, tempo: Double, note: String? = null) = p.copy(id = "esc-" + p.id + "-" + tempo.toInt(), maxTempo = tempo, note = note ?: p.note)
@@ -97,6 +117,16 @@ object SchoolCourse {
         Lesson(goals, sections.map { LessonSection(it.first, it.second) }, practice, creative)
 
     private val cd = CurriculumData
+    private val beyer38 = mover(cd.beyer38, l = -12)
+    private val czRec1 = mover(cd.czRec1, r = -12, l = -12)
+    private val czRec2 = mover(cd.czRec2, r = -12, l = -12)
+    private val czRec3 = mover(cd.czRec3, r = -12, l = -12)
+    private val gurlittSonatina = mover(cd.gurlittSonatina, r = -12)
+    private const val OCTAVA = "En el original la derecha va una octava más aguda."
+    private const val OCTAVAS = "En el original todo va una octava más agudo."
+
+    /** Matices y articulación de las lecturas: cada lectura empieza por un punto distinto de la lista. */
+    private class Expresion(val dinamica: List<String> = emptyList(), val articulacion: List<String> = emptyList(), val evaluar: Boolean = false)
 
     val course: UnitCourse by lazy {
         val b = UnitBuilder(ID)
@@ -148,7 +178,7 @@ object SchoolCourse {
                 stagedAs(ItemKind.CANCION, cancion("bollos", Arrangement.MD, 72.0)),
                 stagedAs(ItemKind.CANCION, cancion("corderito", Arrangement.MD, 76.0)),
                 vista(11, "posición de Do", ReadingHands.MD, DO_MD, DO_MI, R.R_BLANCAS, leap = 1),
-                optional(ItemKind.CANCION, "Más canciones, si quieres", listOf(cancion("tia-rhody", Arrangement.MD, 76.0), cancion("estrellita", Arrangement.MD, 76.0))),
+                optional(ItemKind.CANCION, "Más canciones, si quieres", listOf(cancion("tia-rhody", Arrangement.MD, 76.0), cancion("estrellita", Arrangement.MD, 76.0, note = "Hay un La, una tecla más allá del Sol: estira el 5 y vuelve."))),
             )
             unit(12, "La clave de sol",
                 "El pentagrama, la clave de sol, el compás de 4/4 y las notas de la derecha.",
@@ -170,10 +200,10 @@ object SchoolCourse {
                 *lecturas(12, "posición de Do", listOf(ReadingHands.MD), DO_MD, DO_MI, R1, tempo = 63.0).toTypedArray(),
                 ear(ear(12, "¿Sube o baja? Repetir melodías de tres notas", EarSpec(EarKind.MELODIA, DO_MD, 8, 3, 72.0, 6),
                     "La app toca tres notas empezando en Do; repítelas en el piano o con los botones.")),
-                stagedAs(ItemKind.METODO, obra(cd.beyer8, 72.0, "Beyer, Escuela preparatoria Op. 101: solo la mano derecha, en posición de Do una octava más aguda (pulgar en el Do de arriba).")),
+                stagedAs(ItemKind.METODO, obra(cd.beyer8, 72.0, "Beyer, Escuela preparatoria Op. 101: solo la mano derecha, en posición de Do. $OCTAVA")),
                 stagedAs(ItemKind.CANCION, cancion("himno-alegria", Arrangement.MD, 84.0)),
                 vista(12, "posición de Do", ReadingHands.MD, DO_MD, DO_MI, R1),
-                optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("patitos", Arrangement.MD, 84.0), obra(cd.beyer9, 72.0))),
+                optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("luz-luna-corta", Arrangement.MD, 84.0), cancion("juanito", Arrangement.MD, 84.0))),
             )
             unit(13, "La clave de fa",
                 "La clave de fa y la mano izquierda en posición de Do.",
@@ -192,10 +222,10 @@ object SchoolCourse {
                 *lecturas(13, "posición de Do", listOf(ReadingHands.MI), DO_MD, DO_MI, R1, tempo = 60.0).toTypedArray(),
                 ear(ear(13, "Repetir ritmos con negras y blancas", ritmo("h", "q", "w"), "Un compás de ritmo: escucha la entrada y repítelo.")),
                 stagedAs(ItemKind.CANCION, cancion("corderito", Arrangement.MI, 72.0)),
-                stagedAs(ItemKind.METODO, obra(CurriculumData.mano(cd.beyer38, "L", 66.0), 66.0)),
+                stagedAs(ItemKind.METODO, obra(CurriculumData.mano(mover(cd.beyer38, l = -7), "L", 66.0), 66.0, "La parte de la izquierda del n.º 38 de Beyer, en posición de Do. En la unidad 2.3 la tocarás en su posición, la de Sol, con las dos manos.")),
                 vista(13, "posición de Do", ReadingHands.MI, DO_MD, DO_MI, R1),
                 optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("himno-alegria", Arrangement.MI, 76.0), cancion("martinillo", Arrangement.MI, 76.0),
-                    obra(CurriculumData.mano(cd.czRec1, "L", 66.0), 66.0))),
+                    cancion("tia-rhody", Arrangement.MI, 76.0))),
             )
             unit(14, "El gran pentagrama: manos alternas",
                 "Leer las dos claves a la vez y pasar la melodía de una mano a la otra.",
@@ -214,29 +244,31 @@ object SchoolCourse {
                 warmup(tec(14, 2, TechniqueType.ESTUDIO, "C", TechniqueHands.MJ, 63.0, pattern = 2, mode = StudyMode.ALTERNO)),
                 *lecturas(14, "posición de Do", listOf(ReadingHands.ALTERNAS), DO_MD, DO_MI, R1, tempo = 63.0).toTypedArray(),
                 ear(ear(14, "Repetir melodías (de Do a Sol)", EarSpec(EarKind.MELODIA, DO_MD, 8, 3, 72.0, 6), "Tres notas, empezando en Do.")),
-                stagedAs(ItemKind.METODO, obra(cd.beyer10, 72.0, "Beyer: mano derecha en 3/4. Cuenta «1, 2, 3».")),
-                stagedAs(ItemKind.CANCION, cancion("bollos", Arrangement.MJ_BAJO, 72.0)),
+                stagedAs(ItemKind.CANCION, cancion("bollos", Arrangement.ALTERNAS, 72.0)),
+                stagedAs(ItemKind.CANCION, cancion("luz-luna-corta", Arrangement.ALTERNAS, 76.0)),
                 vista(14, "posición de Do", ReadingHands.ALTERNAS, DO_MD, DO_MI, R1),
-                optional(ItemKind.METODO, "Más obras, si quieres", listOf(obra(cd.beyer9, 72.0), cancion("martinillo", Arrangement.MI, 76.0))),
+                optional(ItemKind.METODO, "Más obras, si quieres", listOf(cancion("corderito", Arrangement.ALTERNAS, 80.0), cancion("juanito", Arrangement.ALTERNAS, 84.0))),
             )
             unit(15, "El compás de 3/4 y los matices",
                 "El compás de tres tiempos, la blanca con puntillo, piano y forte.",
                 L(listOf("Contar y sentir el compás de 3/4", "Leer la blanca con puntillo", "Tocar piano (suave) y forte (fuerte) a voluntad"),
-                    "Cuenta «1, 2, 3» marcando el 1. Para el matiz, no cambies la velocidad con la que bajas la tecla de golpe: el forte sale de dejar caer más peso, " +
-                        "el piano de dejar caer menos, siempre con la mano suelta.",
+                    "Cuenta «1, 2, 3» marcando el 1. Las lecturas de esta unidad llevan escritos los matices (p y f) y la app los comprueba: exagera la diferencia, " +
+                        "que desde fuera se oye menos de lo que parece. El fuerte sale del peso del brazo, no de dar un golpe, y sin correr: fuerte no es rápido.",
                     "Toca la misma lectura dos veces: una toda piano y otra toda forte. Después alterna: frase en forte, respuesta en piano (efecto eco).",
-                    "3/4" to "Tres pulsos de negra por compás: el primero fuerte y los otros dos débiles. Es el compás del vals y del minueto.",
+                    "3/4" to "Tres pulsos de negra por compás: el primero fuerte y los otros dos débiles. Es el compás del vals y del minueto. " +
+                        "También hay compases de dos pulsos, 2/4 (uno fuerte y uno débil, como una marcha): el número de arriba dice siempre cuántos pulsos hay.",
                     "El puntillo" to "Un puntillo a la derecha de una nota le añade la mitad de su valor. Blanca con puntillo = 2 + 1 = 3 pulsos: ocupa un compás entero de 3/4.",
-                    "Matices" to "p (piano) = suave; f (forte) = fuerte; mp y mf, intermedios. El piano es un «pianoforte»: su gran novedad fue poder tocar suave y fuerte. " +
-                        "Un buen sonido piano no es débil: es controlado.",
+                    "Matices" to "p (piano) = suave; f (forte) = fuerte; mp y mf, intermedios. Valen hasta que aparece otro. En el piano, el volumen depende de una sola cosa: " +
+                        "la rapidez con la que baja la tecla. Si dejas caer más peso, baja más deprisa y suena más; para tocar suave, bájala despacio pero hasta el fondo, " +
+                        "sin quedarte a medias, o la nota no sonará.",
                 ), 25,
                 warmup(tec(15, 1, TechniqueType.CINCO_DEDOS, "C", TechniqueHands.MJ, 60.0)),
                 warmup(tec(15, 2, TechniqueType.ESTUDIO, "C", TechniqueHands.MD, 66.0, pattern = 4)),
-                *lecturas(15, "posición de Do", listOf(ReadingHands.MD, ReadingHands.ALTERNAS, ReadingHands.MI), DO_MD, DO_MI, T1, tempo = 76.0, beats = 3, focus = listOf("h.", "h q")).toTypedArray(),
-                ear(ear(15, "Repetir ritmos (con silencio de negra)", ritmo("h", "q", "rq", "w"), "Aparece el silencio: no toques, pero no lo acortes.")),
-                stagedAs(ItemKind.METODO, rep("pop-carnaval-venecia", "El carnaval de Venecia", "Melodía popular italiana", "Carnival of Venice", 84.0,
-                    "Solo la derecha, en 3/4. Hay que mover la mano: fíjate en la digitación.")),
-                stagedAs(ItemKind.METODO, obra(CurriculumData.mano(cd.czRec2, "R", 72.0), 72.0)),
+                *lecturas(15, "posición de Do", listOf(ReadingHands.MD, ReadingHands.ALTERNAS, ReadingHands.MI), DO_MD, DO_MI, T1, tempo = 76.0, beats = 3, focus = listOf("h.", "h q"),
+                    expr = Expresion(dinamica = listOf("p", "f"), evaluar = true)).toTypedArray(),
+                ear(ear(15, "Repetir ritmos con blanca con puntillo", ritmo("h.", "h", "q"), "La blanca con puntillo dura tres pulsos: cuéntalos enteros.")),
+                stagedAs(ItemKind.METODO, obra(cd.beyer10, 72.0, "Beyer: mano derecha en 3/4. Cuenta «1, 2, 3». $OCTAVA")),
+                stagedAs(ItemKind.METODO, obra(CurriculumData.mano(czRec2, "R", 72.0), 72.0, "Czerny, en 3/4: la parte de la derecha. En la unidad 2.2 le pondrás la izquierda. $OCTAVAS")),
                 vista(15, "posición de Do", ReadingHands.MD, DO_MD, DO_MI, T1, tempo = 72.0, beats = 3),
                 optional(ItemKind.METODO, "Más obras, si quieres", listOf(obra(cd.beyer9, 72.0))),
             )
@@ -247,7 +279,8 @@ object SchoolCourse {
                         "El ensayo guiado hace esto frase a frase. Si se te mezclan las manos, vuelve a manos separadas unos minutos: no es retroceder.",
                     "Toca una lectura de la unidad 12 y añade tú en la izquierda un Do largo en cada compás.",
                     "Coordinación" to "Tocar con las dos manos a la vez es lo más nuevo de esta unidad: el cerebro tiene que aprender a mandar órdenes distintas a cada mano. " +
-                        "Se consigue con repeticiones lentas y correctas, no con muchas rápidas y torpes.",
+                        "Se consigue con repeticiones lentas y correctas, no con muchas rápidas y torpes. Cuando falles, no vuelvas al principio: para en ese sitio, " +
+                        "toca solo ese compás más despacio hasta que salga bien tres veces seguidas y entonces únelo con lo de antes.",
                     "Equilibrio" to "La melodía es la protagonista: la derecha un poco más fuerte y la izquierda más suave. Es lo primero que se nota en cómo suena un pianista.",
                     "Leer en vertical" to "Mira las dos notas que coinciden como un bloque: «Mi arriba con Do abajo». Leer en vertical, y no mano por mano, es la clave para leer a dos manos.",
                 ), 25,
@@ -256,11 +289,12 @@ object SchoolCourse {
                 *lecturas(16, "posición de Do", listOf(ReadingHands.BORDON), DO_MD, DO_MI, R1, tempo = 60.0).toTypedArray(),
                 ear(ear(16, "¿Reposo o tensión? I o V", EarSpec(EarKind.GRADOS, listOf("I", "V"), 10, pass = 8),
                     "Suena la cadencia de Do mayor y luego un acorde: ¿es el de reposo (I) o el de tensión (V)?")),
-                stagedAs(ItemKind.METODO, obra(cd.czRec1, 72.0, "Czerny, 100 recreaciones progresivas: melodía y acompañamiento, las dos manos en posición fija.")),
-                stagedAs(ItemKind.CANCION, cancion("estrellita", Arrangement.MJ_BAJO, 80.0)),
+                stagedAs(ItemKind.METODO, obra(czRec1, 72.0, "Czerny, 100 recreaciones progresivas: melodía y acompañamiento, las dos manos en posición de Do. Está en 2/4: cuenta «1, 2». $OCTAVAS")),
+                stagedAs(ItemKind.CANCION, cancion("estrellita", Arrangement.MJ_BAJO, 80.0, note = "Melodía y bajo en notas largas. Hay un La, una nota por encima del Sol: estira el 5 (o abre un poco la mano) y vuelve.")),
                 vista(16, "posición de Do", ReadingHands.BORDON, DO_MD, DO_MI, R.R_BLANCAS + listOf("q q h")),
                 optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("corderito", Arrangement.MJ_BAJO, 80.0), cancion("tia-rhody", Arrangement.MJ_BAJO, 80.0),
-                    cancion("himno-alegria", Arrangement.MJ_BAJO, 80.0), cancion("juanito", Arrangement.MJ_BAJO, 84.0))),
+                    cancion("himno-alegria", Arrangement.MJ_BAJO, 80.0), cancion("juanito", Arrangement.MJ_BAJO, 84.0),
+                    cancion("bollos", Arrangement.MJ_BAJO, 72.0))),
             )
             unit(19, "Examen del bloque 1",
                 "Técnica, dos obras, primera vista y oído.",
@@ -271,8 +305,8 @@ object SchoolCourse {
                     "Cómo es el examen" to "Una escala o estudio de técnica, dos obras de repertorio a tu elección, una lectura a primera vista y una prueba de oído. Hay que superar cada parte.",
                 ), 25,
                 piece(ItemKind.TECNICA, tec(19, 1, TechniqueType.ESTUDIO, "C", TechniqueHands.MJ, 72.0, pattern = 2)),
-                exam("Repertorio", listOf(obra(cd.czRec1, 88.0), cancion("estrellita", Arrangement.MJ_BAJO, 92.0), cancion("himno-alegria", Arrangement.MJ_BAJO, 92.0),
-                    obra(cd.beyer10, 84.0), rep("pop-carnaval-venecia", "El carnaval de Venecia", "Melodía popular italiana", "Carnival of Venice", 96.0)), 2,
+                exam("Repertorio", listOf(obra(czRec1, 88.0), cancion("estrellita", Arrangement.MJ_BAJO, 92.0), cancion("himno-alegria", Arrangement.MJ_BAJO, 92.0),
+                    obra(cd.beyer10, 84.0), cancion("corderito", Arrangement.MJ_BAJO, 92.0)), 2,
                     "A tempo y sin pararte."),
                 vista(19, "posición de Do", ReadingHands.BORDON, DO_MD, DO_MI, R1),
                 ear(ear(19, "Oído: I o V, y ritmos", EarSpec(EarKind.GRADOS, listOf("I", "V"), 10, pass = 8), "Diez preguntas.")),
@@ -295,8 +329,8 @@ object SchoolCourse {
                 warmup(tec(21, 2, TechniqueType.ESTUDIO, "C", TechniqueHands.MJ, 63.0, pattern = 2, mode = StudyMode.CONTRARIO)),
                 *lecturas(21, "posición de Do", listOf(ReadingHands.BORDON, ReadingHands.ALTERNAS, ReadingHands.MD), DO_MD, DO_MI, R2, tempo = 66.0, focus = R.R_SILENCIOS).toTypedArray(),
                 ear(ear(21, "Ritmos con silencios", ritmo("h", "q", "rq", "rh", bars = 1), "Escucha dónde no suena nada.")),
-                stagedAs(ItemKind.METODO, obra(cd.gurlittSonatina, 80.0, "C. Gurlitt: tu primera «sonatina», en posición de Do.")),
-                stagedAs(ItemKind.METODO, rep("pop-can-can", "Can-can", "J. Offenbach (Orfeo en los infiernos)", "Offenbach Orphée aux enfers galop", 84.0)),
+                stagedAs(ItemKind.CANCION, cancion("cucu", Arrangement.MJ_BAJO, 84.0, note = "En 3/4. El cuco canta y se calla: en cada silencio levanta la derecha, mientras la izquierda sigue sonando.")),
+                stagedAs(ItemKind.CANCION, cancion("santos", Arrangement.MJ_BAJO, 88.0, note = "Empieza con un silencio: cuenta «1» y entra en el 2.")),
                 vista(21, "posición de Do", ReadingHands.MD, DO_MD, DO_MI, R2),
                 optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("juanito", Arrangement.MJ_BAJO, 88.0), cancion("santos", Arrangement.MD, 92.0))),
             )
@@ -313,14 +347,13 @@ object SchoolCourse {
                 ), 25,
                 warmup(tec(22, 1, TechniqueType.ESTUDIO, "C", TechniqueHands.MD, 72.0, pattern = 0, staccato = true)),
                 warmup(tec(22, 2, TechniqueType.ESTUDIO, "C", TechniqueHands.MJ, 66.0, pattern = 3)),
-                *lecturas(22, "posición de Do", listOf(ReadingHands.BLANCAS, ReadingHands.MELODIA_MI, ReadingHands.BORDON), DO_MD, DO_MI, R2, tempo = 66.0).toTypedArray(),
+                *lecturas(22, "posición de Do", listOf(ReadingHands.BLANCAS, ReadingHands.MELODIA_MI, ReadingHands.BORDON), DO_MD, DO_MI, R2, tempo = 66.0,
+                    expr = Expresion(articulacion = listOf("l", "s"))).toTypedArray(),
                 ear(ear(22, "Repetir melodías de cuatro notas", EarSpec(EarKind.MELODIA, DO_MD, 8, 4, 72.0, 6), "Cuatro notas entre Do y Sol.")),
-                stagedAs(ItemKind.METODO, obra(cd.czRec2, 76.0)),
-                stagedAs(ItemKind.METODO, rep("telemann-gavota", "Gavota", "G. Ph. Telemann", "Telemann Gavotte", 80.0, "Una danza barroca de ocho compases.")),
+                stagedAs(ItemKind.METODO, obra(czRec2, 76.0, "Czerny, en 3/4: ya conoces la derecha (unidad 1.5); ahora, con la izquierda. $OCTAVAS")),
+                stagedAs(ItemKind.CANCION, cancion("largo", Arrangement.MJ_BAJO, 66.0, note = "Una melodía para cantar con los dedos: muy ligada, en frases de cuatro compases, respirando entre una y otra.")),
                 vista(22, "posición de Do", ReadingHands.BLANCAS, DO_MD, DO_MI, R2),
-                optional(ItemKind.METODO, "Más obras, si quieres", listOf(
-                    rep("pop-sakura", "Sakura", "Canción popular japonesa", "Sakura sakura", 76.0),
-                    rep("pop-avignon", "Sobre el puente de Aviñón", "Canción popular francesa", "Sur le pont d'Avignon", 88.0))),
+                optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("luz-luna-corta", Arrangement.MJ_BAJO, 84.0), cancion("tia-rhody", Arrangement.MJ_BAJO, 88.0))),
             )
             unit(23, "La posición de Sol",
                 "Trasladar las manos a una nueva posición y leer las notas nuevas.",
@@ -331,14 +364,16 @@ object SchoolCourse {
                         "La forma de la mano no cambia; solo el sitio.",
                     "Notas nuevas" to "En clave de sol: La (segundo espacio), Si (tercera línea), Do (tercer espacio), Re (cuarta línea). " +
                         "En clave de fa: Sol (primera línea), La (primer espacio), Si (segunda línea), Do (segundo espacio), Re (tercera línea).",
+                    "El ♯ junto a la clave" to "En algunas piezas verás un sostenido al principio, en el sitio del Fa. Avisa de que los Fa se tocan de otra manera, pero en esta posición no hay ninguno: " +
+                        "de momento no cambia nada. Lo usarás en la unidad 3.1 y sabrás de dónde sale en la 3.3.",
                 ), 25,
                 warmup(tec(23, 1, TechniqueType.CINCO_DEDOS, "G", TechniqueHands.MJ, 60.0)),
                 warmup(tec(23, 2, TechniqueType.ESTUDIO, "G", TechniqueHands.MJ, 63.0, pattern = 3)),
                 *lecturas(23, "posición de Sol", listOf(ReadingHands.MD, ReadingHands.ALTERNAS, ReadingHands.BORDON), SOL_MD, SOL_MI, R2, tempo = 63.0).toTypedArray(),
                 ear(ear(23, "¿Mayor o menor?", EarSpec(EarKind.CALIDAD, listOf("", "m"), 10, pass = 8),
                     "Un acorde, primero nota a nota y luego junto: ¿suena luminoso (mayor) o en sombra (menor)?")),
-                stagedAs(ItemKind.METODO, obra(cd.beyer38, 80.0, "Beyer: las dos manos en posición de Sol.")),
-                stagedAs(ItemKind.METODO, rep("pop-himno-alegria", "Himno de la alegría", "L. van Beethoven (melodía)", "Ode an die Freude", 84.0, "En Sol mayor, solo la derecha.")),
+                stagedAs(ItemKind.METODO, obra(beyer38, 80.0, "Beyer: las dos manos en posición de Sol. En el original la izquierda va una octava más aguda.")),
+                stagedAs(ItemKind.METODO, cancion("himno-alegria", Arrangement.MD, 84.0, transpose = 7, note = "La misma melodía que ya conoces, ahora en posición de Sol.")),
                 vista(23, "posición de Sol", ReadingHands.MD, SOL_MD, SOL_MI, R2),
                 optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("estrellita", Arrangement.MJ_BAJO, 84.0, transpose = 7), cancion("corderito", Arrangement.MJ_BAJO, 84.0, transpose = 7))),
             )
@@ -357,9 +392,9 @@ object SchoolCourse {
                 *lecturas(24, "posición de Do", listOf(ReadingHands.QUINTAS, ReadingHands.MD, ReadingHands.BLANCAS), DO_MD, DO_MI, R2, tempo = 66.0, leap = 4).toTypedArray(),
                 ear(ear(24, "Repetir melodías con saltos", EarSpec(EarKind.MELODIA, DO_MD, 8, 4, 72.0, 6), "Cuatro notas entre Do y Sol, ahora con algún salto.")),
                 stagedAs(ItemKind.CANCION, cancion("martinillo", Arrangement.MJ_QUINTAS, 84.0)),
-                stagedAs(ItemKind.METODO, obra(cd.streabbogVals, 96.0, "L. Streabbog: un vals de verdad, con la izquierda en acordes.")),
+                stagedAs(ItemKind.CANCION, cancion("juanito", Arrangement.MJ_QUINTAS, 84.0, note = "En los compases de Sol la izquierda se traslada entera, con la misma forma: el 5 al Sol grave.")),
                 vista(24, "posición de Do", ReadingHands.QUINTAS, DO_MD, DO_MI, R1, leap = 4),
-                optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("luz-luna-corta", Arrangement.MJ_QUINTAS, 84.0), cancion("puente-londres", Arrangement.MJ_QUINTAS, 84.0),
+                optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("luz-luna-corta", Arrangement.MJ_QUINTAS, 84.0), cancion("tia-rhody", Arrangement.MJ_QUINTAS, 84.0),
                     cancion("granja", Arrangement.MJ_QUINTAS, 88.0))),
             )
             unit(25, "Las corcheas",
@@ -369,27 +404,32 @@ object SchoolCourse {
                     "Toca la escala de cinco notas en corcheas con el metrónomo a 60, luego a 72 y a 84.",
                     "La corchea" to "Media negra: dos corcheas ocupan un pulso. Sola lleva una banderita; en grupos, se unen con una barra. Su silencio parece un 7.",
                     "Contar subdividiendo" to "Para tocar corcheas iguales hay que sentir el pulso dividido en dos. Contar «1 y 2 y» es la herramienta más útil que tendrás nunca para el ritmo.",
+                    "La ligadura de prolongación" to "Una curva entre dos notas iguales y seguidas: se toca solo la primera y se mantiene lo que duran las dos juntas. " +
+                        "La verás en la sonatina de Gurlitt, donde un Sol pasa por encima de la barra de compás. No la confundas con la de expresión, que une notas distintas.",
                 ), 25,
                 warmup(tec(25, 1, TechniqueType.ESTUDIO, "C", TechniqueHands.MD, 60.0, pattern = 6)),
                 warmup(tec(25, 2, TechniqueType.ESTUDIO, "C", TechniqueHands.MI, 60.0, pattern = 6)),
                 *lecturas(25, "posición de Do", listOf(ReadingHands.MD, ReadingHands.BORDON, ReadingHands.MI), DO_MD, DO_MI, R3, tempo = 63.0, focus = R.R_CORCHEAS).toTypedArray(),
                 ear(ear(25, "Ritmos con corcheas", ritmo("h", "q", "e"), "Dos corcheas iguales en un pulso.")),
-                stagedAs(ItemKind.ESTUDIO, obra(cd.cz139n2, 76.0, "Czerny, Op. 139: tu primer estudio «de verdad», con corcheas.")),
+                stagedAs(ItemKind.METODO, obra(gurlittSonatina, 80.0, "C. Gurlitt: tu primera «sonatina», en posición de Do y con corcheas. $OCTAVA")),
                 stagedAs(ItemKind.CANCION, cancion("cascabel", Arrangement.MJ_BAJO, 88.0)),
                 vista(25, "posición de Do", ReadingHands.MD, DO_MD, DO_MI, R3),
                 optional(ItemKind.METODO, "Más obras, si quieres", listOf(
-                    rep("pop-alouette", "Alouette", "Canción popular canadiense", "Alouette", 96.0), cancion("puente-londres", Arrangement.MJ_QUINTAS, 88.0))),
+                    cancion("martinillo", Arrangement.MJ_QUINTAS, 84.0, original = true, note = "Ahora con sus corcheas («suenan las campanas»)."),
+                    cancion("bollos", Arrangement.MJ_BAJO, 84.0, original = true), cancion("himno-alegria-completo", Arrangement.MJ_BAJO, 88.0))),
             )
             unit(29, "Examen del bloque 2",
                 "Técnica, dos obras, primera vista y oído.",
                 L(listOf("Demostrar silencios, articulación, posición de Sol y corcheas"),
-                    "Prepara las obras como para tocarlas en público: de principio a fin, a tempo, con los matices y la articulación.",
+                    "Prepara las obras como para tocarlas en público: de principio a fin, a tempo, con los matices y la articulación. " +
+                        "Prueba a aprender una de memoria: cuatro compases cada día, primero cada mano sola, y empezando un día por el final.",
                     null,
                     "Cómo es el examen" to "Técnica, dos obras a tu elección, una lectura a primera vista y oído.",
                 ), 25,
                 piece(ItemKind.TECNICA, tec(29, 1, TechniqueType.ESTUDIO, "G", TechniqueHands.MJ, 76.0, pattern = 6)),
-                exam("Repertorio", listOf(obra(cd.gurlittSonatina, 100.0), obra(cd.czRec2, 92.0), obra(cd.beyer38, 96.0), obra(cd.streabbogVals, 108.0),
-                    obra(cd.cz139n2, 92.0), rep("telemann-gavota", "Gavota", "G. Ph. Telemann", "Telemann Gavotte", 96.0)), 2, "A tempo y sin pararte."),
+                exam("Repertorio", listOf(obra(gurlittSonatina, 100.0), obra(czRec2, 92.0), obra(beyer38, 96.0),
+                    cancion("cascabel", Arrangement.MJ_BAJO, 100.0), cancion("santos", Arrangement.MJ_BAJO, 100.0), cancion("largo", Arrangement.MJ_BAJO, 72.0)), 2,
+                    "A tempo y sin pararte. Si puedes, una de memoria."),
                 vista(29, "posición de Sol", ReadingHands.BORDON, SOL_MD, SOL_MI, R3),
                 ear(ear(29, "Oído: mayor o menor", EarSpec(EarKind.CALIDAD, listOf("", "m"), 12, pass = 10), "Doce acordes; hay que acertar diez.")),
             )
@@ -405,18 +445,19 @@ object SchoolCourse {
                     "Alteraciones" to "El sostenido (♯) sube la nota un semitono: la tecla de al lado hacia la derecha, normalmente negra. El bemol (♭) la baja un semitono. " +
                         "El becuadro (♮) anula la alteración. Una alteración escrita delante de una nota vale hasta el final del compás.",
                     "Semitono y tono" to "El semitono es la distancia más pequeña del piano: dos teclas pegadas (Mi-Fa, Si-Do, o una blanca y la negra de al lado). Un tono son dos semitonos.",
-                    "La posición de Re" to "Re, Mi, Fa♯, Sol, La: la misma forma de mano, con el dedo 3 en la tecla negra. Adelanta un poco la mano para que el 3 llegue cómodo.",
+                    "La posición de Re" to "Re, Mi, Fa♯, Sol, La: la misma forma de mano, con el dedo 3 en la tecla negra. Adelanta un poco la mano para que el 3 llegue cómodo. " +
+                        "En las lecturas los sostenidos van escritos al principio, junto a la clave: valen para toda la pieza. El que está en el sitio del Fa es el tuyo (el otro, Do♯, no aparece).",
                 ), 25,
                 warmup(tec(31, 1, TechniqueType.CINCO_DEDOS, "D", TechniqueHands.MJ, 63.0)),
                 warmup(tec(31, 2, TechniqueType.ESTUDIO, "D", TechniqueHands.MD, 66.0, pattern = 7)),
                 *lecturas(31, "posición de Re", listOf(ReadingHands.MD, ReadingHands.BORDON, ReadingHands.ALTERNAS), RE_MD, RE_MI, R3, tempo = 66.0, fifths = 2).toTypedArray(),
                 ear(ear(31, "Grados: I, IV o V", EarSpec(EarKind.GRADOS, listOf("I", "IV", "V"), 10, pass = 8), "Después de la cadencia: ¿reposo (I), alejamiento (IV) o tensión (V)?")),
-                stagedAs(ItemKind.CLASICA, obra(cd.lmBurlesca, 84.0, "L. Mozart, padre de Wolfgang: del cuaderno con el que enseñó a sus hijos.")),
-                stagedAs(ItemKind.METODO, rep("pop-oh-susana", "Oh, Susana", "S. Foster", "Oh! Susanna Foster", 84.0, "En Re mayor, a dos manos.")),
+                stagedAs(ItemKind.CANCION, cancion("paso-gato", Arrangement.MJ_BAJO, 72.0, note = "En posición de Do, con un bemol (el 3 en Mi♭), un sostenido (el 4 en Fa♯) y un becuadro: búscalos antes de tocar.")),
+                stagedAs(ItemKind.CANCION, cancion("corderito", Arrangement.MJ_BAJO, 84.0, transpose = 2, note = "En posición de Re: el 3 de la derecha cae en Fa♯, escrito junto a la clave.")),
                 vista(31, "posición de Re", ReadingHands.MD, RE_MD, RE_MI, R2, fifths = 2),
                 optional(ItemKind.METODO, "Más obras, si quieres", listOf(
                     rep("pop-frere-jacques", "Frère Jacques (Martinillo)", "Canción popular francesa", "Frère Jacques", 96.0),
-                    rep("pop-joshua", "Joshua fought the battle of Jericho", "Espiritual afroamericano", "Joshua fit the battle of Jericho", 88.0))),
+                    cancion("juanito", Arrangement.MJ_BAJO, 88.0, transpose = 2))),
             )
             unit(32, "El paso del pulgar: la escala de Do",
                 "Salir de la posición fija: la escala de una octava con el paso del pulgar.",
@@ -432,10 +473,13 @@ object SchoolCourse {
                 warmup(tec(32, 2, TechniqueType.ESCALA, "C", TechniqueHands.MI, 60.0)),
                 *lecturas(32, "escala de Do", listOf(ReadingHands.MD, ReadingHands.BORDON, ReadingHands.BLANCAS), DO_OCT, DO_MI, R3, tempo = 66.0).toTypedArray(),
                 ear(ear(32, "Ritmos de dos compases", ritmo("h", "q", "e", "rq", bars = 2), "Dos compases seguidos: escucha entero antes de repetir.")),
-                stagedAs(ItemKind.METODO, obra(cd.czRec3, 84.0)),
-                stagedAs(ItemKind.METODO, rep("gurlitt-82-b", "Pequeña pieza en 3/4 (Primeros pasos Op. 82)", "C. Gurlitt", "Gurlitt Die ersten Schritte Op.82", 120.0)),
+                stagedAs(ItemKind.METODO, obra(czRec3, 84.0, "Czerny: notas largas y dos notas a la vez en la derecha. $OCTAVAS")),
+                stagedAs(ItemKind.METODO, rep("pop-carnaval-venecia", "El carnaval de Venecia", "Melodía popular italiana", "Carnival of Venice", 84.0,
+                    "Solo la derecha, en 3/4: abarca la octava entera de Do a Do. Fíjate en la digitación.")),
                 vista(32, "escala de Do", ReadingHands.MD, DO_OCT, DO_MI, R2),
-                optional(ItemKind.METODO, "Más obras, si quieres", listOf(rep("schytte-op160", "Pequeña pieza, Op. 160", "L. Schytte", "Schytte Op.160", 96.0))),
+                optional(ItemKind.METODO, "Más obras, si quieres", listOf(
+                    rep("pop-sakura", "Sakura", "Canción popular japonesa", "Sakura sakura", 76.0),
+                    rep("pop-avignon", "Sobre el puente de Aviñón", "Canción popular francesa", "Sur le pont d'Avignon", 88.0), cancion("patitos", Arrangement.MJ_BAJO, 84.0))),
             )
             unit(33, "La escala mayor y la armadura",
                 "Tonos y semitonos de la escala mayor; Sol mayor y Fa mayor; transportar.",
@@ -453,9 +497,11 @@ object SchoolCourse {
                 *lecturas(33, "posición de Fa", listOf(ReadingHands.MD, ReadingHands.BORDON, ReadingHands.QUINTAS), FA_MD, FA_MI, R3, tempo = 66.0, fifths = -1).toTypedArray(),
                 ear(ear(33, "Repetir melodías (escala de Do)", EarSpec(EarKind.MELODIA, DO_OCT, 8, 4, 72.0, 6), "Cuatro notas de la escala de Do.")),
                 stagedAs(ItemKind.CANCION, cancion("estrellita", Arrangement.MJ_BAJO, 88.0, transpose = 5, note = "En Fa mayor: atención al Si♭.")),
-                stagedAs(ItemKind.CLASICA, obra(cd.lmMinueto, 84.0, "L. Mozart: un minueto en Fa mayor. Un paso más: lo trabajarás también en 1.º.")),
+                stagedAs(ItemKind.CLASICA, obra(cd.lmBurlesca, 84.0, "En Sol mayor. L. Mozart, padre de Wolfgang: del cuaderno con el que enseñó a sus hijos.")),
                 vista(33, "posición de Sol", ReadingHands.BORDON, SOL_MD, SOL_MI, R3, fifths = 1),
-                optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("himno-alegria", Arrangement.MJ_BAJO, 88.0, transpose = 7), cancion("aura-lee", Arrangement.MJ_QUINTAS, 76.0))),
+                optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("himno-alegria", Arrangement.MJ_BAJO, 88.0, transpose = 7), cancion("aura-lee", Arrangement.MJ_QUINTAS, 76.0),
+                    rep("gurlitt-82-b", "Pequeña pieza en 3/4 (Primeros pasos Op. 82)", "C. Gurlitt", "Gurlitt Die ersten Schritte Op.82", 120.0),
+                    rep("pop-himno-alegria", "Himno de la alegría", "L. van Beethoven (melodía)", "Ode an die Freude", 84.0, "En Sol mayor, solo la derecha."))),
             )
             unit(34, "Los acordes: I, IV y V",
                 "Las tríadas y los tres acordes principales: acompañar una melodía.",
@@ -466,6 +512,9 @@ object SchoolCourse {
                     "I, IV y V" to "En Do mayor, los acordes construidos sobre la 1.ª, 4.ª y 5.ª nota (Do, Fa, Sol) son los principales. El I es el reposo, el IV se aleja y el V crea tensión que pide volver al I. " +
                         "Con ellos se armoniza casi cualquier melodía sencilla.",
                     "Enlazar acordes" to "En lugar de saltar, los pianistas usan la posición más cercana (inversión): Do-Mi-Sol → Do-Fa-La → Si-Re-Sol. La mano apenas se mueve.",
+                    "Un primer contacto con el pedal" to "El pedal de la derecha levanta los apagadores: lo que toques sigue sonando aunque sueltes las teclas. Con el talón en el suelo, " +
+                        "toca un acorde, pisa, suelta las manos y escucha; antes del acorde siguiente, levanta el pie. Pruébalo con I-IV-V-I: si los acordes se mezclan, has levantado tarde. " +
+                        "De momento es para escuchar: las obras de este curso se tocan sin pedal.",
                 ), 25,
                 warmup(tec(34, 1, TechniqueType.ACORDES, "C", TechniqueHands.MJ, 60.0)),
                 warmup(tec(34, 2, TechniqueType.ARPEGIO, "C", TechniqueHands.MD, 60.0)),
@@ -475,13 +524,16 @@ object SchoolCourse {
                 stagedAs(ItemKind.CLASICA, obra(cd.diabLandler, 96.0, "A. Diabelli: un ländler, la danza campesina que dio origen al vals.")),
                 vista(34, "escala de Do", ReadingHands.BLANCAS, DO_OCT, DO_MI, R3),
                 optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("juanito", Arrangement.MJ_ACORDES, 88.0), cancion("patitos", Arrangement.MJ_ACORDES, 88.0),
-                    cancion("santos", Arrangement.MJ_ACORDES, 92.0))),
+                    cancion("santos", Arrangement.MJ_ACORDES, 92.0), obra(cd.streabbogVals, 96.0, "L. Streabbog: un vals de verdad, con la izquierda en acordes."),
+                    obra(cd.cz139n2, 76.0, "Czerny, Op. 139: melodía sobre acordes tenidos."),
+                    rep("pop-can-can", "Can-can", "J. Offenbach (Orfeo en los infiernos)", "Offenbach Orphée aux enfers galop", 84.0),
+                    rep("telemann-gavota", "Gavota", "G. Ph. Telemann", "Telemann Gavotte", 80.0, "Una danza barroca de ocho compases."))),
             )
             unit(35, "La negra con puntillo y la anacrusa",
                 "El ritmo con puntillo y las piezas que empiezan antes del primer tiempo.",
                 L(listOf("Contar y tocar negra con puntillo + corchea", "Empezar una pieza en anacrusa"),
                     "Cuenta «1 y 2 y»: la negra con puntillo dura «1 y 2», la corchea cae en el «y» del 2. Da palmas al ritmo antes de tocar.",
-                    "Busca en las canciones del curso las que tienen puntillo (Himno de la alegría, El puente de Londres) y da palmas a su ritmo.",
+                    "El Himno de la alegría que tocaste estaba simplificado: donde había dos negras, el original lleva negra con puntillo y corchea. Tócalo ahora con su ritmo verdadero (está en las opcionales).",
                     "Negra con puntillo" to "Negra (1) + puntillo (½) = 1 pulso y medio. Casi siempre va seguida de una corchea que completa los dos pulsos: es el ritmo «largo-corto» del Himno de la alegría.",
                     "La anacrusa" to "Muchas melodías empiezan con una o varias notas antes del primer tiempo fuerte, como quien toma impulso. " +
                         "Hay que contar el compás completo y entrar en su sitio; el último compás de la pieza suele completar lo que le faltaba al primero.",
@@ -491,9 +543,11 @@ object SchoolCourse {
                 *lecturas(35, "escala de Do", listOf(ReadingHands.MD, ReadingHands.BLANCAS, ReadingHands.BORDON), DO_OCT, DO_MI, R4, tempo = 69.0, leap = 3, focus = R.R_PUNTILLO).toTypedArray(),
                 ear(ear(35, "Ritmos con puntillo", ritmo("h", "q", "q.", "e", bars = 2), "Largo-corto: negra con puntillo y corchea.")),
                 stagedAs(ItemKind.CANCION, cancion("puente-londres", Arrangement.MJ_QUINTAS, 92.0)),
-                stagedAs(ItemKind.ESTUDIO, obra(cd.duv3, 84.0, "J.-B. Duvernoy: un estudio con la izquierda en corcheas.")),
+                stagedAs(ItemKind.METODO, rep("pop-oh-susana", "Oh, Susana", "S. Foster", "Oh! Susanna Foster", 84.0, "En Re mayor, a dos manos: empieza en anacrusa y está llena de puntillos.")),
                 vista(35, "escala de Do", ReadingHands.MD, DO_OCT, DO_MI, R4),
-                optional(ItemKind.METODO, "Más obras, si quieres", listOf(cancion("santos", Arrangement.MJ_ACORDES, 96.0), obra(cd.bfc1, 80.0, "B. Bartók, Para niños: las dos manos en movimiento paralelo."))),
+                optional(ItemKind.METODO, "Más obras, si quieres", listOf(cancion("himno-alegria-completo", Arrangement.MJ_ACORDES, 92.0, original = true),
+                    obra(cd.duv3, 84.0, "J.-B. Duvernoy: un estudio con la izquierda en corcheas."), cancion("santos", Arrangement.MJ_ACORDES, 96.0),
+                    rep("pop-joshua", "Joshua fought the battle of Jericho", "Espiritual afroamericano", "Joshua fit the battle of Jericho", 88.0), obra(cd.bfc1, 80.0, "B. Bartók, Para niños: las dos manos en movimiento paralelo."))),
             )
             unit(36, "El modo menor",
                 "La menor: la escala menor, su sonido y su relación con Do mayor.",
@@ -510,19 +564,21 @@ object SchoolCourse {
                 *lecturas(36, "posición de La menor", listOf(ReadingHands.MD, ReadingHands.BORDON, ReadingHands.ALTERNAS), LA_MD, LA_MI, R4, tempo = 66.0, minor = true).toTypedArray(),
                 ear(ear(36, "¿Mayor o menor? (2)", EarSpec(EarKind.CALIDAD, listOf("", "m"), 12, pass = 10), "Doce acordes; hay que acertar diez.")),
                 stagedAs(ItemKind.CANCION, cancion("korobeiniki", Arrangement.MJ_BAJO, 88.0, note = "Canción popular rusa en La menor.")),
-                stagedAs(ItemKind.MODERNA, obra(cd.bfc2, 66.0, "B. Bartók, Para niños: una canción popular húngara armonizada por Bartók.")),
+                stagedAs(ItemKind.CANCION, cancion("greensleeves", Arrangement.MJ_ACORDES, 88.0, note = "Melodía inglesa del siglo XVI, en 3/4 y en La menor: bajo y dos acordes en la izquierda.")),
                 vista(36, "posición de La menor", ReadingHands.BORDON, LA_MD, LA_MI, R3, minor = true),
-                optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("greensleeves", Arrangement.MJ_ACORDES, 88.0), cancion("marinero", Arrangement.MJ_BAJO, 96.0))),
+                optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("marinero", Arrangement.MJ_BAJO, 96.0),
+                    obra(cd.bfc2, 66.0, "B. Bartók, Para niños: una canción popular húngara armonizada por Bartók."),
+                    obra(cd.lmMinueto, 84.0, "L. Mozart: un minueto en Fa mayor. Un paso más: lo trabajarás también en 1.º."))),
             )
             unit(39, "Examen final de Iniciación",
                 "Técnica, dos obras, primera vista y oído: el nivel para empezar 1.º de Enseñanzas Básicas.",
                 L(listOf("Demostrar todo lo del curso"),
-                    "Elige dos obras de estilos distintos y prepáralas como para una audición: memoria si puedes, matices, articulación y a tempo.",
+                    "Elige dos obras de estilos distintos y prepáralas como para una audición: una de memoria si puedes, con matices, articulación y a tempo.",
                     "Después del examen: sigue con 1.º de Enseñanzas Básicas en el Programa (y pronto en la Escuela).",
                     "Cómo es el examen" to "Una escala, dos obras de repertorio, una lectura a primera vista y una prueba de oído. Al aprobarlo terminas la Iniciación.",
                 ), 25,
                 piece(ItemKind.TECNICA, tec(39, 1, TechniqueType.ESCALA, "C", TechniqueHands.MJ, 72.0)),
-                exam("Repertorio final", listOf(obra(cd.czRec3, 100.0), obra(cd.lmBurlesca, 100.0), obra(cd.diabLandler, 112.0), obra(cd.streabbogVals, 120.0),
+                exam("Repertorio final", listOf(obra(czRec3, 100.0), obra(cd.lmBurlesca, 100.0), obra(cd.diabLandler, 112.0), obra(cd.streabbogVals, 120.0),
                     rep("gurlitt-82-b", "Pequeña pieza en 3/4 (Primeros pasos Op. 82)", "C. Gurlitt", "Gurlitt Die ersten Schritte Op.82", 144.0),
                     cancion("korobeiniki", Arrangement.MJ_BAJO, 104.0), obra(cd.wolfMinueto, 88.0, "Un reto: el minueto del cuaderno de Wolfgang Mozart.")), 2,
                     "Dos obras de estilos distintos, a tempo."),

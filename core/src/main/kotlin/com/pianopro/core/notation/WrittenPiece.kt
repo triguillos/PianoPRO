@@ -1,7 +1,10 @@
 package com.pianopro.core.notation
 
 import com.pianopro.core.model.Hand
+import com.pianopro.core.model.MarkKind
 import com.pianopro.core.model.Score
+import com.pianopro.core.model.ScoreMark
+import com.pianopro.core.model.ScoreNote
 import com.pianopro.core.model.TempoChange
 import kotlinx.serialization.Serializable
 import kotlin.random.Random
@@ -18,16 +21,89 @@ data class WrittenSpec(
     val tempo: Double = 72.0,
     val keyFifths: Int = 0,
     val minor: Boolean = false,
+    /** Matiz de cada frase de cuatro compases: "p", "mp", "mf", "f", "<" (de piano a forte) o ">" (de forte a piano); vacío = sin matices. */
+    val dinamica: List<String> = emptyList(),
+    /** Articulación de la melodía en cada frase: "l" = ligada (una ligadura cada dos compases), "s" = staccato; otra cosa = sin indicar. */
+    val articulacion: List<String> = emptyList(),
+    /** true si se evalúan los matices (la unidad trata de ellos); si no, se escriben pero no impiden superar la lectura. */
+    val evaluarMatices: Boolean = false,
 )
 
 object WrittenPiece {
+    private const val STACCATO = 0.45
     fun build(spec: WrittenSpec, title: String): Score {
         val mb = spec.beats.toDouble()
         val rh = if (spec.rh.isBlank()) emptyList() else SimpleNotation.parse(spec.rh, Hand.RIGHT, mb, velocity = 82)
         val lh = if (spec.lh.isBlank()) emptyList() else SimpleNotation.parse(spec.lh, Hand.LEFT, mb, velocity = 70)
-        return Score(title, (rh + lh).sortedWith(compareBy({ it.startBeat }, { it.pitch })), listOf(TempoChange(0.0, spec.tempo)),
-            beatsPerMeasureNum = spec.beats, beatUnit = 4, keyFifths = spec.keyFifths, minor = spec.minor)
+        val marks = mutableListOf<ScoreMark>()
+        val notes = (articulate(rh, spec, mb, marks) + articulate(lh, spec, mb, marks)).map { shade(it, spec, mb) }
+        if (notes.isNotEmpty()) dynamics(notes, spec, mb, marks)
+        return Score(title, notes.sortedWith(compareBy({ it.startBeat }, { it.pitch })), listOf(TempoChange(0.0, spec.tempo)),
+            beatsPerMeasureNum = spec.beats, beatUnit = 4, keyFifths = spec.keyFifths, minor = spec.minor, marks = marks)
     }
+
+    /** Ligaduras y staccato de una mano: solo donde lleva la melodía (tres notas o más en dos compases), no en el bajo. */
+    private fun articulate(hand: List<ScoreNote>, spec: WrittenSpec, mb: Double, marks: MutableList<ScoreMark>): List<ScoreNote> {
+        if (hand.isEmpty() || spec.articulacion.isEmpty()) return hand
+        return hand.groupBy { (it.startBeat / (2 * mb) + 1e-6).toInt() }.toSortedMap().flatMap { (pair, ns) ->
+            val art = spec.articulacion[(pair / 2) % spec.articulacion.size]
+            when {
+                ns.map { it.startBeat }.distinct().size < 3 -> ns
+                art == "l" -> {
+                    // La ligadura se corta en los silencios y en las notas repetidas: ahí el sonido se separa
+                    val run = mutableListOf<ScoreNote>()
+                    fun close() { if (run.size > 1) marks += ScoreMark(MarkKind.LIGADURA, run.first().startBeat, run.last().startBeat, run.first().hand); run.clear() }
+                    for (n in ns) {
+                        val prev = run.lastOrNull()
+                        if (prev != null && (n.startBeat - (prev.startBeat + prev.durationBeats) > 1e-6 || n.pitch == prev.pitch)) close()
+                        run += n
+                    }
+                    close(); ns
+                }
+                art == "s" -> ns.map { n ->
+                    if (n.durationBeats > 1.0 + 1e-6 || n.durationBeats < 0.5 - 1e-6) n
+                    else { marks += ScoreMark(MarkKind.STACCATO, n.startBeat, n.startBeat + n.durationBeats, n.hand); n.copy(durationBeats = n.durationBeats * STACCATO) }
+                }
+                else -> ns
+            }
+        }
+    }
+
+    private fun phrase(beat: Double, mb: Double) = (beat / (4 * mb) + 1e-6).toInt()
+
+    /** Fuerza de cada nota según el matiz de su frase. Sin evaluar, la diferencia es la justa para que se oiga al escucharla. */
+    private fun shade(n: ScoreNote, spec: WrittenSpec, mb: Double): ScoreNote {
+        if (spec.dinamica.isEmpty()) return n
+        val ph = phrase(n.startBeat, mb)
+        val at = (n.startBeat - ph * 4 * mb) / (4 * mb)
+        val level = when (spec.dinamica[ph % spec.dinamica.size]) { "p" -> -1.0; "mp" -> -0.4; "f" -> 1.0; "<" -> 2 * at - 1; ">" -> 1 - 2 * at; else -> 0.0 }
+        return n.copy(velocity = (n.velocity - 4 + level * if (spec.evaluarMatices) 24 else 5).toInt())
+    }
+
+    /** Los matices se escriben una sola vez, junto a la mano que empieza la frase (la derecha, si suenan las dos). */
+    private fun dynamics(notes: List<ScoreNote>, spec: WrittenSpec, mb: Double, marks: MutableList<ScoreMark>) {
+        if (spec.dinamica.isEmpty()) return
+        var before = ""
+        for ((ph, ns) in notes.groupBy { phrase(it.startBeat, mb) }.toSortedMap()) {
+            fun at(beat: Double) = ns.filter { it.startBeat == beat }.let { l -> l.firstOrNull { it.hand == Hand.RIGHT } ?: l.first() }
+            val first = at(ns.minOf { it.startBeat }); val last = at(ns.maxOf { it.startBeat })
+            val d = spec.dinamica[ph % spec.dinamica.size]
+            fun gradual(from: MarkKind, wedge: MarkKind, to: MarkKind) {
+                if (KIND[before] != from) marks += ScoreMark(from, first.startBeat, hand = first.hand)
+                if (last.startBeat <= first.startBeat) return
+                marks += ScoreMark(wedge, first.startBeat, last.startBeat, first.hand)
+                marks += ScoreMark(to, last.startBeat, hand = last.hand)
+            }
+            when (d) {
+                "<" -> gradual(MarkKind.P, MarkKind.CRESC, MarkKind.F)
+                ">" -> gradual(MarkKind.F, MarkKind.DIM, MarkKind.P)
+                before -> {}
+                else -> KIND[d]?.let { marks += ScoreMark(it, first.startBeat, hand = first.hand) }
+            }
+            before = when (d) { "<" -> "f"; ">" -> "p"; else -> d }
+        }
+    }
+    private val KIND = mapOf("p" to MarkKind.P, "mp" to MarkKind.MP, "mf" to MarkKind.MF, "f" to MarkKind.F)
 }
 
 /** Quién toca en una lectura generada. */

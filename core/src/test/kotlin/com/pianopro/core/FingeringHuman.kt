@@ -14,15 +14,18 @@ import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.test.Test
 
-/** Obras con digitación humana (MusicXML) y su reparto: test = 1 de cada 5 por el nombre; dev, en 4 bloques. */
+/**
+ * Obras con digitación humana (MusicXML, o .dig: el formato propio de lo extraído de Mutopia) y su reparto: test = las que
+ * empiezan por «test-»; dev, el resto, en 4 bloques por el nombre (lo que va detrás de «~» no cuenta: partes de la misma obra).
+ */
 internal object HumanData {
-    private fun hash(f: File) = f.name.hashCode()
-    fun isTest(f: File) = Math.floorMod(hash(f), 5) == 0
+    private fun hash(f: File) = f.name.substringBefore('~').hashCode()
+    fun isTest(f: File) = f.name.startsWith("test-")
     fun block(f: File) = Math.floorMod(Math.floorDiv(hash(f), 5), 4)
 
     /** [split]: dev, test o all. [block]: solo ese bloque de dev, o con «!2» todos menos el 2. */
     fun files(dir: String, split: String, block: String?): List<File> =
-        File(dir).listFiles()!!.filter { it.extension in setOf("mxl", "musicxml", "xml") }.sortedBy { it.name }
+        File(dir).listFiles()!!.filter { it.extension in setOf("mxl", "musicxml", "xml", "dig") }.sortedBy { it.name }
             .filter { when (split) { "test" -> isTest(it); "dev" -> !isTest(it); else -> true } }
             .filter { f -> when { block == null -> true; block.startsWith("!") -> block(f) != block.drop(1).toInt(); else -> block(f) == block.toInt() } }
 
@@ -36,8 +39,21 @@ internal object HumanData {
     }
 
     /** La partitura, o null si no se lee o trae menos de 30 dedos. */
-    fun read(f: File): Score? = runCatching { MusicXmlReader.read(f.readBytes(), f.nameWithoutExtension) }.getOrNull()
+    fun read(f: File): Score? = runCatching { if (f.extension == "dig") readDig(f) else MusicXmlReader.read(f.readBytes(), f.nameWithoutExtension) }.getOrNull()
         ?.takeIf { s -> s.notes.count { it.finger != null } >= 30 }?.let { if (System.getenv("HUMAN_RAW") != null) it else clean(it) }
+
+    /** Nombre, anacrusa, compás, armadura (99 = no se sabe), modo, cambios de compás, tempos y notas (tecla, inicio, duración, derecha, dedo o 0). */
+    private fun readDig(f: File): Score = java.io.DataInputStream(f.inputStream().buffered()).use { d ->
+        d.readUTF()
+        val pickup = d.readDouble(); val num = d.readInt(); val den = d.readInt(); val key = d.readInt(); val minor = d.readBoolean()
+        repeat(d.readInt()) { d.readDouble(); d.readInt(); d.readInt() }
+        val tempos = List(d.readInt()) { com.pianopro.core.model.TempoChange(d.readDouble(), d.readDouble()) }
+        val notes = List(d.readInt()) {
+            val p = d.readInt(); val s = d.readDouble(); val l = d.readDouble(); val r = d.readBoolean(); val k = d.readByte().toInt()
+            ScoreNote(p, s, l, hand = if (r) Hand.RIGHT else Hand.LEFT, finger = k.takeIf { it in 1..5 })
+        }
+        Score(f.nameWithoutExtension, notes, tempos, num, den, pickup, keyFifths = key.takeIf { it != 99 }, minor = minor)
+    }
 
     /**
      * Quita los dedos que no pueden ser de una mano: los que están a menos de ocho notas o acordes de un acorde con dedos
@@ -234,10 +250,11 @@ class FingeringNetDump {
     @Test fun dump() {
         val dir = System.getenv("HUMAN_DIR") ?: return
         val out = System.getenv("NET_OUT") ?: return
+        val all = System.getenv("NET_ALL") != null // también las notas sin dedo (0), para una red que lea la frase entera
         java.io.DataOutputStream(File(out).outputStream().buffered()).use { w ->
             for (f in HumanData.files(dir, "dev", null)) {
                 val s = HumanData.read(f) ?: continue
-                val rows = Hand.entries.flatMap { h -> AutoFingering.netFeatures(s.notes.filter { it.hand == h }, h, AutoFingering.secondsOf(s)) }.filter { it.first.finger in 1..5 }
+                val rows = Hand.entries.flatMap { h -> AutoFingering.netFeatures(s.notes.filter { it.hand == h }, h, AutoFingering.secondsOf(s)) }.filter { all || it.first.finger in 1..5 }
                 if (rows.isEmpty()) continue
                 // Parte de las notas de alrededor que llevan dedo. Donde hay pocos, se han escrito los raros (cruces, cambios) y no
                 // los normales, así que esas zonas cuentan menos
@@ -245,7 +262,7 @@ class FingeringNetDump {
                 for (h in Hand.entries) { val l = s.notes.filter { it.hand == h }.sortedBy { it.startBeat }
                     l.forEachIndexed { i, n -> val q = l.subList(maxOf(0, i - 8), minOf(l.size, i + 9)); near[n] = q.count { it.finger != null }.toFloat() / q.size } }
                 w.writeUTF(f.name); w.writeByte(HumanData.block(f)); w.writeInt(rows.size); w.writeInt(rows[0].second.size)
-                for ((n, x) in rows) { w.writeByte(n.finger!!); w.writeFloat(near[n]!!); x.forEach { w.writeFloat(it) } }
+                for ((n, x) in rows) { w.writeByte(n.finger ?: 0); w.writeFloat(near[n]!!); x.forEach { w.writeFloat(it) } }
             }
         }
     }

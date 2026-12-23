@@ -9,8 +9,10 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Red neuronal pequeña que propone el dedo de cada nota mirando las notas de alrededor (cuatro notas o acordes antes y
- * después). No sabe qué dedos llevan las demás: de encadenarlos se encarga [AutoFingering], que suma su opinión a las reglas.
+ * Red neuronal pequeña que propone el dedo de cada nota leyendo la frase entera: de cada nota ve las de alrededor (cuatro notas
+ * o acordes antes y después) y dos lectores (GRU) recorren la mano, uno hacia delante y otro hacia atrás, recordando lo que ha
+ * pasado. Da dos opiniones: qué dedo pondría sin saber nada más, y qué dedo pondría según el que lleve la nota anterior. De
+ * encadenarlos se encarga [AutoFingering], que suma las dos a las reglas.
  *
  * Está entrenada con las mismas digitaciones de pianistas que [LearnedFingering]. La genera `tools/digitador_red.py` con lo
  * que vuelca el test `FingeringNetDump` y se guarda en `fingering/net.bin`. Sin ese fichero no opina.
@@ -27,27 +29,71 @@ object FingerNet {
      */
     class Line(val right: Boolean, val keys: List<IntArray>, val onset: DoubleArray, val end: DoubleArray, val seconds: DoubleArray, val lengths: List<DoubleArray>)
 
-    private class Layer(val inputs: Int, val outputs: Int, val w: FloatArray, val b: FloatArray)
+    /** Pesos de [outputs] filas por [inputs] columnas, traspuestos: seguidos los de una misma entrada. */
+    private class Layer(val inputs: Int, val outputs: Int, val w: FloatArray, val b: FloatArray) {
+        fun addTo(x: FloatArray, out: FloatArray) {
+            for (i in x.indices) { val v = x[i]; if (v != 0f) { val r = i * outputs; for (o in 0 until outputs) out[o] += v * w[r + o] } }
+        }
+    }
 
-    private val layers: List<Layer>? by lazy {
+    /** Un lector de la frase: con lo nuevo ([input]) y lo que recordaba ([memory]) decide cuánto olvida y qué guarda. */
+    private class Reader(val input: Layer, val memory: Layer) {
+        private val size = memory.inputs
+        fun read(xs: List<FloatArray>, back: Boolean): Array<FloatArray> {
+            val out = Array(xs.size) { FloatArray(0) }; var h = FloatArray(size)
+            for (i in if (back) xs.indices.reversed() else xs.indices) {
+                val a = input.b.copyOf(); input.addTo(xs[i], a)
+                val m = memory.b.copyOf(); memory.addTo(h, m)
+                h = FloatArray(size) { k ->
+                    val reset = sigmoid(a[k] + m[k]); val keep = sigmoid(a[size + k] + m[size + k])
+                    (1 - keep) * kotlin.math.tanh(a[2 * size + k] + reset * m[2 * size + k]) + keep * h[k]
+                }
+                out[i] = h
+            }
+            return out
+        }
+        private fun sigmoid(v: Float) = 1f / (1f + exp(-v))
+    }
+
+    private class Net(val first: Layer, val forward: Reader, val backward: Reader, val last: Layer)
+
+    private val net: Net? by lazy {
         val file = System.getProperty("finger.net") ?: System.getenv("FINGER_NET") // para medir sin tocar el recurso
         val input = if (file != null) java.io.File(file).takeIf { it.isFile }?.inputStream() else FingerNet::class.java.getResourceAsStream("/fingering/net.bin")
         input?.use { runCatching { read(it) }.getOrNull() }
     }
-    val available: Boolean get() = layers != null
+    val available: Boolean get() = net != null
 
-    /** Costes (-ln de la probabilidad) de los dedos 1..5 para la nota [k] del acorde [j], o null si no hay red. */
-    fun costs(line: Line, j: Int, k: Int): FloatArray? {
-        var a = (layers ?: return null).let { features(line, j, k) }
-        for ((n, l) in layers!!.withIndex()) {
-            val out = l.b.copyOf()
-            for (i in a.indices) { val v = a[i]; if (v != 0f) { val r = i * l.outputs; for (o in out.indices) out[o] += v * l.w[r + o] } }
-            if (n < layers!!.lastIndex) for (o in out.indices) if (out[o] < 0f) out[o] = 0f
-            a = out
-        }
-        val top = a.max(); var sum = 0.0
-        for (v in a) sum += exp((v - top).toDouble())
-        return FloatArray(5) { (-ln(max(0.002, exp((a[it] - top).toDouble()) / sum))).toFloat() }
+    /**
+     * Opinión sobre una nota. [alone]: coste (-ln de la probabilidad) de cada dedo 1..5. [after]: lo que cambia ese coste al saber
+     * el dedo de la nota anterior, en [(dedo anterior - 1) * 5 + dedo - 1]. La anterior es, en un acorde, la vecina hacia el
+     * pulgar; si no, la más cercana de lo que se tocó antes.
+     */
+    class Opinion(val alone: FloatArray, val after: FloatArray)
+
+    /** Opinión sobre cada nota de los acordes [which] de una mano, que se leen seguidos: [acorde][nota]. Null si no hay red. */
+    fun read(line: Line, which: List<Int>): List<List<Opinion>>? {
+        val n = net ?: return null
+        val xs = which.flatMap { j -> line.keys[j].indices.map { k ->
+            val a = n.first.b.copyOf(); n.first.addTo(features(line, j, k), a)
+            for (o in a.indices) if (a[o] < 0f) a[o] = 0f
+            a
+        } }
+        val f = n.forward.read(xs, false); val b = n.backward.read(xs, true)
+        var i = 0
+        return which.map { j -> line.keys[j].map {
+            val out = n.last.b.copyOf(); n.last.addTo(f[i] + b[i] + xs[i], out); i++
+            val alone = costs(out, 0)
+            Opinion(alone, FloatArray(25).also { a -> for (p in 0 until 5) { val c = costs(out, 5 + 5 * p); for (q in 0 until 5) a[p * 5 + q] = c[q] - alone[q] } })
+        } }
+    }
+
+    /** -ln de la probabilidad de cada uno de los cinco dedos que empiezan en [at]. */
+    private fun costs(out: FloatArray, at: Int): FloatArray {
+        var top = out[at]; var sum = 0.0
+        for (i in 1 until 5) top = max(top, out[at + i])
+        for (i in 0 until 5) sum += exp((out[at + i] - top).toDouble())
+        return FloatArray(5) { (-ln(max(0.002, exp((out[at + it] - top).toDouble()) / sum))).toFloat() }
     }
 
     private val WHITE = doubleArrayOf(0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0)
@@ -91,13 +137,18 @@ object FingerNet {
         return out
     }
 
-    /** Capas: entradas, salidas, escala y pesos en enteros de 16 bits; luego los sesgos. */
-    private fun read(input: InputStream): List<Layer> {
+    /**
+     * Seis capas (la primera; entrada y memoria del lector hacia delante; lo mismo hacia atrás; la última), cada una con sus
+     * entradas, salidas, escala y pesos en enteros de 16 bits; luego los sesgos.
+     */
+    private fun read(input: InputStream): Net {
         val d = DataInputStream(input.buffered())
-        return List(d.readInt()) {
+        val l = List(d.readInt()) {
             val i = d.readInt(); val o = d.readInt(); val s = d.readFloat()
             val w = FloatArray(i * o) { d.readShort() * s }
             Layer(i, o, w, FloatArray(o) { d.readFloat() })
         }
+        require(l.size == 6 && l[0].inputs == INPUTS)
+        return Net(l[0], Reader(l[1], l[2]), Reader(l[3], l[4]), l[5])
     }
 }

@@ -63,22 +63,22 @@ object AutoFingering {
     private val CROSS = prm("CROSS", 8.0)
     private val TB = prm("TB", 4.35)
     private val FB = prm("FB", 1.72)
-    private val SAME = prm("SAME", 1.0)
+    private val SAME = prm("SAME", 1.45)
     private val SHIFT = prm("SHIFT", 3.8)
     private val SAMEREL = prm("SAMEREL", 0.5)
     private val KEEP = prm("KEEP", 4.0)
     private val RELIOI = prm("RELIOI", 1.45)
-    private val W4 = prm("W4", 1.45)
+    private val W4 = prm("W4", 1.14)
     private val W5 = prm("W5", 0.25)
     private val MIS = prm("MIS", 0.911)
-    private val REV = prm("REV", 5.8)
+    private val REV = prm("REV", 5.08)
     private val BACK = prm("BACK", 0.0)
     private val FAST = prm("FAST", 3.0)
     private val T1B = prm("T1B", 1.8)
     private val R2 = prm("R2", 3.81)
-    private val R3 = prm("R3", 7.25)
-    private val R4 = prm("R4", 1.575)
-    private val R34 = prm("R34", 0.394)
+    private val R3 = prm("R3", 15.2)
+    private val R4 = prm("R4", 1.57)
+    private val R34 = prm("R34", 0.31)
     private val PERIODIC_BONUS = prm("PER", 3.0)
     private val LEAPQ = prm("LEAPQ", 0.3)
     private val INV = prm("INV", 3.0)
@@ -88,15 +88,28 @@ object AutoFingering {
     /** Peso de lo aprendido de digitaciones humanas ([LearnedFingering]) en el paso entre dos notas sueltas. */
     private val LW = prm("LW", 0.543)
     /** Peso de lo aprendido sobre el sitio de cada nota suelta en su entorno. */
-    private val LP = prm("LP", 0.543)
+    private val LP = prm("LP", 0.787)
     /** Peso de lo aprendido de tres notas seguidas y de los acordes. */
     private val LT = prm("LT", 0.345)
     private val TK = prm("TK", 2.1)
-    private val LC = prm("LC", 0.272)
+    private val LC = prm("LC", 0.164)
     /** Peso de la opinión de la red ([FingerNet]) en las notas sueltas, en las de un acorde de dos y en las de uno mayor. */
     private val LN = prm("LN", 2.07)
-    private val LNC = prm("LNC", 2.36)
-    private val LND = prm("LND", 0.333)
+    private val LNC = prm("LNC", 2.07)
+    private val LND = prm("LND", 2.0)
+    /**
+     * Pesos de la mano simulada ([HandSim]): desplazarse a lo ancho entre dos notas (HM) y entre la primera y la tercera de tres (HT),
+     * entrar y salir de las negras (HY), ir y volver (HZ) y el 4 o el 5 solos en una nota larga (HW). HC: tope, en teclas.
+     */
+    private val HM = prm("HM", 0.635)
+    private val HT = prm("HT", 0.7)
+    private val HY = prm("HY", 0.3)
+    private val HZ = prm("HZ", 0.0)
+    private val HW = prm("HW", 0.0)
+    private val HC = prm("HC", 4.0)
+    /** Peso de la opinión de la red sobre cada paso: entre notas o acordes seguidos y entre las notas de un acorde. */
+    private val LS = prm("LS", 2.0)
+    private val LSC = prm("LSC", 2.0)
     private class N(val note: ScoreNote, val y: Int, val black: Boolean, val x: Double)
 
     /** Posición de la tecla contando teclas blancas (las negras quedan a medio camino). */
@@ -108,7 +121,7 @@ object AutoFingering {
     }
 
     /** Mano que toca: cuál es y las aperturas de sus dedos (por pareja: dedo menor * 10 + dedo mayor). */
-    private class HandCtx(val hand: Hand, val spans: Array<IntArray>)
+    private class HandCtx(val hand: Hand, val spans: Array<IntArray>, val shape: HandSim.Shape)
 
     /**
      * Aperturas para el tamaño de una mano: cada pareja de dedos se abre (o se cierra) en proporción a lo separados que
@@ -138,6 +151,15 @@ object AutoFingering {
         var forced: Int = -1
         /** Nota de un pasaje de libro (escala, arpegio, cinco dedos): ahí no cuenta lo aprendido sobre su sitio. */
         var book = false
+        /** Centro de la mano simulada con cada estado, en teclas blancas: a lo ancho y hacia la tapa. */
+        val handX: DoubleArray by lazy { DoubleArray(states.size) { center(it).first / HandSim.WHITE } }
+        val handY: DoubleArray by lazy { DoubleArray(states.size) { center(it).second / HandSim.WHITE } }
+        private fun center(si: Int): Pair<Double, Double> {
+            val sign = if (ctx.hand == Hand.RIGHT) 1 else -1
+            return HandSim.place(ctx.shape, DoubleArray(notes.size) { sign * HandSim.keyX(notes[it].note.pitch) }, DoubleArray(notes.size) { HandSim.keyY(notes[it].note.pitch) }, states[si])
+        }
+        /** Lo que opina la red del dedo de la primera nota según el de lo anterior ([FingerNet.Opinion.after]). */
+        var step: FloatArray? = null
         /** Costes ya calculados, para no repetirlos en cada prueba (los usa [solve]). */
         var trans: Array<DoubleArray>? = null
         var triples: DoubleArray? = null
@@ -180,15 +202,17 @@ object AutoFingering {
         if (events.isEmpty()) return emptyMap()
         if (LN > 0.0 && FingerNet.available) {
             val line = line(events)
-            // Lo que se repite igual cuenta una sola vez, con la media de sus opiniones: así no cambia de dedo a mitad
-            for (g in repeats(events)) {
+            // Lo que se repite igual se lee y cuenta una sola vez: así no cambia de dedo a mitad
+            val groups = repeats(events); val firsts = groups.map { it.first }
+            val opinions = FingerNet.read(line, firsts)!!
+            for ((q, g) in groups.withIndex()) {
                 val first = events[g.first]
                 if (g.any { events[it].book }) continue
                 val weight = when (first.notes.size) { 1 -> LN; 2 -> LNC; else -> LND }
-                for (k in first.notes.indices) {
-                    val ts = g.map { FingerNet.costs(line, it, k)!! }
-                    for (si in first.states.indices) first.stateCost[si] += weight * ts.sumOf { it[first.states[si][k] - 1].toDouble() } / ts.size
-                }
+                for (k in first.notes.indices) for (si in first.states.indices) first.stateCost[si] += weight * opinions[q][k].alone[first.states[si][k] - 1]
+                // Y lo que opina de cada paso: dentro del acorde ya se sabe; desde lo anterior se suma en [transitionCost]
+                for (k in 1 until first.notes.size) for (si in first.states.indices) { val s = first.states[si]; first.stateCost[si] += LSC * opinions[q][k].after[(s[k - 1] - 1) * 5 + s[k] - 1] }
+                if (g.first > 0) first.step = opinions[q][0].after
             }
         }
 
@@ -224,6 +248,7 @@ object AutoFingering {
                 for (si in e.states.indices) e.stateCost[si] += LC * t[si]
             }
         }
+        if (HW > 0.0) for (e in events) if (e.notes.size == 1 && e.notes[0].note.durationBeats >= 2.0) for (si in e.states.indices) if (e.states[si][0] >= 4) e.stateCost[si] += HW
         classicalRuns(events, hand, keyFifths, keyMinor)
         // (en los pasajes de escala, arpegio o cinco dedos mandan los dedos de libro)
         if (LP > 0.0) {
@@ -239,7 +264,7 @@ object AutoFingering {
     /** Agrupa las notas de una mano en eventos: notas sueltas y acordes. */
     private fun events(notes: List<ScoreNote>, hand: Hand, size: HandSize, seconds: (Double) -> Double): List<Event> {
         val sign = if (hand == Hand.RIGHT) 1 else -1
-        val ctx = HandCtx(hand, spansFor(size))
+        val ctx = HandCtx(hand, spansFor(size), HandSim.Shape(size))
         val sorted = notes.sortedWith(compareBy({ it.startBeat }, { it.pitch }))
         val events = mutableListOf<Event>()
         var cur = mutableListOf<ScoreNote>()
@@ -303,13 +328,13 @@ object AutoFingering {
     /** Lo mismo en una posición fija de cinco dedos. */
     private val FIVE = prm("FIVE", 8.0)
     /** Lo mínimo que cuenta lo aprendido en un cruce por grados o en notas lentas. */
-    private val CROSS_FLOOR = prm("XF", 5.08)
+    private val CROSS_FLOOR = prm("XF", 2.76)
     /** Mano encogida: tres dedos o más de diferencia en un tono o semitono. */
     private val CRAMP = prm("CRAMP", 5.08)
     /** Volver enseguida a la misma tecla con otro dedo (La-Sol-La con 2-1-3). */
     private val RETURN = prm("RET", 4.0)
     /** Cambiar de dedo en una nota suelta repetida. */
-    private val REPEATED = prm("REP", 16.0)
+    private val REPEATED = prm("REP", 23.2)
     private val SAME_STEP = prm("SAMESTEP", 6.0)
     /** Lo más que se acepta empeorar el coste total por tocar igual los compases que se repiten. */
     private val SAME_MUSIC_MAX = prm("SAMEMUSIC", 6.0)
@@ -428,7 +453,7 @@ object AutoFingering {
 
     /** Coste de pasar de cada estado de [a] a cada estado de [b] (evento siguiente). No depende de lo que se fuerce. */
     private fun transitions(a: Event, b: Event): Array<DoubleArray> = b.trans ?: Array(a.states.size) { sa ->
-        DoubleArray(b.states.size) { sb -> transitionCost(a, a.states[sa], b, b.states[sb]) }
+        DoubleArray(b.states.size) { sb -> transitionCost(a, a.states[sa], b, b.states[sb]) + moveCost(a, sa, b, sb) }
     }.also { b.trans = it }
 
     /**
@@ -483,7 +508,7 @@ object AutoFingering {
             // Los costes de tres en tres solo se guardan en los trozos que se vuelven a calcular (ocupan bastante)
             val triples = c.triples ?: if (!tripleContext(a, b, c)) NO_TRIPLES else DoubleArray(saN * sbN * scN) { k ->
                 val sab = k / scN
-                tripleCost(a, a.states[sab / sbN], b, b.states[sab % sbN], c, c.states[k % scN])
+                tripleCost(a, a.states[sab / sbN], b, b.states[sab % sbN], c, c.states[k % scN]) + moveCost3(a, sab / sbN, b, sab % sbN, c, k % scN)
             }
             if (old != null) c.triples = triples
             val context = triples !== NO_TRIPLES
@@ -517,6 +542,23 @@ object AutoFingering {
             k = sa * events[i - 1].states.size + path[i - 1]
         }
         return path to total
+    }
+
+    /**
+     * Esfuerzo de llevar la mano de [a] a [b]: la mano se queda a medio camino entre desplazarse y estirar los dedos, y cuesta más
+     * cuanto menos tiempo hay. Un salto largo cuesta como uno de [HC] teclas: la mano se levanta y cae en su sitio.
+     */
+    private fun effort(d: Double, dt: Double): Double { val m = HandSim.inertia(dt); return m / (1 + 2 * m) * minOf(d * d, HC * HC) }
+    private fun moveCost(a: Event, sa: Int, b: Event, sb: Int): Double {
+        if (HM == 0.0 && HY == 0.0) return 0.0
+        val dt = b.seconds - a.seconds
+        return HM * effort(b.handX[sb] - a.handX[sa], dt) + HY * effort(b.handY[sb] - a.handY[sa], dt)
+    }
+    private fun moveCost3(a: Event, sa: Int, b: Event, sb: Int, c: Event, sc: Int): Double {
+        if (HT == 0.0 && HZ == 0.0) return 0.0
+        val d1 = b.handX[sb] - a.handX[sa]; val d2 = c.handX[sc] - b.handX[sb]
+        val back = if (d1 * d2 < 0) minOf(abs(d1), abs(d2), HC) else 0.0
+        return HT * effort(d1 + d2, c.seconds - a.seconds) + HZ * back
     }
 
     /** Solo se valoran tres eventos juntos si van seguidos (sin un silencio ni una nota larga por medio). */
@@ -904,6 +946,7 @@ object AutoFingering {
         }
         if (anchor < Double.MAX_VALUE) c += anchor
         c += switches - repeatedWeak
+        b.step?.let { s -> val i = a.notes.indices.minBy { abs(a.notes[it].y - b.notes[0].y) }; c += LS * s[(fa[i] - 1) * 5 + fb[0] - 1] }
         // Notas de [a] que siguen sonando cuando empieza [b]: ese dedo está ocupado y la mano mantiene su forma
         for ((i, na) in a.notes.withIndex()) {
             val endA = na.note.startBeat + na.note.durationBeats

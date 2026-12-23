@@ -307,26 +307,31 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
     val sheetScroll = rememberScrollState()
     LaunchedEffect(score) { sheetScroll.scrollTo(0) }
     val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-    val play: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { fall ->
+    val actions: @Composable () -> Unit = {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Button(onClick = { if (listening) silence() else listen() }, modifier = Modifier.height(50.dp)) { Text(if (listening) "■ Parar" else "▶ Ver y escuchar", maxLines = 1) }
+            if (!drill.listenOnly) {
+                if (pr.running) Button(onClick = { silence() }, modifier = Modifier.height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = BadRed)) { Text("■ Parar") }
+                else {
+                    Button(onClick = { practice(PracticeMode.WAIT) }, modifier = Modifier.height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("🎹 Ahora tú", maxLines = 1, fontWeight = FontWeight.Bold) }
+                    OutlinedButton(onClick = { practice(PracticeMode.TEMPO) }, modifier = Modifier.height(50.dp)) { Text("Al ritmo", maxLines = 1) }
+                }
+            }
+        }
+    }
+    val play: @Composable (Boolean) -> Unit = { wide ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (step.drills.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 step.drills.forEachIndexed { i, d -> FilterChip(selected = i == drillIdx, onClick = { silence(); drillIdx = i }, label = { Text(d.label) }) }
             }
+            // En horizontal hay poca altura: los botones van arriba para que queden a la vista con la partitura y el teclado
+            if (wide) actions()
             if (sheetOn) Column(Modifier.fillMaxWidth().heightIn(max = (screenH * 0.27f).coerceIn(150f, 300f).dp).verticalScroll(sheetScroll)) {
                 SheetMusic(score, cursorBeat = if (playing) playState.beat else if (pr.running) pr.cursorBeat else null,
                     cursorWrong = pr.running && pr.cursorWrong, cursorHint = pr.running && pr.cursorHint, window = sheetScroll)
             }
-            TutorKeyboard(score, keys, beat = { beat.doubleValue }, showPedal = drill.pedal, pressed = pressed, fall = fall, onKey = { p, d -> touch(p, d) })
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(onClick = { if (listening) silence() else listen() }, modifier = Modifier.height(50.dp)) { Text(if (listening) "■ Parar" else "▶ Ver y escuchar", maxLines = 1) }
-                if (!drill.listenOnly) {
-                    if (pr.running) Button(onClick = { silence() }, modifier = Modifier.height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = BadRed)) { Text("■ Parar") }
-                    else {
-                        Button(onClick = { practice(PracticeMode.WAIT) }, modifier = Modifier.height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("🎹 Ahora tú", maxLines = 1, fontWeight = FontWeight.Bold) }
-                        OutlinedButton(onClick = { practice(PracticeMode.TEMPO) }, modifier = Modifier.height(50.dp)) { Text("Al ritmo", maxLines = 1) }
-                    }
-                }
-            }
+            TutorKeyboard(score, keys, beat = { beat.doubleValue }, showPedal = drill.pedal, pressed = pressed, fall = if (!wide) 130.dp else if (sheetOn) 64.dp else 88.dp, onKey = { p, d -> touch(p, d) })
+            if (!wide) actions()
             when {
                 pr.running -> Text(pr.prompt, fontWeight = FontWeight.SemiBold, color = if (pr.cursorWrong) BadRed else Navy)
                 drill.listenOnly -> Text("Este ejercicio es solo para escuchar.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
@@ -353,8 +358,8 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 840.dp) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(0.36f)) { explain() }
-            Column(Modifier.weight(0.64f)) { play(if (sheetOn) 64.dp else 88.dp) }
-        } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { explain(); play(130.dp) }
+            Column(Modifier.weight(0.64f)) { play(true) }
+        } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { explain(); play(false) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(onClick = { open(steps[index - 1].id) }, enabled = index > 0, modifier = Modifier.weight(1f).height(50.dp)) { Text("Anterior", maxLines = 1) }

@@ -17,6 +17,9 @@ object SpokenResult {
         return good(r) + " " + improve(r, score)
     }
 
+    /** Solo lo más importante que corregir (o lo que ha pasado, si no hay nada que valorar). */
+    fun advice(r: EvaluationResult, score: Score?): String = if (r.criterios.isEmpty()) r.problemas.firstOrNull().orEmpty() else improve(r, score)
+
     private fun grade(r: EvaluationResult, id: String) = r.criterios.firstOrNull { it.id == id }?.nota
 
     private fun good(r: EvaluationResult): String {

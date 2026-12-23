@@ -48,6 +48,11 @@ sealed class Screen {
     data class ResultS(val pieceId: String, val itemId: String) : Screen()
     object Fun : Screen()
     object Playlist : Screen()
+    /** Recitales: la lista, uno (sus obras y su orden), tocarlo de principio a fin y la valoración del modo concierto. */
+    object Recitals : Screen()
+    data class RecitalS(val recitalId: String) : Screen()
+    data class StageS(val recitalId: String, val graded: Boolean) : Screen()
+    data class ConcertResultS(val recitalId: String) : Screen()
     data class PracticeS(val pieceId: String, val itemId: String) : Screen()
     /** Tutor: enseña la obra paso a paso. */
     data class TutorS(val pieceId: String, val itemId: String) : Screen()
@@ -320,7 +325,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- volumen y modo ensayo
     private val prefs = app.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
-    init { UiPrefs.init(app); Arrangements.init(app); com.pianopro.app.debug.DebugLog.init(app); com.pianopro.app.ui.screens.FunPrefs.init(app); LastActivity.init(app); AwayStore.init(app) }
+    init { UiPrefs.init(app); Arrangements.init(app); com.pianopro.app.debug.DebugLog.init(app); com.pianopro.app.ui.screens.FunPrefs.init(app); LastActivity.init(app); Recitals.init(app); AwayStore.init(app) }
     /** Volumen de lo que toca la app (10-100 %), por el altavoz y por el piano. */
     var volume by mutableStateOf(prefs.getFloat("volumen", 0.6f).also { pp.player.volume = it })
         private set
@@ -348,6 +353,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     val practice = com.pianopro.app.practice.PracticeController(pp.player, clicker, pp.midi, viewModelScope)
+
+    // ---------------- recitales y modo concierto
+    val stage = Stage(this, viewModelScope)
 
     // ---------------- evaluación
     var rec by mutableStateOf<RecState>(RecState.Idle)
@@ -633,6 +641,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         followBeat = null; follower = null
         watchJob?.cancel(); watchJob = null
         listener?.let { midi.removeListener(it) }; listener = null
+        if (cancel) stage.stop()   // al cambiar de pantalla también se acaba el recital
         if (cancel) { recorder = null; if (rec != RecState.Analyzing) rec = RecState.Idle }
     }
 
@@ -706,7 +715,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return ids
     }
 
-    override fun onCleared() { clock.stop(); playlist.stop(); player.stop(); metronome.stop(); super.onCleared() }
+    override fun onCleared() { clock.stop(); stage.stop(); playlist.stop(); player.stop(); metronome.stop(); super.onCleared() }
 
     companion object { const val FUN_ITEM = "fun"; const val REC_KEY = "grabacion" }
 }

@@ -48,7 +48,7 @@ import org.json.JSONObject
 fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String> = emptyMap(), cursorBeat: Double? = null,
                cursorWrong: Boolean = false, cursorHint: Boolean = false, shadeBars: IntRange? = null, shadeHand: com.pianopro.core.model.HandSelection = com.pianopro.core.model.HandSelection.BOTH,
                fingering: Boolean = true, follow: com.pianopro.app.practice.FollowFeed? = null, followIdleBeat: Double = 0.0,
-               recenter: Any? = null, /** Desplazamiento de la ventana en la que va la partitura (tutor): sigue al cursor dentro de ella, sin mover la pantalla. */ window: androidx.compose.foundation.ScrollState? = null) {
+               recenter: Any? = null, /** false = la partitura sin ayudas (modo concierto): sin dedos, colores ni cursor; sigue pasando sola. */ aids: Boolean = true, /** Desplazamiento de la ventana en la que va la partitura (tutor): sigue al cursor dentro de ella, sin mover la pantalla. */ window: androidx.compose.foundation.ScrollState? = null) {
     // Seguimiento (solo donde hay un reloj que lo mueva, p. ej. el ensayo): 1 = el cursor avanza, 2 = la partitura se mueve
     val followMode = if (follow != null) UiPrefs.followMode else 0
     val sentFollow = remember { arrayOf<Int?>(null) }
@@ -56,7 +56,7 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
     val sentFColors = remember { arrayOf<String?>(null) }
     val webRef = remember { arrayOf<WebView?>(null) }
     val idleNow by androidx.compose.runtime.rememberUpdatedState(followIdleBeat)
-    val fingerLevel = if (fingering) UiPrefs.fingeringLevel else com.pianopro.core.fingering.FingeringLevel.NONE
+    val fingerLevel = if (fingering && aids) UiPrefs.fingeringLevel else com.pianopro.core.fingering.FingeringLevel.NONE
     val showFingers = fingerLevel != com.pianopro.core.fingering.FingeringLevel.NONE
     // Dedos corregidos a mano: al cambiar uno se vuelve a calcular y dibujar la digitación
     val overridesVersion = FingerOverrides.version
@@ -106,7 +106,7 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
     }
     // Colores de la rejilla de pulsos del seguimiento (antes eran los del metrónomo visual, que ya no existe)
     val fColors = "'#1E88E5','#E53935'"
-    val showCursor = UiPrefs.showCursor
+    val showCursor = UiPrefs.showCursor && aids
     val sentShade = remember { arrayOf<String?>(null) }
     val sentVis = remember { arrayOf<Boolean?>(null) }
     val sentWrong = remember { arrayOf<Boolean?>(null) }
@@ -117,7 +117,7 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
     val numSpec = UiPrefs.measureNumbers
     val sentNum = remember { arrayOf<Boolean?>(null) }
     val sentKey = remember { arrayOf<Boolean?>(null) }
-    val letterColors = NoteColors.letterHex()
+    val letterColors = if (aids) NoteColors.letterHex() else null
     var xml by remember(score, colors, fingerLevel, overridesVersion, letterColors) { mutableStateOf<String?>(null) }
     var heightPx by remember { mutableIntStateOf(0) }
     var ready by remember { mutableStateOf(false) }

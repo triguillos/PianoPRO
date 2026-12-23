@@ -138,6 +138,7 @@ fun HomeScreen(vm: MainViewModel) {
             com.pianopro.app.ui.Tile("🎉", "Modo diversión", "Tus canciones: importa, toca y evalúa") { vm.go(Screen.Fun) },
             com.pianopro.app.ui.Tile("🔎", "Buscar partituras", "Busca y descarga obras gratis") { vm.go(Screen.FreeScores) },
             com.pianopro.app.ui.Tile("🎶", "Playlists", if (nLists == 0) "Escucha tus canciones seguidas" else "$nLists playlist${if (nLists == 1) "" else "s"}") { vm.go(Screen.Playlist) },
+            com.pianopro.app.ui.Tile("🎤", com.pianopro.app.ui.Recitals.MANY, "Toca varias obras seguidas para alguien") { vm.go(Screen.Recitals) },
             com.pianopro.app.ui.Tile("🎻", "Modo orquesta", "Toca con acompañamiento de orquesta") { vm.go(Screen.Orchestra) },
             com.pianopro.app.ui.Tile("🥁", "Acompañador", "Una banda que te sigue al improvisar") { vm.go(Screen.Accompanist) },
             com.pianopro.app.ui.Tile("🎼", "Compositor", "La app compone, improvisa y crea desde tus ideas") { vm.go(Screen.ComposeS()) },

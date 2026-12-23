@@ -418,7 +418,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         listener = l
         midi.addListener(l)
-        val expected = score.filterHands(hands).notes.size
+        val target = scores.targetTempo(p, score)
         watchJob = viewModelScope.launch {
             while (isActive) {
                 delay(100)
@@ -428,12 +428,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val st = RecState.Recording(n, secs)
                     if (rec != st) rec = st
                     fol.beat?.let { if (it != followBeat) followBeat = it }
-                    val silence = (System.nanoTime() - lastEventNanos) / 1e9
-                    // Fin automático: ha llegado al último acorde y ha soltado las teclas,
-                    // o silencio largo tras tocar casi toda la pieza, o silencio muy largo
-                    val ended = fol.reachedEnd && r.openCount() == 0 && silence > 1.2
-                    val nearEnd = fol.progress >= 0.85 && r.openCount() == 0 && silence > 2.5
-                    if (ended || nearEnd || (n >= expected * 0.9 && silence > 4.0) || (n >= 3 && silence > 10.0)) { finishRecording(); break }
+                    val silence = (System.nanoTime() - lastEventNanos) / 1e6
+                    if (fol.finished(silence, r.openCount(), n, target)) { finishRecording(); break }
                 }
             }
         }

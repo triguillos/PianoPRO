@@ -26,9 +26,53 @@ internal object HumanData {
             .filter { when (split) { "test" -> isTest(it); "dev" -> !isTest(it); else -> true } }
             .filter { f -> when { block == null -> true; block.startsWith("!") -> block(f) != block.drop(1).toInt(); else -> block(f) == block.toInt() } }
 
+    /**
+     * Obras para entrenar: las de dev sin el bloque que se vaya a medir, más las de HUMAN_EXTRA. HUMAN_SKIP es un fichero con
+     * nombres que se dejan fuera (obras que repiten música del bloque que se mide).
+     */
+    fun training(dir: String): List<File> {
+        val skip = System.getenv("HUMAN_SKIP")?.let { File(it).readLines().toSet() } ?: emptySet()
+        return files(dir, "dev", System.getenv("HUMAN_BLOCK")).filter { it.name !in skip } + (System.getenv("HUMAN_EXTRA")?.let { files(it, "all", null) } ?: emptyList())
+    }
+
     /** La partitura, o null si no se lee o trae menos de 30 dedos. */
     fun read(f: File): Score? = runCatching { MusicXmlReader.read(f.readBytes(), f.nameWithoutExtension) }.getOrNull()
-        ?.takeIf { s -> s.notes.count { it.finger != null } >= 30 }
+        ?.takeIf { s -> s.notes.count { it.finger != null } >= 30 }?.let { if (System.getenv("HUMAN_RAW") != null) it else clean(it) }
+
+    /**
+     * Quita los dedos que no pueden ser de una mano: los que están a menos de ocho notas o acordes de un acorde con dedos
+     * imposibles (casi siempre son las dos manos escritas en un pentagrama) y los de una mano entera numerada al revés.
+     */
+    fun clean(s: Score): Score {
+        val drop = HashSet<ScoreNote>()
+        for (hand in Hand.entries) {
+            val sign = if (hand == Hand.RIGHT) 1 else -1
+            val ev = events(s.notes.filter { it.hand == hand }, sign)
+            var pairs = 0; var backwards = 0
+            for (i in ev.indices) {
+                val fs = ev[i].mapNotNull { it.finger }
+                if (fs.zipWithNext().any { (a, b) -> a >= b }) for (k in maxOf(0, i - 8)..minOf(ev.lastIndex, i + 8)) drop += ev[k]
+                if (i == 0 || ev[i].size > 1 || ev[i - 1].size > 1) continue
+                val a = ev[i - 1][0]; val b = ev[i][0]; val fa = a.finger ?: continue; val fb = b.finger ?: continue
+                val d = (b.pitch - a.pitch) * sign
+                if (d == 0 || abs(d) > 7 || b.startBeat - a.startBeat > 1.01) continue
+                pairs++
+                if (fa != 1 && fb != 1 && fa != fb && (d > 0) != (fb > fa)) backwards++
+            }
+            if (pairs >= 10 && backwards > pairs / 4) ev.forEach { drop += it }
+        }
+        return if (drop.isEmpty()) s else s.copy(notes = s.notes.map { if (it in drop) it.copy(finger = null) else it })
+    }
+
+    /** Notas sueltas y acordes de una mano, en orden; dentro de un acorde, del lado del pulgar al del meñique. */
+    fun events(notes: List<ScoreNote>, sign: Int): List<List<ScoreNote>> {
+        val out = mutableListOf<MutableList<ScoreNote>>()
+        for (n in notes.sortedWith(compareBy({ it.startBeat }, { it.pitch }))) {
+            val c = out.lastOrNull(); val dt = if (c != null) n.startBeat - c[0].startBeat else 9.0
+            if (c != null && (dt <= 0.02 || dt <= 0.06 && c.all { it.startBeat + it.durationBeats > n.startBeat + 0.02 })) c += n else out += mutableListOf(n)
+        }
+        return out.map { e -> e.sortedBy { it.pitch * sign } }
+    }
 }
 
 /**
@@ -81,7 +125,7 @@ class FingeringTrain {
         val counts = HashMap<List<Int>, IntArray>()
         fun add(f2: Int, vararg key: Int) { counts.getOrPut(key.toList()) { IntArray(5) }[f2 - 1]++ }
         var pairs = 0; var pieces = 0
-        for (f in HumanData.files(dir, "dev", System.getenv("HUMAN_BLOCK"))) {
+        for (f in HumanData.training(dir)) {
             val s = HumanData.read(f) ?: continue
             pieces++
             for (hand in Hand.entries) {
@@ -107,6 +151,31 @@ class FingeringTrain {
                 add(f2, 3, f1, d, black(a), black(b), hand.ordinal)
             }
         }
+        // Tres notas y acordes
+        val threes = java.util.TreeMap<String, IntArray>(); val chords = java.util.TreeMap<String, IntArray>()
+        for (f in HumanData.training(dir)) {
+            val s = HumanData.read(f) ?: continue
+            for (hand in Hand.entries) {
+                val sign = if (hand == Hand.RIGHT) 1 else -1
+                val ev = HumanData.events(s.notes.filter { it.hand == hand }, sign)
+                for (e in ev) if (e.size in 2..5 && e.all { it.finger in 1..5 }) {
+                    val i = LearnedFingering.combos(e.size).indexOf(e.map { it.finger }); if (i < 0) continue
+                    val key = LearnedFingering.chordKey(e.map { it.pitch * sign }, e.map { black(it) == 1 }); val span = (e.last().pitch - e.first().pitch) * sign
+                    for (k in listOf("${e.size}", "${e.size}s$span", "*" + key.substringBefore(':'), "*$key", (if (hand == Hand.RIGHT) "R" else "L") + key))
+                        chords.getOrPut(k) { IntArray(LearnedFingering.combos(e.size).size) }[i]++
+                }
+                for (i in 1 until ev.size) {
+                    if (ev[i].size > 1 || ev[i - 1].size > 1) continue
+                    val b = ev[i - 1][0]; val c = ev[i][0]; val f2 = b.finger ?: continue; val f3 = c.finger ?: continue
+                    if (f2 !in 1..5 || f3 !in 1..5 || c.startBeat - b.startBeat >= 2.0) continue
+                    val d2 = step(hand, b, c)
+                    val a = ev.getOrNull(i - 2)?.singleOrNull() ?: continue; val f1 = a.finger?.takeIf { it in 1..5 } ?: continue
+                    val d1 = step(hand, a, b)
+                    if (b.startBeat - a.startBeat >= 2.0 || d1 == 0 || d2 == 0) continue
+                    threes.getOrPut("$f1\t$f2\t${LearnedFingering.threeStep(d1)}\t${LearnedFingering.threeStep(d2)}") { IntArray(5) }[f3 - 1]++
+                }
+            }
+        }
         // De lo general a lo concreto (Witten-Bell): cada nivel pesa más cuantos más casos tiene y menos variados son
         fun mix(lower: DoubleArray, vararg key: Int): DoubleArray {
             val n = counts[key.toList()] ?: return lower
@@ -128,6 +197,17 @@ class FingeringTrain {
                 p = mix(p, 10, minOf(lo, 5), minOf(hi, 5)); p = mix(p, 11, lo, hi); p = mix(p, 12, lo, hi, b); p = mix(p, 13, lo, hi, b, hand.ordinal)
                 w.print("${if (hand == Hand.RIGHT) "PR" else "PL"}\t$lo\t$hi\t$b\t" + p.joinToString("\t") { "%.2f".format(Locale.US, -ln(maxOf(it, 0.001))) } + "\n")
             }
+            for ((k, n) in threes) if (n.sum() > 1) w.print("T\t$k\t${n.joinToString("\t")}\n")
+            fun wb(lower: DoubleArray, n: IntArray?): DoubleArray { n ?: return lower; val kinds = n.count { it > 0 }; val t = n.sum().toDouble(); return DoubleArray(n.size) { (n[it] + kinds * lower[it]) / (t + kinds) } }
+            for ((k, n) in chords) {
+                var p = DoubleArray(n.size) { 1.0 / n.size }
+                val chain = if (k[0].isDigit()) listOf(k[0].toString(), k).distinct() else {
+                    val iv = k.drop(1).substringBefore(':').split(',').map { it.toInt() }; val size = iv.size + 1
+                    listOf("$size", "${size}s${iv.sum()}", "*" + iv.joinToString(","), "*" + k.drop(1), k).distinct().let { l -> l.take(l.indexOf(k) + 1) }
+                }
+                for (c in chain) p = wb(p, chords[c])
+                w.print("C\t$k\t" + p.joinToString("\t") { "%.2f".format(Locale.US, -ln(maxOf(it, 0.001))) } + "\n")
+            }
         }
         println("HUMAN tabla: $pieces obras, $pairs pasos -> $out")
     }
@@ -146,5 +226,27 @@ class FingeringTrain {
         for (n in notes.sortedWith(compareBy({ it.startBeat }, { it.pitch })))
             if (events.isNotEmpty() && abs(events.last()[0].startBeat - n.startBeat) <= 0.02) events.last() += n else events += mutableListOf(n)
         return events
+    }
+}
+
+/** Vuelca en NET_OUT lo que ve [com.pianopro.core.fingering.FingerNet] de cada nota con dedo, para entrenarla con `tools/digitador_red.py`. */
+class FingeringNetDump {
+    @Test fun dump() {
+        val dir = System.getenv("HUMAN_DIR") ?: return
+        val out = System.getenv("NET_OUT") ?: return
+        java.io.DataOutputStream(File(out).outputStream().buffered()).use { w ->
+            for (f in HumanData.files(dir, "dev", null)) {
+                val s = HumanData.read(f) ?: continue
+                val rows = Hand.entries.flatMap { h -> AutoFingering.netFeatures(s.notes.filter { it.hand == h }, h, AutoFingering.secondsOf(s)) }.filter { it.first.finger in 1..5 }
+                if (rows.isEmpty()) continue
+                // Parte de las notas de alrededor que llevan dedo. Donde hay pocos, se han escrito los raros (cruces, cambios) y no
+                // los normales, así que esas zonas cuentan menos
+                val near = HashMap<ScoreNote, Float>()
+                for (h in Hand.entries) { val l = s.notes.filter { it.hand == h }.sortedBy { it.startBeat }
+                    l.forEachIndexed { i, n -> val q = l.subList(maxOf(0, i - 8), minOf(l.size, i + 9)); near[n] = q.count { it.finger != null }.toFloat() / q.size } }
+                w.writeUTF(f.name); w.writeByte(HumanData.block(f)); w.writeInt(rows.size); w.writeInt(rows[0].second.size)
+                for ((n, x) in rows) { w.writeByte(n.finger!!); w.writeFloat(near[n]!!); x.forEach { w.writeFloat(it) } }
+            }
+        }
     }
 }

@@ -30,6 +30,34 @@ object LearnedFingering {
 
     val available: Boolean get() = table != null
 
+    // ---- Tres notas seguidas y acordes (filas T y C de la tabla) ----
+    private val threes = HashMap<Int, IntArray>()
+    private val chords = HashMap<String, FloatArray>()
+
+    /** Intervalo de un grupo de tres notas: exacto hasta la quinta; más allá, por tramos. */
+    fun threeStep(d: Int): Int { val a = kotlin.math.abs(d); return Integer.signum(d) * if (a <= 7) a else if (a <= 11) 8 else if (a == 12) 9 else 10 }
+    private fun threeKey(f1: Int, f2: Int, d1: Int, d2: Int) = ((f1 * 6 + f2) * 21 + threeStep(d1) + 10) * 21 + threeStep(d2) + 10
+
+    /** Lo que cambia el coste del dedo [f3] al saber también el dedo de dos notas antes; [two] son los cinco costes sin saberlo. */
+    fun threeCost(f1: Int, f2: Int, d1: Int, d2: Int, f3: Int, two: DoubleArray, k: Double): Double {
+        table ?: return 0.0
+        val n = threes[threeKey(f1, f2, d1, d2)] ?: return 0.0
+        val kinds = k * n.count { it > 0 }
+        val p2 = Math.exp(-two[f3 - 1])
+        return -Math.log(maxOf(0.001, (n[f3 - 1] + kinds * p2) / (n.sum() + kinds))) - two[f3 - 1]
+    }
+
+    /** Clave de un acorde: semitonos entre notas vecinas (hacia el meñique) y cuáles son negras. */
+    fun chordKey(ys: List<Int>, blacks: List<Boolean>): String = ys.zipWithNext { a, b -> b - a }.joinToString(",") + ":" + blacks.joinToString("") { if (it) "1" else "0" }
+    /** Costes de todas las formas de poner los dedos en un acorde (en el orden de [combos]), de lo concreto a lo general. */
+    fun chordCosts(hand: Hand, ys: List<Int>, blacks: List<Boolean>): FloatArray? {
+        table ?: return null
+        val full = chordKey(ys, blacks); val span = ys.last() - ys.first()
+        return chords[(if (hand == Hand.RIGHT) "R" else "L") + full] ?: chords["*" + full] ?: chords["*" + full.substringBefore(':')] ?: chords["${ys.size}s$span"] ?: chords["${ys.size}"]
+    }
+    /** Todas las formas de elegir [k] dedos de 1..5 en orden creciente. */
+    fun combos(k: Int): List<List<Int>> = (1 until 32).filter { Integer.bitCount(it) == k }.map { m -> (1..5).filter { m shr (it - 1) and 1 == 1 } }.sortedWith { a, b -> a.indices.map { a[it] - b[it] }.firstOrNull { it != 0 } ?: 0 }
+
     /** Posición en la tabla de un paso de [d] semitonos (hacia el meñique) del dedo [f1] al [f2]. */
     fun index(hand: Hand, d: Int, black1: Boolean, black2: Boolean, f1: Int, f2: Int): Int {
         var k = if (hand == Hand.RIGHT) 0 else 1
@@ -84,6 +112,10 @@ object LearnedFingering {
         for (line in input.bufferedReader().lineSequence()) {
             if (line.isBlank() || line.startsWith("#")) continue
             val c = line.split('\t')
+            when (c[0]) {
+                "T" -> { threes[((c[1].toInt() * 6 + c[2].toInt()) * 21 + c[3].toInt() + 10) * 21 + c[4].toInt() + 10] = IntArray(5) { c[5 + it].toInt() }; continue }
+                "C" -> { chords[c[1]] = FloatArray(c.size - 2) { c[2 + it].toFloat() }; continue }
+            }
             if (c[0] == "PR" || c[0] == "PL") {
                 val k = SIZE + place(if (c[0] == "PR") Hand.RIGHT else Hand.LEFT, c[1].toInt(), c[2].toInt(), c[3] == "1") * 5
                 for (f in 0 until 5) t[k + f] = c[4 + f].toFloat()

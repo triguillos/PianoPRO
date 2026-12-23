@@ -21,7 +21,8 @@ import kotlin.math.abs
  * - Mismo dedo en notas distintas seguidas, o un dedo que sigue sujetando una nota.
  * Tras un silencio o una nota larga la mano puede recolocarse, así que las aperturas cuentan menos.
  *
- * A las reglas se suma lo aprendido de digitaciones escritas por pianistas ([LearnedFingering]). En las tiradas largas de
+ * A las reglas se suma lo aprendido de digitaciones escritas por pianistas: cuentas ([LearnedFingering]) y una red pequeña
+ * que mira las notas de alrededor ([FingerNet]). En las tiradas largas de
  * escala o arpegio y en las posiciones de cinco dedos mandan los dedos de los libros.
  *
  * Las notas que ya traen dedo ([ScoreNote.finger], de un MusicXML) se respetan y el resto se ajusta a ellas.
@@ -60,34 +61,42 @@ object AutoFingering {
     /** Una nota dentro de un evento, ya en coordenadas de "mano derecha" (y crece hacia el meñique). */
     private fun prm(n: String, d: Double) = System.getenv("P_$n")?.toDouble() ?: d
     private val CROSS = prm("CROSS", 8.0)
-    private val TB = prm("TB", 3.0)
-    private val FB = prm("FB", 2.0)
+    private val TB = prm("TB", 4.35)
+    private val FB = prm("FB", 1.72)
     private val SAME = prm("SAME", 1.0)
-    private val SHIFT = prm("SHIFT", 8.0)
+    private val SHIFT = prm("SHIFT", 3.8)
     private val SAMEREL = prm("SAMEREL", 0.5)
     private val KEEP = prm("KEEP", 4.0)
     private val RELIOI = prm("RELIOI", 1.45)
-    private val W4 = prm("W4", 1.0)
+    private val W4 = prm("W4", 1.45)
     private val W5 = prm("W5", 0.25)
-    private val MIS = prm("MIS", 1.0)
-    private val REV = prm("REV", 4.0)
+    private val MIS = prm("MIS", 0.911)
+    private val REV = prm("REV", 5.8)
     private val BACK = prm("BACK", 0.0)
     private val FAST = prm("FAST", 3.0)
     private val T1B = prm("T1B", 1.8)
-    private val R2 = prm("R2", 3.0)
-    private val R3 = prm("R3", 5.0)
-    private val R4 = prm("R4", 2.0)
-    private val R34 = prm("R34", 0.5)
+    private val R2 = prm("R2", 3.81)
+    private val R3 = prm("R3", 7.25)
+    private val R4 = prm("R4", 1.575)
+    private val R34 = prm("R34", 0.394)
     private val PERIODIC_BONUS = prm("PER", 3.0)
     private val LEAPQ = prm("LEAPQ", 0.3)
     private val INV = prm("INV", 3.0)
-    private val MIS_C = prm("MISC", 1.5)
+    private val MIS_C = prm("MISC", 1.18)
     private val W4C = prm("W4C", 0.5)
     private val T1BC = prm("T1BC", 0.3)
     /** Peso de lo aprendido de digitaciones humanas ([LearnedFingering]) en el paso entre dos notas sueltas. */
-    private val LW = prm("LW", 1.0)
+    private val LW = prm("LW", 0.543)
     /** Peso de lo aprendido sobre el sitio de cada nota suelta en su entorno. */
-    private val LP = prm("LP", 2.0)
+    private val LP = prm("LP", 0.543)
+    /** Peso de lo aprendido de tres notas seguidas y de los acordes. */
+    private val LT = prm("LT", 0.345)
+    private val TK = prm("TK", 2.1)
+    private val LC = prm("LC", 0.272)
+    /** Peso de la opinión de la red ([FingerNet]) en las notas sueltas, en las de un acorde de dos y en las de uno mayor. */
+    private val LN = prm("LN", 2.07)
+    private val LNC = prm("LNC", 2.36)
+    private val LND = prm("LND", 0.333)
     private class N(val note: ScoreNote, val y: Int, val black: Boolean, val x: Double)
 
     /** Posición de la tecla contando teclas blancas (las negras quedan a medio camino). */
@@ -121,7 +130,7 @@ object AutoFingering {
         return out
     }
 
-    private class Event(val onset: Double, val notes: List<N>, val ctx: HandCtx) {
+    private class Event(val onset: Double, val notes: List<N>, val ctx: HandCtx, val seconds: Double = 0.0) {
         val end: Double = notes.maxOf { it.note.startBeat + it.note.durationBeats }
         lateinit var states: List<IntArray>
         lateinit var stateCost: DoubleArray
@@ -142,9 +151,17 @@ object AutoFingering {
         val meter = Meter(score.pickupBeats, score.measureLengthBeats, score.takeIf { it.meters.isNotEmpty() })
         for (hand in Hand.entries) {
             val notes = score.notes.filter { it.hand == hand }
-            if (notes.isNotEmpty()) out.putAll(computeHand(notes, hand, meter, score.keyFifths, score.minor, if (hand == Hand.RIGHT) right else left))
+            if (notes.isNotEmpty()) out.putAll(computeHand(notes, hand, meter, score.keyFifths, score.minor, if (hand == Hand.RIGHT) right else left, secondsOf(score)))
         }
         return out
+    }
+
+    /** Segundo en el que cae cada pulso (en negras) con los tempos de la partitura. */
+    internal fun secondsOf(score: Score): (Double) -> Double {
+        val ts = score.tempos.filter { it.bpm > 0 }.sortedBy { it.beat }.ifEmpty { return { it * 0.6 } }
+        val at = DoubleArray(ts.size)
+        for (i in 1 until ts.size) at[i] = at[i - 1] + (ts[i].beat - ts[i - 1].beat) * 60 / ts[i - 1].bpm
+        return { beat -> val i = maxOf(0, ts.indexOfLast { it.beat <= beat + 1e-9 }); at[i] + (beat - ts[i].beat) * 60 / ts[i].bpm }
     }
 
     /** La partitura con [ScoreNote.finger] relleno en todas las notas. */
@@ -158,45 +175,20 @@ object AutoFingering {
      * igual (mismas notas y mismo ritmo) llevan la misma digitación: la que mejor encaja en todos ellos.
      */
     fun computeHand(notes: List<ScoreNote>, hand: Hand, meter: Meter? = null, keyFifths: Int? = null, keyMinor: Boolean = false,
-                    size: HandSize = HandSize()): Map<ScoreNote, Int> {
-        val sign = if (hand == Hand.RIGHT) 1 else -1
-        val ctx = HandCtx(hand, spansFor(size))
-        // Agrupa en eventos (notas que empiezan a la vez)
-        val sorted = notes.sortedWith(compareBy({ it.startBeat }, { it.pitch }))
-        val events = mutableListOf<Event>()
-        var cur = mutableListOf<ScoreNote>()
-        fun flush() {
-            if (cur.isEmpty()) return
-            val ns = cur.distinctBy { it.pitch }.map { N(it, sign * it.pitch, isBlack(it.pitch), sign * keyX(it.pitch)) }.sortedBy { it.y }
-            // Más de 5 notas en una mano: se digitan las 5 de los extremos
-            val kept = if (ns.size <= 5) ns else ns.take(2) + ns.takeLast(3)
-            events += Event(cur.first().startBeat, kept, ctx)
-            cur = mutableListOf()
-        }
-        for (n in sorted) {
-            // Un acorde: notas que empiezan casi a la vez y suenan juntas. En una escala o un glissando muy rápido
-            // las notas también empiezan muy juntas, pero cada una acaba antes de la siguiente: no son acorde.
-            if (cur.isNotEmpty()) {
-                val dt = n.startBeat - cur.first().startBeat
-                val overlaps = cur.all { it.startBeat + it.durationBeats > n.startBeat + 0.02 }
-                if (dt > 0.06 || (dt > 0.02 && !overlaps)) flush()
-            }
-            cur += n
-        }
-        flush()
+                    size: HandSize = HandSize(), seconds: (Double) -> Double = { it * 0.6 }): Map<ScoreNote, Int> {
+        val events = prepare(events(notes, hand, size, seconds), hand, keyFifths, keyMinor)
         if (events.isEmpty()) return emptyMap()
-
-        for (e in events) {
-            e.states = combos(e.notes.size)
-            e.stateCost = DoubleArray(e.states.size) { si -> chordCost(e, e.states[si]) }
-        }
-        classicalRuns(events, hand, keyFifths, keyMinor)
-        // (en los pasajes de escala, arpegio o cinco dedos mandan los dedos de libro)
-        if (LP > 0.0) {
-            val reaches = LearnedFingering.reaches(events.size, { events[it].onset }, { events[it].notes.first().y }, { events[it].notes.last().y })
-            for ((i, e) in events.withIndex()) {
-                val (below, above) = reaches[i]?.takeIf { !e.book } ?: continue
-                for (si in e.states.indices) e.stateCost[si] += LP * LearnedFingering.placeCost(hand, below, above, e.notes[0].black, e.states[si][0])
+        if (LN > 0.0 && FingerNet.available) {
+            val line = line(events)
+            // Lo que se repite igual cuenta una sola vez, con la media de sus opiniones: así no cambia de dedo a mitad
+            for (g in repeats(events)) {
+                val first = events[g.first]
+                if (g.any { events[it].book }) continue
+                val weight = when (first.notes.size) { 1 -> LN; 2 -> LNC; else -> LND }
+                for (k in first.notes.indices) {
+                    val ts = g.map { FingerNet.costs(line, it, k)!! }
+                    for (si in first.states.indices) first.stateCost[si] += weight * ts.sumOf { it[first.states[si][k] - 1].toDouble() } / ts.size
+                }
             }
         }
 
@@ -223,8 +215,87 @@ object AutoFingering {
         return result
     }
 
+    /** Pone a cada evento sus estados y lo que cuesta cada uno sin contar los de al lado (todo menos la red). */
+    private fun prepare(events: List<Event>, hand: Hand, keyFifths: Int?, keyMinor: Boolean): List<Event> {
+        for (e in events) {
+            e.states = combos(e.notes.size)
+            e.stateCost = DoubleArray(e.states.size) { si -> chordCost(e, e.states[si]) }
+            if (LC > 0.0 && e.notes.size > 1) LearnedFingering.chordCosts(hand, e.notes.map { it.y }, e.notes.map { it.black })?.let { t ->
+                for (si in e.states.indices) e.stateCost[si] += LC * t[si]
+            }
+        }
+        classicalRuns(events, hand, keyFifths, keyMinor)
+        // (en los pasajes de escala, arpegio o cinco dedos mandan los dedos de libro)
+        if (LP > 0.0) {
+            val reaches = LearnedFingering.reaches(events.size, { events[it].onset }, { events[it].notes.first().y }, { events[it].notes.last().y })
+            for ((i, e) in events.withIndex()) {
+                val (below, above) = reaches[i]?.takeIf { !e.book } ?: continue
+                for (si in e.states.indices) e.stateCost[si] += LP * LearnedFingering.placeCost(hand, below, above, e.notes[0].black, e.states[si][0])
+            }
+        }
+        return events
+    }
+
+    /** Agrupa las notas de una mano en eventos: notas sueltas y acordes. */
+    private fun events(notes: List<ScoreNote>, hand: Hand, size: HandSize, seconds: (Double) -> Double): List<Event> {
+        val sign = if (hand == Hand.RIGHT) 1 else -1
+        val ctx = HandCtx(hand, spansFor(size))
+        val sorted = notes.sortedWith(compareBy({ it.startBeat }, { it.pitch }))
+        val events = mutableListOf<Event>()
+        var cur = mutableListOf<ScoreNote>()
+        fun flush() {
+            if (cur.isEmpty()) return
+            val ns = cur.distinctBy { it.pitch }.map { N(it, sign * it.pitch, isBlack(it.pitch), sign * keyX(it.pitch)) }.sortedBy { it.y }
+            // Más de 5 notas en una mano: se digitan las 5 de los extremos
+            val kept = if (ns.size <= 5) ns else ns.take(2) + ns.takeLast(3)
+            events += Event(cur.first().startBeat, kept, ctx, seconds(cur.first().startBeat))
+            cur = mutableListOf()
+        }
+        for (n in sorted) {
+            // Un acorde: notas que empiezan casi a la vez y suenan juntas. En una escala o un glissando muy rápido
+            // las notas también empiezan muy juntas, pero cada una acaba antes de la siguiente: no son acorde.
+            if (cur.isNotEmpty()) {
+                val dt = n.startBeat - cur.first().startBeat
+                val overlaps = cur.all { it.startBeat + it.durationBeats > n.startBeat + 0.02 }
+                if (dt > 0.06 || (dt > 0.02 && !overlaps)) flush()
+            }
+            cur += n
+        }
+        flush()
+        return events
+    }
+
+    /** La mano tal como la ve la red. */
+    private fun line(events: List<Event>) = FingerNet.Line(events[0].ctx.hand == Hand.RIGHT,
+        events.map { e -> IntArray(e.notes.size) { if (e.ctx.hand == Hand.RIGHT) e.notes[it].y else 124 + e.notes[it].y } },
+        DoubleArray(events.size) { events[it].onset }, DoubleArray(events.size) { events[it].end }, DoubleArray(events.size) { events[it].seconds },
+        events.map { e -> DoubleArray(e.notes.size) { e.notes[it].note.durationBeats } })
+
+    /** Tramos en los que la misma nota o el mismo acorde se repite seguido. */
+    private fun repeats(events: List<Event>): List<IntRange> {
+        val out = mutableListOf<IntRange>()
+        for (i in events.indices) {
+            val g = out.lastOrNull(); val e = events[i]
+            val same = g != null && events[g.first].notes.size == e.notes.size && e.notes.indices.all { events[g.first].notes[it].y == e.notes[it].y } && e.onset - events[i - 1].onset < 2.0
+            if (same) out[out.lastIndex] = g!!.first..i else out += i..i
+        }
+        return out
+    }
+
+    /**
+     * Lo que ve la red de cada nota de una mano (para entrenarla). De lo que se repite igual, solo la primera vez: en las
+     * partituras se suele escribir el dedo de una nota repetida justo cuando cambia, y eso enseñaría a cambiarlo siempre.
+     */
+    internal fun netFeatures(notes: List<ScoreNote>, hand: Hand, seconds: (Double) -> Double): List<Pair<ScoreNote, FloatArray>> {
+        val events = events(notes, hand, HandSize(), seconds)
+        if (events.isEmpty()) return emptyList()
+        val line = line(events)
+        val firsts = repeats(events).map { it.first }.toSet()
+        return events.flatMapIndexed { i, e -> if (i !in firsts) emptyList() else e.notes.mapIndexed { k, n -> n.note to FingerNet.features(line, i, k) } }
+    }
+
     /** Peso de la digitación de libro en los pasajes de escala, arpegio o cromática (por nota que se aparte). */
-    private val PREF = prm("PREF", 3.0)
+    private val PREF = prm("PREF", 2.07)
     /** Lo mismo en las tiradas largas (de [LONG_SCALE] o [LONG_ARPEGGIO] notas o más hacia el mismo lado). */
     private val PREF_LONG = prm("PREFL", 6.0)
     private val LONG_SCALE = prm("LONG", 10.0).toInt()
@@ -232,11 +303,11 @@ object AutoFingering {
     /** Lo mismo en una posición fija de cinco dedos. */
     private val FIVE = prm("FIVE", 8.0)
     /** Lo mínimo que cuenta lo aprendido en un cruce por grados o en notas lentas. */
-    private val CROSS_FLOOR = prm("XF", 1.5)
+    private val CROSS_FLOOR = prm("XF", 5.08)
     /** Mano encogida: tres dedos o más de diferencia en un tono o semitono. */
-    private val CRAMP = prm("CRAMP", 4.0)
+    private val CRAMP = prm("CRAMP", 5.08)
     /** Volver enseguida a la misma tecla con otro dedo (La-Sol-La con 2-1-3). */
-    private val RETURN = prm("RET", 2.0)
+    private val RETURN = prm("RET", 4.0)
     /** Cambiar de dedo en una nota suelta repetida. */
     private val REPEATED = prm("REP", 16.0)
     private val SAME_STEP = prm("SAMESTEP", 6.0)
@@ -483,6 +554,10 @@ object AutoFingering {
                 if (d < t[0] || d > t[5]) cost += 2.0 else if (d < t[1] || d > t[4]) cost += 1.0
             }
             if (d1 != 0 && d2 != 0 && d1 != d2) cost += REV
+            if (LT > 0.0 && na.y != nb.y && nb.y != nc.y) {
+                val two = DoubleArray(5) { LearnedFingering.cost(a.ctx.hand, nc.y - nb.y, nb.black, nc.black, f2, it + 1) }
+                cost += LT * LearnedFingering.threeCost(f1, f2, nb.y - na.y, nc.y - nb.y, f3, two, TK)
+            }
         }
         // Ir y volver: la mano cambia de sitio y regresa a la posición de antes en la nota siguiente
         val p1 = handPos(na, f1); val p2 = handPos(nb, f2); val p3 = handPos(nc, f3)

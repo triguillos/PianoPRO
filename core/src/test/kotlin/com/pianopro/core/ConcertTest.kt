@@ -8,6 +8,7 @@ import com.pianopro.core.concert.Recital
 import com.pianopro.core.concert.StageEnd
 import com.pianopro.core.eval.Evaluator
 import com.pianopro.core.eval.Performance
+import com.pianopro.core.eval.PerformanceRecorder
 import com.pianopro.core.eval.PlayedNote
 import com.pianopro.core.eval.ScoreFollower
 import com.pianopro.core.model.Score
@@ -78,6 +79,15 @@ class ConcertTest {
         assertFalse(StageEnd.finished(true, 1.0, 1, 10_000.0), "con el último acorde pisado se espera")
         assertFalse(StageEnd.finished(true, 1.0, 0, 1000.0))
         assertTrue(StageEnd.finished(true, 1.0, 0, 2600.0))
+    }
+
+    @Test fun pianoDesconectadoConTeclasPulsadas() {
+        val r = PerformanceRecorder()
+        r.noteOn(60, 80, 0.0); r.noteOn(64, 80, 10.0); r.noteOff(60, 500.0)
+        assertFalse(StageEnd.finished(true, 1.0, r.openCount(), 10_000.0))
+        r.releaseAll(900.0)
+        assertTrue(StageEnd.finished(true, 1.0, r.openCount(), 2600.0), "sin teclas abiertas pasa sola")
+        assertEquals(listOf(500.0, 900.0), r.finish(5000.0).notes.map { it.offsetMs }, "la nota acaba al desconectarse")
     }
 
     @Test fun recitalOrdenYGuardado() {

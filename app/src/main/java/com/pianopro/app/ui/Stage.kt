@@ -103,6 +103,7 @@ class Stage(private val vm: MainViewModel, private val scope: CoroutineScope) {
             state = StageState(pieces)
             show(0)
             vm.midi.addListener(listener)
+            launch { vm.midi.connected.collect { if (it == null) releaseKeys() } }
             follow()
         }
     }
@@ -121,6 +122,15 @@ class Stage(private val vm: MainViewModel, private val scope: CoroutineScope) {
                 runCatching { FingeringCache.get(n.score, level) }
             }
         }
+    }
+
+    /** Piano desconectado: las teclas que estaban pulsadas se dan por soltadas; si no, la obra no pasaría sola a la siguiente. */
+    private fun releaseKeys() {
+        val t = take ?: return
+        if (t.t0 == 0L || t.recorder.openCount() == 0) return
+        val now = System.nanoTime()
+        t.recorder.releaseAll((now - t.t0) / 1e6)
+        t.last = now
     }
 
     private suspend fun follow() {

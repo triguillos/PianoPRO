@@ -77,9 +77,10 @@ object MusicXmlWriter {
      * [letterColors]: color de la cabeza de nota según su nombre (7 entradas: Do, Re, Mi, Fa, Sol, La, Si; null = negro),
      * para los colores de notas tipo Figurenotes. Las alteradas llevan el color de su nombre (Fa# como Fa).
      * Los colores de [colors] (aciertos y fallos) mandan sobre estos.
+     * [arpeggiated]: notas de los acordes que se escriben con el signo de arpegio (los que la mano no abarca).
      */
     fun write(score: Score, colors: Map<ScoreNote, String> = emptyMap(), fingers: Map<ScoreNote, Int>? = null, newSystemAt: Set<Int> = emptySet(),
-              letterColors: List<String?>? = null): String {
+              letterColors: List<String?>? = null, arpeggiated: Set<ScoreNote> = emptySet()): String {
         val fingerOf: (ScoreNote) -> Int? = if (fingers == null) { n -> n.finger } else { n -> fingers[n] }
         val fifths = chooseKey(score)
         val endBeat = score.notes.maxOfOrNull { it.startBeat + it.durationBeats } ?: score.measureLengthBeats
@@ -169,7 +170,7 @@ object MusicXmlWriter {
                         stem = if (!multi) null else if (vi == upper) "up" else "down",
                         fingerAbove = if (staffNotes.size == 2) si == 0 else staffNotes[si].firstOrNull()?.hand != Hand.LEFT,
                         colors = colors, fingerOf = fingerOf, graceOf = graceOf, letterColors = letterColors,
-                        harmonies = if (vi == 0) harm else null, marks = if (vi == 0) marksPerStaff[si] else null, barStart = bar.start)
+                        harmonies = if (vi == 0) harm else null, marks = if (vi == 0) marksPerStaff[si] else null, barStart = bar.start, arpeggiated = arpeggiated)
                 }
             }
             if (mi == bars.lastIndex) sb.append("<barline location=\"right\"><bar-style>light-heavy</bar-style></barline>")
@@ -652,7 +653,7 @@ object MusicXmlWriter {
         sb: StringBuilder, units: List<Unit>, staff: Int, staves: Int, voiceNo: Int, fifths: Int, stem: String?,
         fingerAbove: Boolean, colors: Map<ScoreNote, String>, fingerOf: (ScoreNote) -> Int?,
         graceOf: Map<Chord, List<ScoreNote>> = emptyMap(), letterColors: List<String?>? = null,
-        harmonies: MutableMap<Int, List<String>>? = null, marks: StaffMarks? = null, barStart: Int = 0,
+        harmonies: MutableMap<Int, List<String>>? = null, marks: StaffMarks? = null, barStart: Int = 0, arpeggiated: Set<ScoreNote> = emptySet(),
     ) {
         // Color por nombre de nota (solo la cabeza; la plica sigue negra)
         fun letterColor(p: Int): String? = letterColors?.getOrNull(LETTERS.indexOf(spell(p, fifths).first))
@@ -740,11 +741,13 @@ object MusicXmlWriter {
                 val tup = if (ci == 0) tupletXml else ""
                 val stacc = ci == 0 && c.staccato && u.firstPiece
                 val slur = if (ci == 0) slurs else ""
-                if (tStop || tStart || finger != null || tup.isNotEmpty() || stacc || slur.isNotEmpty()) {
+                val arp = !tStop && c.pitches.size > 1 && ns.any { it in arpeggiated }
+                if (arp || tStop || tStart || finger != null || tup.isNotEmpty() || stacc || slur.isNotEmpty()) {
                     sb.append("<notations>")
                     if (tStop) sb.append("<tied type=\"stop\"/>")
                     if (tStart) sb.append("<tied type=\"start\"/>")
                     sb.append(slur).append(tup)
+                    if (arp) sb.append("<arpeggiate/>")
                     if (stacc) sb.append("<articulations><staccato/></articulations>")
                     if (finger != null) sb.append("<technical><fingering placement=\"${if (fingerAbove) "above" else "below"}\">$finger</fingering></technical>")
                     sb.append("</notations>")

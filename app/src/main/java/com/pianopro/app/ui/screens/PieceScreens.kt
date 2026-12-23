@@ -753,7 +753,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 val t = coach.task
                 if (t.stage == com.pianopro.core.practice.GuidedStage.DONE) { guideOn = false; return }
                 if (t.atTempo) pr.speed = t.speed   // esperando tus notas, la velocidad es la que elijas tú (pr.waitSpeed)
-                val plan = com.pianopro.core.practice.PracticePlan(score, t.hand, t.fromBar, t.toBar)
+                val plan = com.pianopro.core.practice.PracticePlan(score, t.hand, t.fromBar, t.toBar, com.pianopro.core.fingering.HandEase.of(score, vm.store.currentUser?.hands))
                 val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
                 guideRound = true; guideOn = true; stageChanged = false
                 pr.start(plan, if (t.atTempo) com.pianopro.app.practice.PracticeMode.TEMPO else com.pianopro.app.practice.PracticeMode.WAIT,
@@ -1007,12 +1007,12 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 }
                 OutlinedButton(onClick = {
                     fromBar = minBar; toBar = total
-                    val plan = com.pianopro.core.practice.PracticePlan(score, hand, minBar, total)
+                    val plan = com.pianopro.core.practice.PracticePlan(score, hand, minBar, total, com.pianopro.core.fingering.HandEase.of(score, vm.store.currentUser?.hands))
                     val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
                     pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing)
                 }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("▶ Ensayar la obra completa", fontSize = 16.sp) }
                 Button(onClick = {
-                    val plan = com.pianopro.core.practice.PracticePlan(score, hand, fromBar, toBar)
+                    val plan = com.pianopro.core.practice.PracticePlan(score, hand, fromBar, toBar, com.pianopro.core.fingering.HandEase.of(score, vm.store.currentUser?.hands))
                     val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
                     pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing)
                 }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("▶ Ensayar compases $fromBar–$toBar", fontSize = 17.sp) }

@@ -263,8 +263,17 @@ fun HandFitCard(vm: MainViewModel, piece: Piece) {
     val hands = data.currentUser?.hands ?: return
     val arr = Arrangements.get(piece.id)
     var chords by remember(piece.id) { mutableStateOf<List<HandFit.Chord>>(emptyList()) }
+    // Nota que se puede dejar en cada acorde al que no llega: mano, compás y nombre
+    var leave by remember(piece.id) { mutableStateOf<List<Triple<Hand, Int, String>>>(emptyList()) }
     LaunchedEffect(piece.id, arr, hands) {
-        chords = runCatching { withContext(Dispatchers.Default) { HandFit.check(vm.loadScore(piece), hands) } }.getOrDefault(emptyList())
+        val r = runCatching { withContext(Dispatchers.Default) {
+            val s = vm.loadScore(piece)
+            HandFit.check(s, hands) to com.pianopro.core.fingering.HandEase.of(s, hands).droppable.map { d ->
+                val n = d.inner.first()
+                Triple(n.hand, s.measureOf(n.startBeat + 1e-6), d.inner.sortedBy { it.pitch }.joinToString(" o ") { com.pianopro.core.model.pitchName(it.pitch) })
+            }.distinct()
+        } }.getOrNull()
+        chords = r?.first.orEmpty(); leave = r?.second.orEmpty()
     }
     if (chords.isEmpty()) return
     fun bars(l: List<HandFit.Chord>): String {
@@ -277,7 +286,10 @@ fun HandFitCard(vm: MainViewModel, piece: Piece) {
             val no = chords.filter { it.hand == hand && it.fit == HandFit.Fit.UNREACHABLE }
             val wide = chords.filter { it.hand == hand && it.fit == HandFit.Fit.WIDE }
             if (no.isNotEmpty()) Text("Mano ${handName(hand)}: no llegas a ${if (no.size == 1) "un acorde" else "${no.size} acordes"} (${bars(no)}). " +
-                "Tócalos arpegiados, de grave a agudo y con pedal, o pasa una nota a la otra mano.")
+                "Tócalos arpegiados, de grave a agudo y con pedal, o pasa una nota a la otra mano. " +
+                leave.filter { it.first == hand }.let { l -> if (l.isEmpty()) "" else "También puedes dejar una nota de dentro, y sigue sonando bien: " +
+                    l.take(6).joinToString("; ") { "compás ${it.second}, ${it.third}" } + (if (l.size > 6) "… " else ". ") } +
+                "Es el límite de tu mano, no un fallo: la evaluación lo da por bueno.")
             if (wide.isNotEmpty()) Text("Mano ${handName(hand)}: ${if (wide.size == 1) "un acorde te va justo" else "${wide.size} acordes te van justos"} (${bars(wide)}). " +
                 "Suelta la mano en cuanto suenen; no la dejes abierta.", style = MaterialTheme.typography.bodySmall)
         }

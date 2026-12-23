@@ -67,7 +67,8 @@ object ScorePdf {
     /** MusicXML para imprimir: sin los saltos de línea de la pantalla (en A4 se reparte solo) y con el compositor. */
     fun xml(score: Score, composer: String?, fingerLevel: FingeringLevel, letterColors: List<String?>?): String {
         val fingers = if (fingerLevel != FingeringLevel.NONE) FingeringCache.get(score, fingerLevel) else emptyMap()
-        val x = MusicXmlWriter.write(score, emptyMap(), fingers, letterColors = letterColors)
+        val x = MusicXmlWriter.write(score, emptyMap(), fingers, letterColors = letterColors,
+            arpeggiated = com.pianopro.core.fingering.HandEase.of(score, FingeringCache.hands).arpeggiated)
         val c = composer?.trim().orEmpty()
         if (c.isEmpty() || c.equals("desconocido", true)) return x
         val esc = c.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

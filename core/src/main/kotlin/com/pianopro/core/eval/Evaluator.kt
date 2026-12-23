@@ -1,5 +1,6 @@
 package com.pianopro.core.eval
 
+import com.pianopro.core.fingering.HandEase
 import com.pianopro.core.model.Hand
 import com.pianopro.core.model.Score
 import com.pianopro.core.model.ScoreNote
@@ -86,6 +87,8 @@ data class EvaluationResult(
     val fallos: Int = 0,
     /** Dónde están los fallos (pulsos de la partitura): sirve para ver si en el siguiente intento se repiten. */
     val sitiosFallo: List<Double> = emptyList(),
+    /** Notas interiores que se han dejado en acordes que la mano no abarca (índices en [estadoNotas]): no son un fallo. */
+    val perdonadas: List<Int> = emptyList(),
 )
 
 /**
@@ -108,9 +111,41 @@ object Evaluator {
 
     private class Match(val e: Int, val p: Int)
 
-    /** [fallosAnteriores] = sitios (pulsos) donde se falló en el intento anterior de esta misma pieza. */
+    /** Un arpegio más lento que esto (ms) ya no es un acorde arpegiado. */
+    private const val ARPEGIO_MS = 600.0
+
+    /**
+     * En los acordes arpegiados que [ease] admite, solo cuenta para el pulso y la coordinación la nota que cae con la otra
+     * mano (o en el pulso). Devuelve las demás, cada una con la que manda en su acorde.
+     */
+    private fun rolledNotes(ease: HandEase, exp: List<ScoreNote>, pl: List<PlayedNote>, correct: List<Match>, map: TimeMap): Map<Int, Int> {
+        if (ease.rollable.isEmpty()) return emptyMap()
+        val byNote = correct.associateBy { exp[it.e] }
+        val byBeat = correct.groupBy { (exp[it.e].startBeat * 1000).roundToInt() }
+        val out = HashMap<Int, Int>()
+        for (chord in ease.rollable) {
+            val ms = chord.mapNotNull { byNote[it] }.sortedBy { pl[it.p].onsetMs }
+            if (ms.size < 2 || pl[ms.last().p].onsetMs - pl[ms.first().p].onsetMs > ARPEGIO_MS) continue
+            val e = exp[ms[0].e]
+            val other = byBeat[(e.startBeat * 1000).roundToInt()].orEmpty().filter { exp[it.e].hand != e.hand && exp[it.e] !in chord }
+            val main = if (other.isNotEmpty()) { val t = other.map { pl[it.p].onsetMs }.average(); ms.minBy { abs(pl[it.p].onsetMs - t) } }
+            else {
+                // Sin la otra mano: el bajo en la izquierda y la melodía en la derecha, salvo que la otra punta caiga mucho mejor
+                val usual = if (e.hand == Hand.RIGHT) ms.last() else ms.first()
+                val opposite = if (e.hand == Hand.RIGHT) ms.first() else ms.last()
+                fun off(m: Match) = abs(map.timeToBeat(pl[m.p].onsetMs) - e.startBeat)
+                if (off(opposite) < off(usual) * 0.5) opposite else usual
+            }
+            for (m in ms) if (m !== main) out[m.e] = main.e
+        }
+        return out
+    }
+
+    /**
+     * [ease] = lo que se admite en los acordes que la mano del alumno no abarca (ver [HandEase]).
+     * [fallosAnteriores] = sitios (pulsos) donde se falló en el intento anterior de esta misma pieza. */
     fun evaluate(score: Score, perf: Performance, kind: EvalKind = EvalKind.PIEZA, targetTempo: Double = score.baseTempo,
-                 fallosAnteriores: List<Double> = emptyList()): EvaluationResult {
+                 fallosAnteriores: List<Double> = emptyList(), ease: HandEase = HandEase.NONE): EvaluationResult {
         val exp = score.notes.sortedWith(compareBy({ it.startBeat }, { it.pitch }))
         val played = clusterSort(perf.notes)
         if (exp.isEmpty()) error("Partitura vacía")
@@ -121,11 +156,13 @@ object Evaluator {
         var map = TimeMap.fit(dpMatches.map { exp[it.e].startBeat to played[it.p].onsetMs }, targetTempo)
         var res = windowMatch(exp, played, map)
         repeat(2) {
-            if (res.correct.size >= 3) map = TimeMap.fit(res.correct.map { exp[it.e].startBeat to played[it.p].onsetMs }, targetTempo)
+            val rolled = rolledNotes(ease, exp, played, res.correct, map)
+            if (res.correct.size >= 3) map = TimeMap.fit(res.correct.filter { it.e !in rolled }.map { exp[it.e].startBeat to played[it.p].onsetMs }, targetTempo)
             res = windowMatch(exp, played, map)
         }
         val correct = res.correct
         val wrong = res.wrong
+        val rolled = rolledNotes(ease, exp, played, correct, map)
         val matchedExp = BooleanArray(exp.size)
         correct.forEach { matchedExp[it.e] = true }; wrong.forEach { matchedExp[it.e] = true }
         val usedPlayed = BooleanArray(played.size)
@@ -136,7 +173,13 @@ object Evaluator {
         val tFirst = (anchorsT.minOrNull() ?: 0.0) - 300
         val tLast = (anchorsT.maxOrNull() ?: 0.0) + 300
         val extraIdx = played.indices.filter { !usedPlayed[it] && played[it].onsetMs in tFirst..tLast }
-        val missedIdx = exp.indices.filter { !matchedExp[it] }
+        val untouched = exp.indices.filter { !matchedExp[it] }
+        val forgiven = if (ease.droppable.isEmpty() || untouched.isEmpty()) emptyList() else {
+            val missing = untouched.mapTo(HashSet()) { exp[it] }
+            val ok = ease.droppable.mapNotNullTo(HashSet()) { it.forgiven(missing) }
+            untouched.filter { exp[it] in ok }
+        }
+        val missedIdx = untouched - forgiven.toSet()
 
         val n = exp.size
         val c = correct.size
@@ -149,6 +192,8 @@ object Evaluator {
 
         // ---------- 2. Tempo y ritmo ----------
         val pairs = correct.map { exp[it.e] to played[it.p] }
+        /** Sin las notas de los acordes arpegiados que no caen en el pulso. */
+        val timed = correct.filter { it.e !in rolled }.map { exp[it.e] to played[it.p] }
         val msPerBeatGlobal = map.globalMsPerBeat
         val playedTempo = 60000.0 / msPerBeatGlobal
         val speedRatio = playedTempo / targetTempo
@@ -157,8 +202,9 @@ object Evaluator {
         val devByMeasure = HashMap<Int, MutableList<Double>>()
         val desfases = MutableList<Double?>(exp.size) { null }
         for (m in correct) {
+            if (m.e in rolled) continue
             val e = exp[m.e]; val p = played[m.p]
-            val local = pairs.filter { abs(it.first.startBeat - e.startBeat) <= window }
+            val local = timed.filter { abs(it.first.startBeat - e.startBeat) <= window }
             val fit = linFit(local.map { it.first.startBeat }, local.map { it.second.onsetMs }) ?: continue
             val pred = fit.first + fit.second * e.startBeat
             val dev = (p.onsetMs - pred) / maxOf(fit.second, 1.0)
@@ -166,6 +212,7 @@ object Evaluator {
             devs += dev
             devByMeasure.getOrPut(score.measureOf(e.startBeat)) { mutableListOf() } += dev
         }
+        for ((e, main) in rolled) desfases[e] = desfases[main]
         val absDev = devs.map { abs(it) }.sorted()
         val medDev = percentile(absDev, 0.5)
         val p90Dev = percentile(absDev, 0.9)
@@ -173,7 +220,7 @@ object Evaluator {
             listOf(0.03 to 10.0, 0.05 to 8.5, 0.08 to 6.5, 0.12 to 5.0, 0.18 to 3.5, 0.25 to 2.0, 0.4 to 0.0))
 
         // tempo local por compás
-        val byMeasure = pairs.groupBy { score.measureOf(it.first.startBeat) }
+        val byMeasure = timed.groupBy { score.measureOf(it.first.startBeat) }
         val localTempo = sortedMapOf<Int, Double>()
         for ((m, l) in byMeasure) {
             val beats = l.map { it.first.startBeat }.distinct()
@@ -197,7 +244,7 @@ object Evaluator {
 
         // ---------- 3. Notas ----------
         // Solo se puntúan las notas del tramo tocado; si no se termina la pieza se aplica un tope aparte
-        val nCovered = exp.count { it.startBeat <= lastBeatPlayed + 1e-6 }.coerceAtLeast(1)
+        val nCovered = (exp.count { it.startBeat <= lastBeatPlayed + 1e-6 } - forgiven.count { exp[it].startBeat <= lastBeatPlayed + 1e-6 }).coerceAtLeast(1)
         val noteAcc = c / (nCovered + 0.5 * x)
         val notasScore = interp(noteAcc, listOf(0.5 to 0.0, 0.7 to 2.5, 0.8 to 4.0, 0.85 to 5.0, 0.9 to 6.5, 0.95 to 8.0, 0.98 to 9.25, 1.0 to 10.0))
 
@@ -211,7 +258,10 @@ object Evaluator {
             val sorted = l.sortedBy { it.startBeat }
             for (i in 0 until sorted.size - 1) if (sorted[i + 1].startBeat - (sorted[i].startBeat + sorted[i].durationBeats) < 0.26) nextSame += sorted[i]
         }
+        // Un acorde que no se abarca no se puede mantener: lo sostiene el pedal
+        val wideNotes = ease.rollable.flatMapTo(HashSet()) { it }
         for ((e, p) in pairs) {
+            if (e in wideNotes) continue
             if (e.startBeat >= lastStart - 1e-6 || e.durationBeats < 0.2) continue
             // 80 ms de margen: es lo que tarda en subir una tecla y nadie lo oye como nota cortada
             val playedBeats = (p.offsetMs - p.onsetMs + 80.0) / msPerBeatGlobal
@@ -225,7 +275,7 @@ object Evaluator {
         val artBias = if (artSigned.isEmpty()) 0.0 else percentile(artSigned.sorted(), 0.5)
 
         // ---------- 5. Coordinación ----------
-        val groups = pairs.groupBy { (it.first.startBeat * 1000).roundToInt() }.values.filter { it.size >= 2 }
+        val groups = timed.groupBy { (it.first.startBeat * 1000).roundToInt() }.values.filter { it.size >= 2 }
         val spreads = groups.map { g -> g.maxOf { it.second.onsetMs } - g.minOf { it.second.onsetMs } }.sorted()
         val handLag = groups.mapNotNull { g ->
             val r = g.filter { it.first.hand == Hand.RIGHT }; val l = g.filter { it.first.hand == Hand.LEFT }
@@ -278,7 +328,10 @@ object Evaluator {
             pedalDetail = "Coincidencia con el pedal indicado: ${(agree * 100).roundToInt()} %"
             interp(agree, listOf(0.5 to 2.0, 0.7 to 5.0, 0.85 to 8.0, 0.95 to 10.0))
         } else if (pedalTimes.isNotEmpty() && pairs.size >= 4) {
-            val frac = pairs.count { pedalAt(it.second.onsetMs + 60) }.toDouble() / pairs.size
+            // En los compases con acordes que no se abarcan el pedal hace falta para juntarlos
+            val wideBars = ease.rollable.mapTo(HashSet()) { score.measureOf(it.first().startBeat + 1e-6) }
+            val free = pairs.filter { score.measureOf(it.first.startBeat + 1e-6) !in wideBars }
+            val frac = if (free.size < 4) 0.0 else free.count { pedalAt(it.second.onsetMs + 60) }.toDouble() / free.size
             if (frac > 0.3) { pedalDetail = "Has usado pedal en el ${(frac * 100).roundToInt()} % de las notas y la partitura no lo pide"; interp(frac, listOf(0.3 to 8.0, 0.6 to 5.0, 0.9 to 3.0)) } else null
         } else null
 
@@ -288,7 +341,7 @@ object Evaluator {
         fun add(id: String, nombre: String, nota: Double?, pesoPieza: Double, pesoTec: Double, det: String) {
             crit += Criterion(id, nombre, nota?.let { round2(it) }, if (kind != EvalKind.TECNICA) pesoPieza else pesoTec, det)
         }
-        add("notas", "Notas (lectura)", notasScore, 0.32, 0.30, "$c de $n notas correctas · $w equivocadas · ${missedIdx.size} omitidas · $x de más")
+        add("notas", "Notas (lectura)", notasScore, 0.32, 0.30, "$c de ${n - forgiven.size} notas correctas · $w equivocadas · ${missedIdx.size} omitidas · $x de más")
         add("pulso", "Pulso y ritmo", pulso, 0.28, 0.30, buildString {
             append("Desviación rítmica media: ${(medDev * 100).roundToInt()} % de pulso")
             cv?.let { append(" · variación del tempo: ${(it * 100).roundToInt()} %") }
@@ -421,6 +474,8 @@ object Evaluator {
             else if (it >= 9) fortalezas += "Sonido homogéneo."
         }
         pedalScore?.let { if (it < 7) consejos += if (score.pedal.isNotEmpty()) "Pedal: cámbialo justo después de tocar cada armonía nueva para no mezclar sonidos." else "Pedal: esta pieza no lo necesita, o muy poco. Tócala sin pedal para que se oiga limpia." }
+        if (forgiven.isNotEmpty()) fortalezas += if (forgiven.size == 1) "En un acorde que tu mano no abarca has dejado una nota de dentro. Bien resuelto: sigue sonando bien."
+            else "En ${forgiven.size} acordes que tu mano no abarca has dejado una nota de dentro. Bien resuelto: siguen sonando bien."
         if (perf.fromMemory) fortalezas += "Tocada de memoria."
         if (consejos.isEmpty() && nota >= 9) consejos += "¡Excelente! Puedes trabajar la expresión: fraseo, respiraciones y carácter de la obra."
 
@@ -447,10 +502,10 @@ object Evaluator {
         return EvaluationResult(
             nota = nota, calificacion = calificacion(nota), aprobado = nota >= 5.0, superado = superado,
             criterios = crit, problemas = problemas.distinct().take(8), consejos = consejos, fortalezas = fortalezas,
-            notasEsperadas = n, notasCorrectas = c, notasEquivocadas = w, notasOmitidas = missedIdx.size, notasDeMas = x,
+            notasEsperadas = n - forgiven.size, notasCorrectas = c, notasEquivocadas = w, notasOmitidas = missedIdx.size, notasDeMas = x,
             tempoTocado = round2(playedTempo), tempoObjetivo = targetTempo, cobertura = round2(coverage), estadoNotas = status,
             desfases = desfases, tocadas = tocadas, motivosNoSuperado = motivos, dominada = superado && fallos == 0,
-            exigencia = exigencia, fallosAdmitidos = admitidos, fallos = fallos, sitiosFallo = sitiosFallo,
+            exigencia = exigencia, fallosAdmitidos = admitidos, fallos = fallos, sitiosFallo = sitiosFallo, perdonadas = forgiven,
         )
     }
 

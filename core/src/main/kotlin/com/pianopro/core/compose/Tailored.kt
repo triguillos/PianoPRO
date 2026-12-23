@@ -47,7 +47,7 @@ data class WeaknessProfile(val stats: Map<String, SkillStat> = emptyMap(), val g
         val lastPlayed = exp.indices.lastOrNull { r.estadoNotas[it] != NoteStatus.OMITIDA }?.let { exp[it].startBeat } ?: 0.0
         for ((i, n) in exp.withIndex()) {
             if (n.startBeat > lastPlayed + 1e-6) break
-            val bad = r.estadoNotas[i] != NoteStatus.CORRECTA
+            val bad = r.estadoNotas[i] != NoteStatus.CORRECTA && i !in r.perdonadas
             add(if (n.hand == Hand.RIGHT) Skill.NOTAS_MD else Skill.NOTAS_MI, bad)
             val same = byHand[n.hand].orEmpty()
             val chord = same.count { abs(it.startBeat - n.startBeat) < 1e-6 } >= 2

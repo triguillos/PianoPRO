@@ -1,19 +1,30 @@
 package com.pianopro.core.practice
 
+import com.pianopro.core.fingering.Droppable
+import com.pianopro.core.fingering.HandEase
 import com.pianopro.core.model.HandSelection
 import com.pianopro.core.model.Score
 import com.pianopro.core.model.ScoreNote
 import kotlin.math.abs
 
 /** Un "paso" del ensayo: las notas que el alumno debe tocar a la vez en una posición. */
-data class PracticeStep(val beat: Double, val pitches: Set<Int>, val bar: Int)
+data class PracticeStep(val beat: Double, val pitches: Set<Int>, val bar: Int,
+                        /** Acordes que la mano no abarca y de los que se puede dejar una nota interior. */
+                        val droppable: List<Droppable<Int>> = emptyList()) {
+    /** Lo que falta por tocar, sin contar la nota que se puede dejar. */
+    fun missing(got: Set<Int>): Set<Int> {
+        val m = pitches - got
+        return if (m.isEmpty() || droppable.isEmpty()) m else m - droppable.mapNotNull { it.forgiven(m) }.toSet()
+    }
+}
 
 /**
  * Qué se ensaya: un fragmento (compases [fromBar]..[toBar], ambos incluidos) de una partitura, con la mano elegida.
  * Los compases se numeran desde 1, como en la partitura impresa: la anacrusa, si la hay, va con el compás 1.
  * Si se ensaya una sola mano, la otra queda como acompañamiento para que la toque la app.
+ * [ease] = lo que se admite en los acordes que la mano del alumno no abarca.
  */
-class PracticePlan(val score: Score, val practiced: HandSelection, fromBar: Int, toBar: Int) {
+class PracticePlan(val score: Score, val practiced: HandSelection, fromBar: Int, toBar: Int, ease: HandEase = HandEase.NONE) {
     val totalBars = maxOf(1, score.totalMeasures())
     val fromBar = fromBar.coerceIn(1, totalBars)
     val toBar = toBar.coerceIn(this.fromBar, totalBars)
@@ -27,10 +38,14 @@ class PracticePlan(val score: Score, val practiced: HandSelection, fromBar: Int,
 
     private fun inRange(n: ScoreNote) = n.startBeat >= startBeat - 1e-6 && n.startBeat < endBeat - 1e-6
 
+    private val droppable = ease.droppable.groupBy { Math.round(it.chord.first().startBeat * 96) }
+
     val steps: List<PracticeStep> = score.notes.filter { practiced.includes(it.hand) && inRange(it) }
         .groupBy { Math.round(it.startBeat * 96) }
-        .toSortedMap().values
-        .map { g -> PracticeStep(g.first().startBeat, g.map { it.pitch }.toSet(), maxOf(1, score.measureOf(g.first().startBeat))) }
+        .toSortedMap()
+        .map { (k, g) -> PracticeStep(g.first().startBeat, g.map { it.pitch }.toSet(), maxOf(1, score.measureOf(g.first().startBeat)),
+            droppable[k].orEmpty().filter { d -> practiced.includes(d.chord.first().hand) }
+                .map { d -> Droppable(d.chord.map { it.pitch }.toSet(), d.inner.map { it.pitch }.toSet()) }) }
 
     /** Notas de la otra mano y de la «banda» de la partitura (las toca la app). Sin banda, vacío si se ensayan las dos manos. */
     val accompaniment: List<ScoreNote> = ((if (practiced == HandSelection.BOTH) emptyList()
@@ -67,6 +82,12 @@ class WaitFollower(private val steps: List<PracticeStep>, private val continueOn
     val current: PracticeStep? get() = steps.getOrNull(index)
     val finished: Boolean get() = index >= steps.size
 
+    /** Del paso actual solo falta una nota que se puede dejar: vale tocarla o seguir sin ella. */
+    val skippable: Boolean get() = current?.let { pressed.isNotEmpty() && it.missing(pressed).isEmpty() } ?: false
+
+    /** Sigue sin la nota que se puede dejar. */
+    fun skip() { if (skippable) { pressed.clear(); pending.clear(); index++ } }
+
     private fun miss(step: PracticeStep, n: Int = 1) {
         if (n <= 0) return
         wrong += n
@@ -83,6 +104,8 @@ class WaitFollower(private val steps: List<PracticeStep>, private val continueOn
 
     fun onNote(pitch: Int): WaitResult {
         val step = current ?: return WaitResult.IGNORED
+        // Ha dejado la nota que no alcanza y ya va por el paso siguiente
+        if (skippable && (pitch !in step.pitches || pitch in pressed) && inStep(index + 1, pitch)) { skip(); return onNote(pitch) }
         if (pitch in step.pitches) {
             pending.clear()   // las notas de antes eran notas de más (ya apuntadas)
             lastBeat = step.beat
@@ -103,7 +126,7 @@ class WaitFollower(private val steps: List<PracticeStep>, private val continueOn
         // Acorde a medias: ya tocaste alguna nota del acorde y pasas al paso siguiente. Cada nota del acorde
         // que no has tocado cuenta como fallo y se sigue desde la nota nueva.
         if (pressed.isNotEmpty() && pending.isEmpty() && inStep(index + 1, pitch)) {
-            miss(step, step.pitches.count { it !in pressed })
+            miss(step, step.missing(pressed).size)
             pressed.clear(); index++
             val r = onNote(pitch)
             return if (r == WaitResult.FINISHED) WaitResult.FINISHED else WaitResult.MISSED
@@ -112,7 +135,7 @@ class WaitFollower(private val steps: List<PracticeStep>, private val continueOn
             // Nota del paso siguiente: lo de antes era una nota cambiada (ya apuntada) y se sigue desde aquí.
             // Si el paso era un acorde, las demás notas que faltaban también cuentan.
             if (inStep(index + 1, pitch)) {
-                val rest = step.pitches.count { it !in pressed } - 1
+                val rest = step.missing(pressed).size - 1
                 if (rest > 0) miss(step, rest)
                 pending.clear(); pressed.clear(); index++
                 val r = onNote(pitch)
@@ -195,12 +218,13 @@ data class TimedResult(val expected: Int, val hits: Int, val extra: Int, val err
 object TimedScorer {
     fun score(steps: List<PracticeStep>, stepMs: List<Double>, played: List<TimedNote>, toleranceMs: Double): TimedResult {
         val used = BooleanArray(played.size)
-        var hits = 0
+        var hits = 0; var expected = 0
         val errors = HashMap<Int, Int>()
         val offsets = ArrayList<Pair<Int, Double>>()
         for ((i, st) in steps.withIndex()) {
             val t = stepMs[i]
             val offs = ArrayList<Double>()
+            val got = HashSet<Int>()
             for (p in st.pitches) {
                 var best = -1; var bestD = Double.MAX_VALUE
                 for ((j, pn) in played.withIndex()) {
@@ -208,12 +232,16 @@ object TimedScorer {
                     val d = abs(pn.ms - t)
                     if (d <= toleranceMs && d < bestD) { best = j; bestD = d }
                 }
-                if (best >= 0) { used[best] = true; hits++; offs += played[best].ms - t } else errors[st.bar] = (errors[st.bar] ?: 0) + 1
+                if (best >= 0) { used[best] = true; hits++; got += p; offs += played[best].ms - t }
             }
-            if (offs.isNotEmpty()) offsets += st.bar to offs.average()
+            val missing = st.missing(got).size
+            expected += got.size + missing
+            if (missing > 0) errors[st.bar] = (errors[st.bar] ?: 0) + missing
+            // Un acorde que no se abarca se puede arpegiar: cuenta la nota que mejor cae
+            if (offs.isNotEmpty()) offsets += st.bar to if (st.droppable.isEmpty()) offs.average() else offs.minBy { abs(it) }
         }
         val extra = used.count { !it }
-        return TimedResult(steps.sumOf { it.pitches.size }, hits, extra, errors, offsets)
+        return TimedResult(expected, hits, extra, errors, offsets)
     }
 }
 

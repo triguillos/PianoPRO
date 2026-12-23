@@ -479,7 +479,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ?.lastOrNull { it.pieceId == p.id && it.itemId == itemId && it.manos == sel.etiqueta }?.fallos.orEmpty()
             val result = withContext(Dispatchers.Default) {
                 val kind = kindOf(p, itemId)
-                Evaluator.evaluate(s.filterHands(sel), perf, kind, scores.targetTempo(p, s), previous)
+                Evaluator.evaluate(s.filterHands(sel), perf, kind, scores.targetTempo(p, s), previous,
+                    ease = com.pianopro.core.fingering.HandEase.of(s, store.currentUser?.hands))
             }
             // En piezas a dos manos, tocar una sola mano no cuenta para avanzar
             val handsOk = sel == HandSelection.BOTH || !(s.hasLeftHand && s.hasRightHand)
@@ -535,7 +536,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val sel = HandSelection.values().firstOrNull { it.etiqueta == r.manos } ?: HandSelection.BOTH
                 val res = withContext(Dispatchers.Default) {
                     val kind = kindOf(p, r.itemId)
-                    Evaluator.evaluate(s.filterHands(sel), perf, kind, scores.targetTempo(p, s))
+                    Evaluator.evaluate(s.filterHands(sel), perf, kind, scores.targetTempo(p, s), ease = com.pianopro.core.fingering.HandEase.of(s, store.currentUser?.hands))
                 }
                 lastResult = res.copy(nota = r.nota, superado = r.superado, dominada = r.dominada, calificacion = Evaluator.calificacion(r.nota))
                 lastEvalHands = sel; lastEvalScore = s.filterHands(sel); lastPerformance = perf

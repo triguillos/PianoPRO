@@ -138,7 +138,8 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
                 // Digitación: la escrita en la partitura manda; el resto lo calcula AutoFingering
                 // Todos los modos usan la misma digitación; solo cambia cuántos dedos se escriben
                 val fingers = if (showFingers) FingeringCache.get(score, fingerLevel) else emptyMap()
-                MusicXmlWriter.write(score, colors, fingers, newSystemAt = breaks, letterColors = letterColors)
+                MusicXmlWriter.write(score, colors, fingers, newSystemAt = breaks, letterColors = letterColors,
+                    arpeggiated = com.pianopro.core.fingering.HandEase.of(score, FingeringCache.hands).arpeggiated)
             }.getOrNull()
         }
     }

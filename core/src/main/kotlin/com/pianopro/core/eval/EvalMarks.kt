@@ -25,7 +25,7 @@ object EvalMarks {
         exp.forEachIndexed { i, n ->
             when (r.estadoNotas[i]) {
                 NoteStatus.EQUIVOCADA -> out[n] = ROJO
-                NoteStatus.OMITIDA -> out[n] = GRIS
+                NoteStatus.OMITIDA -> if (i !in r.perdonadas) out[n] = GRIS
                 NoteStatus.CORRECTA -> if (abs(r.desfases.getOrNull(i) ?: 0.0) > Evaluator.DESFASE_MARCADO) out[n] = NARANJA
             }
         }

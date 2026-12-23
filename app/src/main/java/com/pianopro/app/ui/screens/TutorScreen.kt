@@ -154,6 +154,9 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
     var drillIdx by rememberSaveable(step.id) { mutableIntStateOf(0) }
     val drill = step.drills[drillIdx.coerceIn(0, step.drills.lastIndex)]
     val score = drill.score
+    // Los acordes que tu mano no abarca: se escuchan arpegiados y se puede dejar una nota interior
+    val ease = remember(score) { com.pianopro.core.fingering.HandEase.of(score, vm.store.currentUser?.hands) }
+    val heard = remember(score) { ease.roll(score) }
     val keys = remember(step.id) { KeyRange.of(step.drills.map { it.score }) }
     var speed by rememberSaveable { mutableStateOf(1.0) }
     var repeat by rememberSaveable { mutableStateOf(false) }
@@ -195,7 +198,7 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
         lateinit var me: Job
         me = scope.launch {
             try { do {
-                vm.player.play(scope, KEY, score, output(), speed, writtenPedal = drill.pedal).join()
+                vm.player.play(scope, KEY, heard, output(), speed, writtenPedal = drill.pedal).join()
                 delay(500)
             } while (isActive && repeat) } finally { if (listenJob === me) listenJob = null }
         }
@@ -204,7 +207,7 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
     fun practice(mode: PracticeMode) {
         silence(); result = null; seenOk = 0; seenWrong = 0
         pr.speed = speed; pr.waitSpeed = speed
-        val plan = PracticePlan(score, hand, 1, score.totalMeasures())
+        val plan = PracticePlan(score, hand, 1, score.totalMeasures(), ease)
         pr.start(plan, mode, accompany = hand != HandSelection.BOTH, loop = true, ramp = false, clicks = true, output = output(),
             targetTempo = score.baseTempo, continueOnError = false, following = true)
     }

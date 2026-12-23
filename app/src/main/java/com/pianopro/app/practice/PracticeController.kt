@@ -226,7 +226,8 @@ class PracticeController(
         }
     }
 
-    private fun names(pitches: Set<Int>) = pitches.sorted().joinToString(" + ") { pitchName(it) }
+    private fun names(s: com.pianopro.core.practice.PracticeStep) = s.pitches.sorted().joinToString(" + ") { pitchName(it) } +
+        s.droppable.flatMap { it.inner }.distinct().sorted().let { l -> if (l.isEmpty()) "" else " (puedes dejar ${l.joinToString(" o ") { pitchName(it) }})" }
 
     private fun addErrors(m: Map<Int, Int>) {
         if (m.isEmpty()) return
@@ -258,9 +259,18 @@ class PracticeController(
                 val start = PauseClock.nanos() + (plan.score.measureLengthBeats * ms.mpb * 1e6).toLong()
                 FollowClock(plan.score, wf(), firstBeat, onTick(plan, ms, firstBeat, start), ms.mpb, hold = firstBeat)
             } else FollowClock(plan.score, wf(), firstBeat, PauseClock.nanos() + (plan.score.measureLengthBeats * mpb * 1e6).toLong(), mpb, hold = firstBeat)
-            prompt = "Toca: " + names(plan.steps.first().pitches)
+            prompt = "Toca: " + names(plan.steps.first())
             while (!fol.finished) {
-                val n = ch.receive()
+                // En el último paso no hay nota siguiente que diga que se ha dejado la que no se alcanza: se espera un momento
+                val n = if (fol.skippable && fol.index == plan.steps.lastIndex) kotlinx.coroutines.withTimeoutOrNull(1200) { ch.receive() } else ch.receive()
+                if (n == null) {
+                    fol.skip(); D("esperar", "último paso sin la nota que no alcanza")
+                    val b = plan.steps.last().beat
+                    follow.clock = FollowClock(plan.score, wf(), b, PauseClock.nanos(), mpbAt(b), hold = plan.endBeat)
+                    if (accompany) playAccomp(plan, b, plan.endBeat, wf())
+                    prompt = "¡Fragmento completado!"
+                    break
+                }
                 val before = fol.index
                 val okBefore = fol.correct; val wrongBefore = fol.wrong
                 val errsBefore = HashMap(fol.errorsByBar)
@@ -295,7 +305,7 @@ class PracticeController(
                         FollowClock(plan.score, wf(), b0, arrive - travel, ms.mpb, hold = nb, minBeat = b0, fixedMsPerBeat = ms.mpb)
                     } else FollowClock(plan.score, wf(), b0, nowN, mpbAt(b0), hold = nb)
                     if (accompany) playAccomp(plan, from, next?.beat ?: plan.endBeat, wf())
-                    prompt = if (next != null) "Toca: " + names(next.pitches) else "¡Fragmento completado!"
+                    prompt = if (next != null) "Toca: " + names(next) else "¡Fragmento completado!"
                 }
             }
             loops++
@@ -426,7 +436,7 @@ class PracticeController(
                 }
                 // Pasos cuyo momento ya ha pasado: si falta alguna nota (p. ej. de un acorde), el cursor se pone rojo.
                 while (checked < plan.steps.size && now > stepMs[checked] + curTol) {
-                    val missing = plan.steps[checked].pitches - got[checked]
+                    val missing = plan.steps[checked].missing(got[checked])
                     if (missing.isNotEmpty()) {
                         redUntil = now + 900
                         for (p in missing) follow.mark(plan.steps[checked].beat, p, false)

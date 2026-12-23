@@ -21,6 +21,9 @@ import kotlin.math.abs
  * - Mismo dedo en notas distintas seguidas, o un dedo que sigue sujetando una nota.
  * Tras un silencio o una nota larga la mano puede recolocarse, así que las aperturas cuentan menos.
  *
+ * A las reglas se suma lo aprendido de digitaciones escritas por pianistas ([LearnedFingering]). En las tiradas largas de
+ * escala o arpegio y en las posiciones de cinco dedos mandan los dedos de los libros.
+ *
  * Las notas que ya traen dedo ([ScoreNote.finger], de un MusicXML) se respetan y el resto se ajusta a ellas.
  */
 object AutoFingering {
@@ -57,7 +60,7 @@ object AutoFingering {
     /** Una nota dentro de un evento, ya en coordenadas de "mano derecha" (y crece hacia el meñique). */
     private fun prm(n: String, d: Double) = System.getenv("P_$n")?.toDouble() ?: d
     private val CROSS = prm("CROSS", 8.0)
-    private val TB = prm("TB", 1.5)
+    private val TB = prm("TB", 3.0)
     private val FB = prm("FB", 2.0)
     private val SAME = prm("SAME", 1.0)
     private val SHIFT = prm("SHIFT", 8.0)
@@ -81,9 +84,10 @@ object AutoFingering {
     private val MIS_C = prm("MISC", 1.5)
     private val W4C = prm("W4C", 0.5)
     private val T1BC = prm("T1BC", 0.3)
-    /** Peso de lo aprendido de digitaciones humanas ([LearnedFingering]) entre notas sueltas y con acordes. */
-    private val LW = prm("LW", 0.0)
-    private val LWC = prm("LWC", 0.0)
+    /** Peso de lo aprendido de digitaciones humanas ([LearnedFingering]) en el paso entre dos notas sueltas. */
+    private val LW = prm("LW", 1.0)
+    /** Peso de lo aprendido sobre el sitio de cada nota suelta en su entorno. */
+    private val LP = prm("LP", 2.0)
     private class N(val note: ScoreNote, val y: Int, val black: Boolean, val x: Double)
 
     /** Posición de la tecla contando teclas blancas (las negras quedan a medio camino). */
@@ -123,6 +127,8 @@ object AutoFingering {
         lateinit var stateCost: DoubleArray
         /** Coste añadido para forzar la misma digitación en pasajes que se repiten (null = sin forzar). */
         var forced: Int = -1
+        /** Nota de un pasaje de libro (escala, arpegio, cinco dedos): ahí no cuenta lo aprendido sobre su sitio. */
+        var book = false
         /** Costes ya calculados, para no repetirlos en cada prueba (los usa [solve]). */
         var trans: Array<DoubleArray>? = null
         var triples: DoubleArray? = null
@@ -185,6 +191,13 @@ object AutoFingering {
             e.stateCost = DoubleArray(e.states.size) { si -> chordCost(e, e.states[si]) }
         }
         classicalRuns(events, hand, keyFifths, keyMinor)
+        // (en los pasajes de escala, arpegio o cinco dedos mandan los dedos de libro)
+        if (LP > 0.0) for ((i, e) in events.withIndex()) {
+            if (e.notes.size != 1 || e.book) continue
+            val (below, above) = LearnedFingering.reach(i, events.size, { events[it].onset }, { events[it].notes.first().y }, { events[it].notes.last().y })
+            if (below + above == 0) continue // sola o repetida: el sitio no dice nada
+            for (si in e.states.indices) e.stateCost[si] += LP * LearnedFingering.placeCost(hand, below, above, e.notes[0].black, e.states[si][0])
+        }
 
         val solved = solve(events)
         lastCost = solved.second
@@ -211,6 +224,12 @@ object AutoFingering {
 
     /** Peso de la digitación de libro en los pasajes de escala, arpegio o cromática (por nota que se aparte). */
     private val PREF = prm("PREF", 3.0)
+    /** Lo mismo en las tiradas largas (de [LONG_SCALE] o [LONG_ARPEGGIO] notas o más hacia el mismo lado). */
+    private val PREF_LONG = prm("PREFL", 6.0)
+    private val LONG_SCALE = prm("LONG", 10.0).toInt()
+    private val LONG_ARPEGGIO = prm("LONGA", 7.0).toInt()
+    /** Lo mismo en una posición fija de cinco dedos. */
+    private val FIVE = prm("FIVE", 8.0)
     private val SAME_STEP = prm("SAMESTEP", 6.0)
     /** Lo más que se acepta empeorar el coste total por tocar igual los compases que se repiten. */
     private val SAME_MUSIC_MAX = prm("SAMEMUSIC", 6.0)
@@ -227,7 +246,7 @@ object AutoFingering {
         fun pitch(i: Int) = events[i].notes[0].note.pitch
         fun linked(a: Int, b: Int, steps: IntRange): Boolean {
             val ea = events[a]; val eb = events[b]
-            return single(b) && abs(pitch(b) - pitch(a)) in steps && eb.onset - ea.onset <= 0.51 && eb.onset - ea.end <= 0.1
+            return single(b) && abs(pitch(b) - pitch(a)) in steps && eb.onset - ea.onset <= 1.01 && eb.onset - ea.end <= 0.1
         }
         /**
          * Preferencia por los dedos de libro en los tramos que van en un mismo sentido y tienen más de cinco notas
@@ -235,24 +254,31 @@ object AutoFingering {
          * se toca como escala: ahí decide el cálculo. Las notas de los extremos cuentan a medias, y el final de un
          * tramo que sigue hacia el mismo lado (con un salto o una nota larga) queda libre.
          */
-        fun prefer(r: IntRange, minLen: Int = 6, fingersOf: (List<ScoreNote>) -> Map<ScoreNote, Int>) {
+        fun prefer(r: IntRange, minLen: Int = 6, longRun: Int = LONG_SCALE, fingersOf: (List<ScoreNote>) -> Map<ScoreNote, Int>) {
             var a = r.first
             while (a < r.last) {
                 val dir = Integer.signum(pitch(a + 1) - pitch(a))
                 var b = a + 1
                 while (b + 1 <= r.last && Integer.signum(pitch(b + 1) - pitch(b)) == dir) b++
-                if (b - a + 1 >= minLen) {
+                // (en negras hace falta un tramo más largo para que sea una escala y no una melodía por grados)
+                val slow = (a + 1..b).any { events[it].onset - events[it - 1].onset > 0.51 }
+                if (b - a + 1 >= if (slow) maxOf(minLen, 7) else minLen) {
                     val fs = fingersOf((a..b).map { events[it].notes[0].note })
                     // ¿el tramo sigue más allá de b hacia el mismo lado?
                     val nb = b + 1
                     val goesOn = nb < events.size && events[nb].onset - events[b].onset <= 2.01 &&
                         Integer.signum(events[nb].notes.last().note.pitch - pitch(b)) == dir && (b == r.last)
+                    // Una tirada larga es una escala o un arpegio de verdad: manda el libro. En una corta, que muchas veces
+                    // es melodía, el libro solo aconseja y pesa más lo que hacen los pianistas
+                    val long = b - a + 1 >= longRun
+                    val pref = if (long) PREF_LONG else PREF
                     for (k in a..b) {
+                        if (long) events[k].book = true
                         val f = fs[events[k].notes[0].note]?.takeIf { it in 1..5 } ?: continue
                         val w = when {
                             k == b && goesOn -> 0.0
-                            k == a || k == b -> PREF * 0.5
-                            else -> PREF
+                            k == a || k == b -> pref * 0.5
+                            else -> pref
                         }
                         if (w == 0.0) continue
                         val e = events[k]
@@ -262,17 +288,38 @@ object AutoFingering {
                 a = b
             }
         }
+        /** De [j] a la siguiente hay tono y medio entre dos semitonos: la menor armónica (Fa-Sol♯ en La menor). */
+        fun harmonicStep(j: Int): Boolean {
+            if (j < 1 || j + 2 >= events.size || !linked(j, j + 1, 3..3) || !linked(j - 1, j, 1..1) || !linked(j + 1, j + 2, 1..1)) return false
+            val dir = Integer.signum(pitch(j + 1) - pitch(j))
+            return pitch(j) - pitch(j - 1) == dir && pitch(j + 2) - pitch(j + 1) == dir
+        }
         // Escalas (pasos de tono o semitono) y cromáticas: la tonalidad se busca con todo el pasaje
         var i = 0
         while (i < events.size) {
             if (!single(i)) { i++; continue }
             var j = i
-            while (j + 1 < events.size && linked(j, j + 1, 1..2)) j++
+            while (j + 1 < events.size && (linked(j, j + 1, 1..2) || harmonicStep(j))) j++
             val r = i..j
             val ps = r.map { pitch(it) }
             if (r.count() >= 6) {
                 if (r.drop(1).all { abs(pitch(it) - pitch(it - 1)) == 1 }) prefer(r) { cf.chromaticRun(it, right) }
                 else cf.scaleKey(ps, keyFifths, keyMinor)?.let { (t, minor, mel) -> prefer(r) { cf.scaleRun(it, t, minor, mel, right) } }
+            }
+            i = j + 1
+        }
+        // Posición fija de cinco dedos: un pasaje de al menos ocho notas por grados (o repetidas) que usa justo cinco teclas, a un dedo
+        // cada una (aunque el pulgar o el meñique caigan en negra)
+        i = 0
+        while (i < events.size) {
+            if (!single(i)) { i++; continue }
+            var j = i
+            while (j + 1 < events.size && linked(j, j + 1, 0..3)) j++
+            val keys = (i..j).map { events[it].notes[0].y }.toSortedSet().toList()
+            if (j - i + 1 >= 8 && keys.size == 5 && keys.last() - keys.first() in 6..8) for (k in i..j) {
+                val e = events[k]; val f = keys.indexOf(e.notes[0].y) + 1
+                e.book = true
+                for (si in e.states.indices) if (e.states[si][0] != f) e.stateCost[si] += FIVE
             }
             i = j + 1
         }
@@ -286,7 +333,7 @@ object AutoFingering {
             val ps = r.map { pitch(it) }
             if (r.count() >= 5 && ps.max() - ps.min() >= 12) {
                 cf.triad(ps.map { Math.floorMod(it, 12) }.toSet())?.let { (root, minor) ->
-                    prefer(r, 5) { seg -> if (Math.floorMod(seg.minOf { it.pitch }, 12) == root) cf.arpeggioRun(seg, root, minor, right) else emptyMap() }
+                    prefer(r, 5, LONG_ARPEGGIO) { seg -> if (Math.floorMod(seg.minOf { it.pitch }, 12) == root) cf.arpeggioRun(seg, root, minor, right) else emptyMap() }
                 }
             }
             i = j + 1
@@ -660,8 +707,7 @@ object AutoFingering {
         val fast = ioi < 0.2
         var c = 0.0
         // Lo que hacen los pianistas en ese mismo paso (aprendido de digitaciones humanas), sumado a las reglas
-        val learned = if (chordy) LWC else LW
-        if (learned > 0.0 && ioi < 2.0) c += learned * LearnedFingering.cost(ctx.hand, nb.y - na.y, na.black, nb.black, f1, f2)
+        if (!chordy && LW > 0.0 && ioi < 2.0) c += LW * LearnedFingering.cost(ctx.hand, nb.y - na.y, na.black, nb.black, f1, f2)
         // Salto de más de una octava: la mano se recoloca entera, así que la apertura deja de contar mucho
         // (en un pasaje muy rápido, un salto de más de una quinta ya obliga a mover la mano)
         val leap = abs(nb.y - na.y) > (if (ioi < LEAPQ) 7 else 12)

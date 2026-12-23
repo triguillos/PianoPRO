@@ -84,6 +84,17 @@ class FingeringTrain {
         for (f in HumanData.files(dir, "dev", System.getenv("HUMAN_BLOCK"))) {
             val s = HumanData.read(f) ?: continue
             pieces++
+            for (hand in Hand.entries) {
+                val ev = events(s.notes.filter { it.hand == hand }); val sign = if (hand == Hand.RIGHT) 1 else -1
+                for (i in ev.indices) if (ev[i].size == 1) {
+                    val n = ev[i][0]; val f = n.finger?.takeIf { it in 1..5 } ?: continue
+                    val (below, above) = LearnedFingering.reach(i, ev.size, { ev[it][0].startBeat }, { k -> ev[k].minOf { it.pitch * sign } }, { k -> ev[k].maxOf { it.pitch * sign } })
+                    add(f, 10, minOf(below, 5), minOf(above, 5))
+                    add(f, 11, below, above)
+                    add(f, 12, below, above, black(n))
+                    add(f, 13, below, above, black(n), hand.ordinal)
+                }
+            }
             for (hand in Hand.entries) for ((a, b) in singlePairs(s.notes.filter { it.hand == hand })) {
                 val f1 = a.finger ?: continue; val f2 = b.finger ?: continue
                 if (f1 !in 1..5 || f2 !in 1..5) continue
@@ -110,6 +121,12 @@ class FingeringTrain {
                 w.print("${if (hand == Hand.RIGHT) "R" else "L"}\t$d\t$b1\t$b2\t$f1\t" +
                     p.joinToString("\t") { "%.2f".format(Locale.US, -ln(maxOf(it, 0.001))) } + "\n")
             }
+            w.print("# sitio de la nota: mano\tsemitonos hacia el pulgar\tsemitonos hacia el meñique\tnegra\tcoste de los dedos 1..5\n")
+            for (hand in Hand.entries) for (lo in 0..LearnedFingering.MAX_REACH) for (hi in 0..LearnedFingering.MAX_REACH) for (b in 0..1) {
+                var p = DoubleArray(5) { 0.2 }
+                p = mix(p, 10, minOf(lo, 5), minOf(hi, 5)); p = mix(p, 11, lo, hi); p = mix(p, 12, lo, hi, b); p = mix(p, 13, lo, hi, b, hand.ordinal)
+                w.print("${if (hand == Hand.RIGHT) "PR" else "PL"}\t$lo\t$hi\t$b\t" + p.joinToString("\t") { "%.2f".format(Locale.US, -ln(maxOf(it, 0.001))) } + "\n")
+            }
         }
         println("HUMAN tabla: $pieces obras, $pairs pasos -> $out")
     }
@@ -119,10 +136,14 @@ class FingeringTrain {
         ((b.pitch - a.pitch) * if (hand == Hand.RIGHT) 1 else -1).coerceIn(-LearnedFingering.MAX_STEP, LearnedFingering.MAX_STEP)
 
     /** Notas sueltas seguidas de una mano, separadas menos de dos pulsos. */
-    private fun singlePairs(notes: List<ScoreNote>): List<Pair<ScoreNote, ScoreNote>> {
+    private fun singlePairs(notes: List<ScoreNote>): List<Pair<ScoreNote, ScoreNote>> =
+        events(notes).zipWithNext().filter { (a, b) -> a.size == 1 && b.size == 1 && b[0].startBeat - a[0].startBeat < 2.0 }.map { (a, b) -> a[0] to b[0] }
+
+    /** Notas sueltas y acordes de una mano, en orden. */
+    private fun events(notes: List<ScoreNote>): List<List<ScoreNote>> {
         val events = mutableListOf<MutableList<ScoreNote>>()
         for (n in notes.sortedWith(compareBy({ it.startBeat }, { it.pitch })))
             if (events.isNotEmpty() && abs(events.last()[0].startBeat - n.startBeat) <= 0.02) events.last() += n else events += mutableListOf(n)
-        return events.zipWithNext().filter { (a, b) -> a.size == 1 && b.size == 1 && b[0].startBeat - a[0].startBeat < 2.0 }.map { (a, b) -> a[0] to b[0] }
+        return events
     }
 }

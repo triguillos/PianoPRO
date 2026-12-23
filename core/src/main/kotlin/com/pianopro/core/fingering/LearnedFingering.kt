@@ -14,6 +14,12 @@ object LearnedFingering {
     const val MAX_STEP = 14
     private const val STEPS = 2 * MAX_STEP + 1
     private const val SIZE = 2 * STEPS * 2 * 2 * 5 * 5
+    /** Lo más que se cuenta (en semitonos) hasta la nota más grave o más aguda del entorno. */
+    const val MAX_REACH = 12
+    private const val PLACES = 2 * (MAX_REACH + 1) * (MAX_REACH + 1) * 2
+    /** Entorno de una nota: tantas notas (o acordes) antes y después, si empiezan a menos de [NEAR_BEATS] pulsos. */
+    val NEAR = System.getenv("P_NEAR")?.toInt() ?: 3
+    private const val NEAR_BEATS = 2.0
 
     private val table: FloatArray? by lazy {
         val file = System.getenv("FINGER_TABLE") // para entrenar y medir sin tocar el recurso
@@ -36,17 +42,41 @@ object LearnedFingering {
     fun cost(hand: Hand, d: Int, black1: Boolean, black2: Boolean, f1: Int, f2: Int): Double =
         table?.get(index(hand, d, black1, black2, f1, f2))?.toDouble() ?: 0.0
 
+    /** Posición de la fila de una nota suelta que tiene [below] semitonos por debajo (lado del pulgar) y [above] por encima. */
+    private fun place(hand: Hand, below: Int, above: Int, black: Boolean): Int =
+        (((if (hand == Hand.RIGHT) 0 else 1) * (MAX_REACH + 1) + below) * (MAX_REACH + 1) + above) * 2 + if (black) 1 else 0
+
+    /** Coste de tocar con el dedo [f] una nota según el sitio que ocupa en su entorno ([reach]). */
+    fun placeCost(hand: Hand, below: Int, above: Int, black: Boolean, f: Int): Double =
+        table?.get(SIZE + place(hand, below, above, black) * 5 + f - 1)?.toDouble() ?: 0.0
+
+    /**
+     * Semitonos desde la nota [i] hasta la más cercana al pulgar y la más cercana al meñique de su entorno.
+     * [onsets], [low] y [high]: comienzo y extremos de cada nota o acorde, con las alturas crecientes hacia el meñique.
+     */
+    fun reach(i: Int, n: Int, onset: (Int) -> Double, low: (Int) -> Int, high: (Int) -> Int): Pair<Int, Int> {
+        var lo = low(i); var hi = high(i)
+        for (k in maxOf(0, i - NEAR)..minOf(n - 1, i + NEAR)) if (kotlin.math.abs(onset(k) - onset(i)) < NEAR_BEATS) { lo = minOf(lo, low(k)); hi = maxOf(hi, high(k)) }
+        return minOf(MAX_REACH, low(i) - lo) to minOf(MAX_REACH, hi - low(i))
+    }
+
     private fun parse(input: InputStream): FloatArray {
-        val t = FloatArray(SIZE)
+        val t = FloatArray(SIZE + PLACES * 5)
         var rows = 0
         for (line in input.bufferedReader().lineSequence()) {
             if (line.isBlank() || line.startsWith("#")) continue
             val c = line.split('\t')
+            if (c[0] == "PR" || c[0] == "PL") {
+                val k = SIZE + place(if (c[0] == "PR") Hand.RIGHT else Hand.LEFT, c[1].toInt(), c[2].toInt(), c[3] == "1") * 5
+                for (f in 0 until 5) t[k + f] = c[4 + f].toFloat()
+                rows++
+                continue
+            }
             val k = index(if (c[0] == "R") Hand.RIGHT else Hand.LEFT, c[1].toInt(), c[2] == "1", c[3] == "1", c[4].toInt(), 1)
             for (f in 0 until 5) t[k + f] = c[5 + f].toFloat()
             rows++
         }
-        require(rows == SIZE / 5) { "Tabla de digitación incompleta: $rows filas" }
+        require(rows == SIZE / 5 + PLACES) { "Tabla de digitación incompleta: $rows filas" }
         return t
     }
 }

@@ -11,6 +11,7 @@ import com.pianopro.app.midi.MidiController
 class PianoProApp : Application() {
     lateinit var store: AppStore; private set
     lateinit var scores: ScoreRepository; private set
+    lateinit var takes: com.pianopro.app.data.TakeStore; private set
     lateinit var midi: MidiController; private set
     lateinit var synth: Synth; private set
     lateinit var player: Player; private set
@@ -35,6 +36,7 @@ class PianoProApp : Application() {
             previous?.uncaughtException(t, e)
         }
         store = AppStore(this)
+        takes = com.pianopro.app.data.TakeStore(this, store).also { it.clean() }
         scores = ScoreRepository(this)
         midi = MidiController(this)
         // Frecuencia y ráfaga nativas de la salida de audio: con ellas el sonido va por la vía rápida (menos retraso en el modo orquesta)

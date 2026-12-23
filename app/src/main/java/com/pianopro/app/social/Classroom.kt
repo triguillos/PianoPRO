@@ -75,12 +75,17 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
     /** Usuario de esta tablet cuyo progreso ven los profesores (null = en esta tablet no se ha elegido). */
     val shared: StateFlow<String?> = _shared
 
+    private val _sharesTakes = MutableStateFlow(false)
+    /** Mis profesores pueden oír mis grabaciones (permiso aparte; de entrada, no). */
+    val sharesTakes: StateFlow<Boolean> = _sharesTakes
+
     init {
         // Lo mío como alumno
         scope.launch {
             social.me.map { it?.uid }.distinctUntilChanged().collectLatest { uid -> coroutineScope {
                 _teachers.value = emptyList(); _homework.value = emptyList(); _students.value = emptyList(); _blocked.value = false
                 _shared.value = uid?.let { ClassSync.sharedUser(app, it) }
+                _sharesTakes.value = uid != null && ClassSync.sharesTakes(app, uid)
                 if (uid == null) return@coroutineScope
                 val friends = social.friends.map { l -> l.filter { it.isFriend }.associate { it.uid to it.name } }.distinctUntilChanged()
                 launch {
@@ -144,6 +149,13 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
         ClassSync.publish(app, force = true)
     }
 
+    /** Deja (o deja de dejar) que mis profesores oigan mis grabaciones. */
+    suspend fun shareTakes(on: Boolean) {
+        ClassSync.setSharesTakes(app, me().uid, on)
+        _sharesTakes.value = on
+        ClassSync.publish(app, force = true)
+    }
+
     /** No dar permiso a un profesor, o quitárselo: deja de ver el progreso y se borran sus deberes. */
     suspend fun removeTeacher(teacherUid: String) {
         val me = me()
@@ -151,6 +163,7 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
         db.child("homework").child(me.uid).child(teacherUid).removeValue().await()
         // Si ya no queda ningún profesor, el resumen se quita del servidor (aunque lo subiera otra tablet)
         ClassSync.publish(app, force = true)
+        _sharesTakes.value = ClassSync.sharesTakes(app, me.uid)
     }
 
     suspend fun markDone(h: Homework, done: Boolean) {
@@ -214,10 +227,15 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
 /** Sube el resumen del alumno para sus profesores. Sirve con la app abierta y desde la tarea que se programa al salir. */
 object ClassSync {
     private const val PREFS = "clase"
+    /** Sitio para las grabaciones en el resumen (caracteres): unas decenas de tomas. */
+    private const val TAKES = 250_000
     private val lock = Mutex()
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun sharedUser(ctx: Context, uid: String): String? = prefs(ctx).getString("usuario_$uid", null)
+    /** Permiso para oír las grabaciones. Al quitar al último profesor se apaga: con otro habrá que volver a darlo. */
+    fun sharesTakes(ctx: Context, uid: String): Boolean = prefs(ctx).getBoolean("tomas_$uid", false)
+    fun setSharesTakes(ctx: Context, uid: String, on: Boolean) = prefs(ctx).edit().putBoolean("tomas_$uid", on).apply()
     fun setSharedUser(ctx: Context, uid: String, localUser: String) = prefs(ctx).edit().putString("usuario_$uid", localUser).apply()
 
     /**
@@ -233,12 +251,16 @@ object ClassSync {
         val active = db.child("teaching").child(uid).get().await().children.filter { it.str("state") == Classroom.ACTIVE }.mapNotNull { it.key }
         val any = active.isNotEmpty() && db.child("friends").child(uid).get().await().let { f -> active.any { f.child(it).str("state") == Friend.STATE_FRIENDS } }
         if (!any) {
+            p.edit().remove("tomas_$uid").apply()
             if (force || p.contains("subido_$uid")) { ref.removeValue().await(); p.edit().remove("subido_$uid").apply() }
             return@withLock
         }
         val localId = sharedUser(app, uid) ?: return@withLock
         val user = app.store.data.value.users.firstOrNull { it.id == localId } ?: return@withLock
-        val report = build(app, user)
+        val base = build(app, user)
+        val report = if (!sharesTakes(app, uid)) base else withContext(Dispatchers.IO) {
+            base.withTakes(com.pianopro.core.progress.Takes.share(app.takes.of(user), TAKES) { app.takes.read(it.file) })
+        }
         // La hora no cuenta como cambio
         val print = report.copy(at = 0).encode().hashCode().toString()
         if (!force && p.getString("subido_$uid", null) == print) return@withLock

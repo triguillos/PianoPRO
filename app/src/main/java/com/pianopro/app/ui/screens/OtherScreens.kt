@@ -262,6 +262,7 @@ fun HistoryScreen(vm: MainViewModel) {
         else {
             Text("${hist.size} evaluaciones · ${hist.count { it.superado }} superadas · media ${"%.2f".format(hist.map { it.nota }.average()).replace('.', ',')}")
         }
+        if (hist.any { it.grabacion != null }) OutlinedButton(onClick = { vm.go(Screen.EvolutionS()) }, modifier = Modifier.fillMaxWidth()) { Text("🎧  Escuchar mi evolución") }
         if (hist.any { it.grabacion != null }) Text("Toca una evaluación para volver a ver tus fallos sobre la partitura y escuchar lo que tocaste.",
             style = MaterialTheme.typography.bodySmall)
         for (h in hist) SectionCard(onClick = if (h.grabacion != null) ({ vm.openRecording(h) }) else null) {

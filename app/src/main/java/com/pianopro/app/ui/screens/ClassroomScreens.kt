@@ -117,6 +117,7 @@ fun ClassroomScreen(vm: MainViewModel) {
     val homework by room.homework.collectAsStateWithLifecycle()
     val blocked by room.blocked.collectAsStateWithLifecycle()
     val shared by room.shared.collectAsStateWithLifecycle()
+    val sharesTakes by room.sharesTakes.collectAsStateWithLifecycle()
     val data by vm.store.data.collectAsStateWithLifecycle()
     var allow by remember { mutableStateOf<Pair<String, String>?>(null) }
     var leaving by remember { mutableStateOf<ClassLink?>(null) }
@@ -190,6 +191,13 @@ fun ClassroomScreen(vm: MainViewModel) {
                 Text(if (user == null) "En esta tablet no se está enviando el progreso de nadie. Elige qué usuario eres."
                     else "Se envía el progreso del usuario «${user.name}» de esta tablet.", style = MaterialTheme.typography.bodyMedium)
                 if (user == null || data.users.size > 1) OutlinedButton(onClick = { pickUser = true }) { Text(if (user == null) "Elegir usuario" else "Cambiar de usuario") }
+                if (user != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Pueden oír mis grabaciones", fontWeight = FontWeight.Bold)
+                        Text(if (sharesTakes) "Oyen, de cada obra, la primera toma, la mejor y la última. Al apagarlo dejan de tenerlas." else "Ahora no oyen lo que tocas.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    androidx.compose.material3.Switch(sharesTakes, { on -> online(vm) { room.shareTakes(on) } })
+                }
             }
         }
 
@@ -219,7 +227,7 @@ fun ClassroomScreen(vm: MainViewModel) {
     }
 
     allow?.let { (uid, name) ->
-        AllowDialog(name, data.users.map { it.id to it.name }, shared?.takeIf { s -> data.users.any { it.id == s } } ?: data.currentUser?.id, { allow = null }) { local ->
+        AllowDialog(name, sharesTakes, data.users.map { it.id to it.name }, shared?.takeIf { s -> data.users.any { it.id == s } } ?: data.currentUser?.id, { allow = null }) { local ->
             allow = null
             online(vm, "$name ya puede ver tu progreso.") { room.allow(uid, local) }
         }
@@ -237,14 +245,15 @@ fun ClassroomScreen(vm: MainViewModel) {
 
 /** El permiso, con todo lo que se comparte dicho claramente. */
 @Composable
-private fun AllowDialog(name: String, users: List<Pair<String, String>>, initial: String?, onDismiss: () -> Unit, onAllow: (String) -> Unit) {
+private fun AllowDialog(name: String, takes: Boolean, users: List<Pair<String, String>>, initial: String?, onDismiss: () -> Unit, onAllow: (String) -> Unit) {
     var user by remember { mutableStateOf(initial ?: users.firstOrNull()?.first) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("¿Dejar que $name vea tu progreso?") },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("$name verá:", fontWeight = FontWeight.Bold)
                 Text("• Los días que estudias y cuánto tiempo.\n• Las obras que tocas, también las de Diversión, y tus cursos.\n• Tus notas y los compases donde tropiezas.")
-                Text("Y podrá mandarte deberes. No verá tus grabaciones ni las medidas de tu mano, y tú no verás su progreso.")
+                Text("Y podrá mandarte deberes. No verá las medidas de tu mano, y tú no verás su progreso.")
+                Text(if (takes) "También podrá oír tus grabaciones, porque ya tienes dado ese permiso a tus profesores." else "No podrá oír tus grabaciones, salvo que después se lo permitas.")
                 Text("Puedes quitar el permiso cuando quieras.", color = Soft)
                 if (users.size > 1) {
                     Text("Usuario que se comparte:", fontWeight = FontWeight.Bold)
@@ -373,6 +382,7 @@ fun StudentScreen(vm: MainViewModel, uid: String) {
                 }
             }
             PiecesCard(r)
+            TakesCard(vm, r)
             EvalsCard(r)
         }
         TextButton(onClick = { leaving = true }) { Text("Dejar de ser su profesor") }
@@ -442,6 +452,33 @@ private fun PiecesCard(r: StudentReport) {
         }
         if (r.pieces.size > 6) TextButton(onClick = { all = !all }) { Text(if (all) "Ver menos" else "Ver todas (${r.pieces.size})") }
         Text("El tiempo es de las últimas 8 semanas y la nota es la mejor.", style = MaterialTheme.typography.bodySmall, color = Soft)
+    }
+}
+
+/** Lo que el alumno deja oír: de cada obra, con qué empezó, la mejor y la última. */
+@Composable
+private fun TakesCard(vm: MainViewModel, r: StudentReport) {
+    if (r.takes.isEmpty()) return
+    var all by remember { mutableStateOf(false) }
+    val state by vm.player.state.collectAsStateWithLifecycle()
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.stopTakes() } }
+    val works = remember(r) { r.takes.groupBy { it.work }.values.map { l -> l.sortedBy { it.at } } }
+    SectionCard {
+        Label("Escuchar cómo toca")
+        for (w in if (all) works else works.take(4)) {
+            Text(w.first().title, fontWeight = FontWeight.Bold)
+            for (t in w) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val key = "alumno-${t.at}"
+                val on = state.playing && state.pieceKey == key
+                Text(listOf(LastActivity.whenLabel(t.at), t.how).filter { it.isNotBlank() }.joinToString(" · "), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                GradeBadge(t.nota)
+                TextButton(onClick = {
+                    vm.stopTakes()
+                    if (!on) t.performance()?.let { vm.playPerformance(it, key) } ?: run { vm.toast = "Esta grabación no se puede leer." }
+                }) { Text(if (on) "■ Parar" else "▶ Escuchar") }
+            }
+        }
+        if (works.size > 4) TextButton(onClick = { all = !all }) { Text(if (all) "Ver menos" else "Ver todas (${works.size})") }
     }
 }
 

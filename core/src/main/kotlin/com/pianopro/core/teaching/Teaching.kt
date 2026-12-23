@@ -30,6 +30,8 @@ data class StudentReport(
     /** Lo estudiado últimamente, de lo más reciente a lo más antiguo. */
     val pieces: List<PieceLine> = emptyList(),
     val evals: List<EvalLine> = emptyList(),
+    /** Grabaciones, solo si el alumno ha dado permiso para oírlas. */
+    val takes: List<com.pianopro.core.progress.SharedTake> = emptyList(),
 ) {
     fun minutes(from: Long, to: Long): Int = days.filter { it.day in from..to }.sumOf { it.minutes }
     fun daysStudied(from: Long, to: Long): Int = days.count { it.day in from..to && it.minutes > 0 }
@@ -39,7 +41,19 @@ data class StudentReport(
 
     fun encode(): String = json.encodeToString(serializer(), this)
 
+    /**
+     * El mismo resumen con las grabaciones que quepan ([list], por orden de importancia). Se mide el texto entero ya escrito: las
+     * reglas de la base de datos rechazan el resumen si llega a 500 000 caracteres, y antes se quedan fuera las tomas que el resumen.
+     */
+    fun withTakes(list: List<com.pianopro.core.progress.SharedTake>): StudentReport {
+        var n = list.size
+        while (n > 0) { val r = copy(takes = list.take(n)); if (r.encode().length <= MAX_CHARS) return r; n /= 2 }
+        return copy(takes = emptyList())
+    }
+
     companion object {
+        /** Con margen sobre el límite de las reglas (500 000). */
+        const val MAX_CHARS = 480_000
         private val json = Json { ignoreUnknownKeys = true }
         fun decode(s: String?): StudentReport? = s?.let { runCatching { json.decodeFromString(serializer(), it) }.getOrNull() }
     }

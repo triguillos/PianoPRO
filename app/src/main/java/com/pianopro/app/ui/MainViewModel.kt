@@ -21,10 +21,9 @@ import com.pianopro.core.eval.EvalKind
 import com.pianopro.core.eval.EvaluationResult
 import com.pianopro.core.eval.Evaluator
 import com.pianopro.core.eval.Performance
+import com.pianopro.core.progress.asPlayable
 import com.pianopro.core.eval.PerformanceRecorder
 import com.pianopro.core.eval.ScoreFollower
-import kotlinx.serialization.json.Json
-import java.io.File
 import com.pianopro.core.model.HandSelection
 import com.pianopro.core.model.Score
 import com.pianopro.core.practice.MetroTurn
@@ -53,6 +52,8 @@ sealed class Screen {
     data class RecitalDetail(val recitalId: String) : Screen()
     data class StageS(val recitalId: String, val graded: Boolean) : Screen()
     data class ConcertResultS(val recitalId: String) : Screen()
+    /** Escuchar tu evolución: todas las obras grabadas (null) o las tomas de una. */
+    data class EvolutionS(val work: String? = null) : Screen()
     data class PracticeS(val pieceId: String, val itemId: String) : Screen()
     /** Tutor: enseña la obra paso a paso. */
     data class TutorS(val pieceId: String, val itemId: String) : Screen()
@@ -362,6 +363,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------- recitales y modo concierto
     val stage = Stage(this, viewModelScope)
 
+    /** Lo grabado en evaluaciones y recitales. */
+    val takes = pp.takes
+
     // ---------------- evaluación
     var rec by mutableStateOf<RecState>(RecState.Idle)
     var lastResult by mutableStateOf<EvaluationResult?>(null)
@@ -417,6 +421,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val leadSplit = (p.source as? PieceSource.Pop)?.spec?.takeIf { it.lead }?.let { (score.notes.minOfOrNull { n -> n.pitch } ?: 60) - 2 }
         val l: (MidiIn) -> Unit = l@{ ev ->
             if (leadSplit != null && ((ev is MidiIn.NoteOn && ev.pitch < leadSplit) || (ev is MidiIn.NoteOff && ev.pitch < leadSplit))) return@l
+            // El pedal pisado antes de la primera nota ya cuenta
+            if (t0Nanos == 0L && ev is MidiIn.Control && ev.controller == 64) r.sustain(ev.value, 0.0)
             // Tu primera nota: empieza la evaluación y, si hay banda, para la cuenta y entra la banda en ese instante
             if (t0Nanos == 0L && ev is MidiIn.NoteOn && ev.velocity > 0) { t0Nanos = ev.timeNanos; enterBand() }
             if (t0Nanos != 0L) {
@@ -542,14 +548,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             lastPerformance = perf
             if (perf.notes.isNotEmpty()) {
                 val ts = System.currentTimeMillis()
-                val file = saveRecording(ts, perf)
+                val file = takes.save(ts, perf)
                 val before = store.currentUser
                 store.addRecord(EvalRecord(itemId, p.id, p.title, ts, finalResult.nota, finalResult.superado,
                     finalResult.tempoTocado, finalResult.tempoObjetivo, sel.etiqueta,
                     "${finalResult.notasCorrectas}/${finalResult.notasEsperadas} notas · ${finalResult.calificacion}", file,
                     fallos = if (Arrangements.isArranged(p)) emptyList() else finalResult.sitiosFallo, dominada = finalResult.dominada,
                     dificultad = com.pianopro.core.eval.Exigencia.indice(s.filterHands(sel)),
-                    arreglo = if (Arrangements.isArranged(p)) Arrangements.get(p.id).let { if (it.onlyHard) "MANOS" else it.preset?.name ?: "MANOS" } else null,
+                    arreglo = Arrangements.recordName(p),
                     arregloDominado = Arrangements.isArranged(p) && handsResult.superado))
                 if (finalResult.superado) checkDayEnd(before, itemId)
                 // Ejercicios a medida: aprender qué notas le cuestan al alumno
@@ -563,23 +569,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------------- grabaciones
-    private val recDir: File get() = File(getApplication<Application>().filesDir, "grabaciones").apply { mkdirs() }
-    private val json = Json { ignoreUnknownKeys = true }
-
-    private fun saveRecording(ts: Long, perf: Performance): String? = runCatching {
-        val name = "$ts.json"
-        File(recDir, name).writeText(json.encodeToString(Performance.serializer(), perf))
-        name
-    }.getOrNull()
-
     /** Vuelve a abrir una evaluación del historial: carga lo grabado y lo corrige de nuevo. */
     fun openRecording(r: EvalRecord) {
         val p = piece(r.pieceId) ?: run { toast = "Esta pieza ya no está disponible"; return }
-        val f = r.grabacion?.let { File(recDir, it) }
-        if (f == null || !f.exists()) { toast = "Esta evaluación no tiene grabación guardada (solo se guardan desde la versión 0.3)."; return }
+        val f = r.grabacion
+        if (f == null || !takes.exists(f)) { toast = "La grabación de esta evaluación ya no se guarda."; return }
         viewModelScope.launch {
             runCatching {
-                val perf = json.decodeFromString(Performance.serializer(), f.readText())
+                val perf = takes.load(f) ?: error("no se puede leer")
                 val s = loadScore(p)
                 val sel = HandSelection.values().firstOrNull { it.etiqueta == r.manos } ?: HandSelection.BOTH
                 val res = withContext(Dispatchers.Default) {
@@ -603,16 +600,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Reproduce lo que tocó el alumno tal cual (con sus tiempos reales). */
-    fun playPerformance(perf: Performance) {
-        val t0 = perf.notes.minOfOrNull { it.onsetMs } ?: return
-        val notes = perf.notes.map {
-            com.pianopro.core.model.ScoreNote(it.pitch, (it.onsetMs - t0) / 1000.0, maxOf(0.05, (it.offsetMs - it.onsetMs) / 1000.0), it.velocity)
-        }
-        val s = Score("Grabación", notes, listOf(com.pianopro.core.model.TempoChange(0.0, 60.0)))
+    /** Reproduce lo que tocó el alumno tal cual, con sus tiempos y su pedal. [key] = qué toma es, para marcarla en la pantalla. */
+    fun playPerformance(perf: Performance, key: String = REC_KEY): Job? {
+        val s = perf.asPlayable() ?: return null
         val out = if (output == Output.PIANO && midi.canSend.value) Output.PIANO else Output.ALTAVOZ
-        player.play(viewModelScope, REC_KEY, s, out, 1.0)
+        return player.play(viewModelScope, key, s, out, 1.0, writtenPedal = true)
     }
+
+    // ---------------- escuchar tu evolución
+    private var takesJob: Job? = null
+    /** Toca unas tomas, una detrás de otra («Antes y ahora»). Cada una suena con [takeKey] como clave. */
+    fun playTakes(files: List<String>) {
+        stopTakes()
+        takesJob = viewModelScope.launch {
+            for ((i, f) in files.withIndex()) {
+                val perf = takes.load(f) ?: run { toast = "Esta grabación ya no está en la tablet."; return@launch }
+                if (i > 0) delay(1500)
+                val job = playPerformance(perf, takeKey(f)) ?: continue
+                job.join()
+                if (job.isCancelled) return@launch   // se ha parado a mano: no se sigue con la otra
+            }
+        }
+    }
+    fun stopTakes() { takesJob?.cancel(); takesJob = null; player.stop() }
+    fun takeKey(file: String) = "toma-$file"
 
     /** Aviso de «práctica de hoy terminada» pendiente de mostrar (ver [com.pianopro.core.progress.DayEnd]). */
     var dayEnd by mutableStateOf<com.pianopro.core.progress.DayEnd?>(null)

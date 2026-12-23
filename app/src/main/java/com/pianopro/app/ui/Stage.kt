@@ -17,6 +17,7 @@ import com.pianopro.core.eval.Performance
 import com.pianopro.core.eval.PerformanceRecorder
 import com.pianopro.core.eval.ScoreFollower
 import com.pianopro.core.model.Score
+import com.pianopro.core.progress.RecitalTake
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +75,11 @@ class Stage(private val vm: MainViewModel, private val scope: CoroutineScope) {
 
     private val listener: (MidiIn) -> Unit = l@{ ev ->
         val t = take ?: return@l
-        if (t.t0 == 0L) { if (ev is MidiIn.NoteOn && ev.velocity > 0) t.t0 = ev.timeNanos else return@l }
+        if (t.t0 == 0L) {
+            // El pedal pisado antes de la primera nota ya cuenta
+            if (ev is MidiIn.Control && ev.controller == 64) t.recorder.sustain(ev.value, 0.0)
+            if (ev is MidiIn.NoteOn && ev.velocity > 0) t.t0 = ev.timeNanos else return@l
+        }
         val ms = (ev.timeNanos - t.t0) / 1e6
         when (ev) {
             is MidiIn.NoteOn -> { t.recorder.noteOn(ev.pitch, ev.velocity, ms); if (ev.velocity > 0) t.follower.onNote(ev.pitch, ms) }
@@ -171,16 +176,32 @@ class Stage(private val vm: MainViewModel, private val scope: CoroutineScope) {
     private fun keep(s: StageState) {
         val t = take ?: return
         take = null
-        if (!graded || t.t0 == 0L || t.recorder.noteCount() < MIN_NOTES) return
+        if (t.t0 == 0L || t.recorder.noteCount() < MIN_NOTES) return
         val perf = t.recorder.finish((System.nanoTime() - t.t0) / 1e6)
         val p = s.now
+        // Para escuchar tu evolución se guarda si se ha tocado casi entera: un trozo no se puede comparar con nada
+        val whole = t.follower.progress >= WHOLE
+        if (!graded) { if (whole) scope.launch { record(p.piece, perf, null) }; return }
         val hands = vm.store.currentUser?.hands
         done[s.index] = Done(perf, scope.async(Dispatchers.Default) {
             runCatching {
                 Evaluator.evaluate(p.score, perf, EvalKind.PIEZA, vm.scores.targetTempo(p.piece, p.score),
                     ease = com.pianopro.core.fingering.HandEase.of(p.score, hands))
             }.getOrNull()
-        })
+        }.also { r -> if (whole) scope.launch { record(p.piece, perf, r) } })
+    }
+
+    /** Guarda lo tocado entre las grabaciones del alumno, con su nota si es un concierto. */
+    private suspend fun record(p: Piece, perf: Performance, result: Deferred<EvaluationResult?>?) {
+        val uid = vm.store.currentUser?.id ?: return
+        val name = Recitals.get(uid, recitalId ?: return)?.name.orEmpty()
+        val at = System.currentTimeMillis()
+        val arr = Arrangements.recordName(p)
+        val nota = result?.await()?.nota
+        withContext(Dispatchers.IO) {
+            val file = vm.takes.save(at, perf) ?: return@withContext
+            vm.store.addRecitalTake(uid, RecitalTake(p.id, p.title, at, file, nota, name, arr))
+        }
     }
 
     private fun end() {
@@ -217,5 +238,7 @@ class Stage(private val vm: MainViewModel, private val scope: CoroutineScope) {
     private companion object {
         /** Con menos notas no se ha tocado la obra: ha sido un roce o una prueba del piano. */
         const val MIN_NOTES = 3
+        /** Parte de la obra que hay que recorrer para guardar la toma. */
+        const val WHOLE = 0.8
     }
 }

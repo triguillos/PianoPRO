@@ -99,6 +99,9 @@ private val HELP = listOf(
     HelpTopic("Piano por USB",
         "Conecta el piano (USB TO HOST) con un cable OTG. La app lo detecta sola, puede sonar por él y evaluarte. Con el piano conectado la pantalla no se apaga.",
         "Configuración > Piano (MIDI por USB): Buscar, Conectar y «Probar sonido en el piano»."),
+    HelpTopic("Escuchar tu evolución",
+        "Lo que tocas al evaluarte y en los recitales queda grabado: las teclas, la fuerza y el pedal, no el sonido, así que ocupa muy poco. En cada obra ves sus tomas por fecha, con su nota, y «Antes y ahora» toca seguidas la primera y la última. Se guardan siempre la primera, la mejor, la última y una de cada mes; las demás se borran a los 3 meses, salvo las que marques con ☆. Los ensayos no se graban. Tu profesor solo las oye si lo activas en Profesor y alumnos.",
+        "Ficha de la pieza o resultado de una evaluación > «Escuchar mi evolución». Todas las obras: Inicio > Historial."),
     HelpTopic("Resumen semanal",
         "De lunes a domingo: el tiempo que has tocado cada día en los cursos y en Diversión, lo que has superado, lo que ha quedado asentado, lo que sale mejor que antes y hasta tres cosas en las que centrarte. Con las flechas miras semanas anteriores. No manda avisos.",
         "Inicio > Tu progreso > «Tu semana»."),
@@ -112,6 +115,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.24.0" to "Escuchar tu evolución: cada obra tiene ahora una línea de tiempo con todo lo que has grabado al evaluarla, también lo de antes de esta versión, y desde ahora también lo que tocas en los recitales. Con «Antes y ahora» oyes seguidas la primera vez y la última, por la tablet o por tu piano, con tu pedal. De cada obra se guardan siempre la primera toma, la mejor, la última y una de cada mes, y las que marques con una estrella; las demás se borran a los 3 meses. Si tienes profesor, solo las oye si tú le das permiso.",
     "0.23.0" to "Resumen semanal: cuánto has tocado cada día, qué ha mejorado (lo superado, lo que ya está asentado y lo que sale mejor o más rápido que antes) y en qué centrarte, con los compases que se te resisten y un toque para abrir cada obra. Cada usuario ve el suyo y puede mirar semanas anteriores. Al empezar la semana, Inicio te enseña el de la anterior hasta que lo abres; no manda avisos.",
     "0.22.0" to "Recitales: prepara listas de obras para tocarlas tú seguidas delante de alguien, con el nombre y el orden que quieras. Las partituras salen una detrás de otra a pantalla completa y pasan solas al terminar cada obra. Modo concierto: el mismo programa sin parar y sin ayudas (ni dedos, ni colores, ni cursor), y al final la nota de cada obra, la del conjunto y qué mejorar. Está en Inicio y en Modo diversión.",
     "0.21.0" to "Modo profesor (Inicio > Profesor y alumnos). Con el permiso del alumno, su profesor ve desde su propia tablet qué ha estudiado, cuánto tiempo y en qué compases tropieza, y puede mandarle deberes: una pieza, solo unos compases, una canción o un texto, con fecha si hace falta. El alumno los encuentra en Inicio y los marca como hechos. El alumno no ve el progreso del profesor, y puede quitar el permiso cuando quiera. Además, el tiempo que pasas con las canciones de Diversión también se mide.",

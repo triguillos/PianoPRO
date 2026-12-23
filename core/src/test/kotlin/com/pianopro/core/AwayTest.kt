@@ -53,8 +53,6 @@ class AwayTest {
             (q.fig as? Fig.Staff)?.symbols
         }
         assertTrue(all.count { it.level == 1 } >= 25)
-        println("PREGUNTAS ${all.size} " + all.groupingBy { it.level }.eachCount())
-        println(AwayPlanner(AwayProfiles.of(UnitCourses.course("esc")!!, "esc-p25"), AwayState(), 100, Random(5)).session().joinToString("\n") { it.key })
     }
 
     @Test fun sesionesDeTodasLasUnidades() {

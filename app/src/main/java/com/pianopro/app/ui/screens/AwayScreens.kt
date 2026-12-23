@@ -3,6 +3,7 @@ package com.pianopro.app.ui.screens
 import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,12 +48,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pianopro.app.audio.Output
 import com.pianopro.app.midi.MidiIn
@@ -240,7 +247,15 @@ fun AwayRunScreen(vm: MainViewModel, block: AwayBlock?, pieceId: String?) {
         index++
     }
 
-    PScaffold(vm, block?.label ?: "Sesión sin piano") {
+    // «Siguiente» va fijo abajo: así se ve siempre, también con la tablet en horizontal y una explicación larga
+    var onward by remember { mutableStateOf<(() -> Unit)?>(null) }
+    PScaffold(vm, block?.label ?: "Sesión sin piano", bottomBar = {
+        onward?.let { go ->
+            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                Button(onClick = { onward = null; go() }, modifier = Modifier.widthIn(max = com.pianopro.app.ui.MaxContentWidth).fillMaxWidth().padding(horizontal = 16.dp).height(54.dp)) { Text("Siguiente", fontSize = 17.sp) }
+            }
+        }
+    }) {
         if (!ready) { Text("Preparando…", color = Color.Gray); return@PScaffold }
         if (queue.isEmpty()) {
             Text(error?.let { "No se ha podido preparar: $it" } ?: if (block == AwayBlock.RITMO) "Los ritmos de esta pieza (tresillos, compases compuestos o notas ligadas) no se pueden marcar con golpecitos todavía. Escúchala siguiendo la partitura."
@@ -256,14 +271,16 @@ fun AwayRunScreen(vm: MainViewModel, block: AwayBlock?, pieceId: String?) {
             Text("${index + 1} de ${queue.size}", style = MaterialTheme.typography.bodySmall)
         }
         key(round, index) {
+            val offer: () -> Unit = { onward = ::next }
+            DisposableEffect(Unit) { onDispose { onward = null } }
             when (task) {
                 is AwayTask.Note -> {
                     val pool = queue.filterIsInstance<AwayTask.Note>().filter { it.clef == task.clef }.map { it.pitch }
-                    NoteTask(vm, task, minOf(60, pool.min()), maxOf(64, pool.max()), state.paceMs, { r, s -> answer(task, r, s) }, ::next)
+                    NoteTask(vm, task, minOf(60, pool.min()), maxOf(64, pool.max()), state.paceMs, { r, s -> answer(task, r, s) }, ::next, offer)
                 }
-                is AwayTask.Rhythm -> RhythmTask(vm, task, { answer(task, it, false) }, ::next)
-                is AwayTask.Theory -> TheoryTask(task, { answer(task, it, false) }, ::next)
-                is AwayTask.Ear -> EarTask(vm, task, { answer(task, it, false) }, ::next)
+                is AwayTask.Rhythm -> RhythmTask(vm, task, { answer(task, it, false) }, offer)
+                is AwayTask.Theory -> TheoryTask(task, { answer(task, it, false) }, offer)
+                is AwayTask.Ear -> EarTask(vm, task, { answer(task, it, false) }, offer)
             }
         }
     }
@@ -295,29 +312,45 @@ private fun Summary(vm: MainViewModel, hits: Int, total: Int, failed: List<AwayT
 }
 
 @Composable
-private fun Feedback(right: Boolean, text: String, picture: String? = null, onNext: () -> Unit) {
+private fun Feedback(right: Boolean, text: String, picture: String? = null, pictureHeight: Dp = 260.dp) {
     SectionCard(container = if (right) GoodBg else BadBg) {
         Text(if (right) "¡Bien!" else "No era esa", fontWeight = FontWeight.Bold, color = if (right) OkGreen else BadRed)
         if (text.isNotBlank()) Text(text)
-        if (picture != null) TheoryPicture(picture)
+        if (picture != null) TheoryPicture(picture, pictureHeight)
     }
-    Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) { Text("Siguiente") }
+}
+
+@Composable
+private fun isWide() = LocalConfiguration.current.screenWidthDp >= 800
+
+/** Pregunta y corrección: una debajo de otra o, si la pantalla es ancha, una al lado de la otra (para no tener que deslizar). */
+@Composable
+private fun SideBySide(left: @Composable () -> Unit, right: (@Composable () -> Unit)?) {
+    if (isWide() && right != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { left() }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { right() }
+    } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { left(); right?.invoke() }
 }
 
 /** Dibujo de la teoría (los mismos que en las lecciones), de assets/teoria. */
 @Composable
-private fun TheoryPicture(id: String) {
+private fun TheoryPicture(id: String, maxHeight: Dp = 260.dp) {
     val ctx = LocalContext.current
     val img = remember(id) { runCatching { ctx.assets.open("teoria/$id.png").use { android.graphics.BitmapFactory.decodeStream(it) }.asImageBitmap() }.getOrNull() } ?: return
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color.White).padding(6.dp), contentAlignment = Alignment.Center) {
-        Image(img, null, modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp), contentScale = ContentScale.Fit)
+    var big by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color.White).clickable { big = true }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(img, null, modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight), contentScale = ContentScale.Fit)
+        Text("Toca el dibujo para verlo grande", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+    }
+    if (big) Dialog(onDismissRequest = { big = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Image(img, "Dibujo ampliado. Toca para cerrar", modifier = Modifier.fillMaxWidth(0.96f).clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { big = false }.padding(12.dp), contentScale = ContentScale.FillWidth)
     }
 }
 
 // ---------------------------------------------------------------------- notas
 
 @Composable
-private fun NoteTask(vm: MainViewModel, t: AwayTask.Note, from: Int, to: Int, paceMs: Double, onAnswer: (Boolean, Boolean) -> Unit, onNext: () -> Unit) {
+private fun NoteTask(vm: MainViewModel, t: AwayTask.Note, from: Int, to: Int, paceMs: Double, onAnswer: (Boolean, Boolean) -> Unit, onNext: () -> Unit, offer: () -> Unit) {
     val scope = rememberCoroutineScope()
     var pressed by remember { mutableStateOf<Int?>(null) }
     var slow by remember { mutableStateOf(false) }
@@ -338,7 +371,7 @@ private fun NoteTask(vm: MainViewModel, t: AwayTask.Note, from: Int, to: Int, pa
         val right = p == t.pitch
         onAnswer(right, slow)
         // Al acertar se sigue sola; al fallar, espera a que se lea la corrección
-        if (right) scope.launch { delay(if (slow) 1100 else 650); goNext() }
+        if (right) scope.launch { delay(if (slow) 1100 else 650); goNext() } else offer()
     }
     // Si el piano está conectado, también vale responder en él
     DisposableEffect(Unit) {
@@ -347,23 +380,30 @@ private fun NoteTask(vm: MainViewModel, t: AwayTask.Note, from: Int, to: Int, pa
     }
     val p = pressed
     LinearProgressIndicator(progress = { left }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)), color = if (left > 0.3f) OkGreen else Late, trackColor = Color(0xFFE6E0D4))
-    SectionCard {
-        StaffView(remember(t) { Fig.Staff(t.clef, t.name + "w") }, space = 17.dp, noteColors = if (p == null) emptyMap() else mapOf(0 to if (p == t.pitch) OkGreen else BadRed))
-    }
+    // En pantallas anchas el dibujo de la clave va dentro de la corrección, para que quepa todo sin deslizar
+    val wide = isWide()
+    val clefPicture = if (t.clef == 't') "clave-sol" else "clave-fa"
+    SideBySide({
+        SectionCard {
+            StaffView(remember(t) { Fig.Staff(t.clef, t.name + "w") }, space = 17.dp, noteColors = if (p == null) emptyMap() else mapOf(0 to if (p == t.pitch) OkGreen else BadRed))
+        }
+    }, if (p == null || p == t.pitch) null else ({
+        Feedback(false, (if (p % 12 == t.pitch % 12) "Es ${NoteNames.es(t.name)}, pero de otra octava. " else "Era ${NoteNames.es(t.name)}. ") +
+            "Está escrita en clave de ${if (t.clef == 't') "sol" else "fa"}: ${NoteNames.place(t.name, t.clef)}. En verde, su tecla.", if (wide) clefPicture else null, 130.dp)
+    }))
     KeyboardView(from, to, heightDp = 200, labels = AwayStore.keyNames,
         marks = if (p == null) emptyMap() else if (p == t.pitch) mapOf(p to OkGreen) else mapOf(p to BadRed, t.pitch to OkGreen), onKey = { press(it, true) })
     if (p == null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Toca esta nota. El punto dorado es el Do central.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         FilterChip(selected = AwayStore.keyNames, onClick = { AwayStore.changeKeyNames(!AwayStore.keyNames) }, label = { Text("Nombres en las teclas") })
     } else if (p == t.pitch) Text("¡${NoteNames.es(t.name)}!" + if (slow) " Bien, aunque despacio: mañana la repasamos." else "", fontWeight = FontWeight.Bold, color = OkGreen, fontSize = 20.sp)
-    else Feedback(false, (if (p % 12 == t.pitch % 12) "Es ${NoteNames.es(t.name)}, pero de otra octava. " else "Era ${NoteNames.es(t.name)}. ") +
-        "Está escrita en clave de ${if (t.clef == 't') "sol" else "fa"}: ${NoteNames.place(t.name, t.clef)}. En verde, su tecla.", if (t.clef == 't') "clave-sol" else "clave-fa", onNext)
+    else if (!wide) TheoryPicture(clefPicture)
 }
 
 // ---------------------------------------------------------------------- ritmo
 
 @Composable
-private fun RhythmTask(vm: MainViewModel, t: AwayTask.Rhythm, onAnswer: (Boolean) -> Unit, onNext: () -> Unit) {
+private fun RhythmTask(vm: MainViewModel, t: AwayTask.Rhythm, onAnswer: (Boolean) -> Unit, offer: () -> Unit) {
     val scope = rememberCoroutineScope()
     val fig = remember(t) { Fig.rhythm(t.pattern, t.beats) }
     val expected = remember(t) { RhythmTap.onsets(t.pattern) }
@@ -394,6 +434,7 @@ private fun RhythmTask(vm: MainViewModel, t: AwayTask.Rhythm, onAnswer: (Boolean
             val r = RhythmTap.grade(expected.map { it * beatMs }, taps.map { it - origin }.filter { it > -0.5 * beatMs }, beatMs)
             result = r
             if (!graded) { graded = true; onAnswer(r.ok) }
+            offer()
             job = null
         }
     }
@@ -421,10 +462,9 @@ private fun RhythmTask(vm: MainViewModel, t: AwayTask.Rhythm, onAnswer: (Boolean
         return
     }
     SectionCard(container = if (r.ok) GoodBg else BadBg) { Text(r.message, fontWeight = FontWeight.Bold, color = if (r.ok) OkGreen else BadRed) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!r.ok) OutlinedButton(onClick = { listen() }, modifier = Modifier.weight(1f)) { Text("Escuchar cómo es") }
-        if (!r.ok) OutlinedButton(onClick = { start() }, modifier = Modifier.weight(1f)) { Text("Probar otra vez") }
-        Button(onClick = { job?.cancel(); onNext() }, modifier = Modifier.weight(1f)) { Text("Siguiente") }
+    if (!r.ok) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { listen() }, modifier = Modifier.weight(1f)) { Text("Escuchar cómo es") }
+        OutlinedButton(onClick = { start() }, modifier = Modifier.weight(1f)) { Text("Probar otra vez") }
     }
 }
 
@@ -442,17 +482,18 @@ private fun TapPad(modifier: Modifier = Modifier, onTap: (Long) -> Unit) {
 // ---------------------------------------------------------------------- teoría
 
 @Composable
-private fun TheoryTask(t: AwayTask.Theory, onAnswer: (Boolean) -> Unit, onNext: () -> Unit) {
+private fun TheoryTask(t: AwayTask.Theory, onAnswer: (Boolean) -> Unit, offer: () -> Unit) {
     val q = t.question
     val options = remember(t) { q.options.shuffled() }
     var chosen by remember { mutableStateOf<String?>(null) }
-    SectionCard {
-        Label(q.topic)
-        Text(q.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        q.fig?.let { FigView(it) }
-    }
-    Options(options, options, q.options.first(), chosen) { chosen = it; onAnswer(it == q.options.first()) }
-    chosen?.let { Feedback(it == q.options.first(), q.explain, q.picture, onNext) }
+    SideBySide({
+        SectionCard {
+            Label(q.topic)
+            Text(q.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            q.fig?.let { FigView(it) }
+        }
+        Options(options, options, q.options.first(), chosen) { chosen = it; onAnswer(it == q.options.first()); offer() }
+    }, chosen?.let { c -> { Feedback(c == q.options.first(), q.explain, q.picture) } })
 }
 
 /** Botones de respuesta: al contestar, la correcta queda en verde y la elegida, si falla, en rojo. */
@@ -501,7 +542,7 @@ private fun earNotes(t: AwayTask.Ear): Pair<List<EarNote>, Double> {
 }
 
 @Composable
-private fun EarTask(vm: MainViewModel, t: AwayTask.Ear, onAnswer: (Boolean) -> Unit, onNext: () -> Unit) {
+private fun EarTask(vm: MainViewModel, t: AwayTask.Ear, onAnswer: (Boolean) -> Unit, offer: () -> Unit) {
     val scope = rememberCoroutineScope()
     val sound = remember(t) { earNotes(t) }
     var chosen by remember { mutableStateOf<String?>(null) }
@@ -519,11 +560,11 @@ private fun EarTask(vm: MainViewModel, t: AwayTask.Ear, onAnswer: (Boolean) -> U
         val beats = remember(t) { RhythmTap.beats(t.answer).toInt() }
         for (o in t.options) {
             val bg = when { chosen == null -> Color.White; o == t.answer -> GoodBg; o == chosen -> BadBg; else -> Color(0xFFF2F2F2) }
-            Card(onClick = { if (chosen == null) { chosen = o; onAnswer(o == t.answer) } }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = bg), elevation = CardDefaults.cardElevation(1.dp)) {
+            Card(onClick = { if (chosen == null) { chosen = o; onAnswer(o == t.answer); offer() } }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = bg), elevation = CardDefaults.cardElevation(1.dp)) {
                 StaffView(remember(o) { Fig.rhythm(o, beats) }, Modifier.padding(horizontal = 12.dp, vertical = 10.dp), space = 12.dp)
             }
         }
-    } else Options(t.options, t.options.map { earLabel(t.kind, it) }, t.answer, chosen) { chosen = it; onAnswer(it == t.answer) }
+    } else Options(t.options, t.options.map { earLabel(t.kind, it) }, t.answer, chosen) { chosen = it; onAnswer(it == t.answer); offer() }
     chosen?.let { c ->
         val right = c == t.answer
         val text = when {
@@ -531,7 +572,7 @@ private fun EarTask(vm: MainViewModel, t: AwayTask.Ear, onAnswer: (Boolean) -> U
             right -> ""
             else -> "Era: ${earLabel(t.kind, t.answer)}. Vuelve a oírlo sabiendo la respuesta: así se aprende."
         }
-        Feedback(right, text, onNext = onNext)
+        Feedback(right, text)
     }
 }
 

@@ -719,10 +719,23 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             }
             // Velocidad del modo espera (vale para todas las obras); se puede cambiar también en plena vuelta
             LaunchedEffect(pieceId) { pr.changeWaitSpeed(maxOf(guidePrefs.getInt("velocidadEspera", 60) / 100.0, minSpeed)) }
+            // Velocidad a medida: la app propone la de cada pasaje según lo que cuesta, y el ajuste a mano de esta obra se le suma
+            val measured = remember(score, target) { com.pianopro.core.practice.RehearsalTempo(score, target) }
+            var tailored by remember { mutableStateOf(guidePrefs.getBoolean("aMedida", true)) }
+            val shifts = remember(pieceId) { guidePrefs.getString("$pieceId.velocidad", null)?.split(";")?.map { it.toIntOrNull() ?: 0 }.orEmpty() }
+            var startShift by remember(pieceId) { mutableIntStateOf(shifts.getOrElse(0) { 0 }) }
+            var goalShift by remember(pieceId) { mutableIntStateOf(shifts.getOrElse(1) { 0 }) }
+            var waitShift by remember(pieceId) { mutableIntStateOf(shifts.getOrElse(2) { 0 }) }
+            fun saveShifts() = guidePrefs.edit().putString("$pieceId.velocidad", "$startShift;$goalShift;$waitShift").apply()
+            fun tempoFor(from: Int, to: Int, h: HandSelection): com.pianopro.core.practice.TempoPlan {
+                val p = measured.plan(from, to, h)
+                val start = (p.start + startShift / 100.0).coerceIn(com.pianopro.core.practice.GuidedCoach.MIN_SPEED, 1.0).coerceAtLeast(minSpeed)
+                return com.pianopro.core.practice.TempoPlan(start, (p.goal + goalShift / 100.0).coerceIn(start, 1.0))
+            }
             fun setWaitSpeed(v: Double) {
                 pr.changeWaitSpeed(v); guidePrefs.edit().putInt("velocidadEspera", (pr.waitSpeed * 100).roundToInt()).apply()
                 // Esperando tus notas, la partitura va al paso del metrónomo si suena: los dos cambian juntos
-                if (vm.metronomeOn) vm.metroBpm = (target * pr.waitSpeed).roundToInt().coerceIn(30, 240)
+                if (vm.metronomeOn) vm.metroBpm = (target * pr.waitSpeed).roundToInt()
             }
 
             // ---- Ensayo guiado: la app decide qué toca ensayar y cuándo pasar al siguiente paso
@@ -731,6 +744,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 val stored = GuidedStore.load(guidePrefs, progKey, target, piece.id)
                 com.pianopro.core.practice.GuidedCoach(allPhrases, total, score.hasLeftHand, score.hasRightHand,
                     startSpeed = maxOf(guidePrefs.getInt("inicio", 40) / 100.0, minSpeed), phraseSpeed = maxOf(guidePrefs.getInt("objetivo", 60) / 100.0, minSpeed),
+                    tempoOf = if (tailored) ::tempoFor else null,
                     slowDownOnMistakes = guidePrefs.getBoolean("bajarAlFallar", true),
                     explore = true, hardBars = if (stored == null || ";READ;" in stored.first || ";HARD;" in stored.first) com.pianopro.core.practice.HardSpot.find(score, target) else null, alternate = true)
                     .also { c -> stored?.let { (s, ratio) -> c.restore(s, ratio) } }
@@ -748,17 +762,43 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             var coachTick by remember { mutableIntStateOf(0) }
             var stageChanged by remember { mutableStateOf(false) }
             val task = remember(coachTick, score) { coach.task }
+            var chosenSpeed by remember(score) { mutableStateOf<Double?>(null) }   // tempo elegido a mano en plena vuelta: vale desde la siguiente
+            /** Esperando tus notas, en el ensayo guiado: la velocidad de este pasaje y esta mano, más lo que hayas ajustado. */
+            fun tailoredWait(t: com.pianopro.core.practice.GuidedTask) =
+                (measured.plan(t.fromBar, t.toBar, t.hand).start + waitShift / 100.0).coerceIn(0.3, 1.0).coerceAtLeast(minSpeed)
+            fun applyWaitSpeed(v: Double) {
+                if (kotlin.math.abs(v - pr.waitSpeed) < 0.001) return
+                pr.changeWaitSpeed(v)   // el metrónomo la sigue solo (initMetronome), salvo que lo hayas puesto a mano
+            }
+            /** Botones de velocidad mientras se espera: a medida, el cambio se guarda solo para esta obra. */
+            fun adjustWait(v: Double) {
+                if (!guided || !tailored) return setWaitSpeed(v)
+                val t = coach.task
+                applyWaitSpeed(v)
+                if (vm.metronomeOn) vm.metroBpm = (target * pr.waitSpeed).roundToInt()
+                waitShift = ((pr.waitSpeed - measured.plan(t.fromBar, t.toBar, t.hand).start) * 100).roundToInt(); saveShifts()
+            }
+            LaunchedEffect(guided, tailored, coachTick) {
+                if (guided && tailored) { if (!coach.task.atTempo) applyWaitSpeed(tailoredWait(coach.task)) }
+                else applyWaitSpeed(maxOf(guidePrefs.getInt("velocidadEspera", 60) / 100.0, minSpeed))
+            }
+            // Los compases donde se tropieza se guardan para que los comenten el profesor y el tutor
+            val appCtx = ctx.applicationContext
+            val keepPasses: (com.pianopro.core.practice.PracticePlan, List<com.pianopro.core.practice.BarPass>) -> Unit = { p, l ->
+                com.pianopro.app.ui.TeacherErrors.add(appCtx, progKey, l, cleanCounts = !twoHands || p.practiced == HandSelection.BOTH)
+            }
             fun startGuidedRound() {
                 // Primera vuelta del día: se comprueba si recuerdas lo que aprendiste otro día
                 if (!guideOn && GuidedStore.newDay(guidePrefs, progKey, coach)) { coachMsg = coach.instruction(); coachTick++ }
+                chosenSpeed?.let { coach.choose(it); chosenSpeed = null; saveCoach(); coachTick++ }
                 val t = coach.task
                 if (t.stage == com.pianopro.core.practice.GuidedStage.DONE) { guideOn = false; return }
-                if (t.atTempo) pr.speed = t.speed   // esperando tus notas, la velocidad es la que elijas tú (pr.waitSpeed)
+                if (t.atTempo) pr.speed = t.speed else if (tailored) applyWaitSpeed(tailoredWait(t))
                 val plan = com.pianopro.core.practice.PracticePlan(score, t.hand, t.fromBar, t.toBar, com.pianopro.core.fingering.HandEase.of(score, vm.store.currentUser?.hands))
                 val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
                 guideRound = true; guideOn = true; stageChanged = false
                 pr.start(plan, if (t.atTempo) com.pianopro.app.practice.PracticeMode.TEMPO else com.pianopro.app.practice.PracticeMode.WAIT,
-                    (score.backing.isNotEmpty() || (guideWithAccomp && twoHands && t.hand != HandSelection.BOTH)), false, false, true, out, target, true)
+                    (score.backing.isNotEmpty() || (guideWithAccomp && twoHands && t.hand != HandSelection.BOTH)), false, false, true, out, target, true, onPasses = keepPasses)
                 if (!pr.running) { guideRound = false; guideOn = false }
             }
             // Al acabar cada vuelta: el profesor la evalúa, decide el siguiente paso y, si sigue en el mismo, lanza otra vuelta.
@@ -775,6 +815,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 saveCoach()
                 coachTick++
                 stageChanged = (coach.stage to coach.phraseIndex) != before
+                if (stageChanged) chosenSpeed = null
                 if (coach.stage == com.pianopro.core.practice.GuidedStage.DONE) { guideOn = false; return@LaunchedEffect }
                 // Sigue solo: un momento para leer el comentario (algo más si cambia de paso) y otra vuelta.
                 // (En pausa, esta espera también se congela y la vuelta no empieza hasta pulsar «Continuar».)
@@ -790,6 +831,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     val wasOn = guideOn || pr.running
                     guideRound = false
                     if (pr.running) pr.stop()
+                    chosenSpeed = null
                     coachMsg = coach.advanceNow()
                     com.pianopro.app.debug.DebugLog.log("guiado", "Progresar pulsado -> frase ${coach.phraseIndex + 1} paso ${coach.stage}")
                     saveCoach()
@@ -808,8 +850,6 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 vm.toast = "Ensayo libre: " + (if (fromBar == toBar) "compás $fromBar" else "compases $fromBar–$toBar") + ". Pulsa «Ensayar compases» cuando quieras."
             }
             LaunchedEffect(pieceId) { com.pianopro.app.ui.TeacherLink.take(pieceId)?.let { practicePassage(it.fromBar, it.toBar, it.hand) } }
-            // Los fallos de cada ensayo se guardan para que el profesor los comente
-            LaunchedEffect(pr.running) { if (!pr.running && pr.errorsByBar.isNotEmpty()) com.pianopro.app.ui.TeacherErrors.add(ctx, progKey, pr.errorsByBar) }
             if (teacher) com.pianopro.app.ui.TeacherDialog(score, target, piece.title, piece.composer, errorsKey = progKey,
                 errorsByBar = if (pr.running) pr.errorsByBar else emptyMap(),
                 onPractice = { f, t, h -> teacher = false; practicePassage(f, t, h) },
@@ -838,7 +878,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             if (!session && guided) {
                 SectionCard {
                     Label("Ensayo guiado")
-                    Text("Primero una pasada para conocer la obra y lo más difícil; después, frase a frase: mano derecha, mano izquierda, manos juntas sin prisa, manos juntas al ritmo y encadenar con la anterior. " +
+                    Text("Primero una pasada para conocer la obra y lo más difícil; después, frase a frase: ${if (twoHands) "mano derecha, mano izquierda, manos juntas sin prisa, manos juntas al ritmo" else "sin prisa, al ritmo"} y encadenar con la anterior. " +
                         "Cuando lo tocas bien varias veces seguidas aparece abajo el botón «Progresar»; si no lo pulsas, seguimos con lo mismo. Si te atascas en un compás, lo ensayamos aparte; y si tropiezas al pasar de una frase a otra, ensayamos esa unión.",
                         style = MaterialTheme.typography.bodySmall)
                     if (twoHands) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -852,21 +892,57 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     // Tempos del ensayo guiado (valen para todas las obras)
                     var startPct by remember { mutableIntStateOf(guidePrefs.getInt("inicio", 40)) }
                     var goalPct by remember { mutableIntStateOf(guidePrefs.getInt("objetivo", 60)) }
+                    fun refreshTempos() { coach.retune(); saveCoach(); coachMsg = coach.instruction(); coachTick++ }
                     fun saveTempos() {
                         guidePrefs.edit().putInt("inicio", startPct).putInt("objetivo", goalPct).apply()
-                        coach.startSpeed = maxOf(startPct / 100.0, minSpeed); coach.phraseSpeed = maxOf(goalPct / 100.0, minSpeed); coachMsg = coach.instruction(); coachTick++
+                        coach.startSpeed = maxOf(startPct / 100.0, minSpeed); coach.phraseSpeed = maxOf(goalPct / 100.0, minSpeed); refreshTempos()
                     }
                     if (minSpeed > 0) Text("En Piano moderno el ritmo es parte de la lección: este ejercicio se ensaya como mínimo al ${(minSpeed * 100).roundToInt()} % del tempo (${(target * minSpeed).roundToInt()} negras por minuto).",
                         style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                    Text("Tempo de cada frase: empieza al $startPct % y la doy por buena al $goalPct %. Con la obra completa al $goalPct %, subimos hasta el 100 %.",
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Velocidad a medida de la obra", modifier = Modifier.weight(1f))
+                        Switch(checked = tailored, onCheckedChange = {
+                            tailored = it; guidePrefs.edit().putBoolean("aMedida", it).apply()
+                            coach.tempoOf = if (it) ::tempoFor else null; refreshTempos()
+                        })
+                    }
+                    if (tailored) {
+                        // Lo que se ensaya ahora, con las dos manos y al ritmo: es lo que se ve y se ajusta
+                        val now = remember(coachTick, startShift, goalShift) { coach.task.let { tempoFor(it.fromBar, it.toBar, HandSelection.BOTH) } }
+                        val s = (now.start * 100).roundToInt(); val g = (now.goal * 100).roundToInt()
+                        Text("Calculo la velocidad de cada pasaje según lo rápido que va, los saltos, ${if (twoHands) "los acordes y lo que cuesta juntar las manos" else "y los acordes"}. Compases ${task.fromBar}–${task.toBar}${if (twoHands) ", manos juntas" else ""}: del $s % al $g %. Si no te va bien, cámbiala: el ajuste vale para todos los pasajes de esta obra.",
+                            style = MaterialTheme.typography.bodySmall)
+                        fun shift(start: Int, goal: Int) {
+                            val p = measured.plan(task.fromBar, task.toBar, HandSelection.BOTH)
+                            val moved = start != s
+                            startShift = start - (p.start * 100).roundToInt(); goalShift = maxOf(start, goal) - (p.goal * 100).roundToInt(); saveShifts()
+                            if (moved) refreshTempos() else { coachMsg = coach.instruction(); coachTick++ }
+                        }
+                        val lowest = maxOf(20, (minSpeed * 100).roundToInt())
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Empieza al")
+                            OutlinedButton(onClick = { shift(maxOf(lowest, s - 5), g) }) { Text("−") }
+                            Text("$s %", fontWeight = FontWeight.Bold)
+                            OutlinedButton(onClick = { shift(minOf(100, s + 5), g) }) { Text("+") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Pasa al")
+                            OutlinedButton(onClick = { shift(s, maxOf(s, g - 5)) }) { Text("−") }
+                            Text("$g %", fontWeight = FontWeight.Bold)
+                            OutlinedButton(onClick = { shift(s, minOf(100, g + 5)) }) { Text("+") }
+                        }
+                        if (startShift != 0 || goalShift != 0 || waitShift != 0) TextButton(onClick = {
+                            startShift = 0; goalShift = 0; waitShift = 0; saveShifts(); refreshTempos()
+                        }) { Text("Volver a la velocidad recomendada") }
+                    } else Text("Tempo de cada frase: empieza al $startPct % y la doy por buena al $goalPct %. Con la obra completa al $goalPct %, subimos hasta el 100 %.",
                         style = MaterialTheme.typography.bodySmall)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!tailored) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Empieza al")
                         OutlinedButton(onClick = { startPct = maxOf(25, startPct - 5); saveTempos() }) { Text("−") }
                         Text("$startPct %", fontWeight = FontWeight.Bold)
                         OutlinedButton(onClick = { startPct = minOf(goalPct, startPct + 5); saveTempos() }) { Text("+") }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!tailored) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Pasa al")
                         OutlinedButton(onClick = { goalPct = maxOf(startPct, goalPct - 5); saveTempos() }) { Text("−") }
                         Text("$goalPct %", fontWeight = FontWeight.Bold)
@@ -883,8 +959,8 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     val t = task
                     Text(if (t.stage == com.pianopro.core.practice.GuidedStage.DONE) "Obra completada"
                         else if (t.stage in listOf(com.pianopro.core.practice.GuidedStage.JOIN, com.pianopro.core.practice.GuidedStage.REVIEW, com.pianopro.core.practice.GuidedStage.READ, com.pianopro.core.practice.GuidedStage.HARD))
-                            "${t.stage.etiqueta} · compases ${t.fromBar}–${t.toBar}" + (if (t.atTempo) " · ${(t.speed * 100).roundToInt()} % del tempo" else "")
-                        else "Frase ${t.phraseIndex + 1} de ${allPhrases.size} · ${t.stage.etiqueta} · compases ${t.fromBar}–${t.toBar}" +
+                            "${coach.label(t.stage)} · compases ${t.fromBar}–${t.toBar}" + (if (t.atTempo) " · ${(t.speed * 100).roundToInt()} % del tempo" else "")
+                        else "Frase ${t.phraseIndex + 1} de ${allPhrases.size} · ${coach.label(t.stage)} · compases ${t.fromBar}–${t.toBar}" +
                             (if (t.atTempo) " · ${(t.speed * 100).roundToInt()} % del tempo" else ""),
                         fontWeight = FontWeight.Medium)
                     Text(coachMsg)
@@ -989,6 +1065,9 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     val sp = if (waitMode) pr.waitSpeed else pr.speed
                     Text("${if (waitMode) "Velocidad" else "Tempo"}: ${(sp * 100).roundToInt()} % (${(target * sp).roundToInt()} negras/min)")
                     Slider(value = sp.toFloat(), onValueChange = { val v = (it * 20).roundToInt() / 20.0; if (waitMode) setWaitSpeed(v) else pr.speed = v }, valueRange = 0.3f..1.2f, steps = 17)
+                    val advised = remember(score, fromBar, toBar, hand) { measured.plan(fromBar, toBar, hand).start.coerceAtLeast(maxOf(0.3, minSpeed)) }
+                    if (kotlin.math.abs(sp - advised) > 0.01) TextButton(onClick = { if (waitMode) setWaitSpeed(advised) else pr.speed = advised }) {
+                        Text("Recomendada para empezar estos compases: ${(advised * 100).roundToInt()} %") }
                     if (mode == com.pianopro.app.practice.PracticeMode.TEMPO) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Subir el tempo cuando aciertes (+5 % con 90 % o más)", modifier = Modifier.weight(1f)); Switch(checked = ramp, onCheckedChange = { ramp = it })
@@ -1010,12 +1089,12 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     fromBar = minBar; toBar = total
                     val plan = com.pianopro.core.practice.PracticePlan(score, hand, minBar, total, com.pianopro.core.fingering.HandEase.of(score, vm.store.currentUser?.hands))
                     val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
-                    pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing)
+                    pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing, onPasses = keepPasses)
                 }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("▶ Ensayar la obra completa", fontSize = 16.sp) }
                 Button(onClick = {
                     val plan = com.pianopro.core.practice.PracticePlan(score, hand, fromBar, toBar, com.pianopro.core.fingering.HandEase.of(score, vm.store.currentUser?.hands))
                     val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
-                    pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing)
+                    pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing, onPasses = keepPasses)
                 }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("▶ Ensayar compases $fromBar–$toBar", fontSize = 17.sp) }
             }
             if (session) {
@@ -1027,20 +1106,21 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                         style = MaterialTheme.typography.bodyMedium)
                     if (guided && guideOn) {
                         Text(if (task.stage == com.pianopro.core.practice.GuidedStage.JOIN) "Unión · compases ${task.fromBar}–${task.toBar}"
-                            else "Frase ${task.phraseIndex + 1} de ${allPhrases.size} · ${task.stage.etiqueta}", fontWeight = FontWeight.Medium)
+                            else "Frase ${task.phraseIndex + 1} de ${allPhrases.size} · ${coach.label(task.stage)}", fontWeight = FontWeight.Medium)
                         Text("Compases ${task.fromBar}–${task.toBar} · tempo ${((if (task.atTempo) pr.speed else pr.waitSpeed) * 100).roundToInt()} %", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                         Text(coachMsg, style = MaterialTheme.typography.bodyMedium)
                     } else Text("Compases $fromBar–$toBar · tempo ${((if (mode == com.pianopro.app.practice.PracticeMode.WAIT) pr.waitSpeed else pr.speed) * 100).roundToInt()} %", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     // Velocidad en plena vuelta: esperando tus notas cambia al momento; al ritmo, desde la vuelta siguiente
                     val waitingRound = if (guided && guideOn) !task.atTempo else mode == com.pianopro.app.practice.PracticeMode.WAIT
-                    if (waitingRound || !guided) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val sp = if (waitingRound) pr.waitSpeed else pr.speed
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val sp = if (waitingRound) pr.waitSpeed else chosenSpeed ?: pr.speed
+                        fun change(v: Double) { if (waitingRound) adjustWait(v) else if (guided) chosenSpeed = v.coerceIn(0.2, 1.0) else pr.speed = v.coerceIn(0.3, 1.2) }
                         Text("Velocidad", modifier = Modifier.weight(1f))
-                        OutlinedButton(onClick = { if (waitingRound) setWaitSpeed(sp - 0.05) else pr.speed = maxOf(0.3, sp - 0.05) }) { Text("−") }
+                        OutlinedButton(onClick = { change(sp - 0.05) }) { Text("−") }
                         Text("${(sp * 100).roundToInt()} %", fontWeight = FontWeight.Bold)
-                        OutlinedButton(onClick = { if (waitingRound) setWaitSpeed(sp + 0.05) else pr.speed = minOf(1.2, sp + 0.05) }) { Text("+") }
+                        OutlinedButton(onClick = { change(sp + 0.05) }) { Text("+") }
                     }
-                    if (!waitingRound && !guided) Text("Al ritmo, el cambio vale desde la vuelta siguiente.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                    if (!waitingRound) Text("Al ritmo, el cambio vale desde la vuelta siguiente.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     if (paused) Text("El metrónomo y el acompañamiento están congelados y no analizo lo que tocas. Pulsa «Continuar» (abajo) para seguir desde el mismo punto.",
                         style = MaterialTheme.typography.bodySmall)
                     Button(onClick = { guideOn = false; guideRound = false; pr.stop() }, modifier = Modifier.fillMaxWidth()) { Text("■ Parar ensayo") }

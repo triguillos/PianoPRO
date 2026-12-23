@@ -88,6 +88,13 @@ class WaitFollower(private val steps: List<PracticeStep>, private val continueOn
     /** Sigue sin la nota que se puede dejar. */
     fun skip() { if (skippable) { pressed.clear(); pending.clear(); index++ } }
 
+    /** Cómo va la vuelta por compases; el que está a medias solo cuenta si ya hay un fallo en él. */
+    fun barPass(): BarPass {
+        val failed = errorsByBar.keys.toSet()
+        val open = steps.drop(index).map { it.bar }.toSet()
+        return BarPass(failed, steps.take(index).map { it.bar }.toSet() - open - failed)
+    }
+
     private fun miss(step: PracticeStep, n: Int = 1) {
         if (n <= 0) return
         wrong += n
@@ -185,7 +192,9 @@ data class TimedNote(val pitch: Int, val ms: Double)
 /** Resultado de una vuelta tocada "al ritmo". */
 data class TimedResult(val expected: Int, val hits: Int, val extra: Int, val errorsByBar: Map<Int, Int>,
                        /** Compás y desvío (ms; + tarde) de cada paso acertado, en orden. */
-                       val offsets: List<Pair<Int, Double>> = emptyList()) {
+                       val offsets: List<Pair<Int, Double>> = emptyList(),
+                       /** Compases con y sin fallos, sin contar los de antes de empezar a tocar ni los de después de dejarlo. */
+                       val pass: BarPass = BarPass.NONE) {
     /**
      * Aviso si el ritmo no es preciso aunque las notas estén bien ([beatMs] = lo que dura una negra). El límite es el 8 % de pulso
      * de desvío típico, que es donde la evaluación deja de dar un 7 en pulso y ritmo.
@@ -241,7 +250,12 @@ object TimedScorer {
             if (offs.isNotEmpty()) offsets += st.bar to if (st.droppable.isEmpty()) offs.average() else offs.minBy { abs(it) }
         }
         val extra = used.count { !it }
-        return TimedResult(expected, hits, extra, errors, offsets)
+        // Lo que no se ha llegado a tocar (no empezar a tiempo, dejarlo a medias) no es tropezar en esos compases
+        val from = (played.minOfOrNull { it.ms } ?: Double.MAX_VALUE) - toleranceMs
+        val to = (played.maxOfOrNull { it.ms } ?: -Double.MAX_VALUE) + toleranceMs
+        val reached = steps.indices.filter { stepMs[it] in from..to }.map { steps[it].bar }.toSet()
+        val whole = reached - steps.indices.filter { stepMs[it] !in from..to }.map { steps[it].bar }.toSet()
+        return TimedResult(expected, hits, extra, errors, offsets, BarPass(errors.keys intersect whole, whole - errors.keys))
     }
 }
 

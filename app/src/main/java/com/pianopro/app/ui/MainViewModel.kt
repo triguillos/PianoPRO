@@ -157,6 +157,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun home() { playlist.stop(); player.stop(); practice.stop(); stopRecording(cancel = true); while (stack.size > 1) stack.removeAt(stack.lastIndex) }
 
     var toast by mutableStateOf<String?>(null)
+    private val clock = PracticeClock(this).also { it.run(viewModelScope) }
 
     // ---------------- piezas
     fun piece(id: String): Piece? = CurriculumData.allPieces[id] ?: funPiece(id) ?: mySongPiece(id) ?: TeacherLink.techPiece(id) ?: studyPiece(id)
@@ -168,6 +169,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ex = src.build()
         Piece(id, ex.title, "Estudio escrito para ti", src, null, ex.tip)
     }.getOrNull()
+
+    // ---------------- tiempo de las sesiones
+    private var pieceMinutes by mutableStateOf<Map<String, com.pianopro.core.progress.PieceMinutes>>(emptyMap())
+    private val measured = mutableSetOf<String>()
+
+    /**
+     * Calcula con las partituras lo que se tarda en las piezas de la unidad en curso y las siguientes, en los repasos y en las últimas
+     * superadas (de ellas sale el ritmo). Lo que ya se miró no se repite: así la sesión no cambia si hoy se descarga una partitura.
+     */
+    suspend fun measurePieces(c: com.pianopro.core.curriculum.UnitCourse) {
+        val user = store.currentUser ?: return
+        val today = startOfToday()
+        val known = measured.toSet()
+        val found = withContext(Dispatchers.Default) {
+            val unit = calculator()?.currentUnit(c)
+            val from = if (unit == null) c.units.size else c.units.indexOf(unit)
+            val wanted = LinkedHashMap<String, Pair<Item, Piece>>()
+            for (u in c.units.drop(from).take(4)) for (i in u.step.items) if (com.pianopro.core.progress.Lessons.counts(i)) for (p in i.options) wanted[p.id] = i to p
+            for (s in com.pianopro.core.progress.Retention.dueToday(user, c, today).take(3)) wanted[s.piece.id] = s.item to s.piece
+            for (id in com.pianopro.core.progress.PracticeTime.paceSample(user, today)) {
+                val i = user.history.last { it.pieceId == id }.itemId.let { iid -> runCatching { item(iid) }.getOrNull() } ?: continue
+                i.options.firstOrNull { it.id == id }?.let { wanted[id] = i to it }
+            }
+            wanted.filterKeys { it !in known }.mapValues { (_, ip) ->
+                val (i, p) = ip
+                com.pianopro.core.progress.PracticeTime.ofEar(p)
+                    ?: if (scores.isCached(p)) runCatching { com.pianopro.core.progress.PracticeTime.of(i, p, scores.load(p)) }.getOrNull() else null
+            }
+        }
+        measured += found.keys
+        pieceMinutes = pieceMinutes + found.mapNotNull { (k, v) -> v?.let { k to it } }
+    }
+
+    fun sessionTimes(user: com.pianopro.core.progress.UserProfile) = com.pianopro.core.progress.PracticeTime.times(user, pieceMinutes, startOfToday())
 
     /** El estudio de hoy: una de las dos cosas que más le cuestan al alumno, por turnos (null si aún no hay datos suyos). */
     fun dailyStudy(courseId: String): com.pianopro.core.progress.DailyStudy? = runCatching {
@@ -333,6 +368,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun initMetronome(key: String, defaultBpm: Double) {
         val d = Math.round(defaultBpm).toInt()
         if (metroKey != key) { metroKey = key; metroBpm = d }
+        else metroBpm = com.pianopro.core.practice.metronomeAfter(metroBpm, metroDefault, d)
         metroDefault = d
     }
     fun changeMetronome(delta: Int) { metroBpm = (metroBpm + delta).coerceIn(30, 240) }
@@ -661,7 +697,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return ids
     }
 
-    override fun onCleared() { playlist.stop(); player.stop(); metronome.stop(); super.onCleared() }
+    override fun onCleared() { clock.stop(); playlist.stop(); player.stop(); metronome.stop(); super.onCleared() }
 
     companion object { const val FUN_ITEM = "fun"; const val REC_KEY = "grabacion" }
 }

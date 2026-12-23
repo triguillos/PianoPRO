@@ -32,6 +32,7 @@ import com.pianopro.app.ui.PScaffold
 import com.pianopro.app.ui.Progress
 import com.pianopro.app.ui.Screen
 import com.pianopro.app.ui.SectionCard
+import com.pianopro.app.ui.startOfToday
 import com.pianopro.core.curriculum.Item
 import com.pianopro.core.curriculum.LessonAction
 import com.pianopro.core.curriculum.UnitCourses
@@ -41,10 +42,14 @@ import com.pianopro.core.progress.ProgressCalculator
 import com.pianopro.core.progress.SessionPlanner
 import com.pianopro.core.progress.SessionTask
 
-/** Inicio del día (para la sesión de hoy). */
-private fun startOfToday(): Long = java.util.Calendar.getInstance().apply {
-    set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-}.timeInMillis
+/** La sesión de hoy con el tiempo de este alumno; null mientras se miran las partituras (un momento, la primera vez). */
+@Composable
+private fun sessionOf(vm: MainViewModel, user: com.pianopro.core.progress.UserProfile, c: com.pianopro.core.curriculum.UnitCourse): List<SessionTask>? {
+    var ready by androidx.compose.runtime.remember(user.id, c.id) { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(user.id, c.id, user.history.size) { vm.measurePieces(c); ready = true }
+    if (!ready) return null
+    return SessionPlanner.plan(user, c, System.currentTimeMillis(), startOfToday(), com.pianopro.app.ui.LastActivity.classSeen(user.id), vm.dailyStudy(c.id), vm.sessionTimes(user))
+}
 
 /** Abre lo que dice una tarea de la sesión (la pieza, la elección o la clase). */
 private fun openTask(vm: MainViewModel, t: SessionTask) {
@@ -92,8 +97,7 @@ fun UnitCourseScreen(vm: MainViewModel, courseId: String) {
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFDCE3EE))
         }
         val user = vm.store.currentUser
-        val now = SessionPlanner.current(if (current != null && user != null)
-            SessionPlanner.plan(user, c, System.currentTimeMillis(), startOfToday(), com.pianopro.app.ui.LastActivity.classSeen(user.id), vm.dailyStudy(c.id)) else emptyList())
+        val now = user?.let { sessionOf(vm, it, c) }?.let { SessionPlanner.current(it) }
         if (current != null) SectionCard(onClick = { vm.go(Screen.SessionS(c.id)) }, container = MaterialTheme.colorScheme.secondaryContainer) {
             Label("Sesión de hoy · unos ${c.dailyMinutes} minutos")
             Text("Unidad: ${current.step.title}", style = MaterialTheme.typography.titleMedium)
@@ -106,7 +110,10 @@ fun UnitCourseScreen(vm: MainViewModel, courseId: String) {
             nextId?.let { UnitCourses.course(it) }?.let { nc ->
                 Button(onClick = { vm.go(Screen.UnitCourseS(nc.id)) }) { Text("Curso siguiente: " + com.pianopro.app.ui.LastActivity.shortTitle(nc.title)) }
             }
+            // Mientras no se empiece el curso siguiente (que ya trae estos repasos), se siguen haciendo desde aquí
+            if (now != null) OutlinedButton(onClick = { vm.go(Screen.SessionS(c.id)) }) { Text("Repaso de hoy: ${now.title}") }
         }
+        if (user != null) SettledCard(user, c)
         if (user != null && current != null) PlacementCard(vm, c, user)
         // La presentación del curso, plegada para que la sesión de hoy y las unidades queden arriba
         var about by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
@@ -232,7 +239,8 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
     com.pianopro.app.ui.LastActivity.version
     val user = data.currentUser ?: return
     val c = UnitCourses.course(courseId) ?: return
-    val tasks = SessionPlanner.plan(user, c, System.currentTimeMillis(), startOfToday(), com.pianopro.app.ui.LastActivity.classSeen(user.id), vm.dailyStudy(c.id))
+    val tasks = sessionOf(vm, user, c)
+    if (tasks == null) { PScaffold(vm, "Sesión de hoy") { Text("Preparando la sesión…") }; return }
     val path = tasks.filter { !it.extra }
     val review = tasks.filter { it.must }
     val extras = tasks.filter { it.extra && !it.must }
@@ -241,11 +249,13 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
         val total = tasks.sumOf { it.minutes }
         val steps = review + path
         val done = steps.count { it.done }
+        // Lo estudiado hoy de verdad, según el reloj de la app
+        val real = user.practice.filter { it.start >= startOfToday() }.sumOf { it.seconds } / 60
         SectionCard(container = Navy) {
             Label(c.title, Gold)
             Text("Unos $total minutos", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
             Progress(if (steps.isEmpty()) 1.0 else done.toDouble() / steps.size)
-            Text("$done de ${steps.size} pasos hechos hoy", style = MaterialTheme.typography.bodySmall, color = Color(0xFFDCE3EE))
+            Text("$done de ${steps.size} pasos hechos hoy" + if (real > 0) " · llevas $real min de estudio" else "", style = MaterialTheme.typography.bodySmall, color = Color(0xFFDCE3EE))
         }
         if (now != null) SectionCard(onClick = { openTask(vm, now) }, container = MaterialTheme.colorScheme.secondaryContainer) {
             Label("Sigues por")
@@ -257,7 +267,8 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
             val next = calc.unitCourseNext(c)
             val item = next?.second
             SectionCard(onClick = item?.let { { openItem(vm, it) } }) {
-                Text("Has hecho lo previsto para hoy. Puedes hacer lo de abajo, seguir ahora o dejarlo para mañana.")
+                Text(if (real in 1 until c.dailyMinutes * 3 / 4) "Has hecho lo previsto para hoy en $real minutos, y la sesión es de unos ${c.dailyMinutes}. Si tienes tiempo, sigue con lo siguiente."
+                    else "Has hecho lo previsto para hoy. Puedes hacer lo de abajo, seguir ahora o dejarlo para mañana.")
                 if (next != null) Text("Lo siguiente: ${Lessons.label(next.first)}, ejercicio ${Lessons.exerciseNumber(next.first, next.second)} · ${next.second.title}",
                     fontWeight = FontWeight.Bold, color = Navy)
             }
@@ -265,7 +276,8 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
         else SectionCard { Text("¡Has terminado el curso!") }
         if (review.isNotEmpty()) {
             com.pianopro.app.ui.GroupTitle("Primero, un repaso corto")
-            Text("Cada día empieza por una pieza que ya superaste. Evalúala una vez, salga como salga, y sigue con lo nuevo.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            Text("Obras que ya superaste, para ver si de verdad han quedado. Evalúa cada una una vez, sin ensayarla antes y salga como salga, y sigue con lo nuevo. " +
+                "Vuelven al día siguiente, a los 3 días y a la semana; si alguna no sale, vuelve mañana.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             review.forEach { t -> TaskCard(vm, null, t, isNow = t == now, locked = false) }
             com.pianopro.app.ui.GroupTitle("Lo nuevo")
         }
@@ -278,6 +290,21 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
             extras.forEach { t -> TaskCard(vm, null, t, isNow = false, locked = false) }
         }
         OutlinedButton(onClick = { vm.go(Screen.UnitCourseS(c.id)) }, modifier = Modifier.fillMaxWidth()) { Text("Ver el curso completo") }
+    }
+}
+
+/** Cuántas obras del curso, además de superadas, siguen saliendo días después. */
+@Composable
+private fun SettledCard(user: com.pianopro.core.progress.UserProfile, c: com.pianopro.core.curriculum.UnitCourse) {
+    val here = c.units.map { it.id }.toSet()
+    val works = com.pianopro.core.progress.Retention.of(user, c, startOfToday()).filter { it.unitId in here }
+    if (works.isEmpty()) return
+    val ok = works.count { it.settled }
+    SectionCard {
+        Text("Obras asentadas: $ok de ${works.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Navy)
+        Progress(ok.toDouble() / works.size)
+        Text("Una obra superada queda asentada cuando vuelve a salir a la primera tres días distintos, el último pasada una semana. Es aparte de superarla: no bloquea nada.",
+            style = MaterialTheme.typography.bodySmall, color = Color.Gray)
     }
 }
 

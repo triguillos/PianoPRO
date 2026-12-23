@@ -6,6 +6,7 @@ import com.pianopro.core.curriculum.LessonAction
 import com.pianopro.core.curriculum.PieceSource
 import com.pianopro.core.curriculum.StudyUnit
 import com.pianopro.core.curriculum.UnitCourse
+import com.pianopro.core.curriculum.UnitCourses
 import com.pianopro.core.technique.TechniqueType
 
 enum class SessionKind(val label: String) {
@@ -50,15 +51,17 @@ data class DailyStudy(val pieceId: String, val title: String, val why: String)
  * al 60, 80 y 100 % es una tarea), hasta llenar los minutos del día. Un ejercicio por escalones entra siempre entero:
  * los minutos nunca lo cortan entre un paso y el siguiente. Delante de cada lección nueva va su clase.
  * Lo superado hoy se queda en la lista marcado como hecho, para que la lista no cambie a mitad de la sesión.
- * Aparte, al final, el repaso de lo ya superado (repetición espaciada: 1, 2, 4, 7, 14, 30 y 60 días) y una técnica
- * de la rutina diaria, que no forman parte del camino. La pieza de repaso es corta y obligatoria: la sesión empieza por ella.
+ * Aparte, y sin formar parte del camino, una técnica de la rutina diaria y el repaso de obras ya superadas para que maduren
+ * (ver Retention): es corto y obligatorio, y la sesión empieza por él.
  */
 object SessionPlanner {
-    private val INTERVAL_DAYS = intArrayOf(1, 2, 4, 7, 14, 30, 60)
+    /** Obras que se comprueban en frío cada día: dos; tres en los cursos de una hora o más (se aprenden más a la semana) o si se van acumulando. */
+    private fun reviewsToday(course: UnitCourse, due: List<Settled>) = due.take(if (course.dailyMinutes >= 60 || due.size >= 5) 3 else 2)
     private const val DAY = 24L * 3600 * 1000
-    private val OBRAS = setOf(ItemKind.CANCION, ItemKind.METODO, ItemKind.ESTUDIO, ItemKind.BARROCA, ItemKind.CLASICA,
-        ItemKind.ROMANTICA, ItemKind.MODERNA, ItemKind.ESPANOLA, ItemKind.REPASO)
-
+    private const val LONG = "Es larga y te llevará varios días: hoy trabaja solo un trozo. "
+    private const val START = "Hoy puede que no te dé tiempo a terminarla: empiézala y mañana sigues. "
+    /** Pasarse de los minutos del día en esto o menos no merece partir una obra en dos días. */
+    private const val SPILL = 5
     /**
      * La tarea por la que sigue el alumno (null si no queda nada): el repaso obligatorio y luego el camino. Si hoy ya ha empezado
      * lo nuevo, no se le corta a medias (por ejemplo, entre el 60 y el 80 %): el repaso queda para el final.
@@ -70,7 +73,21 @@ object SessionPlanner {
         return if (path.any { it.done && it.itemId != null }) next ?: review else review ?: next
     }
 
-    private fun minutesOf(item: Item, stage: Boolean): Int = when (item.kind) {
+    /**
+     * Minutos de una tarea: los que pide su partitura al ritmo del alumno, menos los que ya le dedicó otros días. Si hay que elegir entre
+     * varias piezas, la media de las propuestas. Sin partitura a mano, los de siempre.
+     */
+    private fun minutesOf(item: Item, pieces: List<String>, stage: Boolean, times: SessionTimes): Int {
+        val known = pieces.mapNotNull { id -> times.pieces[id]?.let { it.total * times.pace - (times.spent[id] ?: 0.0) } }
+        if (known.isEmpty()) return usualMinutes(item, stage)
+        val n = if (pieces.size == 1) 1 else item.required
+        return maxOf(if (pieces.size == 1 && (times.spent[pieces[0]] ?: 0.0) > 0) MIN_LEFT else 1, Math.round(known.average() * n).toInt())
+    }
+
+    /** A una obra ya empezada se le reservan siempre unos minutos, aunque lleve más tiempo del previsto. */
+    private const val MIN_LEFT = 5
+
+    private fun usualMinutes(item: Item, stage: Boolean): Int = when (item.kind) {
         ItemKind.TECNICA, ItemKind.ACORDES -> 4
         ItemKind.OIDO -> 4
         ItemKind.LECTURA -> 5
@@ -94,11 +111,12 @@ object SessionPlanner {
         }
     }
 
-    fun plan(user: UserProfile, course: UnitCourse, now: Long, startOfDay: Long, classSeen: Set<String> = emptySet(), study: DailyStudy? = null): List<SessionTask> {
+    fun plan(user: UserProfile, course: UnitCourse, now: Long, startOfDay: Long, classSeen: Set<String> = emptySet(), study: DailyStudy? = null,
+             times: SessionTimes = SessionTimes()): List<SessionTask> {
         val locks = Locks(user)
         val today = user.history.filter { it.timestamp >= startOfDay }
         val passedToday = today.filter { it.superado }.map { it.pieceId }.toSet()
-        val extras = extras(user, course, now, startOfDay, study)
+        val extras = extras(user, course, now, startOfDay, study, times)
         val budget = maxOf(course.dailyMinutes - extras.sumOf { it.minutes }, (course.dailyMinutes + 1) / 2)
         val out = mutableListOf<SessionTask>()
         var used = 0
@@ -120,7 +138,7 @@ object SessionPlanner {
                     for (p in item.options) {
                         val passed = p.id in its.passedPieces
                         if (passed && p.id !in passedToday) continue
-                        tasks += SessionTask(SessionKind.NUEVO, p.title, detailOf(item, true), minutesOf(item, true), u.id, item.id, p.id,
+                        tasks += SessionTask(SessionKind.NUEVO, p.title, detailOf(item, true), minutesOf(item, listOf(p.id), true, times), u.id, item.id, p.id,
                             done = passed, label = item.kind.etiqueta, where = where)
                     }
                 } else {
@@ -129,7 +147,8 @@ object SessionPlanner {
                     val chosen = user.choices[item.id].orEmpty().firstOrNull { c -> c !in its.passedPieces && item.options.any { it.id == c } }
                     val pid = item.options.singleOrNull()?.id ?: chosen
                     val title = if (item.options.size > 1 && pid != null) item.options.first { it.id == pid }.title else item.title
-                    tasks += SessionTask(SessionKind.NUEVO, title, detailOf(item, false), minutesOf(item, false), u.id, item.id, pid,
+                    tasks += SessionTask(SessionKind.NUEVO, title, detailOf(item, false),
+                        minutesOf(item, pid?.let { listOf(it) } ?: item.options.map { it.id }, false, times), u.id, item.id, pid,
                         done = its.done, label = item.kind.etiqueta, where = where)
                 }
             }
@@ -139,6 +158,7 @@ object SessionPlanner {
             if (!startedBefore && !full()) add(SessionTask(SessionKind.CLASE, if (u.step.title.startsWith("Clase")) u.step.title else "Clase: ${u.step.title}",
                 "Lee la clase antes de tocar: qué vas a aprender y cómo estudiarlo.", 5, u.id,
                 done = u.id in classSeen || today.any { it.itemId.startsWith(u.id + "-") }, where = "$lesson, clase"))
+            var share = 1.0
             for (t in tasks) {
                 // El día lleno corta entre ejercicios, nunca entre los pasos (60, 80 y 100 %) de un mismo ejercicio; por eso
                 // uno por escalones solo se empieza si cabe al menos la mitad (o si es lo primero del día)
@@ -147,14 +167,20 @@ object SessionPlanner {
                     val tooLong = whole > t.minutes && out.any { it.itemId != null } && used + whole / 2 > budget
                     if (full() || tooLong) { closed = true; break }
                 }
-                add(t)
+                // Una obra que no cabe en un día se reparte en varios: hoy se le da lo que queda, entre todos sus pasos
+                val steps = tasks.filter { it.itemId == t.itemId }
+                val whole = steps.sumOf { it.minutes }
+                val left = maxOf(MIN_LEFT, budget - used)
+                if (steps.first() == t && whole > (if (steps.size == 1) left + SPILL else budget)) share = left.toDouble() / whole
+                else if (steps.first() == t) share = 1.0
+                add(if (share < 1) t.copy(minutes = maxOf(1, (t.minutes * share).toInt()), detail = (if (steps.first() != t) "" else if (whole > budget) LONG else START) + t.detail) else t)
             }
         }
         return out + extras
     }
 
-    /** Lo de aparte: una técnica de la rutina diaria y una pieza de repaso, las dos ya superadas. */
-    private fun extras(user: UserProfile, course: UnitCourse, now: Long, startOfDay: Long, study: DailyStudy?): List<SessionTask> {
+    /** Lo de aparte: una técnica de la rutina diaria y las obras que toca comprobar, todo ya superado. */
+    private fun extras(user: UserProfile, course: UnitCourse, now: Long, startOfDay: Long, study: DailyStudy?, times: SessionTimes): List<SessionTask> {
         val calc = ProgressCalculator(user)
         val out = mutableListOf<SessionTask>()
         val unit = calc.currentUnit(course)
@@ -188,27 +214,17 @@ object SessionPlanner {
             }
         }
 
-        // Repaso espaciado: de lo ya superado en el curso (fuera de la lección actual), lo que más tiempo lleva esperando
-        val unitPrefix = unit?.let { it.id + "-" }
-        // (solo canciones y ejercicios a tempo: ni los pasos al 60-80 %, ni el oído, ni tus canciones)
-        val noReview = course.units.flatMap { u -> u.step.items.filter { it.kind == ItemKind.OIDO || it.kind == ItemKind.TU_CANCION ||
-            it.kind == ItemKind.TECNICA || it.kind == ItemKind.LECTURA || it.kind == ItemKind.PRIMERA_VISTA || it.kind == ItemKind.ACORDES && it.options.firstOrNull()?.id?.startsWith("pop-tec") == true }.map { it.id } }.toSet()
-        val passed = user.history.filter { it.superado && it.itemId.startsWith(course.id + "-p") && (unitPrefix == null || !it.itemId.startsWith(unitPrefix)) &&
-            it.itemId !in noReview && !com.pianopro.core.curriculum.isSlowStage(it.pieceId) }
-        val candidates = passed.groupBy { it.pieceId }.map { (pieceId, recs) ->
-            val days = recs.map { it.timestamp / DAY }.distinct().size
-            val last = user.history.filter { it.pieceId == pieceId }.maxOf { it.timestamp }
-            val due = last + INTERVAL_DAYS[minOf(days - 1, INTERVAL_DAYS.lastIndex)] * DAY
-            Triple(recs.maxBy { it.timestamp }, due, last)
-        }
-        val reviewedToday = candidates.firstOrNull { it.third >= startOfDay }
-        val review = reviewedToday ?: candidates.filter { it.second <= now }.minByOrNull { it.second }
-        if (review != null) {
-            val r = review.first
-            val u = course.units.firstOrNull { u -> u.step.items.any { it.id == r.itemId } }
-            if (u != null) out += SessionTask(SessionKind.REPASO, r.pieceTitle,
-                "Ya la superaste: tócala de principio a fin, sin pararte, a tempo. Repasar a intervalos crecientes es lo que la fija en la memoria.",
-                4, u.id, r.itemId, r.pieceId, done = reviewedToday != null, where = Lessons.label(u.step).replaceFirstChar { c -> c.uppercase() }, extra = true, must = true)
+        // Maduración: obras superadas otro día que hoy toca comprobar en frío (ver Retention)
+        for (r in reviewsToday(course, Retention.dueToday(user, course, startOfDay))) {
+            val step = UnitCourses.unit(r.unitId)!!.step
+            val c = UnitCourses.courseOfStep(r.unitId)!!
+            out += SessionTask(SessionKind.REPASO, r.piece.title.removeSuffix(" · a tempo (100 %)"), when {
+                r.slipped -> "La última vez no salió del todo. Tócala entera; si vuelve a fallar, ensaya solo ese trozo y mañana la pruebas otra vez."
+                r.level == 0 -> "Recién aprendida: ¿sigue saliendo hoy, a la primera y sin ensayarla? Así se sabe si de verdad ha quedado."
+                r.level < Retention.SETTLED -> "Ya ha salido ${r.level} ${if (r.level == 1) "vez" else "veces"} otro día. A las ${Retention.SETTLED} queda asentada. Tócala entera, a la primera."
+                else -> "Asentada: de vez en cuando se toca para no perderla."
+            }, times.pieces[r.piece.id]?.let { maxOf(2, Math.ceil(it.play + 1).toInt()) } ?: maxOf(3, course.dailyMinutes / 12), r.unitId, r.item.id, r.piece.id, done = user.history.any { h -> h.pieceId == r.piece.id && h.timestamp >= startOfDay },
+                where = (if (c.id != course.id) c.title.substringAfter("· ") + ", " else "") + Lessons.label(step), extra = true, must = true)
         }
         if (study != null && unit != null) out += SessionTask(SessionKind.A_MEDIDA, study.title, study.why, 4, unit.id, null, study.pieceId,
             done = user.history.any { it.pieceId == study.pieceId && it.timestamp >= startOfDay }, extra = true)

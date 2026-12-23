@@ -82,7 +82,8 @@ object MusicXmlWriter {
     fun write(score: Score, colors: Map<ScoreNote, String> = emptyMap(), fingers: Map<ScoreNote, Int>? = null, newSystemAt: Set<Int> = emptySet(),
               letterColors: List<String?>? = null, arpeggiated: Set<ScoreNote> = emptySet()): String {
         val fingerOf: (ScoreNote) -> Int? = if (fingers == null) { n -> n.finger } else { n -> fingers[n] }
-        val fifths = chooseKey(score)
+        val keyPlan = KeyPlan.of(score)
+        fun keyAt(tick: Int) = keyPlan.last { it === keyPlan[0] || tk(it.beat) <= tick }
         val endBeat = score.notes.maxOfOrNull { it.startBeat + it.durationBeats } ?: score.measureLengthBeats
         val bars = buildBars(score, endBeat)
         val cells = buildCells(bars)
@@ -127,6 +128,12 @@ object MusicXmlWriter {
                 graceOf.getOrPut(target) { mutableListOf() } += g
             }
         }
+        // Un acorde repartido en dos voces lleva un solo signo, en la voz con más notas; la partitura lo dibuja de la nota más
+        // grave a la más aguda del pentagrama (ArpeggiosGoAcrossVoices, en osmd/index.html y print.html)
+        val arpeggioOn = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Chord, Boolean>())
+        if (arpeggiated.isNotEmpty()) for (voices in voicesPerStaff)
+            voices.flatten().filter { c -> c.notes.any { !it.cont && it.n in arpeggiated } }.groupBy { it.start }.values
+                .filter { cs -> cs.sumOf { it.pitches.size } > 1 }.forEach { cs -> arpeggioOn += cs.maxBy { it.pitches.size } }
         val clefsPerStaff = staffNotes.indices.map { si -> clefPlan(voicesPerStaff[si], bars, baseClefs[si]) }
 
         val sb = StringBuilder()
@@ -135,14 +142,17 @@ object MusicXmlWriter {
 <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">""")
         val harmonyAt = score.chords.groupBy({ tk(it.beat) }, { it.text })
         bars.forEachIndexed { mi, bar ->
+            val key = keyAt(bar.start)
+            val newKey = mi == 0 || keyAt(bars[mi - 1].start).fifths != key.fifths
             // Cifrado de este compás (posición dentro del compás -> acordes); se escribe delante de la nota que empieza ahí
             val harm = harmonyAt.filterKeys { it >= bar.start && it < bar.end }.mapKeys { it.key - bar.start }.toMutableMap()
             sb.append("<measure number=\"${bar.number}\"${if (bar.implicit) " implicit=\"yes\"" else ""}>")
             if (mi > 0 && bar.number in newSystemAt) sb.append("<print new-system=\"yes\"/>")
             val clefChanges = staffNotes.indices.filter { si -> mi == 0 || clefsPerStaff[si][mi] != clefsPerStaff[si][mi - 1] }
-            if (mi == 0 || bar.showTime || clefChanges.isNotEmpty()) {
+            if (newKey || bar.showTime || clefChanges.isNotEmpty()) {
                 sb.append("<attributes>")
-                if (mi == 0) sb.append("<divisions>$DIV</divisions><key><fifths>$fifths</fifths>${if (score.minor) "<mode>minor</mode>" else ""}</key>")
+                if (mi == 0) sb.append("<divisions>$DIV</divisions>")
+                if (newKey) sb.append("<key><fifths>${key.fifths}</fifths>${if (key.minor) "<mode>minor</mode>" else ""}</key>")
                 if (mi == 0 || bar.showTime) sb.append("<time><beats>${bar.num}</beats><beat-type>${bar.den}</beat-type></time>")
                 if (mi == 0 && staffNotes.size == 2) sb.append("<staves>2</staves>")
                 for (si in clefChanges) {
@@ -166,11 +176,11 @@ object MusicXmlWriter {
                     first = false
                     val units = layoutVoice(voice, bar, cells, fill = vi == 0)
                     computeBeams(units, bar)
-                    writeUnits(sb, units, staff = si + 1, staves = staffNotes.size, voiceNo = vi + 1 + si * 4, fifths = fifths,
+                    writeUnits(sb, units, staff = si + 1, staves = staffNotes.size, voiceNo = vi + 1 + si * 4, fifths = key.fifths,
                         stem = if (!multi) null else if (vi == upper) "up" else "down",
                         fingerAbove = if (staffNotes.size == 2) si == 0 else staffNotes[si].firstOrNull()?.hand != Hand.LEFT,
                         colors = colors, fingerOf = fingerOf, graceOf = graceOf, letterColors = letterColors,
-                        harmonies = if (vi == 0) harm else null, marks = if (vi == 0) marksPerStaff[si] else null, barStart = bar.start, arpeggiated = arpeggiated)
+                        harmonies = if (vi == 0) harm else null, marks = if (vi == 0) marksPerStaff[si] else null, barStart = bar.start, arpeggioOn = arpeggioOn)
                 }
             }
             if (mi == bars.lastIndex) sb.append("<barline location=\"right\"><bar-style>light-heavy</bar-style></barline>")
@@ -653,7 +663,7 @@ object MusicXmlWriter {
         sb: StringBuilder, units: List<Unit>, staff: Int, staves: Int, voiceNo: Int, fifths: Int, stem: String?,
         fingerAbove: Boolean, colors: Map<ScoreNote, String>, fingerOf: (ScoreNote) -> Int?,
         graceOf: Map<Chord, List<ScoreNote>> = emptyMap(), letterColors: List<String?>? = null,
-        harmonies: MutableMap<Int, List<String>>? = null, marks: StaffMarks? = null, barStart: Int = 0, arpeggiated: Set<ScoreNote> = emptySet(),
+        harmonies: MutableMap<Int, List<String>>? = null, marks: StaffMarks? = null, barStart: Int = 0, arpeggioOn: Set<Chord> = emptySet(),
     ) {
         // Color por nombre de nota (solo la cabeza; la plica sigue negra)
         fun letterColor(p: Int): String? = letterColors?.getOrNull(LETTERS.indexOf(spell(p, fifths).first))
@@ -741,7 +751,7 @@ object MusicXmlWriter {
                 val tup = if (ci == 0) tupletXml else ""
                 val stacc = ci == 0 && c.staccato && u.firstPiece
                 val slur = if (ci == 0) slurs else ""
-                val arp = !tStop && c.pitches.size > 1 && ns.any { it in arpeggiated }
+                val arp = u.firstPiece && !tStop && c in arpeggioOn
                 if (arp || tStop || tStart || finger != null || tup.isNotEmpty() || stacc || slur.isNotEmpty()) {
                     sb.append("<notations>")
                     if (tStop) sb.append("<tied type=\"stop\"/>")
@@ -820,7 +830,7 @@ object MusicXmlWriter {
     }
 
     /** Armadura: la de la partitura; si dice Do mayor pero las notas dicen claramente otra cosa, la estimada. */
-    private fun chooseKey(score: Score): Int {
+    internal fun singleKey(score: Score): Int {
         val declared = score.keyFifths ?: return estimateKey(score.notes)
         if (declared != 0 || score.notes.size < 16) return declared
         val est = estimateKey(score.notes)

@@ -97,7 +97,8 @@ class PlacementTestTest {
         val t = SessionPlanner.plan(u, c, now, now - 1000, study = DailyStudy("medida~SALTOS~1~5", "Estudio", "porque sí"))
         val first = SessionPlanner.current(t)!!
         assertEquals(SessionKind.REPASO, first.kind); assertTrue(t.any { it.kind == SessionKind.A_MEDIDA && !it.must })
-        val t2 = SessionPlanner.plan(u.copy(history = hist + rec(first.pieceId!!, 5.0, now - 10, first.itemId!!)), c, now, now - 1000)
+        val reviews = t.filter { it.must }; assertTrue(reviews.size in 2..3)
+        val t2 = SessionPlanner.plan(u.copy(history = hist + reviews.map { rec(it.pieceId!!, 5.0, now - 10, it.itemId!!) }), c, now, now - 1000)
         val new = assertNotNull(SessionPlanner.current(t2)); assertFalse(new.extra)
         // Con lo nuevo ya empezado no se vuelve al repaso hasta acabar el camino
         val t3 = t.map { if (it.extra) it else it.copy(done = it == t.first { x -> !x.extra && x.itemId != null }) }

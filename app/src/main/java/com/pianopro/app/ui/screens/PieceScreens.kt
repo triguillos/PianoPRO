@@ -140,11 +140,13 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             // A primera vista no se escucha ni se ensaya antes de evaluar
             val sight = vm.item(itemId)?.kind == com.pianopro.core.curriculum.ItemKind.PRIMERA_VISTA
             // Un botón principal, el del siguiente paso: ensayar hasta tenerla, evaluar, y pasar a la siguiente cuando está superada
-            val passed = history.any { it.superado }
-            val ready = remember(piece.id, com.pianopro.app.ui.Arrangements.get(piece.id), history.size) {
+            // En la prueba de nivel se evalúa sin ensayar, y aunque la pieza ya se superara antes
+            val testing = itemId == MainViewModel.FUN_ITEM && data.currentUser?.placement?.isNotEmpty() == true && !vm.isFunPiece(piece.id)
+            val ready = testing || remember(piece.id, com.pianopro.app.ui.Arrangements.get(piece.id), history.size) {
                 sight || piece.source is PieceSource.Tecnica || history.any { it.nota >= 6.0 } ||
                     GuidedStore.ready(ctx.getSharedPreferences("ensayo_guiado", android.content.Context.MODE_PRIVATE), com.pianopro.app.ui.Arrangements.progressKey(piece), target, piece.id)
             }
+            val passed = !testing && history.any { it.superado }
             var listenOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
             val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
             SectionCard {
@@ -155,6 +157,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 Text(when {
                     passed -> "Ya la tienes superada. Puedes seguir puliéndola o pasar a lo siguiente."
                     sight -> "Mírala un momento y tócala sin haberla ensayado."
+                    testing -> "Prueba de nivel: evalúala cuando quieras y vuelve con «Atrás»."
                     ready -> "Ya puedes evaluarla."
                     else -> "La app te lleva paso a paso. Cuando la tengas, este botón será «Evaluar»."
                 }, style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270))

@@ -910,7 +910,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                         // Lo que se ensaya ahora, con las dos manos y al ritmo: es lo que se ve y se ajusta
                         val now = remember(coachTick, startShift, goalShift) { coach.task.let { tempoFor(it.fromBar, it.toBar, HandSelection.BOTH) } }
                         val s = (now.start * 100).roundToInt(); val g = (now.goal * 100).roundToInt()
-                        Text("Calculo la velocidad de cada pasaje según lo rápido que va, los saltos, ${if (twoHands) "los acordes y lo que cuesta juntar las manos" else "y los acordes"}. Compases ${task.fromBar}–${task.toBar}${if (twoHands) ", manos juntas" else ""}: del $s % al $g %. Si no te va bien, cámbiala: el ajuste vale para todos los pasajes de esta obra.",
+                        Text("Calculo la velocidad de cada pasaje según lo rápido que va, los saltos${if (twoHands) ", los acordes y lo que cuesta juntar las manos" else " y los acordes"}. Compases ${task.fromBar}–${task.toBar}${if (twoHands) ", manos juntas" else ""}: del $s % al $g %. Si no te va bien, cámbiala: el ajuste vale para todos los pasajes de esta obra.",
                             style = MaterialTheme.typography.bodySmall)
                         fun shift(start: Int, goal: Int) {
                             val p = measured.plan(task.fromBar, task.toBar, HandSelection.BOTH)

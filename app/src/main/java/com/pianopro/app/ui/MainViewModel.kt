@@ -50,7 +50,7 @@ sealed class Screen {
     object Playlist : Screen()
     /** Recitales: la lista, uno (sus obras y su orden), tocarlo de principio a fin y la valoración del modo concierto. */
     object Recitals : Screen()
-    data class RecitalS(val recitalId: String) : Screen()
+    data class RecitalDetail(val recitalId: String) : Screen()
     data class StageS(val recitalId: String, val graded: Boolean) : Screen()
     data class ConcertResultS(val recitalId: String) : Screen()
     data class PracticeS(val pieceId: String, val itemId: String) : Screen()

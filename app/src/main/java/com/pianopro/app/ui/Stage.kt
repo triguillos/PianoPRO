@@ -113,9 +113,13 @@ class Stage(private val vm: MainViewModel, private val scope: CoroutineScope) {
         take = Take(s.pieces[i].score)
         state = s.copy(index = i, started = false, ended = false)
         // Los dedos de la siguiente se calculan ya: así su partitura sale al momento
+        // (primero los de esta: el cálculo va de uno en uno y, si empezara por la siguiente, la que toca ahora tendría que esperarla)
         if (!graded) s.pieces.getOrNull(i + 1)?.let { n ->
             val level = UiPrefs.fingeringLevel
-            if (level != com.pianopro.core.fingering.FingeringLevel.NONE) scope.launch(Dispatchers.Default) { runCatching { FingeringCache.get(n.score, level) } }
+            if (level != com.pianopro.core.fingering.FingeringLevel.NONE) scope.launch(Dispatchers.Default) {
+                runCatching { FingeringCache.get(s.pieces[i].score, level) }
+                runCatching { FingeringCache.get(n.score, level) }
+            }
         }
     }
 

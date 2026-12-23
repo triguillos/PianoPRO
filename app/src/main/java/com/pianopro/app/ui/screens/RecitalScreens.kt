@@ -88,7 +88,7 @@ fun RecitalsScreen(vm: MainViewModel) {
         Button(onClick = { naming = true }, modifier = Modifier.fillMaxWidth()) { Text("Nuevo $one") }
         for (r in all) {
             val n = r.pieces.count { vm.piece(it) != null }
-            SectionCard(onClick = { vm.go(Screen.RecitalS(r.id)) }) {
+            SectionCard(onClick = { vm.go(Screen.RecitalDetail(r.id)) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(r.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
@@ -100,7 +100,7 @@ fun RecitalsScreen(vm: MainViewModel) {
             }
         }
     }
-    if (naming) PlaylistNameDialog("Nuevo $one", "", { naming = false }) { name -> naming = false; vm.go(Screen.RecitalS(Recitals.create(uid, name).id)) }
+    if (naming) PlaylistNameDialog("Nuevo $one", "", { naming = false }) { name -> naming = false; vm.go(Screen.RecitalDetail(Recitals.create(uid, name).id)) }
 }
 
 // ------------------------------------------------------------------ un recital: sus obras y su orden

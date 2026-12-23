@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -286,7 +287,7 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
                     if (voiceOn) voice.say(step.say) else voice.stop()
                 }, label = { Text(if (voiceOn) "🔊 Voz" else "🔇 Voz") })
                 if (voiceOn && voice.available == true) AssistChip(onClick = { if (voice.speaking) voice.stop() else { vm.player.stop(); voice.say(step.say) } },
-                    label = { Text(if (voice.speaking) "Callar" else "Repetir la explicación") })
+                    modifier = Modifier.widthIn(min = 124.dp), label = { Text(if (voice.speaking) "Callar" else "Oír otra vez") })
                 if (voiceOn && voice.available != false) FilterChip(selected = voiceSettings, onClick = { voiceSettings = !voiceSettings }, label = { Text("Ajustes de la voz") })
                 for (t in step.techniques) AssistChip(onClick = { technique = t }, label = { Text(t.title) })
             }
@@ -319,19 +320,9 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
             }
         }
     }
-    val play: @Composable (Boolean) -> Unit = { wide ->
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (step.drills.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                step.drills.forEachIndexed { i, d -> FilterChip(selected = i == drillIdx, onClick = { silence(); drillIdx = i }, label = { Text(d.label) }) }
-            }
-            // En horizontal hay poca altura: los botones van arriba para que queden a la vista con la partitura y el teclado
-            if (wide) actions()
-            if (sheetOn) Column(Modifier.fillMaxWidth().heightIn(max = (screenH * 0.27f).coerceIn(150f, 300f).dp).verticalScroll(sheetScroll)) {
-                SheetMusic(score, cursorBeat = if (playing) playState.beat else if (pr.running) pr.cursorBeat else null,
-                    cursorWrong = pr.running && pr.cursorWrong, cursorHint = pr.running && pr.cursorHint, window = sheetScroll)
-            }
-            TutorKeyboard(score, keys, beat = { beat.doubleValue }, showPedal = drill.pedal, pressed = pressed, fall = if (!wide) 130.dp else if (sheetOn) 64.dp else 88.dp, onKey = { p, d -> touch(p, d) })
-            if (!wide) actions()
+    // Qué toca ahora y cómo ha ido la última vuelta.
+    val status: @Composable () -> Unit = {
+        Column {
             when {
                 pr.running -> Text(pr.prompt, fontWeight = FontWeight.SemiBold, color = if (pr.cursorWrong) BadRed else Navy)
                 drill.listenOnly -> Text("Este ejercicio es solo para escuchar.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
@@ -339,7 +330,11 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
                     style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             }
             result?.let { Text(it, fontWeight = FontWeight.SemiBold, color = if (clean > 0) OkGreen else Color(0xFF8A5A00)) }
-            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        }
+    }
+    val options: @Composable () -> Unit = {
+        Column {
+            FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Velocidad", style = MaterialTheme.typography.bodySmall)
                 for (v in listOf(0.5, 0.75, 1.0)) FilterChip(selected = speed == v, onClick = { speed = v; if (listening) listen() else if (pr.running) silence() },
                     label = { Text("${(v * 100).roundToInt()} %") })
@@ -348,25 +343,42 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
                 FilterChip(selected = sheetOn, onClick = { sheetOn = !sheetOn; TutorProgress.setSheet(ctx, sheetOn) }, label = { Text("Partitura") })
                 if (canSend) FilterChip(selected = vm.output == Output.PIANO, onClick = { silence(); vm.output = if (vm.output == Output.PIANO) Output.ALTAVOZ else Output.PIANO }, label = { Text("Sonar en mi piano") })
             }
-            if (twoHands && !drill.listenOnly) Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (twoHands && !drill.listenOnly) FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Tú tocas", style = MaterialTheme.typography.bodySmall)
                 for (h in HandSelection.values()) FilterChip(selected = hand == h, onClick = { if (pr.running) silence(); hand = h }, label = { Text(h.etiqueta) })
             }
         }
     }
+    val stepButtons: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { open(steps[index - 1].id) }, enabled = index > 0, modifier = Modifier.weight(1f).height(50.dp)) { Text("Anterior", maxLines = 1) }
+            OutlinedButton(onClick = { TutorProgress.setDone(ctx, uid, progKey, step.id, step.id !in done) }, modifier = Modifier.weight(1f).height(50.dp)) {
+                Text(if (step.id in done) "✓ Superado" else "Ya me sale", maxLines = 1)
+            }
+            Button(onClick = { open(steps[index + 1].id) }, enabled = index < steps.lastIndex, modifier = Modifier.weight(1f).height(50.dp)) { Text("Siguiente", maxLines = 1) }
+        }
+    }
+    val play: @Composable (Boolean) -> Unit = { wide ->
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (step.drills.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                step.drills.forEachIndexed { i, d -> FilterChip(selected = i == drillIdx, onClick = { silence(); drillIdx = i }, label = { Text(d.label) }) }
+            }
+            // En horizontal hay poca altura: los botones y lo que toca ahora van arriba, a la vista con la partitura y el teclado
+            if (wide) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { actions(); status() }
+            if (sheetOn) Column(Modifier.fillMaxWidth().heightIn(max = (screenH * 0.27f).coerceIn(150f, 270f).dp).verticalScroll(sheetScroll)) {
+                SheetMusic(score, cursorBeat = if (playing) playState.beat else if (pr.running) pr.cursorBeat else null,
+                    cursorWrong = pr.running && pr.cursorWrong, cursorHint = pr.running && pr.cursorHint, window = sheetScroll)
+            }
+            TutorKeyboard(score, keys, beat = { beat.doubleValue }, showPedal = drill.pedal, pressed = pressed, fall = if (!wide) (if (sheetOn) 100.dp else 130.dp) else if (sheetOn) 64.dp else 88.dp, onKey = { p, d -> touch(p, d) })
+            if (!wide) { actions(); status(); options() }
+        }
+    }
     // En la tablet en horizontal, la explicación va al lado del teclado
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 840.dp) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(0.36f)) { explain() }
+            Column(Modifier.weight(0.36f), verticalArrangement = Arrangement.spacedBy(12.dp)) { explain(); stepButtons(); options() }
             Column(Modifier.weight(0.64f)) { play(true) }
-        } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { explain(); play(false) }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(onClick = { open(steps[index - 1].id) }, enabled = index > 0, modifier = Modifier.weight(1f).height(50.dp)) { Text("Anterior", maxLines = 1) }
-        OutlinedButton(onClick = { TutorProgress.setDone(ctx, uid, progKey, step.id, step.id !in done) }, modifier = Modifier.weight(1f).height(50.dp)) {
-            Text(if (step.id in done) "✓ Superado" else "Ya me sale", maxLines = 1)
-        }
-        Button(onClick = { open(steps[index + 1].id) }, enabled = index < steps.lastIndex, modifier = Modifier.weight(1f).height(50.dp)) { Text("Siguiente", maxLines = 1) }
+        } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { explain(); play(false); stepButtons() }
     }
     if (!lesson.written) Text("Lección preparada a partir de las notas de la partitura. Los dedos y el reparto entre manos son una propuesta: cámbialos si tu mano pide otros.",
         style = MaterialTheme.typography.bodySmall, color = Color.Gray)

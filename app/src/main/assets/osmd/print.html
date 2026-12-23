@@ -22,6 +22,7 @@ function renderPdf(xml, measureNums, zoom){
       drawTitle: true, drawSubtitle: false, drawComposer: true, drawLyricist: false, drawCredits: true,
       drawPartNames: false, drawMeasureNumbers: !!measureNums, newSystemFromXML: false,
       coloringEnabled: true, followCursor: false, drawingParameters: 'default' });
+    osmd.EngravingRules.ArpeggiosGoAcrossVoices = true;   // como en index.html
     osmd.load(xml).then(function(){
       var r = osmd.EngravingRules;
       r.VoiceSpacingMultiplierVexflow = 0.9; r.VoiceSpacingAddendVexflow = 3.5;

@@ -47,6 +47,7 @@ object AutoFingering {
         fun start(bar: Int): Double = if (bar == 0) 0.0 else pickup + (bar - 1) * length
     }
     private const val BUSY_FINGER = 60.0
+    private val NO_TRIPLES = DoubleArray(0)
 
     private fun isBlack(pitch: Int) = ((pitch % 12) + 12) % 12 in intArrayOf(1, 3, 6, 8, 10)
 
@@ -93,6 +94,11 @@ object AutoFingering {
         lateinit var stateCost: DoubleArray
         /** Coste añadido para forzar la misma digitación en pasajes que se repiten (null = sin forzar). */
         var forced: Int = -1
+        /** Costes ya calculados, para no repetirlos en cada prueba (los usa [solve]). */
+        var trans: Array<DoubleArray>? = null
+        var triples: DoubleArray? = null
+        /** Último cálculo de la mano entera (solo en el primer evento). */
+        var memo: Memo? = null
     }
 
     /** Dedo para cada nota de la partitura (las que no se pueden digitar se quedan fuera). */
@@ -258,10 +264,22 @@ object AutoFingering {
     /** Coste total de la última mano calculada (para pruebas). */
     internal var lastCost = 0.0
 
+    /** Último cálculo de [solve] para una mano: al probar otra digitación solo se rehace el trozo que cambia. */
+    private class Memo(val forced: IntArray, val costs: Array<DoubleArray>, val offsets: DoubleArray, val backs: Array<IntArray>)
+
+    /** Coste de pasar de cada estado de [a] a cada estado de [b] (evento siguiente). No depende de lo que se fuerce. */
+    private fun transitions(a: Event, b: Event): Array<DoubleArray> = b.trans ?: Array(a.states.size) { sa ->
+        DoubleArray(b.states.size) { sb -> transitionCost(a, a.states[sa], b, b.states[sb]) }
+    }.also { b.trans = it }
+
     /**
      * Viterbi de segundo orden: el estado es la pareja (dedos del evento anterior, dedos del actual), así que además
      * de cada paso entre dos notas se puede valorar cada grupo de tres (cambios de posición de ida y vuelta, pulgar
      * que pasa y vuelve a pasar enseguida…). Devuelve el estado de cada evento con menor coste total, y ese coste.
+     *
+     * Se llama muchas veces con la misma mano cambiando solo los dedos forzados de unos compases. Por eso guarda el
+     * cálculo anterior ([Memo]): lo de antes del cambio vale tal cual y, poco después del cambio, todos los costes
+     * vuelven a ser los de antes más una cantidad fija ([Memo.offsets]), así que el resto tampoco se repite.
      */
     private fun solve(events: List<Event>): Pair<IntArray, Double> {
         fun own(e: Event, si: Int) = e.stateCost[si] + if (e.forced >= 0 && e.forced != si) FIXED_MISMATCH else 0.0
@@ -271,49 +289,68 @@ object AutoFingering {
             val s = e.states.indices.minBy { own(e, it) }
             return intArrayOf(s) to own(e, s)
         }
-        // cost[i][pa * S_i + sb]: mejor coste terminando con el evento i-1 en pa y el i en sb
-        val trans = ArrayList<Array<DoubleArray>>(n)
-        trans.add(emptyArray())
-        for (i in 1 until n) {
-            val a = events[i - 1]; val b = events[i]
-            trans.add(Array(a.states.size) { sa -> DoubleArray(b.states.size) { sb -> transitionCost(a, a.states[sa], b, b.states[sb]) } })
-        }
-        val costs = ArrayList<DoubleArray>(n)
-        val backs = ArrayList<IntArray>(n)
-        run {
+        val old = events[0].memo
+        val forced = IntArray(n) { events[it].forced }
+        fun changed(i: Int) = old == null || old.forced[i] != forced[i]
+        // costs[i][pa * S_i + sb] + offsets[i]: mejor coste terminando con el evento i-1 en pa y el i en sb
+        val costs = arrayOfNulls<DoubleArray>(n)
+        val backs = arrayOfNulls<IntArray>(n)
+        val offsets = DoubleArray(n)
+        costs[0] = DoubleArray(0); backs[0] = IntArray(0)
+        // Mientras es true, los costes son los del cálculo anterior más [delta]
+        var same = !changed(0) && !changed(1)
+        var delta = 0.0
+        if (same) { costs[1] = old!!.costs[1]; backs[1] = old.backs[1]; offsets[1] = old.offsets[1] }
+        else {
             val a = events[0]; val b = events[1]; val sbN = b.states.size
-            costs.add(DoubleArray(0)); backs.add(IntArray(0))
-            costs.add(DoubleArray(a.states.size * sbN) { k ->
+            val trans = transitions(a, b)
+            costs[1] = DoubleArray(a.states.size * sbN) { k ->
                 val sa = k / sbN; val sb = k % sbN
-                own(a, sa) + trans[1][sa][sb] + own(b, sb)
-            })
-            backs.add(IntArray(a.states.size * sbN) { -1 })
+                own(a, sa) + trans[sa][sb] + own(b, sb)
+            }
+            backs[1] = IntArray(a.states.size * sbN) { -1 }
         }
         for (i in 2 until n) {
+            if (same && !changed(i)) {
+                costs[i] = old!!.costs[i]; backs[i] = old.backs[i]; offsets[i] = old.offsets[i] + delta
+                continue
+            }
             val a = events[i - 2]; val b = events[i - 1]; val c = events[i]
             val saN = a.states.size; val sbN = b.states.size; val scN = c.states.size
-            val prev = costs[i - 1]
-            val cur = DoubleArray(sbN * scN) { Double.MAX_VALUE }
+            val prev = costs[i - 1]!!; val off = offsets[i - 1]
+            val cur = DoubleArray(sbN * scN)
             val bk = IntArray(sbN * scN)
-            val context = tripleContext(a, b, c)
+            val trans = transitions(b, c)
+            // Los costes de tres en tres solo se guardan en los trozos que se vuelven a calcular (ocupan bastante)
+            val triples = c.triples ?: if (!tripleContext(a, b, c)) NO_TRIPLES else DoubleArray(saN * sbN * scN) { k ->
+                val sab = k / scN
+                tripleCost(a, a.states[sab / sbN], b, b.states[sab % sbN], c, c.states[k % scN])
+            }
+            if (old != null) c.triples = triples
+            val context = triples !== NO_TRIPLES
             for (sb in 0 until sbN) for (sc in 0 until scN) {
-                val t = trans[i][sb][sc] + own(c, sc)
                 var best = Double.MAX_VALUE; var arg = 0
                 for (sa in 0 until saN) {
-                    val p = prev[sa * sbN + sb]
-                    if (p >= Double.MAX_VALUE / 2) continue
-                    val v = p + if (context) tripleCost(a, a.states[sa], b, b.states[sb], c, c.states[sc]) else 0.0
+                    val v = prev[sa * sbN + sb] + if (context) triples[(sa * sbN + sb) * scN + sc] else 0.0
                     if (v < best) { best = v; arg = sa }
                 }
-                if (best < Double.MAX_VALUE) { cur[sb * scN + sc] = best + t; bk[sb * scN + sc] = arg }
+                cur[sb * scN + sc] = best + off + (trans[sb][sc] + own(c, sc)); bk[sb * scN + sc] = arg
             }
-            costs.add(cur); backs.add(bk)
+            costs[i] = cur; backs[i] = bk
+            same = false
+            if (old != null) {
+                val before = old.costs[i]; val o = old.offsets[i]
+                val d = cur[0] - (before[0] + o)
+                if (cur.indices.all { abs(cur[it] - (before[it] + o) - d) < 1e-9 }) { same = true; delta = d }
+            }
         }
+        @Suppress("UNCHECKED_CAST")
+        events[0].memo = Memo(forced, costs as Array<DoubleArray>, offsets, backs as Array<IntArray>)
         val path = IntArray(n)
         val last = costs[n - 1]
         val lastN = events[n - 1].states.size
         var k = last.indices.minBy { last[it] }
-        val total = last[k]
+        val total = last[k] + offsets[n - 1]
         path[n - 1] = k % lastN; path[n - 2] = k / lastN
         for (i in n - 1 downTo 2) {
             val sa = backs[i][k]

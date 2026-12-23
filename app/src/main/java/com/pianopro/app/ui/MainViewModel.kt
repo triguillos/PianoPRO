@@ -49,6 +49,8 @@ sealed class Screen {
     object Fun : Screen()
     object Playlist : Screen()
     data class PracticeS(val pieceId: String, val itemId: String) : Screen()
+    /** Tutor: enseña la obra paso a paso. */
+    data class TutorS(val pieceId: String, val itemId: String) : Screen()
     object Browser : Screen()
     object FreeScores : Screen()
     object History : Screen()
@@ -117,6 +119,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             is Screen.PieceS -> s.pieceId
             is Screen.PracticeS -> s.pieceId
             is Screen.EvaluateS -> s.pieceId
+            is Screen.TutorS -> s.pieceId
             is Screen.MySongS -> return s.funId
             else -> return null
         }
@@ -136,6 +139,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 is Screen.PieceS -> locks.pieceLock(s.itemId, s.pieceId)
                 is Screen.PracticeS -> locks.pieceLock(s.itemId, s.pieceId)
                 is Screen.EvaluateS -> locks.pieceLock(s.itemId, s.pieceId)
+                is Screen.TutorS -> locks.pieceLock(s.itemId, s.pieceId)
                 else -> null
             }
         }.getOrNull()

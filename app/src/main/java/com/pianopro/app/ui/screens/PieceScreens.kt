@@ -134,7 +134,8 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     teacher = false
                     com.pianopro.app.ui.TeacherLink.pending = com.pianopro.app.ui.TeacherLink.Passage(piece.id, f, t, h)
                     vm.go(Screen.PracticeS(piece.id, itemId))
-                }, onDismiss = { teacher = false })
+                }, onTutor = if (vm.item(itemId)?.kind == com.pianopro.core.curriculum.ItemKind.PRIMERA_VISTA) null else ({ teacher = false; vm.go(Screen.TutorS(piece.id, itemId)) }),
+                onDismiss = { teacher = false })
             // Qué se pide en este ejercicio y la teoría de su unidad (solo en los ejercicios de una lección)
             com.pianopro.app.ui.ExerciseBrief(vm, piece, itemId)
             // A primera vista no se escucha ni se ensaya antes de evaluar
@@ -152,6 +153,8 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     if (!sight) OutlinedButton(onClick = { vm.go(Screen.PracticeS(piece.id, itemId)) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp), modifier = Modifier.weight(1f).height(52.dp)) { Text("Ensayar", maxLines = 1) }
                     Button(onClick = { vm.go(Screen.EvaluateS(piece.id, itemId)) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp), modifier = Modifier.weight(1f).height(52.dp)) { Text("Evaluar", maxLines = 1, fontWeight = FontWeight.Bold) }
                 }
+                if (!sight) Button(onClick = { vm.go(Screen.TutorS(piece.id, itemId)) }, modifier = Modifier.fillMaxWidth().height(50.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("👩‍🏫  Tutor: enséñame a tocarla", maxLines = 1, fontWeight = FontWeight.Bold) }
                 Row(Modifier.fillMaxWidth().clickable { listenOpen = !listenOpen }, verticalAlignment = Alignment.CenterVertically) {
                     Text("Escuchar: ${if (vm.output == Output.PIANO && canSend) "mi piano" else "altavoz"} · ${vm.hands.etiqueta.lowercase()} · ${(vm.speed * 100).roundToInt()} % (${(target * vm.speed).roundToInt()} negras/min)",
                         style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270), modifier = Modifier.weight(1f))

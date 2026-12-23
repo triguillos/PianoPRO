@@ -42,9 +42,10 @@ class Player(private val synth: Synth, private val midi: MidiController) {
     /**
      * [virtuoso] = «Pianista virtuoso»: en vez de la lectura exacta del MIDI, una interpretación humana
      * (fraseo, rubato, matices, pedal e imprecisiones) que se sortea de nuevo cada vez.
+     * [writtenPedal] = usa el pedal de [Score.pedal] (tutor): en el piano se pisa de verdad; en el altavoz, las notas siguen sonando.
      * [fromZero] = respeta el silencio inicial (la banda, que se cuenta desde tu entrada); si no, empieza en la primera nota.
      */
-    fun play(scope: CoroutineScope, key: String, score: Score, out: Output, speed: Double, hands: HandSelection = HandSelection.BOTH, virtuoso: Boolean = false, vary: Boolean = false, fromZero: Boolean = false): Job {
+    fun play(scope: CoroutineScope, key: String, score: Score, out: Output, speed: Double, hands: HandSelection = HandSelection.BOTH, virtuoso: Boolean = false, vary: Boolean = false, fromZero: Boolean = false, writtenPedal: Boolean = false): Job {
         val previousLabel = virtuosoLabel.value
         stop()
         paused = false
@@ -83,11 +84,22 @@ class Player(private val synth: Synth, private val midi: MidiController) {
                 beatTimes = plan.beatTimes
             } else {
                 val offset = if (fromZero) 0.0 else s.beatToMs(first, speed)
+                val spans = if (writtenPedal) s.pedal else emptyList()
+                val onsets = if (spans.isEmpty() || out == Output.PIANO) emptyMap() else s.notes.groupBy({ it.pitch }, { it.startBeat }).mapValues { it.value.sorted() }
                 for (n in s.notes) {
                     val on = s.beatToMs(n.startBeat, speed) - offset
-                    val off = s.beatToMs(n.startBeat + n.durationBeats, speed) - offset
+                    var end = n.startBeat + n.durationBeats
+                    // En el altavoz no hay pedal: la nota se alarga hasta que se levanta (o hasta que se repite la tecla)
+                    if (out != Output.PIANO) spans.firstOrNull { end > it.startBeat && end < it.endBeat }?.let { p ->
+                        end = minOf(p.endBeat, onsets[n.pitch]?.firstOrNull { it > n.startBeat + 1e-3 } ?: Double.MAX_VALUE)
+                    }
+                    val off = s.beatToMs(end, speed) - offset
                     evs += Ev(on, true, n.pitch, n.velocity)
                     evs += Ev(maxOf(on + 20, off - 5), false, n.pitch, 0)
+                }
+                if (out == Output.PIANO) for (p in spans) {
+                    evs += Ev(s.beatToMs(p.startBeat, speed) - offset, false, PEDAL, 100)
+                    evs += Ev(s.beatToMs(p.endBeat, speed) - offset, false, PEDAL, 0)
                 }
                 evs.sortWith(compareBy({ it.ms }, { if (it.on) 1 else 0 }))
                 // Para la línea de reproducción: tiempos -> pulsos
@@ -96,7 +108,7 @@ class Player(private val synth: Synth, private val midi: MidiController) {
             if (!virtuoso) virtuosoLabel.value = null
             return evs to beatTimes
         }
-        val usesPedal = virtuoso && out == Output.PIANO
+        val usesPedal = (virtuoso || writtenPedal) && out == Output.PIANO
         job = scope.launch(Dispatchers.Default) {
             _state.value = PlayState(true, key, first)
             val (evs, beatTimes) = prepare()

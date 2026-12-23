@@ -1,0 +1,372 @@
+package com.pianopro.app.ui.screens
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pianopro.app.audio.Output
+import com.pianopro.app.midi.MidiIn
+import com.pianopro.app.practice.PauseClock
+import com.pianopro.app.practice.PracticeMode
+import com.pianopro.app.ui.Arrangements
+import com.pianopro.app.ui.BadRed
+import com.pianopro.app.ui.Gold
+import com.pianopro.app.ui.KeyRange
+import com.pianopro.app.ui.Label
+import com.pianopro.app.ui.MainViewModel
+import com.pianopro.app.ui.Navy
+import com.pianopro.app.ui.OkGreen
+import com.pianopro.app.ui.PScaffold
+import com.pianopro.app.ui.Progress
+import com.pianopro.app.ui.SectionCard
+import com.pianopro.app.ui.SheetMusic
+import com.pianopro.app.ui.TeacherErrors
+import com.pianopro.app.ui.TutorKeyboard
+import com.pianopro.app.ui.TutorLessons
+import com.pianopro.app.ui.TutorProgress
+import com.pianopro.app.ui.TutorVoice
+import com.pianopro.core.model.HandSelection
+import com.pianopro.core.practice.PracticePlan
+import com.pianopro.core.tutor.Lesson
+import com.pianopro.core.tutor.Technique
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+private const val KEY = "tutor"
+/** Vueltas limpias seguidas para dar un paso por superado. */
+private const val CLEAN_ROUNDS = 3
+
+/** El tutor de una obra: la enseña paso a paso, con voz, manos sobre el teclado y ejercicios para tocar. */
+@Composable
+fun TutorScreen(vm: MainViewModel, pieceId: String) {
+    val piece = vm.piece(pieceId) ?: return
+    val ctx = LocalContext.current
+    val progKey = Arrangements.progressKey(piece)
+    var lesson by remember(progKey) { mutableStateOf<Lesson?>(null) }
+    var error by remember(progKey) { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(progKey, attempt) {
+        error = null
+        runCatching {
+            val score = vm.loadScore(piece)
+            val target = vm.scores.targetTempo(piece, score)
+            val errors = TeacherErrors.get(ctx, progKey)
+            val reach = com.pianopro.core.tutor.Reach.of(vm.store.currentUser?.hands)
+            withContext(Dispatchers.Default) { TutorLessons.get(score, target, errors, piece.title, piece.composer, reach) }
+        }.onSuccess { lesson = it }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            error = it.message ?: it.toString(); com.pianopro.app.debug.DebugLog.log("tutor", "no se pudo preparar la lección: $it")
+        }
+    }
+    val l = lesson
+    PScaffold(vm, "Tutor · ${piece.title}") {
+        when {
+            error != null -> SectionCard {
+                Text("No he podido preparar la lección: $error", color = BadRed)
+                Button(onClick = { attempt++ }) { Text("Reintentar") }
+            }
+            l == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator(Modifier.size(24.dp)); Text("Preparando la lección de «${piece.title}»…")
+            }
+            l.steps.isEmpty() -> Text("Esta partitura no tiene notas de piano que enseñar.")
+            else -> LessonView(vm, l, progKey)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val uid = vm.store.currentUser?.id
+    val pr = vm.practice
+    val steps = lesson.steps
+    val playState by vm.player.state.collectAsStateWithLifecycle()
+    val canSend by vm.midi.canSend.collectAsStateWithLifecycle()
+    val pianoName by vm.midi.connected.collectAsStateWithLifecycle()
+
+    var stepId by rememberSaveable(progKey) { mutableStateOf(TutorProgress.last(ctx, uid, progKey) ?: steps.first().id) }
+    val index = steps.indexOfFirst { it.id == stepId }.coerceAtLeast(0)
+    val step = steps[index]
+    val chapter = lesson.chapters.first { c -> c.steps.any { it.id == step.id } }
+    val done = remember(TutorProgress.version, progKey) { TutorProgress.done(ctx, uid, progKey) }
+
+    var drillIdx by rememberSaveable(step.id) { mutableIntStateOf(0) }
+    val drill = step.drills[drillIdx.coerceIn(0, step.drills.lastIndex)]
+    val score = drill.score
+    val keys = remember(step.id) { KeyRange.of(step.drills.map { it.score }) }
+    var speed by rememberSaveable { mutableStateOf(1.0) }
+    var repeat by rememberSaveable { mutableStateOf(false) }
+    var voiceOn by remember { mutableStateOf(TutorProgress.voice(ctx)) }
+    var sheetOn by remember { mutableStateOf(TutorProgress.sheet(ctx)) }
+    val twoHands = score.hasLeftHand && score.hasRightHand
+    var hand by remember(step.id, drillIdx) { mutableStateOf(HandSelection.BOTH) }
+    var outline by remember { mutableStateOf(false) }
+    var technique by remember { mutableStateOf<Technique?>(null) }
+    var clean by remember(step.id, drillIdx) { mutableIntStateOf(0) }
+    var seenOk by remember { mutableIntStateOf(0) }
+    var seenWrong by remember { mutableIntStateOf(0) }
+    var result by remember(step.id, drillIdx) { mutableStateOf<String?>(null) }
+
+    val voice = remember { TutorVoice(ctx) }
+    var listenJob by remember { mutableStateOf<Job?>(null) }
+    val listening = listenJob != null
+    fun silence() { listenJob?.cancel(); listenJob = null; vm.player.stop(); pr.stop(); voice.stop() }
+    // El ensayo es el mismo de toda la app: al salir se le devuelve la velocidad que tenía
+    DisposableEffect(Unit) {
+        val s0 = pr.speed; val w0 = pr.waitSpeed
+        onDispose { listenJob?.cancel(); vm.player.stop(); pr.stop(); voice.close(); pr.speed = s0; pr.waitSpeed = w0 }
+    }
+    val head = remember { BringIntoViewRequester() }
+    LaunchedEffect(step.id) {
+        TutorProgress.setLast(ctx, uid, progKey, step.id)
+        if (voiceOn) voice.say(step.title + ". " + step.say)
+        // El paso nuevo se empieza a leer por su título
+        withFrameNanos { }; head.bringIntoView()
+    }
+
+    fun output() = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
+    fun listen() {
+        silence()
+        lateinit var me: Job
+        me = scope.launch {
+            try { do {
+                vm.player.play(scope, KEY, score, output(), speed, writtenPedal = drill.pedal).join()
+                delay(500)
+            } while (isActive && repeat) } finally { if (listenJob === me) listenJob = null }
+        }
+        listenJob = me
+    }
+    fun practice(mode: PracticeMode) {
+        silence(); result = null; seenOk = 0; seenWrong = 0
+        pr.speed = speed; pr.waitSpeed = speed
+        val plan = PracticePlan(score, hand, 1, score.totalMeasures())
+        pr.start(plan, mode, accompany = hand != HandSelection.BOTH, loop = true, ramp = false, clicks = true, output = output(),
+            targetTempo = score.baseTempo, continueOnError = false, following = true)
+    }
+    fun open(id: String) { silence(); stepId = id }
+
+    // ---- Pulso que se ve en el teclado: el de la reproducción, el del ensayo o el principio del ejercicio
+    val firstBeat = remember(score) { score.notes.minOfOrNull { it.startBeat } ?: 0.0 }
+    val playing = playState.playing && playState.pieceKey == KEY
+    val beat = remember { mutableDoubleStateOf(0.0) }
+    LaunchedEffect(playing, playState.beat, pr.running, firstBeat) {
+        if (playing) beat.doubleValue = playState.beat else if (!pr.running) beat.doubleValue = firstBeat
+    }
+    LaunchedEffect(pr.running) {
+        while (pr.running) { withFrameNanos { }; pr.follow.clock?.let { beat.doubleValue = it.beatAt(PauseClock.nanos()) } }
+    }
+
+    // ---- Vueltas del ensayo: tres seguidas limpias superan el paso
+    LaunchedEffect(pr.loops) {
+        if (!pr.running || pr.loops == 0) return@LaunchedEffect
+        val ok = pr.correct - seenOk; val bad = pr.wrong - seenWrong
+        seenOk = pr.correct; seenWrong = pr.wrong
+        val pct = if (ok + bad <= 0) 0 else 100 * ok / (ok + bad)
+        clean = if (pct >= 90) clean + 1 else 0
+        result = when {
+            clean >= CLEAN_ROUNDS -> "Vuelta con un $pct %. ¡Paso superado!"
+            pct >= 90 -> "Vuelta con un $pct %. Van $clean de $CLEAN_ROUNDS seguidas."
+            else -> "Vuelta con un $pct %. " + if (speed > 0.55) "Baja la velocidad y ve más tranquilo." else "Tócala con cada mano por separado antes de seguir."
+        }
+        if (clean >= CLEAN_ROUNDS && step.id !in done) TutorProgress.setDone(ctx, uid, progKey, step.id, true)
+    }
+    // Los fallos en compases de la obra cuentan para «Donde tropiezas» y para el profesor
+    LaunchedEffect(pr.running) {
+        if (!pr.running && pr.errorsByBar.isNotEmpty()) drill.originalBar?.let { b ->
+            TeacherErrors.add(ctx, progKey, pr.errorsByBar.filterKeys { it >= 1 }.mapKeys { it.key + b - 1 })
+        }
+    }
+
+    // ---- Teclas que aprieta el alumno (en el piano o en la pantalla)
+    var pressed by remember { mutableStateOf(emptySet<Int>()) }
+    DisposableEffect(Unit) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val l: (MidiIn) -> Unit = { ev -> main.post { when (ev) {
+            is MidiIn.NoteOn -> pressed = pressed + ev.pitch
+            is MidiIn.NoteOff -> pressed = pressed - ev.pitch
+            else -> {}
+        } } }
+        vm.midi.addListener(l)
+        onDispose { vm.midi.removeListener(l) }
+    }
+    fun touch(p: Int, down: Boolean) {
+        if (down) { vm.player.noteOnTo(Output.ALTAVOZ, p, 96); vm.midi.inject(MidiIn.NoteOn(p, 80, System.nanoTime())) }
+        else { vm.player.noteOffTo(Output.ALTAVOZ, p); vm.midi.inject(MidiIn.NoteOff(p, System.nanoTime())) }
+    }
+
+    if (outline) OutlineDialog(lesson, step.id, done, onOpen = { outline = false; open(it) }) { outline = false }
+    technique?.let { t ->
+        AlertDialog(onDismissRequest = { technique = null }, title = { Text(t.title) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(t.how); Text("Cuándo se usa: " + t.whenToUse, color = Color(0xFF5A6270)) } },
+            confirmButton = { TextButton(onClick = { technique = null }) { Text("Entendido") } })
+    }
+
+    Row(Modifier.bringIntoViewRequester(head), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(chapter.title + " · " + chapter.subtitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
+            Text("Paso ${index + 1} de ${steps.size}" + if (done.isNotEmpty()) " · ${steps.count { it.id in done }} superados" else "", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        }
+        OutlinedButton(onClick = { outline = true }) { Text("Índice") }
+    }
+    Progress(steps.count { it.id in done }.toDouble() / steps.size)
+
+    val explain: @Composable () -> Unit = {
+        SectionCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(step.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Navy, modifier = Modifier.weight(1f))
+                if (step.id in done) Icon(Icons.Filled.CheckCircle, "Paso superado", tint = OkGreen)
+            }
+            Text(step.say, fontSize = 17.sp, lineHeight = 24.sp)
+            Text("✓ " + step.check, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF2E6B34))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = voiceOn, onClick = {
+                    voiceOn = !voiceOn; TutorProgress.setVoice(ctx, voiceOn)
+                    if (voiceOn) voice.say(step.say) else voice.stop()
+                }, label = { Text(if (voiceOn) "🔊 Voz" else "🔇 Voz") })
+                if (voiceOn && voice.available == true) AssistChip(onClick = { if (voice.speaking) voice.stop() else { vm.player.stop(); voice.say(step.say) } },
+                    label = { Text(if (voice.speaking) "Callar" else "Repetir la explicación") })
+                for (t in step.techniques) AssistChip(onClick = { technique = t }, label = { Text(t.title) })
+            }
+            if (voiceOn && voice.available == false) Text("Este aparato no tiene voz en español. Se instala en Ajustes de Android > Salida de texto a voz.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        }
+    }
+    val play: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { fall ->
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (step.drills.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                step.drills.forEachIndexed { i, d -> FilterChip(selected = i == drillIdx, onClick = { silence(); drillIdx = i }, label = { Text(d.label) }) }
+            }
+            TutorKeyboard(score, keys, beat = { beat.doubleValue }, showPedal = drill.pedal, pressed = pressed, fall = fall, onKey = { p, d -> touch(p, d) })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(onClick = { if (listening) silence() else listen() }, modifier = Modifier.height(50.dp)) { Text(if (listening) "■ Parar" else "▶ Ver y escuchar", maxLines = 1) }
+                if (!drill.listenOnly) {
+                    if (pr.running) Button(onClick = { silence() }, modifier = Modifier.height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = BadRed)) { Text("■ Parar") }
+                    else {
+                        Button(onClick = { practice(PracticeMode.WAIT) }, modifier = Modifier.height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("🎹 Ahora tú", maxLines = 1, fontWeight = FontWeight.Bold) }
+                        OutlinedButton(onClick = { practice(PracticeMode.TEMPO) }, modifier = Modifier.height(50.dp)) { Text("Al ritmo", maxLines = 1) }
+                    }
+                }
+            }
+            when {
+                pr.running -> Text(pr.prompt, fontWeight = FontWeight.SemiBold, color = if (pr.cursorWrong) BadRed else Navy)
+                drill.listenOnly -> Text("Este ejercicio es solo para escuchar.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                else -> Text("«Ahora tú» espera a que aciertes cada nota; «Al ritmo» no se para. " + if (pianoName != null) "Toca en tu piano." else "Toca en tu piano conectado o en las teclas de la pantalla.",
+                    style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            }
+            result?.let { Text(it, fontWeight = FontWeight.SemiBold, color = if (clean > 0) OkGreen else Color(0xFF8A5A00)) }
+            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Velocidad", style = MaterialTheme.typography.bodySmall)
+                for (v in listOf(0.5, 0.75, 1.0)) FilterChip(selected = speed == v, onClick = { speed = v; if (listening) listen() else if (pr.running) silence() },
+                    label = { Text("${(v * 100).roundToInt()} %") })
+                Text("${(score.baseTempo * speed).roundToInt()} negras/min", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                FilterChip(selected = repeat, onClick = { repeat = !repeat }, label = { Text("Repetir") })
+                if (canSend) FilterChip(selected = vm.output == Output.PIANO, onClick = { silence(); vm.output = if (vm.output == Output.PIANO) Output.ALTAVOZ else Output.PIANO }, label = { Text("Sonar en mi piano") })
+            }
+            if (twoHands && !drill.listenOnly) Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Tú tocas", style = MaterialTheme.typography.bodySmall)
+                for (h in HandSelection.values()) FilterChip(selected = hand == h, onClick = { if (pr.running) silence(); hand = h }, label = { Text(h.etiqueta) })
+            }
+        }
+    }
+    // En la tablet en horizontal, la explicación va al lado del teclado
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 840.dp) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(0.36f)) { explain() }
+            Column(Modifier.weight(0.64f)) { play(88.dp) }
+        } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { explain(); play(130.dp) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = { open(steps[index - 1].id) }, enabled = index > 0, modifier = Modifier.weight(1f).height(50.dp)) { Text("Anterior", maxLines = 1) }
+        OutlinedButton(onClick = { TutorProgress.setDone(ctx, uid, progKey, step.id, step.id !in done) }, modifier = Modifier.weight(1f).height(50.dp)) {
+            Text(if (step.id in done) "✓ Superado" else "Ya me sale", maxLines = 1)
+        }
+        Button(onClick = { open(steps[index + 1].id) }, enabled = index < steps.lastIndex, modifier = Modifier.weight(1f).height(50.dp)) { Text("Siguiente", maxLines = 1) }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = sheetOn, onClick = { sheetOn = !sheetOn; TutorProgress.setSheet(ctx, sheetOn) }, label = { Text("Partitura del ejercicio") })
+        step.fromBar?.let { f -> Text("En la obra: " + if (step.toBar == null || step.toBar == f) "compás $f" else "compases $f a ${step.toBar}", style = MaterialTheme.typography.bodySmall, color = Color.Gray) }
+    }
+    if (sheetOn) SheetMusic(score, cursorBeat = if (playing) playState.beat else if (pr.running) pr.cursorBeat else null,
+        cursorWrong = pr.running && pr.cursorWrong, cursorHint = pr.running && pr.cursorHint, autoScroll = false)
+    if (!lesson.written) Text("Lección preparada a partir de las notas de la partitura. Los dedos y el reparto entre manos son una propuesta: cámbialos si tu mano pide otros.",
+        style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+}
+
+/** Todos los pasos de la lección, para saltar a cualquiera. */
+@Composable
+private fun OutlineDialog(lesson: Lesson, current: String, done: Set<String>, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
+    val rows = remember(lesson) { lesson.chapters.flatMap { c -> listOf<Any>(c) + c.steps } }
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = maxOf(0, rows.indexOfFirst { it is com.pianopro.core.tutor.TutorStep && it.id == current } - 2))
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Índice de la lección") }, confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } }, text = {
+        LazyColumn(Modifier.heightIn(max = 460.dp), state = state) {
+            items(rows) { r ->
+                if (r is com.pianopro.core.tutor.Chapter) Column(Modifier.padding(top = 12.dp, bottom = 2.dp)) {
+                    Label(r.title); Text(r.subtitle, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                }
+                else if (r is com.pianopro.core.tutor.TutorStep) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (r.id == current) Color(0xFFFFF1D6) else Color.Transparent)
+                    .clickable { onOpen(r.id) }.heightIn(min = 44.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(r.title, modifier = Modifier.weight(1f), fontWeight = if (r.id == current) FontWeight.Bold else FontWeight.Normal)
+                    if (r.id in done) Icon(Icons.Filled.CheckCircle, "Superado", tint = OkGreen, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+    })
+}

@@ -105,6 +105,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         Screen.Fun -> FunScreen(vm)
         Screen.Playlist -> com.pianopro.app.ui.screens.PlaylistScreen(vm)
         is Screen.PracticeS -> com.pianopro.app.ui.screens.PracticeScreen(vm, s.pieceId, s.itemId)
+        is Screen.TutorS -> com.pianopro.app.ui.screens.TutorScreen(vm, s.pieceId)
         Screen.Browser -> com.pianopro.app.ui.screens.BrowserScreen(vm)
         Screen.FreeScores -> com.pianopro.app.ui.screens.FreeScoresScreen(vm)
         Screen.History -> HistoryScreen(vm)

@@ -1050,7 +1050,7 @@ object PieceAnalyzer {
                 else "Por ahora no fallas de forma repetida en ningún compás. ¡Bien!", tone = Tone.INFO)
             for ((bar, c) in worst) {
                 val why = infos[bar]?.reasons?.maxByOrNull { it.weight }
-                pts += Point("Compás $bar: $c ${if (c == 1) "fallo" else "fallos"}" + (why?.let { " (aquí hay ${it.text})" } ?: "") + ".",
+                pts += Point("Compás $bar: " + (if (bar in errorHistory && bar !in errorsByBar) "aquí tropiezas a menudo" else "$c fallos") + (why?.let { " (aquí hay ${it.text})" } ?: "") + ".",
                     advice = (why?.let { advice(it.r) + " " } ?: "") + "Ensaya ese compás con el anterior y el siguiente a la mitad de tempo, hasta que salga cinco veces seguidas sin fallo.",
                     fromBar = maxOf(1, bar - 1), toBar = minOf(total, bar + 1), tone = Tone.CRITICAL, practice = true)
             }

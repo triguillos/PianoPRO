@@ -204,12 +204,18 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
         }
         listenJob = me
     }
+    // Los tropiezos en compases de la obra cuentan para «Donde tropiezas» y para el profesor
+    fun keepPasses(): ((PracticePlan, List<com.pianopro.core.practice.BarPass>) -> Unit)? {
+        val shift = (drill.originalBar ?: return null) - 1; val app = ctx.applicationContext
+        val whole = !drill.partial && (!twoHands || hand == HandSelection.BOTH)
+        return { _, l -> TeacherErrors.add(app, progKey, l.map { it.shift(shift) }, cleanCounts = whole) }
+    }
     fun practice(mode: PracticeMode) {
         silence(); result = null; seenOk = 0; seenWrong = 0
         pr.speed = speed; pr.waitSpeed = speed
         val plan = PracticePlan(score, hand, 1, score.totalMeasures(), ease)
         pr.start(plan, mode, accompany = hand != HandSelection.BOTH, loop = true, ramp = false, clicks = true, output = output(),
-            targetTempo = score.baseTempo, continueOnError = false, following = true)
+            targetTempo = score.baseTempo, continueOnError = false, following = true, onPasses = keepPasses())
     }
     fun open(id: String) { silence(); stepId = id }
 
@@ -238,13 +244,6 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
         }
         if (clean >= CLEAN_ROUNDS && step.id !in done) TutorProgress.setDone(ctx, uid, progKey, step.id, true)
     }
-    // Los fallos en compases de la obra cuentan para «Donde tropiezas» y para el profesor
-    LaunchedEffect(pr.running) {
-        if (!pr.running && pr.errorsByBar.isNotEmpty()) drill.originalBar?.let { b ->
-            TeacherErrors.add(ctx, progKey, pr.errorsByBar.filterKeys { it >= 1 }.mapKeys { it.key + b - 1 })
-        }
-    }
-
     // ---- Teclas que aprieta el alumno (en el piano o en la pantalla)
     var pressed by remember { mutableStateOf(emptySet<Int>()) }
     DisposableEffect(Unit) {

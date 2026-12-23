@@ -46,6 +46,8 @@ data class Drill(
     val listenOnly: Boolean = false,
     /** Si son compases tal cual de la obra, el primero de ellos (para guardar en qué compás fallas). */
     val originalBar: Int? = null,
+    /** De esos compases faltan notas (una sola mano, sin adornos…): tocarlo bien no quiere decir que salga el compás entero. */
+    val partial: Boolean = false,
 )
 
 /** Un paso: lo que el profesor dice ([say]), cuándo pasar al siguiente ([check]) y sus ejercicios. */

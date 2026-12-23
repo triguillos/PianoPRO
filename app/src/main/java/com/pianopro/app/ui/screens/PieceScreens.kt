@@ -781,6 +781,11 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 if (guided && tailored) { if (!coach.task.atTempo) applyWaitSpeed(tailoredWait(coach.task)) }
                 else applyWaitSpeed(maxOf(guidePrefs.getInt("velocidadEspera", 60) / 100.0, minSpeed))
             }
+            // Los compases donde se tropieza se guardan para que los comenten el profesor y el tutor
+            val appCtx = ctx.applicationContext
+            val keepPasses: (com.pianopro.core.practice.PracticePlan, List<com.pianopro.core.practice.BarPass>) -> Unit = { p, l ->
+                com.pianopro.app.ui.TeacherErrors.add(appCtx, progKey, l, cleanCounts = !twoHands || p.practiced == HandSelection.BOTH)
+            }
             fun startGuidedRound() {
                 // Primera vuelta del día: se comprueba si recuerdas lo que aprendiste otro día
                 if (!guideOn && GuidedStore.newDay(guidePrefs, progKey, coach)) { coachMsg = coach.instruction(); coachTick++ }
@@ -792,7 +797,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
                 guideRound = true; guideOn = true; stageChanged = false
                 pr.start(plan, if (t.atTempo) com.pianopro.app.practice.PracticeMode.TEMPO else com.pianopro.app.practice.PracticeMode.WAIT,
-                    (score.backing.isNotEmpty() || (guideWithAccomp && twoHands && t.hand != HandSelection.BOTH)), false, false, true, out, target, true)
+                    (score.backing.isNotEmpty() || (guideWithAccomp && twoHands && t.hand != HandSelection.BOTH)), false, false, true, out, target, true, onPasses = keepPasses)
                 if (!pr.running) { guideRound = false; guideOn = false }
             }
             // Al acabar cada vuelta: el profesor la evalúa, decide el siguiente paso y, si sigue en el mismo, lanza otra vuelta.
@@ -844,8 +849,6 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 vm.toast = "Ensayo libre: " + (if (fromBar == toBar) "compás $fromBar" else "compases $fromBar–$toBar") + ". Pulsa «Ensayar compases» cuando quieras."
             }
             LaunchedEffect(pieceId) { com.pianopro.app.ui.TeacherLink.take(pieceId)?.let { practicePassage(it.fromBar, it.toBar, it.hand) } }
-            // Los fallos de cada ensayo se guardan para que el profesor los comente
-            LaunchedEffect(pr.running) { if (!pr.running && pr.errorsByBar.isNotEmpty()) com.pianopro.app.ui.TeacherErrors.add(ctx, progKey, pr.errorsByBar) }
             if (teacher) com.pianopro.app.ui.TeacherDialog(score, target, piece.title, piece.composer, errorsKey = progKey,
                 errorsByBar = if (pr.running) pr.errorsByBar else emptyMap(),
                 onPractice = { f, t, h -> teacher = false; practicePassage(f, t, h) },
@@ -1085,12 +1088,12 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     fromBar = minBar; toBar = total
                     val plan = com.pianopro.core.practice.PracticePlan(score, hand, minBar, total, com.pianopro.core.fingering.HandEase.of(score, vm.store.currentUser?.hands))
                     val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
-                    pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing)
+                    pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing, onPasses = keepPasses)
                 }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("▶ Ensayar la obra completa", fontSize = 16.sp) }
                 Button(onClick = {
                     val plan = com.pianopro.core.practice.PracticePlan(score, hand, fromBar, toBar, com.pianopro.core.fingering.HandEase.of(score, vm.store.currentUser?.hands))
                     val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
-                    pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing)
+                    pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing, onPasses = keepPasses)
                 }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("▶ Ensayar compases $fromBar–$toBar", fontSize = 17.sp) }
             }
             if (session) {

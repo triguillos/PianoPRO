@@ -83,7 +83,7 @@ object AutoFingering {
     private val LEAPQ = prm("LEAPQ", 0.3)
     private val INV = prm("INV", 3.0)
     private val MIS_C = prm("MISC", 1.18)
-    private val W4C = prm("W4C", 0.5)
+    private val W4C = prm("W4C", 1.0)
     private val T1BC = prm("T1BC", 0.3)
     /** Peso de lo aprendido de digitaciones humanas ([LearnedFingering]) en el paso entre dos notas sueltas. */
     private val LW = prm("LW", 0.543)

@@ -49,16 +49,9 @@ object WrittenPiece {
             val art = spec.articulacion[(pair / 2) % spec.articulacion.size]
             when {
                 ns.map { it.startBeat }.distinct().size < 3 -> ns
+                ns.all { it.durationBeats >= 2 - 1e-6 } -> ns   // un bajo en blancas acompaña: sin ligaduras que choquen con las de la melodía
                 art == "l" -> {
-                    // La ligadura se corta en los silencios y en las notas repetidas: ahí el sonido se separa
-                    val run = mutableListOf<ScoreNote>()
-                    fun close() { if (run.size > 1) marks += ScoreMark(MarkKind.LIGADURA, run.first().startBeat, run.last().startBeat, run.first().hand); run.clear() }
-                    for (n in ns) {
-                        val prev = run.lastOrNull()
-                        if (prev != null && (n.startBeat - (prev.startBeat + prev.durationBeats) > 1e-6 || n.pitch == prev.pitch)) close()
-                        run += n
-                    }
-                    close(); ns
+                    marks += slurs(ns); ns
                 }
                 art == "s" -> ns.map { n ->
                     if (n.durationBeats > 1.0 + 1e-6 || n.durationBeats < 0.5 - 1e-6) n
@@ -67,6 +60,20 @@ object WrittenPiece {
                 else -> ns
             }
         }
+    }
+
+    /** Ligaduras de una melodía [ns]. Se cortan en los silencios y en las notas repetidas: ahí el sonido se separa. */
+    internal fun slurs(ns: List<ScoreNote>): List<ScoreMark> {
+        val out = mutableListOf<ScoreMark>()
+        val run = mutableListOf<ScoreNote>()
+        fun close() { if (run.size > 1) out += ScoreMark(MarkKind.LIGADURA, run.first().startBeat, run.last().startBeat, run.first().hand); run.clear() }
+        for (n in ns) {
+            val prev = run.lastOrNull()
+            if (prev != null && (n.startBeat - (prev.startBeat + prev.durationBeats) > 1e-6 || n.pitch == prev.pitch)) close()
+            run += n
+        }
+        close()
+        return out
     }
 
     private fun phrase(beat: Double, mb: Double) = (beat / (4 * mb) + 1e-6).toInt()

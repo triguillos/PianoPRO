@@ -156,6 +156,9 @@ object SongBook {
             title = s.title, notes = notes.sortedWith(compareBy({ it.startBeat }, { it.pitch })),
             tempos = listOf(TempoChange(0.0, s.tempo)), beatsPerMeasureNum = s.beatsPerMeasure, beatUnit = s.beatUnit,
             keyFifths = fifthsFor(transpose),
+            // El Largo se canta ligado de dos en dos compases
+            marks = if (songId == "largo" && arr != Arrangement.ALTERNAS) notes.filter { it.hand == if (arr == Arrangement.MI) Hand.LEFT else Hand.RIGHT }
+                .groupBy { (it.startBeat / (2 * mBeats) + 1e-6).toInt() }.values.flatMap { WrittenPiece.slurs(it) } else emptyList(),
         )
     }
 

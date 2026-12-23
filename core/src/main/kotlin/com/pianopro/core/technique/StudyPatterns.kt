@@ -46,7 +46,7 @@ object StudyPatterns {
         val out = mutableListOf<ScoreNote>()
         fun add(n: N, root: Int, deg: Int, hand: Hand, offset: Double = 0.0) {
             val last = n === ns.last()
-            out += ScoreNote(root + five[deg], n.start + offset, n.dur * (if (last) 0.95 else play), if (hand == Hand.RIGHT) 82 else 74, hand)
+            out += ScoreNote(root + five[deg], n.start + offset, n.dur * (if (last || n.dur >= 2.0) 0.95 else play), if (hand == Hand.RIGHT) 82 else 74, hand)
         }
         when (spec.hands) {
             TechniqueHands.MD -> ns.forEach { add(it, rhRoot, it.deg, Hand.RIGHT) }

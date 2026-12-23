@@ -208,6 +208,7 @@ class ProgressionTest {
         val s = TechniqueGenerator.build(TechniqueSpec(TechniqueType.ESTUDIO, "C", TechniqueHands.MD, tempo = 60.0, staccato = true))
         val xml = MusicXmlWriter.write(s)
         assertTrue("<staccato/>" in xml)
+        assertTrue(s.marks.filter { it.kind == MarkKind.STACCATO }.all { it.endBeat - it.beat < 2.0 }, "sin puntos en blancas ni redondas")
         assertTrue("<rest" !in xml && "<type>eighth</type>" !in xml, "el staccato no se escribe como corchea y silencio")
         assertTrue(Evaluator.evaluate(s, play(s) { 80 }).superado)
     }
@@ -224,6 +225,13 @@ class ProgressionTest {
             val wedges = Regex("<wedge type=\"(\\w+)\"").findAll(xml).map { it.groupValues[1] }.toList()
             assertEquals(wedges.count { it != "stop" }, wedges.count { it == "stop" }, s.title)
         }
+    }
+
+    @Test fun elLargoVaLigadoYElBajoNoLlevaLigaduras() {
+        val largo = SongBook.build("largo", com.pianopro.core.notation.Arrangement.MJ_BAJO)
+        assertTrue(largo.marks.isNotEmpty() && largo.marks.all { it.kind == MarkKind.LIGADURA && it.hand == Hand.RIGHT })
+        val bajo = lecturas("esc-p22").first()   // melodía y bajo en blancas
+        assertTrue(bajo.marks.none { it.kind == MarkKind.LIGADURA && it.hand == Hand.LEFT })
     }
 
     @Test fun recortarConservaLasMarcasDelFragmento() {

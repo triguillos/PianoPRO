@@ -41,10 +41,13 @@ object AutoFingering {
 
     private const val FIXED_MISMATCH = 1000.0
 
-    /** Compás de la partitura: anacrusa (en negras, 0 si no hay) y longitud del compás. */
-    class Meter(val pickup: Double, val length: Double) {
-        fun bar(beat: Double): Int = if (pickup > 0 && beat < pickup - 1e-6) 0 else Math.floor((beat - pickup) / length + 1e-6).toInt() + 1
-        fun start(bar: Int): Double = if (bar == 0) 0.0 else pickup + (bar - 1) * length
+    /**
+     * Compás de la partitura: anacrusa (en negras, 0 si no hay) y longitud del compás. Si la obra cambia de compás,
+     * [score] es la partitura, que sabe dónde empieza cada uno.
+     */
+    class Meter(val pickup: Double, val length: Double, private val score: Score? = null) {
+        fun bar(beat: Double): Int = if (score != null) score.measureOf(beat) else if (pickup > 0 && beat < pickup - 1e-6) 0 else Math.floor((beat - pickup) / length + 1e-6).toInt() + 1
+        fun start(bar: Int): Double = if (score != null) score.measureStart(bar) else if (bar == 0) 0.0 else pickup + (bar - 1) * length
     }
     private const val BUSY_FINGER = 60.0
     private val NO_TRIPLES = DoubleArray(0)
@@ -78,6 +81,9 @@ object AutoFingering {
     private val MIS_C = prm("MISC", 1.5)
     private val W4C = prm("W4C", 0.5)
     private val T1BC = prm("T1BC", 0.3)
+    /** Peso de lo aprendido de digitaciones humanas ([LearnedFingering]) entre notas sueltas y con acordes. */
+    private val LW = prm("LW", 0.0)
+    private val LWC = prm("LWC", 0.0)
     private class N(val note: ScoreNote, val y: Int, val black: Boolean, val x: Double)
 
     /** Posición de la tecla contando teclas blancas (las negras quedan a medio camino). */
@@ -88,7 +94,30 @@ object AutoFingering {
         return oct * 7 + white[pc]
     }
 
-    private class Event(val onset: Double, val notes: List<N>) {
+    /** Mano que toca: cuál es y las aperturas de sus dedos (por pareja: dedo menor * 10 + dedo mayor). */
+    private class HandCtx(val hand: Hand, val spans: Array<IntArray>)
+
+    /**
+     * Aperturas para el tamaño de una mano: cada pareja de dedos se abre (o se cierra) en proporción a lo separados que
+     * están. Con la mano media ([HandSize] por defecto) sale la tabla [SPANS] tal cual.
+     */
+    private fun spansFor(size: HandSize): Array<IntArray> {
+        val out = Array(46) { IntArray(0) }
+        for ((pair, t) in SPANS) {
+            val part = (pair % 10 - pair / 10) / 4.0
+            val comf = Math.round((size.comfort15 - 12) * part).toInt()
+            val r = t.copyOf()
+            r[3] += comf; r[4] += comf
+            r[5] += Math.round((size.max15 - 15) * part).toInt()
+            if (pair == 12) size.comfort12?.let { r[4] = it; r[3] = it - 2 }
+            // En una mano muy pequeña los límites no se cruzan: relajado <= cómodo <= practicable
+            for (k in 3..5) r[k] = maxOf(r[k], r[k - 1])
+            out[pair] = r
+        }
+        return out
+    }
+
+    private class Event(val onset: Double, val notes: List<N>, val ctx: HandCtx) {
         val end: Double = notes.maxOf { it.note.startBeat + it.note.durationBeats }
         lateinit var states: List<IntArray>
         lateinit var stateCost: DoubleArray
@@ -102,11 +131,12 @@ object AutoFingering {
     }
 
     /** Dedo para cada nota de la partitura (las que no se pueden digitar se quedan fuera). */
-    fun compute(score: Score): Map<ScoreNote, Int> {
+    fun compute(score: Score, right: HandSize = HandSize(), left: HandSize = HandSize()): Map<ScoreNote, Int> {
         val out = HashMap<ScoreNote, Int>()
+        val meter = Meter(score.pickupBeats, score.measureLengthBeats, score.takeIf { it.meters.isNotEmpty() })
         for (hand in Hand.entries) {
             val notes = score.notes.filter { it.hand == hand }
-            if (notes.isNotEmpty()) out.putAll(computeHand(notes, hand, Meter(score.pickupBeats, score.measureLengthBeats), score.keyFifths, score.minor))
+            if (notes.isNotEmpty()) out.putAll(computeHand(notes, hand, meter, score.keyFifths, score.minor, if (hand == Hand.RIGHT) right else left))
         }
         return out
     }
@@ -121,8 +151,10 @@ object AutoFingering {
      * Digitación de una mano. Si se da el [meter] (anacrusa y longitud del compás), los compases que se repiten
      * igual (mismas notas y mismo ritmo) llevan la misma digitación: la que mejor encaja en todos ellos.
      */
-    fun computeHand(notes: List<ScoreNote>, hand: Hand, meter: Meter? = null, keyFifths: Int? = null, keyMinor: Boolean = false): Map<ScoreNote, Int> {
+    fun computeHand(notes: List<ScoreNote>, hand: Hand, meter: Meter? = null, keyFifths: Int? = null, keyMinor: Boolean = false,
+                    size: HandSize = HandSize()): Map<ScoreNote, Int> {
         val sign = if (hand == Hand.RIGHT) 1 else -1
+        val ctx = HandCtx(hand, spansFor(size))
         // Agrupa en eventos (notas que empiezan a la vez)
         val sorted = notes.sortedWith(compareBy({ it.startBeat }, { it.pitch }))
         val events = mutableListOf<Event>()
@@ -132,7 +164,7 @@ object AutoFingering {
             val ns = cur.distinctBy { it.pitch }.map { N(it, sign * it.pitch, isBlack(it.pitch), sign * keyX(it.pitch)) }.sortedBy { it.y }
             // Más de 5 notas en una mano: se digitan las 5 de los extremos
             val kept = if (ns.size <= 5) ns else ns.take(2) + ns.takeLast(3)
-            events += Event(cur.first().startBeat, kept)
+            events += Event(cur.first().startBeat, kept, ctx)
             cur = mutableListOf()
         }
         for (n in sorted) {
@@ -391,7 +423,7 @@ object AutoFingering {
             if (d1 == 0 && d2 == 0 && f1 != f3 && na.y != nc.y) {
                 val lo = minOf(f1, f3); val hi = maxOf(f1, f3)
                 val d = if (f1 < f3) nc.y - na.y else na.y - nc.y
-                val t = SPANS.getValue(lo * 10 + hi)
+                val t = a.ctx.spans[lo * 10 + hi]
                 if (d < t[0] || d > t[5]) cost += 2.0 else if (d < t[1] || d > t[4]) cost += 1.0
             }
             if (d1 != 0 && d2 != 0 && d1 != d2) cost += REV
@@ -543,10 +575,10 @@ object AutoFingering {
     }
 
     /** Coste de una apertura entre el dedo [f1] en [y1] y el dedo [f2] en [y2] (distintos). */
-    private fun spanCost(f1: Int, y1: Int, f2: Int, y2: Int, chord: Boolean): Double {
+    private fun spanCost(ctx: HandCtx, f1: Int, y1: Int, f2: Int, y2: Int, chord: Boolean): Double {
         val lo = minOf(f1, f2); val hi = maxOf(f1, f2)
         val d = if (f1 < f2) y2 - y1 else y1 - y2
-        val t = SPANS.getValue(lo * 10 + hi)
+        val t = ctx.spans[lo * 10 + hi]
         val minPrac = t[0]; val minComf = t[1]; val minRel = t[2]; val maxRel = t[3]; val maxComf = t[4]; val maxPrac = t[5]
         val thumb = lo == 1
         var c = 0.0
@@ -607,7 +639,7 @@ object AutoFingering {
         for (i in 0 until e.notes.size) for (j in i + 1 until e.notes.size) {
             // Solo las parejas vecinas cuentan entero; las demás, a la mitad (ya se cuentan por los vecinos)
             val wgt = if (j == i + 1) 1.0 else 0.5
-            c += wgt * spanCost(fs[i], e.notes[i].y, fs[j], e.notes[j].y, chord = true)
+            c += wgt * spanCost(e.ctx, fs[i], e.notes[i].y, fs[j], e.notes[j].y, chord = true)
             // Acorde en posición natural: un dedo por tecla blanca (Do-Mi-Sol con 1-3-5 / 5-3-1)
             if (j == i + 1) c += MIS_C * intervalMismatch(e.notes[j].y - e.notes[i].y, fs[i], fs[j])
         }
@@ -624,9 +656,12 @@ object AutoFingering {
     }
 
     /** Coste de tocar [nb] con el dedo [f2] justo después de [na] con el dedo [f1] (teclas distintas). */
-    private fun pairCost(na: N, f1: Int, nb: N, f2: Int, relax: Double, chordy: Boolean, ioi: Double = 1.0): Double {
+    private fun pairCost(ctx: HandCtx, na: N, f1: Int, nb: N, f2: Int, relax: Double, chordy: Boolean, ioi: Double = 1.0): Double {
         val fast = ioi < 0.2
         var c = 0.0
+        // Lo que hacen los pianistas en ese mismo paso (aprendido de digitaciones humanas), sumado a las reglas
+        val learned = if (chordy) LWC else LW
+        if (learned > 0.0 && ioi < 2.0) c += learned * LearnedFingering.cost(ctx.hand, nb.y - na.y, na.black, nb.black, f1, f2)
         // Salto de más de una octava: la mano se recoloca entera, así que la apertura deja de contar mucho
         // (en un pasaje muy rápido, un salto de más de una quinta ya obliga a mover la mano)
         val leap = abs(nb.y - na.y) > (if (ioi < LEAPQ) 7 else 12)
@@ -658,7 +693,7 @@ object AutoFingering {
             if (!thumbBlack && otherBlack) c -= TB
         } else {
             // Entre un acorde y un bajo se mide como si sonaran juntos: lo natural es que quepan en una posición
-            val span = spanCost(f1, na.y, f2, nb.y, chord = chordy)
+            val span = spanCost(ctx, f1, na.y, f2, nb.y, chord = chordy)
             // (entre notas sueltas no rápidas, abrirse más de lo practicable es mover la mano: cuesta, pero no sin límite)
             c += relax * (if (leap) minOf(span, 3.0) else if (!chordy && !crossing && ioi >= 0.45) minOf(span, SHIFT) else span)
             // Salto con los dedos al revés (3 y luego 2 más arriba): se toca, pero se lee raro; mejor en orden
@@ -714,12 +749,12 @@ object AutoFingering {
             if (b.notes.size > 1) {
                 // La mano cae sobre el acorde como un bloque: cuenta la nota más cómoda (la forma del acorde ya la
                 // valora chordCost)
-                anchor = minOf(anchor, a.notes.indices.minOf { i -> pairCost(a.notes[i], fa[i], nb, fb[j], relax, chordy, ioi) })
+                anchor = minOf(anchor, a.notes.indices.minOf { i -> pairCost(a.ctx, a.notes[i], fa[i], nb, fb[j], relax, chordy, ioi) })
             } else {
                 // Una nota después de un acorde: se mide desde la nota del acorde más cercana (un bajo, desde la nota
                 // grave del acorde; una melodía, desde la aguda)
                 val i = a.notes.indices.minBy { abs(a.notes[it].y - nb.y) }
-                c += pairCost(a.notes[i], fa[i], nb, fb[j], relax, chordy, ioi)
+                c += pairCost(a.ctx, a.notes[i], fa[i], nb, fb[j], relax, chordy, ioi)
             }
         }
         // Acordes u octavas paralelos (La-La, Si-Si, Do-Do con 1-5): la mano entera se desplaza con la misma forma,
@@ -737,7 +772,7 @@ object AutoFingering {
             if (endA <= b.onset + 0.05) continue
             if (b.notes.any { it.y == na.y }) continue
             for ((j, nb) in b.notes.withIndex()) {
-                c += if (fa[i] == fb[j]) BUSY_FINGER else 0.5 * spanCost(fa[i], na.y, fb[j], nb.y, chord = true)
+                c += if (fa[i] == fb[j]) BUSY_FINGER else 0.5 * spanCost(a.ctx, fa[i], na.y, fb[j], nb.y, chord = true)
             }
         }
         return c

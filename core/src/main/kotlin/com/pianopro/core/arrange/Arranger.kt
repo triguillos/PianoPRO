@@ -20,12 +20,13 @@ enum class LeftLevel(val etiqueta: String, val explicacion: String) {
     ORIGINAL("original", "tal cual"),
     LIGHT("acordes de 2", "sin adornos ni octavas dobladas, acordes de 2 notas"),
     CHORDS("acordes por pulso", "los arpegios y el bajo Alberti pasan a acordes de 3 notas en cada pulso"),
-    BASS_FIFTH("bajo y quinta", "bajo y quinta, tenidos mientras no cambia la armonía"),
+    BASS_FIFTH("bajo y una nota", "el bajo con la nota del acorde que más falta hace (la tercera, o la quinta si la derecha ya toca la tercera), tenidos mientras no cambia la armonía"),
     BASS("solo bajo", "una nota de bajo cada medio compás");
 }
 
-/** Arreglo de una pieza: grado de cada mano y si se pasa a una tonalidad fácil. */
-data class Arrangement(val right: RightLevel = RightLevel.ORIGINAL, val left: LeftLevel = LeftLevel.ORIGINAL, val easyKey: Boolean = false) {
+/** Arreglo de una pieza: grado de cada mano, si se pasa a una tonalidad fácil y si solo se simplifican los compases difíciles. */
+data class Arrangement(val right: RightLevel = RightLevel.ORIGINAL, val left: LeftLevel = LeftLevel.ORIGINAL, val easyKey: Boolean = false,
+                       val onlyHard: Boolean = false) {
     val isOriginal: Boolean get() = right == RightLevel.ORIGINAL && left == LeftLevel.ORIGINAL && !easyKey
     /** El grado general que corresponde, o null si las manos se han elegido por separado. */
     val preset: ArrangePreset? get() = ArrangePreset.entries.firstOrNull { it.right == right && it.left == left }
@@ -50,7 +51,7 @@ enum class ArrangePreset(val etiqueta: String, val right: RightLevel, val left: 
  * en su octava, para que suene a la canción original).
  *
  * Mano del acompañamiento (izquierda): original · acordes de 2 · acordes por pulso (arpegios y bajo Alberti pasan a
- * acordes de 3 notas en cada pulso, así no se pierde sonido) · bajo y quinta tenidos · solo bajo cada medio compás.
+ * acordes de 3 notas en cada pulso, así no se pierde sonido) · bajo y tercera (o quinta) tenidos · solo bajo cada medio compás.
  *
  * Opcionalmente se transporta a una tonalidad con pocas alteraciones.
  *
@@ -70,12 +71,14 @@ object Arranger {
         val twoHands = score.hasLeftHand && score.hasRightHand
         val out = ArrayList<ScoreNote>()
         var changed = false
-        for (hand in Hand.entries) {
+        val hard = if (arr.onlyHard) hardBars(score) else emptySet()
+        var melody: List<ScoreNote> = emptyList()
+        for (hand in listOf(Hand.RIGHT, Hand.LEFT)) {
             val orig = score.notes.filter { it.hand == hand }
             if (orig.isEmpty()) continue
             // Si la pieza es de una sola mano, esa mano lleva la melodía y usa el grado de la derecha
             val melodic = hand == Hand.RIGHT || !twoHands
-            val hn = if (melodic) when (arr.right) {
+            var hn = if (melodic) when (arr.right) {
                 RightLevel.ORIGINAL -> orig
                 RightLevel.LIGHT -> capChords(removeOrnaments(orig), true, max = 2, span = 12, dropOctaves = true)
                 RightLevel.MEDIUM -> capChords(quantize(score, removeOrnaments(orig), 0.25), true, max = 2, span = 12, dropOctaves = true)
@@ -84,22 +87,86 @@ object Arranger {
                 LeftLevel.ORIGINAL -> orig
                 LeftLevel.LIGHT -> capChords(removeOrnaments(orig), false, max = 2, span = 12, dropOctaves = true)
                 LeftLevel.CHORDS -> bassLine(score, removeOrnaments(orig), unit = pulse(score), tones = 3, merge = false, harmonic = halfBar(score))
-                LeftLevel.BASS_FIFTH -> bassLine(score, removeOrnaments(orig), unit = pulse(score), tones = 2, merge = true, harmonic = halfBar(score))
+                LeftLevel.BASS_FIFTH -> bassLine(score, removeOrnaments(orig), unit = pulse(score), tones = 2, merge = true, harmonic = halfBar(score),
+                    harmony = score.notes, melody = melody)
                 LeftLevel.BASS -> bassLine(score, removeOrnaments(orig), unit = halfBar(score), tones = 1, merge = true)
             }
+            if (!melodic && arr.left == LeftLevel.BASS) hn = foldBass(hn)
+            if (arr.onlyHard && hn !== orig) hn = mix(score, orig, hn, hard)
+            if (hand == Hand.RIGHT) melody = hn
             if (hn !== orig) changed = true
             // Las digitaciones escritas ya no valen si cambian las notas: que las calcule la digitación automática
             out += if (hn === orig) hn else hn.map { it.copy(finger = null) }
         }
         var result = score.copy(notes = out.sortedWith(compareBy({ it.startBeat }, { it.pitch })))
-        if (arr.left == LeftLevel.BASS && twoHands) result = foldBass(result)
         if (arr.easyKey) result = transposeToEasyKey(result).let { t -> t.copy(notes = t.notes.map { it.copy(finger = null) }) }
         // Las notas fuera de las 88 teclas (bajos de sintetizador, flautines…) se suben o bajan de octava hasta caber
         if (result.notes.any { it.pitch < 21 || it.pitch > 108 }) result = result.copy(notes = result.notes.map { n ->
             var p = n.pitch; while (p < 21) p += 12; while (p > 108) p -= 12; if (p == n.pitch) n else n.copy(pitch = p) })
         // El pedal de la partitura original emborrona un bajo muy simplificado
-        if (changed && arr.left >= LeftLevel.BASS_FIFTH) result = result.copy(pedal = emptyList())
+        if (changed && !arr.onlyHard && arr.left >= LeftLevel.BASS_FIFTH) result = result.copy(pedal = emptyList())
         return result
+    }
+
+    // ------------------------------------------------------------------ solo los compases difíciles
+
+    /**
+     * Compases que cuestan claramente más que el resto de la pieza (velocidad, acordes y saltos de cada mano). Vacío si la
+     * pieza es pareja: entonces no hay unos pocos compases que simplificar.
+     */
+    fun hardBars(score: Score): Set<Int> {
+        val byBar = score.notes.groupBy { score.measureOf(it.startBeat + EPS) }
+        val load = byBar.mapValues { (bar, ns) ->
+            val s = score.measureStart(bar)
+            val seconds = maxOf(0.4, (score.beatToMs(s + score.measureLength(bar)) - score.beatToMs(s)) / 1000.0)
+            val hands = Hand.entries.map { h ->
+                val g = groups(ns.filter { it.hand == h })
+                if (g.isEmpty()) 0.0 else {
+                    val travel = g.zipWithNext { a, b -> maxOf(0.0, abs(a.map { it.pitch }.average() - b.map { it.pitch }.average()) - 4.0) }.sum()
+                    g.size / seconds + 0.7 * g.map { it.size - 1 }.average() + 0.12 * travel / seconds +
+                        (if (g.any { c -> c.maxOf { it.pitch } - c.minOf { it.pitch } > 12 }) 1.5 else 0.0)
+                }
+            }
+            hands.max() + 0.5 * hands.min()
+        }
+        if (load.size < 4) return emptySet()
+        val median = load.values.sorted()[load.size / 2]
+        return load.filterValues { it > median * 1.25 && it > median + 0.8 }.keys
+    }
+
+    /** [simple] en los compases [hard] y [orig] en los demás, sin que lo de un compás pise lo del siguiente. */
+    private fun mix(score: Score, orig: List<ScoreNote>, simple: List<ScoreNote>, hard: Set<Int>): List<ScoreNote> {
+        if (hard.isEmpty()) return orig
+        fun bar(n: ScoreNote) = score.measureOf(n.startBeat + CHORD_WINDOW)
+        fun end(n: ScoreNote) = n.startBeat + n.durationBeats
+        val out = ArrayList<ScoreNote>()
+        for ((notes, mine) in listOf(orig to false, simple to true)) for (n in notes) {
+            val b = bar(n)
+            if ((b in hard) != mine) continue
+            // Una nota tenida llega como mucho hasta el primer compás tocado de la otra forma
+            var last = b
+            while (last < score.totalMeasures() && ((last + 1) in hard) == mine) last++
+            val limit = score.measureStart(last) + score.measureLength(last)
+            out += if (end(n) > limit + EPS && limit - n.startBeat > EPS) n.copy(durationBeats = limit - n.startBeat) else n
+        }
+        return out.sortedWith(compareBy({ it.startBeat }, { it.pitch }))
+    }
+
+    // ------------------------------------------------------------------ qué arreglo conviene
+
+    /** Margen por encima de lo ya dominado: un poco más difícil es lo que hace progresar. */
+    private const val STRETCH = 0.8
+
+    /** Grado que conviene a quien domina piezas de dificultad [pupil] (índice de Exigencia): el más completo que esté a su alcance. */
+    fun recommend(score: Score, pupil: Double): ArrangePreset =
+        ArrangePreset.entries.firstOrNull { com.pianopro.core.eval.Exigencia.indice(arrange(score, it)) <= pupil + STRETCH } ?: ArrangePreset.DEEP
+
+    /** El siguiente paso después de dominar [current]: el grado menos simplificado que de verdad cambia algo (NONE = la obra original). */
+    fun next(score: Score, current: ArrangePreset): ArrangePreset? {
+        if (current == ArrangePreset.NONE) return null
+        val now = arrange(score, current).notes.map { Triple(it.startBeat, it.pitch, it.hand) }.toSet()
+        return ArrangePreset.entries.take(current.ordinal).lastOrNull { p -> arrange(score, p).notes.map { Triple(it.startBeat, it.pitch, it.hand) }.toSet() != now }
+            ?: ArrangePreset.NONE
     }
 
     // ------------------------------------------------------------------ adornos
@@ -263,7 +330,8 @@ object Arranger {
      * contando los tramos desde el principio de cada compás. El bajo es la nota más grave que suena al principio del
      * tramo o empieza dentro de él. Si se repite el mismo bajo en el tramo siguiente, se alarga en vez de repetirse.
      */
-    internal fun bassLine(score: Score, notes: List<ScoreNote>, unit: Double, tones: Int, merge: Boolean, harmonic: Double = unit): List<ScoreNote> {
+    internal fun bassLine(score: Score, notes: List<ScoreNote>, unit: Double, tones: Int, merge: Boolean, harmonic: Double = unit,
+                          harmony: List<ScoreNote> = emptyList(), melody: List<ScoreNote> = emptyList()): List<ScoreNote> {
         if (notes.isEmpty()) return notes
         val end = notes.maxOf { it.startBeat + it.durationBeats }
         // Tramos alineados con los compases
@@ -312,7 +380,8 @@ object Arranger {
             // donde el original no las tenía); los arpegios y el bajo Alberti sí pasan a acorde
             val wasFigure = harmPool.size > pool.size
             val t = if (merge || wasFigure) tones else minOf(tones, starting.map { it.pitch }.distinct().size)
-            val chord = chordOver(bass, harmPool.map { it.pitch }, t)
+            var chord = chordOver(bass, harmPool.map { it.pitch }, t)
+            if (tones == 2 && harmony.isNotEmpty()) thirdOver(score, bass, ws, harmonic, harmony, melody)?.let { chord = it }
             val firstStart = starting.minOf { it.startBeat }
             // Si el tramo empieza en silencio (p. ej. a contratiempo), el bajo entra cuando entra la mano
             val s = if (firstStart > ws + CHORD_WINDOW && sounding.isEmpty()) quantStart(firstStart, ws, we) else ws
@@ -339,6 +408,23 @@ object Arranger {
         // Con 2 notas solo vale la quinta (bajo y quinta); si no la hay, el bajo solo
         val chosen = if (tones == 2) ivs.filter { it == 7 } else ivs
         return listOf(bass) + chosen.sorted().map { bass + it }
+    }
+
+    /**
+     * Bajo con la tercera del acorde, que es la nota que dice si es mayor o menor, cuando la mano de la melodía no la toca en
+     * ese tramo. null = la toca, o el acorde no tiene tercera sobre este bajo (entonces vale la quinta).
+     */
+    private fun thirdOver(score: Score, bass: Int, at: Double, harmonic: Double, harmony: List<ScoreNote>, melody: List<ScoreNote>): List<Int>? {
+        val bar = score.measureStart(score.measureOf(at + EPS))
+        val s = bar + floor((at - bar) / harmonic + EPS) * harmonic; val e = s + harmonic
+        fun sung(notes: List<ScoreNote>, iv: Int) = notes.filter { ((it.pitch - bass) % 12 + 12) % 12 == iv }
+            .sumOf { maxOf(0.0, minOf(e, it.startBeat + it.durationBeats) - maxOf(s, it.startBeat)) }
+        val iv = listOf(4, 3).maxBy { sung(harmony, it) }
+        // Una nota de paso no es la tercera del acorde
+        if (sung(harmony, iv) < 0.2 * harmonic || sung(melody, iv) >= 0.2 * harmonic) return null
+        // Una tercera muy grave suena turbia: se sube una octava
+        val b = if (bass < 43) bass + 12 else bass
+        return listOf(b, b + iv)
     }
 
     private fun quantStart(t: Double, ws: Double, we: Double): Double {
@@ -395,13 +481,13 @@ object Arranger {
     }
 
     /** Lleva el bajo a una zona cómoda (Mi1–Si3) doblando por octavas las notas que se salen. */
-    internal fun foldBass(score: Score): Score =
-        score.copy(notes = score.notes.map { n ->
+    private fun foldBass(notes: List<ScoreNote>): List<ScoreNote> =
+        notes.map { n ->
             if (n.hand != Hand.LEFT) n else {
                 var p = n.pitch
                 while (p < 28) p += 12
                 while (p > 59) p -= 12
                 n.copy(pitch = p)
             }
-        })
+        }
 }

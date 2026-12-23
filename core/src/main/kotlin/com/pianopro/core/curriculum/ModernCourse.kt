@@ -156,7 +156,7 @@ object ModernCourse {
                 ear(oido("ritmo-1", "Repetir ritmos con silencios", ritmo("w", "h", "q", "rq", "rh"), "Ritmos de un compás con silencios: no toques en el silencio, pero no lo acortes.")),
                 staged(cancion("pm-pasos", ACORDES, NEGRAS, 80.0, inversions = false, note = "Una canción hecha para leer ritmo: fíjate en los silencios de la melodía.")),
                 staged(cancion("martinillo", ACORDES, NEGRAS, 96.0, inversions = false, chords = "C | C | C | C | C | C | C | C")),
-                sight(cancion("pm-campanas", ACORDES, NEGRAS, 80.0, inversions = false)),
+                sight(cancion("pv-12", ACORDES, NEGRAS, 80.0, inversions = false)),
             )
             unit(13, "Sol: el segundo acorde",
                 "El acorde de Sol y el primer cambio de acorde a tiempo.",
@@ -313,7 +313,7 @@ object ModernCourse {
                 ear(oido("i-iv-v-vi", "¿Qué grado suena? I, IV, V o vi", grados("I", "IV", "V", "vi"), "Cuatro posibles: Do, Fa, Sol o La menor.")),
                 staged(cancion("pop-cuatro", ACORDES, NEGRAS, 84.0)),
                 staged(cancion("pm-ventana", ACORDES, NEGRAS, 84.0)),
-                sight(cancion("pop-atardecer", ACORDES, NEGRAS, 76.0)),
+                sight(cancion("pv-22", ACORDES, NEGRAS, 76.0)),
                 yourSong(tuya(NEGRAS)),
             )
             unit(23, "La progresión de los 50 y el canon",
@@ -349,7 +349,7 @@ object ModernCourse {
                 ear(oido("ritmo-2", "Repetir ritmos de dos compases", ritmo("h", "q", "e", "rq", bars = 2), "Dos compases seguidos: cuenta los cuatro de la entrada y escucha el ritmo entero antes de repetirlo.")),
                 staged(cancion("pop-cuatro", ACORDES, CORCHEAS, 80.0)),
                 staged(cancion("pop-carretera", ACORDES, CORCHEAS, 92.0)),
-                sight(cancion("pm-ventana", ACORDES, CORCHEAS, 80.0)),
+                sight(cancion("pv-24", ACORDES, CORCHEAS, 80.0)),
                 yourSong(tuya(CORCHEAS)),
                 extras(listOf(cancion("pm-gramola", ACORDES, CORCHEAS, 88.0), cancion("pm-paseo", ACORDES, CORCHEAS, 84.0))),
             )
@@ -372,7 +372,7 @@ object ModernCourse {
                     cancion("oh-susanna", ACORDES, CORCHEAS, 100.0),
                     cancion("yankee-doodle", ACORDES, CORCHEAS, 112.0)), 2),
                 ear(oido("melodia-4", "Repetir melodías de cuatro notas", melodia("C4 D4 E4 F4 G4", 4), "Cuatro notas entre Do y Sol.")),
-                sight(cancion("pm-cometa", ACORDES, NEGRAS, 96.0)),
+                sight(cancion("pv-25", ACORDES, NEGRAS, 96.0)),
                 yourSong(tuya(CORCHEAS)),
             )
             unit(29, "Examen del nivel 2",
@@ -387,7 +387,7 @@ object ModernCourse {
                     cancion("pm-ventana", ACORDES, NEGRAS, 92.0, suffix = "-ex"),
                     cancion("pm-gramola", ACORDES, CORCHEAS, 92.0, suffix = "-ex"),
                     cancion("marinero", ACORDES, CORCHEAS, 108.0, suffix = "-ex")), 2, "A tempo y sin pararte."),
-                sight(cancion("pm-paseo", ACORDES, NEGRAS, 84.0)),
+                sight(cancion("pv-29", ACORDES, NEGRAS, 84.0)),
                 ear(oido("ex2", "Oído: grados de Do mayor", grados("I", "ii", "IV", "V", "vi"), "Cinco posibles: Do, Re menor, Fa, Sol o La menor.")),
             )
         }
@@ -411,7 +411,7 @@ object ModernCourse {
                 ear(oido("melodia-4b", "Repetir melodías (Do a Sol)", melodia("C4 D4 E4 F4 G4", 4, rounds = 10, pass = 7), "Diez melodías de cuatro notas.")),
                 staged(cancion("himno-alegria", SOLO_MELODIA, BLOQUES, 84.0)),
                 staged(cancion("pop-cuatro", SOLO_MELODIA, NEGRAS, 80.0)),
-                sight(cancion("corderito", SOLO_MELODIA, BLOQUES, 88.0)),
+                sight(cancion("pv-31", SOLO_MELODIA, BLOQUES, 88.0)),
                 yourSong(tuya(BLOQUES, SOLO_MELODIA)),
                 extras(listOf(cancion("martinillo", SOLO_MELODIA, NEGRAS, 96.0), cancion("yankee-doodle", SOLO_MELODIA, NEGRAS, 104.0),
                     cancion("oh-susanna", SOLO_MELODIA, NEGRAS, 96.0))),
@@ -431,7 +431,7 @@ object ModernCourse {
                 ear(oido("grados-5", "Grados: I, ii, IV, V y vi", grados("I", "ii", "IV", "V", "vi"), "Cinco posibles.")),
                 staged(cancion("himno-alegria", MELODIA, BLOQUES, 80.0)),
                 staged(cancion("estrellita", MELODIA, BLOQUES, 76.0)),
-                sight(cancion("corderito", MELODIA, BLOQUES, 84.0)),
+                sight(cancion("pv-32", MELODIA, BLOQUES, 84.0)),
                 yourSong(tuya(BLOQUES, MELODIA)),
                 extras(listOf(cancion("oh-susanna", MELODIA, BLOQUES, 92.0), cancion("pm-domingo", MELODIA, BLOQUES, 84.0))),
             )
@@ -449,7 +449,7 @@ object ModernCourse {
                 ear(oido("ritmo-puntillo", "Ritmos con puntillo", ritmo("h", "q", "q.", "e", bars = 2), "La negra con puntillo dura un pulso y medio: casi siempre va seguida de una corchea.")),
                 staged(cancion("oh-susanna", ACORDES, BAJO_ALTERNO, 100.0)),
                 staged(cancion("santos", ACORDES, BAJO_ALTERNO, 100.0)),
-                sight(cancion("granja", ACORDES, BAJO_ALTERNO, 100.0)),
+                sight(cancion("pv-33", ACORDES, BAJO_ALTERNO, 100.0)),
                 yourSong(tuya(BAJO_ALTERNO)),
                 extras(listOf(cancion("pm-cometa", MELODIA, BAJO_ALTERNO, 88.0), cancion("yankee-doodle", ACORDES, BAJO_ALTERNO, 112.0))),
             )
@@ -489,7 +489,7 @@ object ModernCourse {
                     cancion("aura-lee", MELODIA, BLOQUES, 76.0),
                     cancion("pm-paseo", MELODIA, NEGRAS, 84.0),
                     cancion("pm-gramola", MELODIA, NEGRAS, 84.0)), 1),
-                sight(cancion("pm-lluvia", MELODIA, BLOQUES, 76.0)),
+                sight(cancion("pv-35", MELODIA, BLOQUES, 76.0)),
                 yourSong(tuya(BLOQUES, MELODIA)),
             )
             unit(39, "Examen del nivel 3",
@@ -505,7 +505,7 @@ object ModernCourse {
                     cancion("oh-susanna", MELODIA, BAJO_ALTERNO, 100.0, suffix = "-ex"),
                     cancion("pm-ventana", MELODIA, NEGRAS, 84.0, suffix = "-ex"),
                     cancion("auld-lang-syne", MELODIA, BLOQUES, 84.0, suffix = "-ex")), 2, "A tempo y sin pararte."),
-                sight(cancion("pm-domingo", MELODIA, NEGRAS, 84.0)),
+                sight(cancion("pv-39", MELODIA, NEGRAS, 84.0)),
                 ear(oido("ex3", "Oído: mayor, menor o séptima", calidad("", "m", "7"), "Tres posibles.")),
             )
         }
@@ -526,7 +526,7 @@ object ModernCourse {
                 ear(oido("grados-iii", "Grados: I, iii, IV, V y vi", grados("I", "iii", "IV", "V", "vi"), "Aparece el iii (Mi menor), que se confunde con el I: escucha el bajo.")),
                 staged(cancion("pop-balada", MELODIA, BALADA, 66.0)),
                 staged(cancion("pm-luces", MELODIA, BALADA, 68.0)),
-                sight(cancion("pm-nubes", MELODIA, BALADA, 72.0)),
+                sight(cancion("pv-41", MELODIA, BALADA, 72.0)),
                 yourSong(tuya(BALADA)),
                 extras(listOf(cancion("canon", MELODIA, BALADA, 66.0), cancion("pop-atardecer", MELODIA, BALADA, 70.0))),
             )
@@ -543,7 +543,7 @@ object ModernCourse {
                 ear(oido("ritmo-sincopa", "Ritmos con síncopa", ritmo("q", "e", "q.", "re", bars = 2), "Notas a contratiempo y silencios de corchea: cuenta «1 y 2 y».")),
                 staged(cancion("pop-carretera", ACORDES, ROCK, 96.0)),
                 staged(cancion("pm-motor", MELODIA, ROCK, 100.0)),
-                sight(cancion("pop-carretera", MELODIA, ROCK, 92.0)),
+                sight(cancion("pv-42", MELODIA, ROCK, 92.0)),
                 yourSong(tuya(ROCK)),
                 extras(listOf(cancion("yankee-doodle", MELODIA, ROCK, 108.0))),
             )
@@ -565,7 +565,7 @@ object ModernCourse {
                 ear(oido("triada-7", "¿Mayor o séptima?", calidad("", "7"), "El de séptima tiene una nota más que «tira» hacia otro acorde.")),
                 staged(cancion("pop-blues", MELODIA, BLUES, 80.0)),
                 staged(cancion("pm-blues-noche", MELODIA, BLUES, 80.0)),
-                sight(cancion("santos", MELODIA, BLUES, 96.0)),
+                sight(cancion("pv-43", MELODIA, BLUES, 96.0)),
                 yourSong(tuya(BLUES)),
             )
             unit(44, "Vals y compás de 3/4",
@@ -605,7 +605,7 @@ object ModernCourse {
                 staged(cancion("pm-habanera", MELODIA, HABANERA, 84.0)),
                 song(cancion("pop-cuatro", MELODIA, NEGRAS, 80.0, suffix = "-intro", intro = true, ending = true,
                     note = "Dos compases de introducción y un final IV–V–I: la canción de siempre, con presentación y despedida.")),
-                sight(cancion("marinero", MELODIA, REGGAE, 96.0)),
+                sight(cancion("pv-45", MELODIA, REGGAE, 96.0)),
                 yourSong(tuya(REGGAE)),
                 extras(listOf(cancion("pm-isla", MELODIA, REGGAE, 80.0), cancion("korobeiniki", MELODIA, HABANERA, 100.0))),
             )
@@ -622,7 +622,7 @@ object ModernCourse {
                     cancion("pop-blues", MELODIA, BLUES, 88.0, suffix = "-ex"),
                     cancion("noche-paz", MELODIA, VALS, 100.0, suffix = "-ex"),
                     cancion("pm-habanera", MELODIA, HABANERA, 88.0, suffix = "-ex")), 2, "A tempo y sin pararte."),
-                sight(cancion("pm-gramola", MELODIA, BALADA, 76.0)),
+                sight(cancion("pv-49", MELODIA, BALADA, 76.0)),
                 ear(oido("ex4", "Oído: grados de Do mayor", grados("I", "ii", "iii", "IV", "V", "vi"), "Los seis acordes de Do mayor.")),
             )
         }
@@ -645,7 +645,7 @@ object ModernCourse {
                 ear(oido("septimas", "¿maj7, m7 o 7?", calidad("maj7", "m7", "7"), "Tres colores de séptima.")),
                 staged(cancion("pop-cafe", MELODIA, BLOQUES, 72.0)),
                 staged(cancion("pm-bossa", MELODIA, BLOQUES, 84.0)),
-                sight(cancion("pop-atardecer", ACORDES, ARPEGIO, 72.0)),
+                sight(cancion("pv-51", ACORDES, ARPEGIO, 72.0)),
                 yourSong(tuya(ARPEGIO)),
             )
             unit(52, "ii–V–I",
@@ -662,7 +662,7 @@ object ModernCourse {
                 ear(oido("ii-v-i", "¿ii, V o I?", grados("ii7", "V7", "Imaj7"), "Re menor 7, Sol 7 o Do maj7.")),
                 staged(cancion("pm-jazz-noche", MELODIA, BLOQUES, 88.0)),
                 staged(cancion("pm-bossa", ACORDES, ARPEGIO, 84.0)),
-                sight(cancion("pop-cafe", MELODIA, NEGRAS, 76.0)),
+                sight(cancion("pv-52", MELODIA, NEGRAS, 76.0)),
                 yourSong(tuya(ARPEGIO, MELODIA)),
             )
             unit(53, "Otras tonalidades",
@@ -704,7 +704,7 @@ object ModernCourse {
                     cancion("auld-lang-syne", MELODIA, BLOQUES, 80.0, suffix = "-lead", lead = true),
                     cancion("greensleeves", MELODIA, VALS, 92.0, suffix = "-lead", lead = true),
                     cancion("aura-lee", MELODIA, BLOQUES, 76.0, suffix = "-lead", lead = true)), 2),
-                sight(cancion("luz-luna", MELODIA, BLOQUES, 88.0, suffix = "-lead", lead = true)),
+                sight(cancion("pv-54", MELODIA, BLOQUES, 88.0, lead = true)),
                 yourSong(tuya(BLOQUES, SOLO_MELODIA)),
             )
             unit(55, "Improvisar y tocar de oído",
@@ -724,7 +724,7 @@ object ModernCourse {
                 warmup(tec("pentatonica-la", "Pentatónica de La menor", "A3q C4q D4q E4q | G4q A4q G4q E4q | D4q C4q A3q C4q | D4q E4q G4q E4q | A4w", "Am | Am | Dm | Em | Am", 84.0, minor = true)),
                 ear(oido("grados-todos", "Los seis grados de Do mayor", grados("I", "ii", "iii", "IV", "V", "vi", rounds = 12, pass = 9), "Doce preguntas.")),
                 staged(cancion("korobeiniki", MELODIA, NEGRAS, 108.0)),
-                sight(cancion("greensleeves", SOLO_MELODIA, VALS, 96.0)),
+                sight(cancion("pv-55", SOLO_MELODIA, VALS, 96.0)),
                 yourSong(tuya(BALADA, MELODIA)),
             )
             unit(59, "Examen final",
@@ -743,7 +743,7 @@ object ModernCourse {
                     cancion("pm-jazz-noche", MELODIA, BLOQUES, 92.0, suffix = "-final"),
                     cancion("greensleeves", MELODIA, VALS, 100.0, suffix = "-final")), 2,
                     note = "A tempo: es el examen del curso."),
-                sight(cancion("auld-lang-syne", MELODIA, BLOQUES, 84.0, suffix = "-vista", lead = true)),
+                sight(cancion("pv-59", MELODIA, BLOQUES, 84.0, lead = true)),
                 ear(oido("final", "Oído: los acordes de séptima", calidad("", "m", "7", "maj7", "m7"), "Cinco tipos de acorde.")),
             )
         }

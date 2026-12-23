@@ -66,6 +66,8 @@ sealed class Screen {
     data class UnitCourseS(val courseId: String) : Screen()
     data class UnitS(val stepId: String) : Screen()
     data class SessionS(val courseId: String) : Screen()
+    /** Prueba de nivel de un curso por unidades. */
+    data class PlacementS(val courseId: String) : Screen()
     /** Una canción importada llevada a «Piano moderno»: su cifrado y sus versiones por nivel. */
     data class MySongS(val funId: String) : Screen()
     /** Compositor: por estilos, clásico, terminar una idea, improvisar y ejercicios a medida. */
@@ -146,7 +148,56 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var toast by mutableStateOf<String?>(null)
 
     // ---------------- piezas
-    fun piece(id: String): Piece? = CurriculumData.allPieces[id] ?: funPiece(id) ?: mySongPiece(id) ?: TeacherLink.techPiece(id)
+    fun piece(id: String): Piece? = CurriculumData.allPieces[id] ?: funPiece(id) ?: mySongPiece(id) ?: TeacherLink.techPiece(id) ?: studyPiece(id)
+
+    /** Estudio a medida de la sesión (id "medida~<destreza>~<dificultad>~<semilla>"). */
+    private fun studyPiece(id: String): Piece? = runCatching {
+        val p = id.split('~'); if (p.size != 4 || p[0] != "medida") return null
+        val src = PieceSource.AMedida(p[1], p[2].toInt(), p[3].toLong())
+        val ex = src.build()
+        Piece(id, ex.title, "Estudio escrito para ti", src, null, ex.tip)
+    }.getOrNull()
+
+    /** El estudio de hoy: una de las dos cosas que más le cuestan al alumno, por turnos (null si aún no hay datos suyos). */
+    fun dailyStudy(courseId: String): com.pianopro.core.progress.DailyStudy? = runCatching {
+        val user = store.currentUser ?: return null
+        val today = java.time.LocalDate.now().toEpochDay()
+        // El de hoy no cambia al evaluarlo, aunque cambie lo que más cuesta
+        val done = user.history.lastOrNull { it.pieceId.startsWith("medida~") && it.pieceId.endsWith("~$today") }?.pieceId
+        val profile = composeLab.profile(user.id)
+        val ranked = profile.ranked().take(2)
+        if (ranked.isEmpty() && done == null) return null
+        val c = com.pianopro.core.curriculum.UnitCourses.course(courseId) ?: return null
+        val unit = calculator()?.currentUnit(c) ?: return null
+        // Dificultad: la del curso (los profesionales empiezan más arriba) y, en los demás, según lo avanzado
+        val diff = when { courseId.startsWith("ep") -> 4; courseId in listOf("esc3", "esc4") -> 3; courseId in listOf("esc1", "esc2") -> 2; else -> 1 + (c.units.indexOf(unit) * 2) / c.units.size }
+        val id = done ?: "medida~${ranked[today.mod(ranked.size)].first.name}~$diff~$today"
+        val p = piece(id) ?: return null
+        val skill = com.pianopro.core.compose.Skill.valueOf(id.split('~')[1])
+        com.pianopro.core.progress.DailyStudy(id, p.title, "Ocho compases escritos hoy para lo que más te cuesta: ${skill.focus}.")
+    }.getOrNull()
+
+    /**
+     * Dificultad (índice de Exigencia) de lo que el alumno ya toca bien: la tercera más alta de lo que ha superado hace poco, para
+     * que una sola pieza no la dispare. En lo evaluado antes de guardar la dificultad, se calcula con la partitura. null = aún no se sabe.
+     */
+    suspend fun pupilDifficulty(): Double? = withContext(Dispatchers.Default) {
+        val ok = store.currentUser?.history.orEmpty().filter { it.superado || it.arregloDominado }.takeLast(60)
+        val known = ok.mapNotNull { it.dificultad }.toMutableList()
+        if (known.size < 3) for (id in ok.filter { it.dificultad == null }.map { it.pieceId }.distinct().takeLast(12)) {
+            val p = piece(id) ?: continue
+            if (p.source is PieceSource.Mutopia || p.source is PieceSource.Importada) continue   // sin descargas
+            runCatching { known += com.pianopro.core.eval.Exigencia.indice(scores.load(p)) }
+        }
+        known.sortedDescending().let { it.getOrNull(2) ?: it.lastOrNull() }
+    }
+
+    /** Cómo se evalúa una pieza en un ejercicio. */
+    fun kindOf(p: Piece, itemId: String): EvalKind = when {
+        p.source is PieceSource.Tecnica -> EvalKind.TECNICA
+        item(itemId)?.kind == com.pianopro.core.curriculum.ItemKind.PRIMERA_VISTA -> EvalKind.PRIMERA_VISTA
+        else -> EvalKind.PIEZA
+    }
 
     /** Una canción del modo diversión tocada en «Piano moderno» (id "mysong~<canción>~<textura>~<estilo>~<s|f>"). */
     private fun mySongPiece(id: String): Piece? {
@@ -416,7 +467,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val previous = if (Arrangements.isArranged(p)) emptyList() else store.currentUser?.history
                 ?.lastOrNull { it.pieceId == p.id && it.itemId == itemId && it.manos == sel.etiqueta }?.fallos.orEmpty()
             val result = withContext(Dispatchers.Default) {
-                val kind = if (p.source is PieceSource.Tecnica) EvalKind.TECNICA else EvalKind.PIEZA
+                val kind = kindOf(p, itemId)
                 Evaluator.evaluate(s.filterHands(sel), perf, kind, scores.targetTempo(p, s), previous)
             }
             // En piezas a dos manos, tocar una sola mano no cuenta para avanzar
@@ -437,7 +488,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 store.addRecord(EvalRecord(itemId, p.id, p.title, ts, finalResult.nota, finalResult.superado,
                     finalResult.tempoTocado, finalResult.tempoObjetivo, sel.etiqueta,
                     "${finalResult.notasCorrectas}/${finalResult.notasEsperadas} notas · ${finalResult.calificacion}", file,
-                    fallos = if (Arrangements.isArranged(p)) emptyList() else finalResult.sitiosFallo, dominada = finalResult.dominada))
+                    fallos = if (Arrangements.isArranged(p)) emptyList() else finalResult.sitiosFallo, dominada = finalResult.dominada,
+                    dificultad = com.pianopro.core.eval.Exigencia.indice(s.filterHands(sel)),
+                    arreglo = if (Arrangements.isArranged(p)) Arrangements.get(p.id).let { if (it.onlyHard) "MANOS" else it.preset?.name ?: "MANOS" } else null,
+                    arregloDominado = Arrangements.isArranged(p) && handsResult.superado))
                 if (finalResult.superado) checkDayEnd(before, itemId)
                 // Ejercicios a medida: aprender qué notas le cuestan al alumno
                 before?.id?.let { uid -> composeLab.recordEvaluation(uid, s.filterHands(sel), finalResult) }
@@ -469,7 +523,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val s = loadScore(p)
                 val sel = HandSelection.values().firstOrNull { it.etiqueta == r.manos } ?: HandSelection.BOTH
                 val res = withContext(Dispatchers.Default) {
-                    val kind = if (p.source is PieceSource.Tecnica) EvalKind.TECNICA else EvalKind.PIEZA
+                    val kind = kindOf(p, r.itemId)
                     Evaluator.evaluate(s.filterHands(sel), perf, kind, scores.targetTempo(p, s))
                 }
                 lastResult = res.copy(nota = r.nota, superado = r.superado, dominada = r.dominada, calificacion = Evaluator.calificacion(r.nota))

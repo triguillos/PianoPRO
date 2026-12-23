@@ -120,6 +120,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         is Screen.MethodDetail -> com.pianopro.app.ui.screens.MethodScreen(vm, s.methodId)
         is Screen.UnitCourseS -> com.pianopro.app.ui.screens.UnitCourseScreen(vm, s.courseId)
         is Screen.UnitS -> com.pianopro.app.ui.screens.UnitScreen(vm, s.stepId)
+        is Screen.PlacementS -> com.pianopro.app.ui.screens.PlacementScreen(vm, s.courseId)
         is Screen.SessionS -> com.pianopro.app.ui.screens.SessionScreen(vm, s.courseId)
         is Screen.MySongS -> com.pianopro.app.ui.screens.MySongScreen(vm, s.funId)
     }

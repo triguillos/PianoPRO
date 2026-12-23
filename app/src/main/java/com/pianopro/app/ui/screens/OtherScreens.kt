@@ -106,8 +106,7 @@ fun FunScreen(vm: MainViewModel) {
         Text("Toca lo que te apetezca, sin subir de nivel. Busca una canción en las webs de partituras en formato MIDI, MusicXML o MuseScore (.mscz), impórtala (o compártela con PianoPRO desde el navegador o la carpeta de descargas) y la app te la reproducirá y evaluará igual que las del programa.")
         Button(onClick = { importLauncher.launch(arrayOf("audio/midi", "audio/x-midi", "audio/mid", "application/x-midi", "application/vnd.recordare.musicxml+xml", "application/vnd.recordare.musicxml", "application/xml", "text/xml", "application/octet-stream", "*/*")) },
             modifier = Modifier.fillMaxWidth()) { Text("Importar MIDI, MusicXML o MuseScore (una o varias)") }
-        Button(onClick = { vm.go(Screen.FreeScores) }, modifier = Modifier.fillMaxWidth()) { Text("Buscar partituras libres (descarga directa)") }
-        OutlinedButton(onClick = { vm.go(Screen.Browser) }, modifier = Modifier.fillMaxWidth()) { Text("Navegar por webs de partituras") }
+        Button(onClick = { vm.go(Screen.FreeScores) }, modifier = Modifier.fillMaxWidth()) { Text("Buscar partituras") }
         val nLists = uid?.let { FunPrefs.playlists(it).size } ?: 0
         OutlinedButton(onClick = { vm.go(Screen.Playlist) }, modifier = Modifier.fillMaxWidth()) {
             Text(if (nLists == 0) "Playlists" else "Playlists ($nLists)")

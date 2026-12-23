@@ -40,7 +40,7 @@ class ModernCourseTest {
             assertEquals(s.chords.size, harm, "${p.id}: cifrado sin escribir")
             java.io.File("build/pop-xml").mkdirs(); java.io.File("build/pop-xml/${p.id}.xml").writeText(xml)
         }
-        for (s in PopSongs.songs + com.pianopro.core.notation.ModernSongs.songs) assertEquals(
+        for (s in PopSongs.songs + com.pianopro.core.notation.ModernSongs.songs + com.pianopro.core.notation.SightSongs.songs) assertEquals(
             PopArranger.parseProgression(s.chords).size,
             com.pianopro.core.notation.SimpleNotation.parse(s.melody, Hand.RIGHT, s.beatsPerMeasure.toDouble()).let { ns ->
                 Math.ceil(ns.maxOf { it.startBeat + it.durationBeats } / s.beatsPerMeasure - 1e-6).toInt() }, "compases de ${s.id}")

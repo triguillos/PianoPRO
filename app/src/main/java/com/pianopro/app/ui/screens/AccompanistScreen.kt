@@ -91,8 +91,8 @@ fun AccompanistScreen(vm: MainViewModel) {
         SectionCard(container = Navy) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Label(if (status.state == AccState.PLAYING) "Acorde" else "Esperando", Gold)
-                    Text(if (status.state == AccState.PLAYING) status.chord?.name ?: "…" else "Toca y te sigo",
+                    Label(when (status.state) { AccState.PLAYING -> "Acorde"; AccState.LISTENING -> "Escuchando"; else -> "Esperando" }, Gold)
+                    Text(if (status.state == AccState.PLAYING) status.chord?.name ?: "…" else if (status.state == AccState.LISTENING) "Sigue tocando" else "Toca y te sigo",
                         color = Color.White, fontWeight = FontWeight.Bold, fontSize = 40.sp)
                 }
                 Column(horizontalAlignment = Alignment.End) {
@@ -114,24 +114,16 @@ fun AccompanistScreen(vm: MainViewModel) {
                     color = Color.White, style = MaterialTheme.typography.bodySmall)
             }
         }
-        Text("Empieza cuando tocas la primera nota. Si dejas de tocar ${settings.silenceBars} compases, se calla y espera a que vuelvas.",
+        Text((if (settings.source == HarmonySource.AUTO && settings.listenBars > 0) "Primero te escucha ${settings.listenBars} compases para saber la tonalidad y luego entra. " else "Empieza cuando tocas la primera nota. ") + "Si dejas de tocar ${settings.silenceBars} compases, se calla y espera a que vuelvas.",
             style = MaterialTheme.typography.bodySmall, color = Color.Gray)
 
         SectionCard {
-            Text("Estilo", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (st in AccompStyle.entries) FilterChip(selected = settings.style == st, onClick = { acc.update { it.copy(style = st) } }, label = { Text(st.label) })
-            }
-            Text(settings.style.description, style = MaterialTheme.typography.bodySmall)
-        }
-
-        SectionCard {
-            Text("Armonía", style = MaterialTheme.typography.titleSmall)
+            Text("¿En qué tonalidad vas a tocar?", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (h in HarmonySource.entries) FilterChip(selected = settings.source == h, onClick = { acc.update { it.copy(source = h) } }, label = { Text(h.label) })
+                for (h in HarmonySource.entries) FilterChip(selected = settings.source == h, onClick = { acc.update { it.copy(source = h) } }, label = { Text(when (h) { HarmonySource.AUTO -> "No lo sé: escúchame"; HarmonySource.FIXED -> "La elijo yo"; HarmonySource.LEFT_HAND -> "Marco los acordes con la izquierda" }) })
             }
             Text(when (settings.source) {
-                HarmonySource.AUTO -> "Deduce la tonalidad de lo que tocas. Los primeros compases puede dudar; si quieres ir sobre seguro, fíjala a mano."
+                HarmonySource.AUTO -> "Te escucha callado unos compases, deduce la tonalidad y entra al empezar un compás. Si sabes la tonalidad, elígela tú y entra desde la primera nota."
                 HarmonySource.FIXED -> "Solo usa los acordes de la tonalidad que elijas (y alguno de fuera si tu melodía lo pide)."
                 HarmonySource.LEFT_HAND -> "Pulsa el acorde con la izquierda por debajo del Sol2 (con una sola tecla vale: hace el acorde mayor) y el acompañador lo toca con el estilo elegido."
             }, style = MaterialTheme.typography.bodySmall)
@@ -145,6 +137,10 @@ fun AccompanistScreen(vm: MainViewModel) {
                     FilterChip(selected = settings.fixedKey.minor, onClick = { acc.update { it.copy(fixedKey = it.fixedKey.copy(minor = true)) } }, label = { Text("Menor") })
                 }
             }
+            if (settings.source == HarmonySource.AUTO && settings.style != AccompStyle.LIBRE) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((n, t) in listOf(1 to "Escuchar 1 compás", 2 to "2 compases", 4 to "4 compases", 0 to "Entrar ya"))
+                    FilterChip(selected = settings.listenBars == n, onClick = { acc.update { it.copy(listenBars = n) } }, label = { Text(t) })
+            }
             if (settings.source != HarmonySource.LEFT_HAND) {
                 Text("Cambios de acorde", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -153,6 +149,14 @@ fun AccompanistScreen(vm: MainViewModel) {
             }
             if (settings.source == HarmonySource.AUTO)
                 OutlinedButton(onClick = { acc.reset() }) { Text("Olvidar la tonalidad y volver a escuchar") }
+        }
+
+        SectionCard {
+            Text("Estilo", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (st in AccompStyle.entries) FilterChip(selected = settings.style == st, onClick = { acc.update { it.copy(style = st) } }, label = { Text(st.label) })
+            }
+            Text(settings.style.description, style = MaterialTheme.typography.bodySmall)
         }
 
         if (settings.style != AccompStyle.LIBRE) SectionCard {

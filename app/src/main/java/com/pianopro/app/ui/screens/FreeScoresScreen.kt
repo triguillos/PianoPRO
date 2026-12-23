@@ -241,6 +241,7 @@ fun FreeScoresScreen(vm: MainViewModel) {
     var hits by remember { mutableStateOf<List<FreeHit>>(emptyList()) }
     var busy by remember { mutableStateOf<String?>(null) }
     var searched by remember { mutableStateOf(false) }
+    fun webs() { browserStartQuery = query.trim().ifEmpty { null }; vm.go(Screen.Browser) }
     var failures by remember { mutableStateOf<List<String>>(emptyList()) }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
@@ -293,7 +294,7 @@ fun FreeScoresScreen(vm: MainViewModel) {
         }
     }
 
-    PScaffold(vm, "Partituras libres", scroll = false) {
+    PScaffold(vm, "Buscar partituras", scroll = false) {
         Text("Busca entre miles de partituras gratuitas y legales: PDMX (más de 32 000 de dominio público o CC0, subidas a MuseScore), Mutopia (clásica) e IMSLP (clásica, se abre en el navegador). Pulsa una y entra directamente en Diversión.",
             style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -308,6 +309,8 @@ fun FreeScoresScreen(vm: MainViewModel) {
             for (s in listOf("PDMX", "Mutopia", "IMSLP")) FilterChip(selected = s in sources,
                 onClick = { sources = if (s in sources) sources - s else sources + s }, label = { Text(s) })
         }
+        androidx.compose.material3.OutlinedButton(onClick = { webs() }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (query.isBlank()) "Buscar en las webs de partituras (MuseScore, NinSheetMusic…)" else "Buscar «${query.trim()}» también en las webs de partituras") }
         busy?.let { Text(it, style = MaterialTheme.typography.bodySmall); LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (failures.isNotEmpty()) Text("No se pudo buscar en: ${failures.joinToString(", ")} (¿sin conexión?).",
             style = MaterialTheme.typography.bodySmall, color = Color(0xFFB00020))
@@ -326,7 +329,6 @@ fun FreeScoresScreen(vm: MainViewModel) {
             if (sorted.isNotEmpty()) item {
                 Text("PDMX: Long et al., 2024 (CC BY 4.0). La licencia de cada obra es la que declaró quien la subió.",
                     style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                TextButton(onClick = { vm.go(Screen.Browser) }) { Text("¿No está? Buscar en más webs") }
             }
         }
     }

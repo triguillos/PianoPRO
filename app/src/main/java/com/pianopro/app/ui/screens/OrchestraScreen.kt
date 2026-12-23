@@ -97,7 +97,9 @@ fun OrchestraScreen(vm: MainViewModel) {
         androidx.compose.material3.OutlinedTextField(value = search, onValueChange = { search = it }, singleLine = true,
             label = { Text("Buscar instrumento (${InstrumentCatalog.all.size})") }, modifier = Modifier.fillMaxWidth())
         val q = search.trim().lowercase()
-        val shown = if (q.isEmpty()) InstrumentCatalog.all else InstrumentCatalog.all.filter { q in it.name.lowercase() || q in it.group.lowercase() || q in it.description.lowercase() }
+        // Sin buscar nada se ven los más usados; el resto, buscando o con «Ver todos»
+        var showAll by remember { mutableStateOf(false) }
+        val shown = if (q.isEmpty() && !showAll) InstrumentCatalog.favourites.let { f -> if (selected in f) f else f + selected } else if (q.isEmpty()) InstrumentCatalog.all else InstrumentCatalog.all.filter { q in it.name.lowercase() || q in it.group.lowercase() || q in it.description.lowercase() }
         for (group in shown.map { it.group }.distinct()) {
             Label(group)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -106,6 +108,9 @@ fun OrchestraScreen(vm: MainViewModel) {
                 }
             }
         }
+        if (q.isEmpty()) androidx.compose.material3.TextButton(onClick = { showAll = !showAll }) {
+            Text(if (showAll) "Ver solo los más usados" else "Ver los ${InstrumentCatalog.all.size} instrumentos") }
+        else if (shown.isEmpty()) Text("Ningún instrumento con ese nombre.", style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { orch.demo(scope) }, modifier = Modifier.weight(1f)) { Text("Escuchar cómo suena") }
             OutlinedButton(onClick = { orch.restartAudio(scope); vm.toast = "Reiniciando el sonido: vuelve en unos 4 segundos" }, modifier = Modifier.weight(1f)) { Text("Reiniciar sonido") }

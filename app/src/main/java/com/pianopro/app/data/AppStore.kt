@@ -56,6 +56,11 @@ class AppStore(private val ctx: Context) {
     fun setManualLevel(level: LevelRef?) = updateCurrent { it.copy(manualLevel = level) }
 
     // ---------------- progreso
+    fun setPlacement(courseId: String, t: com.pianopro.core.progress.PlacementTest?) =
+        updateCurrent { it.copy(placement = if (t == null) it.placement - courseId else it.placement + (courseId to t)) }
+    /** Unidades dadas por superadas por la prueba de nivel (0 = quitar la convalidación); cierra la prueba. */
+    fun setPlacedUnits(courseId: String, n: Int) = updateCurrent {
+        it.copy(placement = it.placement - courseId, placedUnits = if (n <= 0) it.placedUnits - courseId else it.placedUnits + (courseId to n)) }
     fun addRecord(r: EvalRecord) = updateCurrent { it.copy(history = it.history + r) }
     fun setChoice(itemId: String, pieceIds: List<String>) = updateCurrent { it.copy(choices = it.choices + (itemId to pieceIds)) }
 

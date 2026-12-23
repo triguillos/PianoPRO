@@ -17,6 +17,7 @@ enum class SessionKind(val label: String) {
     OIDO("Oído y ritmo"),
     LECTURA("Lectura"),
     IMPROVISAR("Improvisación"),
+    A_MEDIDA("Estudio a tu medida"),
 }
 
 /**
@@ -36,7 +37,12 @@ data class SessionTask(
     val label: String = kind.label,
     val where: String = "",
     val extra: Boolean = false,
+    /** Repaso obligatorio: la sesión empieza por él y no se da por hecha sin él (no cierra ningún ejercicio del curso). */
+    val must: Boolean = false,
 )
+
+/** El estudio de hoy para lo que más le cuesta al alumno (lo escribe la app; ver TailoredExercises). */
+data class DailyStudy(val pieceId: String, val title: String, val why: String)
 
 /**
  * La sesión diaria. Es exactamente el camino que luego se abre: el primer ejercicio sin superar del curso y los que
@@ -45,7 +51,7 @@ data class SessionTask(
  * los minutos nunca lo cortan entre un paso y el siguiente. Delante de cada lección nueva va su clase.
  * Lo superado hoy se queda en la lista marcado como hecho, para que la lista no cambie a mitad de la sesión.
  * Aparte, al final, el repaso de lo ya superado (repetición espaciada: 1, 2, 4, 7, 14, 30 y 60 días) y una técnica
- * de la rutina diaria: no bloquean nada y no forman parte del camino.
+ * de la rutina diaria, que no forman parte del camino. La pieza de repaso es corta y obligatoria: la sesión empieza por ella.
  */
 object SessionPlanner {
     private val INTERVAL_DAYS = intArrayOf(1, 2, 4, 7, 14, 30, 60)
@@ -54,7 +60,7 @@ object SessionPlanner {
         ItemKind.ROMANTICA, ItemKind.MODERNA, ItemKind.ESPANOLA, ItemKind.REPASO)
 
     /** La tarea por la que sigue el alumno: la primera del camino sin hacer (null si no queda nada). */
-    fun current(tasks: List<SessionTask>): SessionTask? = tasks.firstOrNull { !it.extra && !it.done }
+    fun current(tasks: List<SessionTask>): SessionTask? = tasks.firstOrNull { it.must && !it.done } ?: tasks.firstOrNull { !it.extra && !it.done }
 
     private fun minutesOf(item: Item, stage: Boolean): Int = when (item.kind) {
         ItemKind.TECNICA, ItemKind.ACORDES -> 4
@@ -80,11 +86,11 @@ object SessionPlanner {
         }
     }
 
-    fun plan(user: UserProfile, course: UnitCourse, now: Long, startOfDay: Long, classSeen: Set<String> = emptySet()): List<SessionTask> {
+    fun plan(user: UserProfile, course: UnitCourse, now: Long, startOfDay: Long, classSeen: Set<String> = emptySet(), study: DailyStudy? = null): List<SessionTask> {
         val locks = Locks(user)
         val today = user.history.filter { it.timestamp >= startOfDay }
         val passedToday = today.filter { it.superado }.map { it.pieceId }.toSet()
-        val extras = extras(user, course, now, startOfDay)
+        val extras = extras(user, course, now, startOfDay, study)
         val budget = maxOf(course.dailyMinutes - extras.sumOf { it.minutes }, (course.dailyMinutes + 1) / 2)
         val out = mutableListOf<SessionTask>()
         var used = 0
@@ -140,7 +146,7 @@ object SessionPlanner {
     }
 
     /** Lo de aparte: una técnica de la rutina diaria y una pieza de repaso, las dos ya superadas. */
-    private fun extras(user: UserProfile, course: UnitCourse, now: Long, startOfDay: Long): List<SessionTask> {
+    private fun extras(user: UserProfile, course: UnitCourse, now: Long, startOfDay: Long, study: DailyStudy?): List<SessionTask> {
         val calc = ProgressCalculator(user)
         val out = mutableListOf<SessionTask>()
         val unit = calc.currentUnit(course)
@@ -194,8 +200,10 @@ object SessionPlanner {
             val u = course.units.firstOrNull { u -> u.step.items.any { it.id == r.itemId } }
             if (u != null) out += SessionTask(SessionKind.REPASO, r.pieceTitle,
                 "Ya la superaste: tócala de principio a fin, sin pararte, a tempo. Repasar a intervalos crecientes es lo que la fija en la memoria.",
-                4, u.id, r.itemId, r.pieceId, done = reviewedToday != null, where = Lessons.label(u.step).replaceFirstChar { c -> c.uppercase() }, extra = true)
+                4, u.id, r.itemId, r.pieceId, done = reviewedToday != null, where = Lessons.label(u.step).replaceFirstChar { c -> c.uppercase() }, extra = true, must = true)
         }
+        if (study != null && unit != null) out += SessionTask(SessionKind.A_MEDIDA, study.title, study.why, 4, unit.id, null, study.pieceId,
+            done = user.history.any { it.pieceId == study.pieceId && it.timestamp >= startOfDay }, extra = true)
         if (unit?.lesson?.action == LessonAction.ACOMPANADOR) out += SessionTask(SessionKind.IMPROVISAR, "Improvisa con el acompañador",
             "Cinco minutos de improvisación libre con la escala de la unidad, sin evaluar.", 5, unit.id, extra = true)
         return out

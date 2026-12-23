@@ -77,12 +77,12 @@ import kotlin.math.roundToInt
 
 /** Carga la partitura de una pieza mostrando progreso o error. */
 @Composable
-private fun WithScore(vm: MainViewModel, piece: Piece, content: @Composable (Score) -> Unit) {
+private fun WithScore(vm: MainViewModel, piece: Piece, arranger: Boolean = true, content: @Composable (Score) -> Unit) {
     val arrangement = com.pianopro.app.ui.Arrangements.get(piece.id)
     var score by remember(piece.id, arrangement) { mutableStateOf<Score?>(null) }
     var error by remember(piece.id) { mutableStateOf<String?>(null) }
     var attempt by remember(piece.id) { mutableIntStateOf(0) }
-    com.pianopro.app.ui.ArrangerSelector(piece)
+    if (arranger) com.pianopro.app.ui.ArrangerSelector(piece, vm = vm)
     com.pianopro.app.ui.PlayabilityCard(vm, piece)
     LaunchedEffect(piece.id, attempt, arrangement) {
         vm.stop()
@@ -122,7 +122,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     var pdf by remember { mutableStateOf(false) }
     PScaffold(vm, piece.title, actions = { com.pianopro.app.ui.PdfButton { pdf = true }; com.pianopro.app.ui.TeacherButton { teacher = true } }) {
         Text(piece.composer + (piece.note?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
-        WithScore(vm, piece) { score ->
+        WithScore(vm, piece, arranger = false) { score ->
             val target = vm.scores.targetTempo(piece, score)
             val playing = playState.playing && playState.pieceKey == piece.id
             if (pdf) com.pianopro.app.ui.PdfExportDialog(score, piece.title, piece.composer) { pdf = false }
@@ -138,54 +138,73 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             com.pianopro.app.ui.ExerciseBrief(vm, piece, itemId)
             // A primera vista no se escucha ni se ensaya antes de evaluar
             val sight = vm.item(itemId)?.kind == com.pianopro.core.curriculum.ItemKind.PRIMERA_VISTA
-            // Controles arriba, encima de la partitura: escuchar, ensayar y evaluar sin bajar por la pantalla
+            // Un botón principal, el del siguiente paso: ensayar hasta tenerla, evaluar, y pasar a la siguiente cuando está superada
+            val passed = history.any { it.superado }
+            val ready = remember(piece.id, com.pianopro.app.ui.Arrangements.get(piece.id), history.size) {
+                sight || piece.source is PieceSource.Tecnica || history.any { it.nota >= 6.0 } ||
+                    GuidedStore.ready(ctx.getSharedPreferences("ensayo_guiado", android.content.Context.MODE_PRIVATE), com.pianopro.app.ui.Arrangements.progressKey(piece), target, piece.id)
+            }
             var listenOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+            val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
             SectionCard {
+                val evaluate = { vm.go(Screen.EvaluateS(piece.id, itemId)) }
+                val rehearse = { vm.go(Screen.PracticeS(piece.id, itemId)) }
+                if (!passed) Button(onClick = if (ready) evaluate else rehearse, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                    Text(if (ready) "Evaluar" else "Ensayar", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                Text(when {
+                    passed -> "Ya la tienes superada. Puedes seguir puliéndola o pasar a lo siguiente."
+                    sight -> "Mírala un momento y tócala sin haberla ensayado."
+                    ready -> "Ya puedes evaluarla."
+                    else -> "La app te lleva paso a paso. Cuando la tengas, este botón será «Evaluar»."
+                }, style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!sight) OutlinedButton(onClick = {
                         if (playing) vm.stop() else {
                             val s = if (target < score.baseTempo) score.copy(tempos = score.tempos.map { it.copy(bpm = it.bpm * target / score.baseTempo) }) else score
                             vm.play(piece, s)
                         }
-                    }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp), modifier = Modifier.weight(1f).height(52.dp)) { Text(if (playing) "■ Parar" else "▶ Escuchar", maxLines = 1) }
-                    if (!sight) OutlinedButton(onClick = { vm.go(Screen.PracticeS(piece.id, itemId)) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp), modifier = Modifier.weight(1f).height(52.dp)) { Text("Ensayar", maxLines = 1) }
-                    Button(onClick = { vm.go(Screen.EvaluateS(piece.id, itemId)) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp), modifier = Modifier.weight(1f).height(52.dp)) { Text("Evaluar", maxLines = 1, fontWeight = FontWeight.Bold) }
-                }
-                Row(Modifier.fillMaxWidth().clickable { listenOpen = !listenOpen }, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Escuchar: ${if (vm.output == Output.PIANO && canSend) "mi piano" else "altavoz"} · ${vm.hands.etiqueta.lowercase()} · ${(vm.speed * 100).roundToInt()} % (${(target * vm.speed).roundToInt()} negras/min)",
-                        style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270), modifier = Modifier.weight(1f))
-                    Text(if (listenOpen) "Ocultar ▴" else "Ajustar ▾", style = MaterialTheme.typography.labelLarge, color = Navy)
-                }
-                if (listenOpen) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = vm.output == Output.ALTAVOZ, onClick = { vm.output = Output.ALTAVOZ }, label = { Text("Altavoz") })
-                        FilterChip(selected = vm.output == Output.PIANO, onClick = { if (canSend) vm.output = Output.PIANO else vm.toast = "Conecta el piano por USB para que suene en él" },
-                            label = { Text(if (canSend) "Mi piano" else "Mi piano (no conectado)") })
-                    }
-                    HandChips(vm, score)
-                    val vLabel by vm.player.virtuosoLabel.collectAsStateWithLifecycle()
-                    if (vm.isFunPiece(piece.id)) VirtuosoSwitch(playing, vLabel)
-                    VolumeSlider(vm)
-                    Text("Velocidad: ${(vm.speed * 100).roundToInt()} % (${(target * vm.speed).roundToInt()} negras/min)")
-                    Slider(value = vm.speed.toFloat(), onValueChange = { vm.speed = (it * 20).roundToInt() / 20.0 }, valueRange = 0.4f..1.2f, steps = 15)
+                    }, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text(if (playing) "■ Parar" else "▶ Escuchar", maxLines = 1) }
+                    if (!sight && (ready || passed)) OutlinedButton(onClick = rehearse, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text("Ensayar", maxLines = 1) }
+                    if (!ready || passed) OutlinedButton(onClick = evaluate, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text("Evaluar", maxLines = 1) }
                 }
                 // «Al siguiente» de la lección (sale siempre, superada o no)
-                com.pianopro.app.ui.NextStepButton(vm, piece.id, itemId, primary = false)
+                com.pianopro.app.ui.NextStepButton(vm, piece.id, itemId, primary = passed)
             }
-            SectionCard { MetronomeBar(vm, piece.id, target, score.beatsPerMeasureNum) }
             AppScore(score) {
                 SheetMusic(score, cursorBeat = if (playing) playState.beat else null)
             }
             Text("Compás ${score.beatsPerMeasureNum}/${score.beatUnit} · ${score.totalMeasures()} compases · tempo objetivo ${target.roundToInt()} negras/min",
                 style = MaterialTheme.typography.bodySmall)
-            Label("Rollo de piano")
-            PianoRoll(remember(score, vm.hands) { score.filterHands(vm.hands) }, playheadBeat = if (playing) playState.beat else null)
-            OutlinedButton(onClick = { teacher = true }, modifier = Modifier.fillMaxWidth()) { Text("🎓  Profesor: análisis de la obra y cómo abordarla") }
-            com.pianopro.app.ui.RecommendedExercises(piece, score, target) { spec -> vm.go(Screen.PieceS(com.pianopro.app.ui.TeacherLink.openExercise(spec), MainViewModel.FUN_ITEM)) }
+            if (com.pianopro.app.ui.Arrangements.applies(piece) && !sight) {
+                val arr = com.pianopro.app.ui.Arrangements.get(piece.id)
+                Fold("Arreglo", if (arr.isOriginal) "la obra original" else com.pianopro.app.ui.Arrangements.describe(arr)) {
+                    com.pianopro.app.ui.ArrangerSelector(piece, vm = vm)
+                }
+            }
+            if (!sight) Fold("Cómo se escucha", "${if (vm.output == Output.PIANO && canSend) "mi piano" else "altavoz"} · ${vm.hands.etiqueta.lowercase()} · ${(vm.speed * 100).roundToInt()} %", listenOpen, { listenOpen = it }) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = vm.output == Output.ALTAVOZ, onClick = { vm.output = Output.ALTAVOZ }, label = { Text("Altavoz") })
+                    FilterChip(selected = vm.output == Output.PIANO, onClick = { if (canSend) vm.output = Output.PIANO else vm.toast = "Conecta el piano por USB para que suene en él" },
+                        label = { Text(if (canSend) "Mi piano" else "Mi piano (no conectado)") })
+                }
+                HandChips(vm, score)
+                val vLabel by vm.player.virtuosoLabel.collectAsStateWithLifecycle()
+                if (vm.isFunPiece(piece.id)) VirtuosoSwitch(playing, vLabel)
+                VolumeSlider(vm)
+                Text("Velocidad: ${(vm.speed * 100).roundToInt()} % (${(target * vm.speed).roundToInt()} negras/min)")
+                Slider(value = vm.speed.toFloat(), onValueChange = { vm.speed = (it * 20).roundToInt() / 20.0 }, valueRange = 0.4f..1.2f, steps = 15)
+            }
+            Fold("Metrónomo", if (vm.metronomeOn) "suena a ${vm.metroBpm}" else "apagado") { MetronomeBar(vm, piece.id, target, score.beatsPerMeasureNum) }
+            if (!sight) Fold("Profesor y ejercicios", "análisis de la obra y qué practicar") {
+                OutlinedButton(onClick = { teacher = true }, modifier = Modifier.fillMaxWidth()) { Text("🎓  Profesor: análisis de la obra y cómo abordarla") }
+                com.pianopro.app.ui.RecommendedExercises(piece, score, target) { spec -> vm.go(Screen.PieceS(com.pianopro.app.ui.TeacherLink.openExercise(spec), MainViewModel.FUN_ITEM)) }
+            }
+            Fold("Rollo de piano", "las notas como en un vídeo") {
+                PianoRoll(remember(score, vm.hands) { score.filterHands(vm.hands) }, playheadBeat = if (playing) playState.beat else null)
+            }
         }
         PieceSourceInfo(vm, piece)
-        if (history.isNotEmpty()) {
-            Label("Tus intentos")
+        if (history.isNotEmpty()) Fold("Tus intentos", "${history.size}, el mejor con un ${fmtGrade(history.maxOf { it.nota })}") {
             val fmt = SimpleDateFormat("d MMM yyyy, HH:mm", Locale("es", "ES"))
             for (h in history.take(8)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GradeBadge(h.nota)
@@ -193,6 +212,23 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 if (h.superado) Icon(Icons.Filled.CheckCircle, "Superado", tint = OkGreen)
             }
         }
+    }
+}
+
+/** Una sección plegada de la ficha: título, resumen de lo que hay dentro y, al tocarla, el contenido. */
+@Composable
+private fun Fold(title: String, summary: String, open: Boolean? = null, onOpen: ((Boolean) -> Unit)? = null, content: @Composable () -> Unit) {
+    var own by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(false) }
+    val shown = open ?: own
+    SectionCard {
+        Row(Modifier.fillMaxWidth().clickable { if (onOpen != null) onOpen(!shown) else own = !shown }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270))
+            }
+            Text(if (shown) "▴" else "▾", style = MaterialTheme.typography.titleMedium, color = Navy)
+        }
+        if (shown) content()
     }
 }
 
@@ -211,6 +247,7 @@ private fun PieceSourceInfo(vm: MainViewModel, piece: Piece) {
         }
         is PieceSource.Importada -> {}
         is PieceSource.Oido -> {}
+        is PieceSource.AMedida -> {}
         is PieceSource.Escrita -> Text("Lectura de la Escuela PianoPRO. Antes de tocar, mira la clave, el compás, la primera nota de cada mano y dónde se repite la música.", style = MaterialTheme.typography.bodySmall)
         is PieceSource.Pop -> Text(if (src.spec.lead) "Lead sheet: la partitura trae la melodía y el cifrado. Tú tocas la melodía y acompañas con la izquierda a tu manera leyendo los acordes; la app evalúa solo la melodía." else when (src.spec.texture) {
             com.pianopro.core.notation.PopTexture.ACORDES -> "Tú tocas el bajo con la izquierda y el acorde con la derecha" + (if (src.spec.songId != null || src.spec.melody != null || src.spec.funFile != null) "; la app hace de banda y toca la melodía." else ".")
@@ -272,7 +309,9 @@ fun EvaluateScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("La toco de memoria (sin partitura)", modifier = Modifier.weight(1f)); Switch(vm.fromMemory, { vm.fromMemory = it })
                             }
-                            Text("Para superarla: nota de 7 o más, ${mistakesRule(score.filterHands(vm.hands))}, sin parones, cada criterio con al menos un 7 y tempo de al menos ${(target * 0.8).roundToInt()} negras/min (el 80 % de ${target.roundToInt()}). Toca la pieza sin repeticiones.",
+                            Text(if (vm.kindOf(piece, itemId) == com.pianopro.core.eval.EvalKind.PRIMERA_VISTA)
+                                "A primera vista cuenta seguir sin pararte y llevar bien el pulso. Para superarla: nota de 7 o más, un 7 en pulso y ritmo, sin parones, como mucho ${com.pianopro.core.eval.Evaluator.fallosPrimeraVista(score.filterHands(vm.hands).notes.size)} fallos y al menos ${(target * com.pianopro.core.eval.Evaluator.TEMPO_MINIMO_PRIMERA_VISTA).roundToInt()} negras/min. Toca la pieza sin repeticiones."
+                                else "Para superarla: nota de 7 o más, ${mistakesRule(score.filterHands(vm.hands))}, sin parones, cada criterio con al menos un 7 y tempo de al menos ${(target * 0.8).roundToInt()} negras/min (el 80 % de ${target.roundToInt()}). Toca la pieza sin repeticiones.",
                                 style = MaterialTheme.typography.bodySmall)
                         }
                         Button(onClick = { vm.startRecording(piece, itemId, score) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Estoy listo", fontSize = 17.sp) }

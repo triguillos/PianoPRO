@@ -11,7 +11,11 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 @Serializable
-enum class EvalKind { PIEZA, TECNICA }
+enum class EvalKind {
+    PIEZA, TECNICA,
+    /** Leída sin ensayar: cuentan el pulso y no pararse; en las notas se admite hasta un 10 % de fallos. */
+    PRIMERA_VISTA,
+}
 
 @Serializable
 data class Criterion(
@@ -98,6 +102,8 @@ object Evaluator {
 
     /** Un parón: la mano se detiene más de esto (ms) y de [PARON_PULSOS] por encima de lo que pide la partitura. */
     const val PARON_MS = 1200.0
+    const val TEMPO_MINIMO_PRIMERA_VISTA = 0.7
+    fun fallosPrimeraVista(notas: Int) = maxOf(1, (notas * 0.10 + 0.5).toInt())
     const val PARON_PULSOS = 1.5
 
     private class Match(val e: Int, val p: Int)
@@ -233,13 +239,15 @@ object Evaluator {
         val expVel = pairs.map { it.first.velocity.toDouble() }
         val plVel = pairs.map { it.second.velocity.toDouble() }
         var dynDetail = ""
+        // Si la partitura no marca matices, lo que se diga de ellos es un consejo: no impide superar la pieza
+        val marksDynamics = Hand.values().any { h -> std(pairs.filter { it.first.hand == h }.map { it.first.velocity.toDouble() }) >= 6.0 }
         val dynScore: Double? = when {
-            pairs.size >= 8 && Hand.values().any { h -> std(pairs.filter { it.first.hand == h }.map { it.first.velocity.toDouble() }) >= 6.0 } -> {
+            pairs.size >= 8 && marksDynamics -> {
                 val r = pearson(expVel, plVel)
                 dynDetail = "Correlación con los matices de la partitura: ${"%.2f".format(r)}"
                 interp(r, listOf(-0.2 to 2.0, 0.0 to 4.0, 0.2 to 6.0, 0.4 to 8.0, 0.6 to 10.0))
             }
-            kind == EvalKind.PIEZA && pairs.any { it.first.hand == Hand.LEFT } && pairs.any { it.first.hand == Hand.RIGHT } -> {
+            kind != EvalKind.TECNICA && pairs.any { it.first.hand == Hand.LEFT } && pairs.any { it.first.hand == Hand.RIGHT } -> {
                 val rh = pairs.filter { it.first.hand == Hand.RIGHT }.map { it.second.velocity }.average()
                 val lh = pairs.filter { it.first.hand == Hand.LEFT }.map { it.second.velocity }.average()
                 dynDetail = "Melodía (MD) ${rh.roundToInt()} frente a acompañamiento (MI) ${lh.roundToInt()}"
@@ -277,7 +285,7 @@ object Evaluator {
         val bothHands = pairs.any { it.first.hand == Hand.LEFT } && pairs.any { it.first.hand == Hand.RIGHT }
         val crit = mutableListOf<Criterion>()
         fun add(id: String, nombre: String, nota: Double?, pesoPieza: Double, pesoTec: Double, det: String) {
-            crit += Criterion(id, nombre, nota?.let { round2(it) }, if (kind == EvalKind.PIEZA) pesoPieza else pesoTec, det)
+            crit += Criterion(id, nombre, nota?.let { round2(it) }, if (kind != EvalKind.TECNICA) pesoPieza else pesoTec, det)
         }
         add("notas", "Notas (lectura)", notasScore, 0.32, 0.30, "$c de $n notas correctas · $w equivocadas · ${missedIdx.size} omitidas · $x de más")
         add("pulso", "Pulso y ritmo", pulso, 0.28, 0.30, buildString {
@@ -324,18 +332,19 @@ object Evaluator {
         }
         val claras = clarasIdx.size
         val exigencia = Exigencia.de(score)
-        val admitidos = exigencia.fallosAdmitidos(n)
+        val sight = kind == EvalKind.PRIMERA_VISTA
+        val admitidos = if (sight) fallosPrimeraVista(n) else exigencia.fallosAdmitidos(n)
         val fallos = w + missedIdx.size + claras
         val sitiosFallo = (wrong.map { exp[it.e].startBeat } + missedIdx.map { exp[it].startBeat } +
             clarasIdx.map { Math.round(map.timeToBeat(played[it].onsetMs) * 4) / 4.0 }).map { round2(it) }.distinct().sorted()
-        if (fallos > admitidos) motivos += (if (admitidos == 0) "Es una pieza ${exigencia.etiqueta} y se pide sin fallos: "
+        if (fallos > admitidos) motivos += (if (sight) "A primera vista se admiten hasta $admitidos fallos: " else if (admitidos == 0) "Es una pieza ${exigencia.etiqueta} y se pide sin fallos: "
             else "Es una pieza ${exigencia.etiqueta} y admite ${exigencia.textoFallos(n)}: ") +
             listOfNotNull(
                 if (w > 0) "$w equivocada${if (w == 1) "" else "s"}" else null,
                 if (missedIdx.isNotEmpty()) "${missedIdx.size} sin tocar" else null,
                 if (claras > 0) "$claras de más" else null,
             ).joinToString(", ") + " (los roces pequeños no cuentan)."
-        else if (fallos > 0) {
+        else if (fallos > 0 && !sight) {
             // Un desliz suelto se perdona; fallar en el mismo sitio quiere decir que ese pasaje no está aprendido.
             // En piezas con muchos fallos admitidos alguno puede coincidir por casualidad: se deja una octava parte.
             val margen = admitidos / 8
@@ -354,10 +363,14 @@ object Evaluator {
         }
         for (cr in crit) {
             val v = cr.nota ?: continue
+            if (sight && cr.id != "pulso") continue
+            // En una obra, la regularidad del sonido y los matices que la partitura no marca son expresión: se aconseja, no se suspende
+            if (kind != EvalKind.TECNICA && (cr.id == "sonido" || cr.id == "dinamica" && !marksDynamics)) continue
             val r = Math.round(v * 4) / 4.0
             if (r < NOTA_SUPERADO) motivos += "«${cr.nombre}» tiene un ${fmtNota(r)}: cada criterio necesita al menos un ${fmtNota(NOTA_SUPERADO)}."
         }
-        if (speedRatio < TEMPO_MINIMO_SUPERADO) motivos += "Tempo: has tocado a ${playedTempo.roundToInt()} negras/min y necesitas al menos ${(targetTempo * TEMPO_MINIMO_SUPERADO).roundToInt()}."
+        val minTempo = if (sight) TEMPO_MINIMO_PRIMERA_VISTA else TEMPO_MINIMO_SUPERADO
+        if (speedRatio < minTempo) motivos += "Tempo: has tocado a ${playedTempo.roundToInt()} negras/min y necesitas al menos ${(targetTempo * minTempo).roundToInt()}."
         if (coverage < 0.9) motivos += "Tienes que tocar la pieza completa."
         val superado = motivos.isEmpty()
 

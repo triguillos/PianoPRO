@@ -44,6 +44,10 @@ data class InstrumentDef(
 )
 
 object InstrumentCatalog {
+    /** Los más usados: los que se ven sin buscar. */
+    val favourites: List<InstrumentDef> by lazy { listOf("cuerdas", "violin", "chelo", "pizzicato", "flauta", "clarinete", "saxo", "trompeta", "acordeon", "guitarra", "guitarra-acero",
+        "arpa", "organo", "hammond", "clave", "rhodes", "celesta", "vibrafono", "coro", "warmpad", "handpan").map { id -> all.first { it.id == id } } }
+
     const val G_VIENTO = "Viento"
     const val G_CUERDA = "Cuerda"
     const val G_TECLADOS = "Teclados"

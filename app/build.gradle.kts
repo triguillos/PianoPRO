@@ -14,8 +14,8 @@ android {
         applicationId = "com.pianopro.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 155
-        versionName = "0.20.0"
+        versionCode = 158
+        versionName = "0.21.0"
         // Solo móviles y tablets reales (la librería de videollamada trae código nativo por arquitectura)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

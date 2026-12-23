@@ -63,6 +63,9 @@ sealed class Screen {
     object Conservatory : Screen()
     object Help : Screen()
     object Friends : Screen()
+    /** Modo profesor: mis alumnos, mis profesores y los deberes; y el progreso de un alumno (su cuenta). */
+    object Classroom : Screen()
+    data class StudentS(val uid: String) : Screen()
     /** Mi mano: cuánto abarca cada mano. */
     object MyHands : Screen()
     data class MethodDetail(val methodId: String) : Screen()

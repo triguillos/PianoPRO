@@ -1,0 +1,276 @@
+package com.pianopro.app.social
+
+import android.content.Context
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.DatabaseReference
+import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.Query
+import com.google.firebase.database.ServerValue
+import com.google.firebase.database.ValueEventListener
+import com.pianopro.app.PianoProApp
+import com.pianopro.app.social.Social.Companion.long
+import com.pianopro.app.social.Social.Companion.str
+import com.pianopro.app.ui.TeacherErrors
+import com.pianopro.core.curriculum.CurriculumData
+import com.pianopro.core.curriculum.Piece
+import com.pianopro.core.curriculum.PieceSource
+import com.pianopro.core.model.Score
+import com.pianopro.core.progress.EvalRecord
+import com.pianopro.core.progress.UserProfile
+import com.pianopro.core.teaching.Homework
+import com.pianopro.core.teaching.HomeworkTask
+import com.pianopro.core.teaching.StudentReport
+import com.pianopro.core.teaching.StudentReports
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+
+/** Relación de clase con un amigo. [active] = el alumno ha dado permiso; si no, el profesor solo lo ha pedido. */
+data class ClassLink(val uid: String, val name: String, val active: Boolean, val at: Long)
+
+/**
+ * Modo profesor. El papel es de cada relación, no de la persona: se puede ser profesor de varios y alumno de otro a la vez.
+ *
+ *   teaching/{alumno}/{profesor}       state = asked (lo pide el profesor) | active (lo permite el alumno, y solo él puede)
+ *   progress/{alumno}                  resumen de su estudio: lo leen él y los profesores a los que ha dado permiso
+ *   homework/{alumno}/{profesor}/{id}  deberes: los manda el profesor y el alumno los marca como hechos
+ *
+ * Lo del profesor no se sube por ser profesor, y las reglas (database.rules.json) tampoco dejarían leerlo a sus alumnos.
+ */
+class Classroom(private val app: PianoProApp, private val social: Social) {
+    private val db: DatabaseReference = FirebaseDatabase.getInstance(Social.DB_URL).reference
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private val _students = MutableStateFlow<List<ClassLink>>(emptyList())
+    /** Amigos de los que soy (o he pedido ser) profesor. */
+    val students: StateFlow<List<ClassLink>> = _students
+    private val _teachers = MutableStateFlow<List<ClassLink>>(emptyList())
+    /** Amigos que son (o piden ser) mis profesores. */
+    val teachers: StateFlow<List<ClassLink>> = _teachers
+    private val _homework = MutableStateFlow<List<Homework>>(emptyList())
+    /** Deberes que me han mandado, de todos mis profesores. */
+    val homework: StateFlow<List<Homework>> = _homework
+    private val _blocked = MutableStateFlow(false)
+    /** El servidor no deja leer: faltan por poner las reglas nuevas. */
+    val blocked: StateFlow<Boolean> = _blocked
+    private val _shared = MutableStateFlow<String?>(null)
+    /** Usuario de esta tablet cuyo progreso ven los profesores (null = en esta tablet no se ha elegido). */
+    val shared: StateFlow<String?> = _shared
+
+    init {
+        // Lo mío como alumno
+        scope.launch {
+            social.me.map { it?.uid }.distinctUntilChanged().collectLatest { uid -> coroutineScope {
+                _teachers.value = emptyList(); _homework.value = emptyList(); _students.value = emptyList(); _blocked.value = false
+                _shared.value = uid?.let { ClassSync.sharedUser(app, it) }
+                if (uid == null) return@coroutineScope
+                val friends = social.friends.map { l -> l.filter { it.isFriend }.associate { it.uid to it.name } }.distinctUntilChanged()
+                launch {
+                    combine(listen(db.child("teaching").child(uid)), friends) { s, names ->
+                        s?.let { snap -> snap.children.mapNotNull { c -> c.key?.let { k -> names[k]?.let { n -> ClassLink(k, n, c.str("state") == ACTIVE, c.long("at")) } } } }
+                    }.collect { l ->
+                        if (l == null) { _blocked.value = true; return@collect }
+                        _teachers.value = l.sortedBy { it.name.lowercase() }
+                        Notifier.teacherRequests(app, l)
+                    }
+                }
+                launch {
+                    combine(listen(db.child("homework").child(uid)), friends) { s, names -> s?.let { homeworkOf(it).filter { h -> h.teacher in names } to names } }.collect { r ->
+                        val (l, names) = r ?: return@collect
+                        _homework.value = l
+                        Notifier.homework(app, l, names)
+                    }
+                }
+                // Y como profesor: con cada amigo se mira si hay clase
+                launch {
+                    friends.collectLatest { names -> coroutineScope {
+                        val now = HashMap<String, ClassLink>()
+                        _students.value = _students.value.filter { it.uid in names }
+                        for ((fid, name) in names) launch {
+                            listen(db.child("teaching").child(fid).child(uid)).collect { s ->
+                                if (s != null && s.exists()) now[fid] = ClassLink(fid, name, s.str("state") == ACTIVE, s.long("at")) else now.remove(fid)
+                                _students.value = now.values.sortedBy { it.name.lowercase() }
+                                Notifier.studentsAccepted(app, now.values.toList())
+                            }
+                        }
+                    } }
+                }
+                // Mientras se estudia, el resumen se pone al día cada cierto tiempo (y al salir, ver ClassSync.schedule)
+                launch {
+                    combine(app.store.data, _teachers, _shared) { d, t, u -> Triple(d.users.firstOrNull { it.id == u }, t.any { it.active }, u) }
+                        .distinctUntilChanged().collectLatest { (user, any, _) ->
+                            if (user == null || !any) return@collectLatest
+                            delay(20_000)
+                            runCatching { ClassSync.publish(app) }
+                        }
+                }
+            } }
+        }
+    }
+
+    private fun me() = social.me.value ?: error("Inicia sesión primero.")
+
+    // ------------------------------------------------------------------ como alumno
+    /** Permite a [teacherUid] ver el progreso de [localUser] (uno de los usuarios de esta tablet) y mandarle deberes. */
+    suspend fun allow(teacherUid: String, localUser: String) {
+        val me = me()
+        db.child("teaching").child(me.uid).child(teacherUid).setValue(mapOf("state" to ACTIVE, "at" to ServerValue.TIMESTAMP)).await()
+        share(localUser)
+    }
+
+    /** Elige de qué usuario de esta tablet se manda el progreso. */
+    suspend fun share(localUser: String) {
+        ClassSync.setSharedUser(app, me().uid, localUser)
+        _shared.value = localUser
+        ClassSync.publish(app, force = true)
+    }
+
+    /** No dar permiso a un profesor, o quitárselo: deja de ver el progreso y se borran sus deberes. */
+    suspend fun removeTeacher(teacherUid: String) {
+        val me = me()
+        db.child("teaching").child(me.uid).child(teacherUid).removeValue().await()
+        db.child("homework").child(me.uid).child(teacherUid).removeValue().await()
+        // Si ya no queda ningún profesor, el resumen se quita del servidor
+        ClassSync.publish(app)
+    }
+
+    suspend fun markDone(h: Homework, done: Boolean) {
+        db.child("homework").child(me().uid).child(h.teacher).child(h.id).child("done").setValue(if (done) ServerValue.TIMESTAMP else null).await()
+    }
+
+    // ------------------------------------------------------------------ como profesor
+    suspend fun ask(studentUid: String) {
+        db.child("teaching").child(studentUid).child(me().uid).setValue(mapOf("state" to ASKED, "at" to ServerValue.TIMESTAMP)).await()
+    }
+
+    /** Dejar de ser su profesor (o retirar la petición). */
+    suspend fun removeStudent(studentUid: String) {
+        val me = me()
+        db.child("homework").child(studentUid).child(me.uid).removeValue().await()
+        db.child("teaching").child(studentUid).child(me.uid).removeValue().await()
+    }
+
+    /** El resumen de un alumno, al día. */
+    fun report(studentUid: String): Flow<StudentReport?> =
+        listen(db.child("progress").child(studentUid).child("data")).map { withContext(Dispatchers.Default) { StudentReport.decode(it?.getValue(String::class.java)) } }
+
+    /** Los deberes que le he mandado. */
+    fun sentHomework(studentUid: String): Flow<List<Homework>> {
+        val uid = social.me.value?.uid ?: return kotlinx.coroutines.flow.flowOf(emptyList())
+        return listen(db.child("homework").child(studentUid).child(uid)).map { s -> s?.let { list(uid, it) }.orEmpty().sortedByDescending { it.at } }
+    }
+
+    suspend fun send(studentUid: String, task: HomeworkTask) {
+        db.child("homework").child(studentUid).child(me().uid).push().setValue(mapOf("data" to task.encode(), "at" to ServerValue.TIMESTAMP)).await()
+    }
+
+    suspend fun removeHomework(studentUid: String, id: String) {
+        db.child("homework").child(studentUid).child(me().uid).child(id).removeValue().await()
+    }
+
+    /** Escucha un sitio de la base de datos; null si el servidor no deja leerlo (falta el permiso o las reglas). */
+    private fun listen(ref: Query): Flow<DataSnapshot?> = callbackFlow {
+        val l = object : ValueEventListener {
+            override fun onDataChange(s: DataSnapshot) { trySend(s) }
+            override fun onCancelled(e: DatabaseError) { trySend(null) }
+        }
+        ref.addValueEventListener(l)
+        awaitClose { ref.removeEventListener(l) }
+    }
+
+    companion object {
+        const val ACTIVE = "active"
+        const val ASKED = "asked"
+
+        private fun list(teacher: String, s: DataSnapshot): List<Homework> = s.children.mapNotNull { c ->
+            Homework(c.key ?: return@mapNotNull null, teacher, HomeworkTask.decode(c.child("data").getValue(String::class.java)) ?: return@mapNotNull null,
+                c.long("at"), c.child("done").getValue(Long::class.java))
+        }
+        /** Todos los deberes de un alumno: primero lo pendiente, por fecha; después lo hecho. */
+        fun homeworkOf(s: DataSnapshot): List<Homework> = s.children.flatMap { t -> t.key?.let { list(it, t) }.orEmpty() }
+            .sortedWith(compareBy<Homework>({ it.done }, { it.task.due ?: Long.MAX_VALUE }, { -it.at }))
+    }
+}
+
+/** Sube el resumen del alumno para sus profesores. Sirve con la app abierta y desde la tarea que se programa al salir. */
+object ClassSync {
+    private const val PREFS = "clase"
+    private val lock = Mutex()
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun sharedUser(ctx: Context, uid: String): String? = prefs(ctx).getString("usuario_$uid", null)
+    fun setSharedUser(ctx: Context, uid: String, localUser: String) = prefs(ctx).edit().putString("usuario_$uid", localUser).apply()
+
+    /**
+     * Sube el resumen si hay algún profesor con permiso y algo ha cambiado. Sin ningún profesor no se sube nada, y lo que
+     * hubiera se borra del servidor.
+     */
+    suspend fun publish(app: PianoProApp, force: Boolean = false) = lock.withLock {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return@withLock
+        val p = prefs(app)
+        val localId = sharedUser(app, uid) ?: return@withLock
+        val db = FirebaseDatabase.getInstance(Social.DB_URL).reference
+        val ref = db.child("progress").child(uid)
+        val any = db.child("teaching").child(uid).get().await().children.any { it.str("state") == Classroom.ACTIVE }
+        if (!any) {
+            if (p.contains("subido_$uid")) { ref.removeValue().await(); p.edit().remove("subido_$uid").apply() }
+            return@withLock
+        }
+        val user = app.store.data.value.users.firstOrNull { it.id == localId } ?: return@withLock
+        val report = build(app, user)
+        // La hora no cuenta como cambio
+        val print = report.copy(at = 0).encode().hashCode().toString()
+        if (!force && p.getString("subido_$uid", null) == print) return@withLock
+        ref.setValue(mapOf("data" to report.encode(), "at" to ServerValue.TIMESTAMP)).await()
+        p.edit().putString("subido_$uid", print).apply()
+    }
+
+    suspend fun build(app: PianoProApp, user: UserProfile): StudentReport = withContext(Dispatchers.Default) {
+        val bars = HashMap<EvalRecord, List<Int>>()
+        for (r in user.history.sortedByDescending { it.timestamp }.take(40)) if (r.fallos.isNotEmpty()) bars[r] = barsOf(app, user, r)
+        StudentReports.build(user, System.currentTimeMillis(), java.time.ZoneId.systemDefault(),
+            trouble = { id -> TeacherErrors.get(app, id).keys.map { maxOf(1, it) } }, barsOf = { bars[it].orEmpty() })
+    }
+
+    /** Compases fallados en una evaluación, si la partitura está en la tablet (no se descarga nada para esto). */
+    private suspend fun barsOf(app: PianoProApp, user: UserProfile, r: EvalRecord): List<Int> = runCatching {
+        val piece = CurriculumData.allPieces[r.pieceId]
+            ?: user.funPieces.firstOrNull { "fun-${it.id}" == r.pieceId }?.let { Piece(r.pieceId, it.title, "", PieceSource.Importada(it.fileName, null)) }
+            ?: return emptyList()
+        if (!app.scores.isCached(piece)) return emptyList()
+        val score: Score = app.scores.load(piece)
+        r.fallos.map { maxOf(1, score.measureOf(it)) }.distinct().sorted()
+    }.getOrDefault(emptyList())
+
+    /** Al salir de la app: que el profesor vea lo de hoy aunque no se vuelva a abrir. */
+    fun schedule(ctx: Context) {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        if (sharedUser(ctx, uid) == null) return
+        val req = androidx.work.OneTimeWorkRequestBuilder<ClassSyncWorker>()
+            .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build()).build()
+        androidx.work.WorkManager.getInstance(ctx).enqueueUniqueWork("clase", androidx.work.ExistingWorkPolicy.REPLACE, req)
+    }
+}
+
+class ClassSyncWorker(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result = runCatching { ClassSync.publish(applicationContext as PianoProApp); Result.success() }
+        .getOrElse { if (runAttemptCount < 3) Result.retry() else Result.failure() }
+}

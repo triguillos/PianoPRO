@@ -33,6 +33,7 @@ object Notifier {
     private const val PREFS = "notificaciones-amigos"
     const val EXTRA_OPEN = "abrir"
     const val OPEN_FRIENDS = "amigos"
+    const val OPEN_CLASS = "clase"
 
     /** true mientras se ve la app (MainActivity en primer plano). */
     @Volatile var appVisible = false
@@ -81,6 +82,19 @@ object Notifier {
         }
     }
 
+    // ---------------- modo profesor
+    fun teacherRequests(ctx: Context, list: List<ClassLink>) = list.filter { !it.active }.forEach {
+        once(ctx, "clase-pide:${it.uid}:${it.at}") { notify(ctx, "clase-pide:${it.uid}", "${it.name} quiere ser tu profesor", "Podría ver tu progreso y mandarte deberes. Tú decides.", OPEN_CLASS) }
+    }
+
+    fun studentsAccepted(ctx: Context, list: List<ClassLink>) = list.filter { it.active }.forEach {
+        once(ctx, "clase-permite:${it.uid}:${it.at}") { notify(ctx, "clase-permite:${it.uid}", "${it.name} ya es tu alumno o alumna", "Ya puedes ver su progreso y mandarle deberes.", OPEN_CLASS) }
+    }
+
+    fun homework(ctx: Context, list: List<com.pianopro.core.teaching.Homework>, names: Map<String, String>) = list.filter { !it.done }.forEach {
+        once(ctx, "deberes:${it.id}") { notify(ctx, "deberes:${it.id}", "Deberes de ${names[it.teacher] ?: "tu profesor"}", it.task.title, OPEN_CLASS) }
+    }
+
     fun cancelInvite(ctx: Context, session: String) = NotificationManagerCompat.from(ctx).cancel("invitacion:$session", 1)
 
     private inline fun once(ctx: Context, key: String, show: () -> Unit) {
@@ -92,12 +106,12 @@ object Notifier {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun notify(ctx: Context, tag: String, title: String, text: String) {
+    private fun notify(ctx: Context, tag: String, title: String, text: String, open: String = OPEN_FRIENDS) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         ensureChannel(ctx)
-        val open = Intent(ctx, MainActivity::class.java).putExtra(EXTRA_OPEN, OPEN_FRIENDS)
+        val intent = Intent(ctx, MainActivity::class.java).putExtra(EXTRA_OPEN, open)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val pi = PendingIntent.getActivity(ctx, tag.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val pi = PendingIntent.getActivity(ctx, tag.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title).setContentText(text)
@@ -118,7 +132,7 @@ object Notifier {
     fun unschedule(ctx: Context) { WorkManager.getInstance(ctx).cancelUniqueWork("amigos") }
 }
 
-/** Comprobación en segundo plano: canciones nuevas, solicitudes y solicitudes aceptadas. */
+/** Comprobación en segundo plano: canciones nuevas, solicitudes, solicitudes aceptadas y deberes. */
 class FriendsCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return Result.success()
@@ -132,6 +146,16 @@ class FriendsCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
             Notifier.songs(applicationContext, inbox)
             Notifier.requests(applicationContext, friends)
             Notifier.accepted(applicationContext, friends)
+            // Clase: aparte, para que un fallo aquí no quite los demás avisos
+            runCatching {
+                val names = friends.filter { it.isFriend }.associate { it.uid to it.name }
+                fun link(c: com.google.firebase.database.DataSnapshot, id: String) = names[id]?.let {
+                    ClassLink(id, it, c.child("state").getValue(String::class.java) == Classroom.ACTIVE, c.child("at").getValue(Long::class.java) ?: 0L) }
+                Notifier.teacherRequests(applicationContext, db.child("teaching").child(uid).get().await().children.mapNotNull { c -> c.key?.let { link(c, it) } })
+                Notifier.homework(applicationContext, Classroom.homeworkOf(db.child("homework").child(uid).get().await()).filter { it.teacher in names }, names)
+                Notifier.studentsAccepted(applicationContext, names.keys.mapNotNull { f ->
+                    db.child("teaching").child(f).child(uid).get().await().takeIf { it.exists() }?.let { link(it, f) } })
+            }
             Result.success()
         }.getOrElse { Result.retry() }
     }

@@ -18,6 +18,8 @@ class PianoProApp : Application() {
     lateinit var accompanist: com.pianopro.app.audio.AccompanistMode; private set
     /** Cuenta de Google y amigos (se crea al usarse: sin conexión la app arranca igual). */
     val social by lazy { com.pianopro.app.social.Social(this) }
+    /** Modo profesor: alumnos, profesores y deberes. */
+    val classroom by lazy { com.pianopro.app.social.Classroom(this, social) }
     /** Tocar a distancia con un amigo (modo escucha y 4 manos). */
     val live by lazy { com.pianopro.app.social.LiveSessions(this, social, midi, synth, player) }
 

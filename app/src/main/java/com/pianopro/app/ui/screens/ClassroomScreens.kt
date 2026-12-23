@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import com.pianopro.app.PianoProApp
 import com.pianopro.app.social.ClassLink
 import com.pianopro.app.ui.BadRed
@@ -70,8 +72,11 @@ import com.pianopro.core.teaching.HomeworkTask
 import com.pianopro.core.teaching.HomeworkTrace
 import com.pianopro.core.teaching.PieceRef
 import com.pianopro.core.teaching.StudentReport
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -86,10 +91,11 @@ private fun dayText(day: Long): String = when (day - today()) {
 }
 private fun minutesText(m: Int) = if (m < 60) "$m min" else "${m / 60} h" + if (m % 60 > 0) " ${m % 60} min" else ""
 
-/** Lanza algo de internet y avisa si falla. */
-private fun CoroutineScope.online(vm: MainViewModel, ok: String? = null, f: suspend () -> Unit) = launch {
+/** Lanza algo de internet y avisa si falla. No depende de la pantalla: una tarjeta de deberes se quita antes de que conteste el servidor. */
+private fun online(vm: MainViewModel, ok: String? = null, f: suspend () -> Unit) = vm.viewModelScope.launch {
     runCatching { f() }.onSuccess { if (ok != null) vm.toast = ok }
         .onFailure {
+            if (it is CancellationException) throw it
             vm.toast = if (it.message.orEmpty().contains("ermission")) "El servidor no lo permite. Comprobad que seguís siendo amigos y que el permiso está dado."
                 else "No se pudo hacer: ${it.message ?: it.javaClass.simpleName}"
         }
@@ -110,7 +116,6 @@ fun ClassroomScreen(vm: MainViewModel) {
     val blocked by room.blocked.collectAsStateWithLifecycle()
     val shared by room.shared.collectAsStateWithLifecycle()
     val data by vm.store.data.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
     var allow by remember { mutableStateOf<Pair<String, String>?>(null) }
     var leaving by remember { mutableStateOf<ClassLink?>(null) }
     var pickUser by remember { mutableStateOf(false) }
@@ -134,7 +139,7 @@ fun ClassroomScreen(vm: MainViewModel) {
             Text("${t.name} quiere ser tu profesor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { allow = t.uid to t.name }) { Text("Ver qué compartiría") }
-                TextButton(onClick = { scope.online(vm) { room.removeTeacher(t.uid) } }) { Text("No, gracias") }
+                TextButton(onClick = { online(vm) { room.removeTeacher(t.uid) } }) { Text("No, gracias") }
             }
         }
 
@@ -142,13 +147,13 @@ fun ClassroomScreen(vm: MainViewModel) {
         val names = teachers.associate { it.uid to it.name }
         if (homework.isNotEmpty()) {
             com.pianopro.app.ui.GroupTitle("Tus deberes")
-            for (h in homework.filter { !it.done }) HomeworkCard(vm, h, names[h.teacher])
+            for (h in homework.filter { !it.done }) key(h.id) { HomeworkCard(vm, h, names[h.teacher]) }
             val done = homework.filter { it.done }.sortedByDescending { it.doneAt }
             if (done.isNotEmpty()) SectionCard {
                 Label("Hechos")
                 for (h in done.take(8)) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${h.task.title} · ${LastActivity.whenLabel(h.doneAt ?: 0)}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = { scope.online(vm) { room.markDone(h, false) } }) { Text("Deshacer") }
+                    TextButton(onClick = { online(vm) { room.markDone(h, false) } }) { Text("Deshacer") }
                 }
             }
         }
@@ -162,7 +167,7 @@ fun ClassroomScreen(vm: MainViewModel) {
                     Text(if (s.active) "Ver su progreso y mandarle deberes" else "Esperando a que te dé permiso", style = MaterialTheme.typography.bodySmall)
                 }
                 if (s.active) Text("›", style = MaterialTheme.typography.headlineMedium, color = Navy)
-                else TextButton(onClick = { scope.online(vm) { room.removeStudent(s.uid) } }) { Text("Cancelar") }
+                else TextButton(onClick = { online(vm) { room.removeStudent(s.uid) } }) { Text("Cancelar") }
             }
         }
 
@@ -200,7 +205,7 @@ fun ClassroomScreen(vm: MainViewModel) {
                     Text(f.name, fontWeight = FontWeight.Bold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (f in canTeach) OutlinedButton(enabled = !blocked, onClick = {
-                            scope.online(vm, "Petición enviada. ${f.name} tiene que darte permiso.") { room.ask(f.uid) }
+                            online(vm, "Petición enviada. ${f.name} tiene que darte permiso.") { room.ask(f.uid) }
                         }) { Text("Es mi alumno") }
                         if (f in canLearn) OutlinedButton(enabled = !blocked, onClick = { allow = f.uid to f.name }) { Text("Es mi profesor") }
                     }
@@ -214,17 +219,17 @@ fun ClassroomScreen(vm: MainViewModel) {
     allow?.let { (uid, name) ->
         AllowDialog(name, data.users.map { it.id to it.name }, shared?.takeIf { s -> data.users.any { it.id == s } } ?: data.currentUser?.id, { allow = null }) { local ->
             allow = null
-            scope.online(vm, "$name ya puede ver tu progreso.") { room.allow(uid, local) }
+            online(vm, "$name ya puede ver tu progreso.") { room.allow(uid, local) }
         }
     }
     leaving?.let { t ->
         AlertDialog(onDismissRequest = { leaving = null }, title = { Text("¿Quitar el permiso a ${t.name}?") },
             text = { Text("Dejará de ver tu progreso y se borrarán los deberes que te mandó. Lo que has estudiado no se toca.") },
-            confirmButton = { TextButton(onClick = { leaving = null; scope.online(vm) { room.removeTeacher(t.uid) } }) { Text("Quitar") } },
+            confirmButton = { TextButton(onClick = { leaving = null; online(vm) { room.removeTeacher(t.uid) } }) { Text("Quitar") } },
             dismissButton = { TextButton(onClick = { leaving = null }) { Text("Cancelar") } })
     }
     if (pickUser) AlertDialog(onDismissRequest = { pickUser = false }, title = { Text("¿Qué usuario eres?") },
-        text = { Column { for (u in data.users) TextButton(onClick = { pickUser = false; scope.online(vm, "Se enviará el progreso de «${u.name}».") { room.share(u.id) } }) { Text(u.name) } } },
+        text = { Column { for (u in data.users) TextButton(onClick = { pickUser = false; online(vm, "Se enviará el progreso de «${u.name}».") { room.share(u.id) } }) { Text(u.name) } } },
         confirmButton = { TextButton(onClick = { pickUser = false }) { Text("Cancelar") } })
 }
 
@@ -263,7 +268,7 @@ fun HomeworkHomeCard(vm: MainViewModel, userId: String) {
     if (shared != userId) return
     val pending = homework.filter { !it.done }
     val h = pending.firstOrNull() ?: return
-    HomeworkCard(vm, h, teachers.firstOrNull { it.uid == h.teacher }?.name)
+    key(h.id) { HomeworkCard(vm, h, teachers.firstOrNull { it.uid == h.teacher }?.name) }
     if (pending.size > 1) TextButton(onClick = { vm.go(Screen.Classroom) }) { Text("Ver todos los deberes (${pending.size})") }
 }
 
@@ -286,9 +291,9 @@ private fun HomeworkCard(vm: MainViewModel, h: Homework, teacher: String?) {
                 val me = vm.store.currentUser
                 if (shared != null && me?.id != shared) { vm.toast = "Estos deberes son de otro usuario de la tablet: cámbialo antes en Inicio."; return@Button }
                 busy = true
-                scope.launch { runCatching { openTask(vm, app, t) }.onFailure { vm.toast = "No se pudo abrir: ${it.message}" }; busy = false }
+                scope.launch { runCatching { openTask(vm, app, t) }.onFailure { if (it is CancellationException) throw it; vm.toast = "No se pudo abrir: ${it.message}" }; busy = false }
             }) { Text(if (t.fromBar != null) "Ensayar esos compases" else "Abrir") }
-            OutlinedButton(onClick = { scope.online(vm, "Hecho. Tu profesor lo verá.") { app.classroom.markDone(h, true) } }) { Text("Ya está hecho") }
+            OutlinedButton(onClick = { online(vm, "Hecho. Tu profesor lo verá.") { app.classroom.markDone(h, true) } }) { Text("Ya está hecho") }
         }
     }
 }
@@ -302,8 +307,13 @@ private fun barsOf(t: HomeworkTask): String? {
 private suspend fun openTask(vm: MainViewModel, app: PianoProApp, t: HomeworkTask) {
     var pieceId = t.pieceId
     if (pieceId == null || vm.piece(pieceId) == null) {
-        val own = t.hash?.let { vm.store.findFunByHash(it)?.id }
-        val id = own ?: t.sharedId?.let { app.social.shared(it) }?.let { s -> vm.importFun(s.fileName, app.social.takeSong(s), forcedTitle = s.title) }
+        // Leer y guardar la canción, fuera del hilo de la pantalla
+        val own = t.hash?.let { withContext(Dispatchers.IO) { vm.store.findFunByHash(it)?.id } }
+        val id = own ?: t.sharedId?.let { app.social.shared(it) }?.let { s ->
+            val bytes = app.social.takeSong(s)
+            // Ya no está en la bandeja: se guarda aunque se cambie de pantalla mientras tanto
+            withContext(NonCancellable + Dispatchers.IO) { vm.importFun(s.fileName, bytes, forcedTitle = s.title) }
+        }
         if (id == null) { vm.toast = "Esta pieza no está en tu tablet. Pide a tu profesor que te la mande otra vez."; return }
         pieceId = "fun-$id"
     }
@@ -322,7 +332,6 @@ fun StudentScreen(vm: MainViewModel, uid: String) {
     val room = app.classroom
     val students by room.students.collectAsStateWithLifecycle()
     val link = students.firstOrNull { it.uid == uid && it.active }
-    val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf<HomeworkTask?>(null) }
     var leaving by remember { mutableStateOf(false) }
     PScaffold(vm, link?.name ?: "Alumno") {
@@ -331,7 +340,7 @@ fun StudentScreen(vm: MainViewModel, uid: String) {
         val homework by remember(uid) { room.sentHomework(uid) }.collectAsState(emptyList())
         Button(onClick = { sending = HomeworkTask("") }, modifier = Modifier.fillMaxWidth()) { Text("Mandar deberes") }
         val r = report
-        if (homework.isNotEmpty()) SentHomework(homework, r) { h -> scope.online(vm) { room.removeHomework(uid, h.id) } }
+        if (homework.isNotEmpty()) SentHomework(homework, r) { h -> online(vm) { room.removeHomework(uid, h.id) } }
         if (r == null) {
             SectionCard { Text("Todavía no ha llegado su progreso. Llega solo cuando ${link.name} abre PianoPRO con internet.") }
         } else {
@@ -368,17 +377,20 @@ fun StudentScreen(vm: MainViewModel, uid: String) {
         sending?.let { start ->
             HomeworkDialog(vm, link.name, r, start, { sending = null }) { task, song ->
                 sending = null
-                scope.online(vm, "Deberes enviados a ${link.name}.") {
+                online(vm, "Deberes enviados a ${link.name}.") {
                     // Una canción mía viaja por la bandeja de Amigos y los deberes dicen cuál es
-                    val sent = song?.let { app.social.sendSong(uid, it.title, it.fileName, java.io.File(vm.store.funDir, it.fileName).readBytes()) }
-                    room.send(uid, task.copy(sharedId = sent))
+                    if (song == null) room.send(uid, task)
+                    else {
+                        val (bytes, hash) = withContext(Dispatchers.IO) { java.io.File(vm.store.funDir, song.fileName).readBytes().let { it to com.pianopro.app.data.AppStore.hashOf(it) } }
+                        room.send(uid, task.copy(hash = hash, sharedId = app.social.sendSong(uid, song.title, song.fileName, bytes)))
+                    }
                 }
             }
         }
     }
     if (leaving) AlertDialog(onDismissRequest = { leaving = false }, title = { Text("¿Dejar de ser su profesor?") },
         text = { Text("Dejarás de ver su progreso y se borrarán los deberes que le mandaste. Seguiréis siendo amigos.") },
-        confirmButton = { TextButton(onClick = { leaving = false; scope.online(vm) { room.removeStudent(uid); vm.back() } }) { Text("Dejarlo") } },
+        confirmButton = { TextButton(onClick = { leaving = false; online(vm) { room.removeStudent(uid); if (vm.current == Screen.StudentS(uid)) vm.back() } }) { Text("Dejarlo") } },
         dismissButton = { TextButton(onClick = { leaving = false }) { Text("Cancelar") } })
 }
 
@@ -533,7 +545,7 @@ private fun HomeworkDialog(vm: MainViewModel, name: String, r: StudentReport?, s
                 val base = when {
                     preset -> start
                     source == Source.STUDYING -> piece!!.let { p -> HomeworkTask(p.title, pieceId = p.pieceId, itemId = p.itemId, hash = r?.pieces?.firstOrNull { it.pieceId == p.pieceId }?.hash) }
-                    source == Source.MINE -> song!!.let { HomeworkTask(it.title, hash = com.pianopro.app.data.AppStore.hashOf(java.io.File(vm.store.funDir, it.fileName).readBytes())) }
+                    source == Source.MINE -> HomeworkTask(song!!.title)
                     else -> HomeworkTask(text.trim())
                 }
                 val bars = withPiece && onlyBars

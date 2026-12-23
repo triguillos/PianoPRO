@@ -102,8 +102,9 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
                 // Y como profesor: con cada amigo se mira si hay clase
                 launch {
                     friends.collectLatest { names -> coroutineScope {
-                        val now = HashMap<String, ClassLink>()
+                        // Se parte de los que ya estaban: si no, al cambiar la lista de amigos desaparecerían un momento
                         _students.value = _students.value.filter { it.uid in names }
+                        val now = HashMap(_students.value.associateBy { it.uid })
                         for ((fid, name) in names) launch {
                             listen(db.child("teaching").child(fid).child(uid)).collect { s ->
                                 if (s != null && s.exists()) now[fid] = ClassLink(fid, name, s.str("state") == ACTIVE, s.long("at")) else now.remove(fid)
@@ -148,8 +149,8 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
         val me = me()
         db.child("teaching").child(me.uid).child(teacherUid).removeValue().await()
         db.child("homework").child(me.uid).child(teacherUid).removeValue().await()
-        // Si ya no queda ningún profesor, el resumen se quita del servidor
-        ClassSync.publish(app)
+        // Si ya no queda ningún profesor, el resumen se quita del servidor (aunque lo subiera otra tablet)
+        ClassSync.publish(app, force = true)
     }
 
     suspend fun markDone(h: Homework, done: Boolean) {
@@ -226,19 +227,23 @@ object ClassSync {
     suspend fun publish(app: PianoProApp, force: Boolean = false) = lock.withLock {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return@withLock
         val p = prefs(app)
-        val localId = sharedUser(app, uid) ?: return@withLock
         val db = FirebaseDatabase.getInstance(Social.DB_URL).reference
         val ref = db.child("progress").child(uid)
-        val any = db.child("teaching").child(uid).get().await().children.any { it.str("state") == Classroom.ACTIVE }
+        // El permiso solo vale mientras se sigue siendo amigos
+        val active = db.child("teaching").child(uid).get().await().children.filter { it.str("state") == Classroom.ACTIVE }.mapNotNull { it.key }
+        val any = active.isNotEmpty() && db.child("friends").child(uid).get().await().let { f -> active.any { f.child(it).str("state") == Friend.STATE_FRIENDS } }
         if (!any) {
-            if (p.contains("subido_$uid")) { ref.removeValue().await(); p.edit().remove("subido_$uid").apply() }
+            if (force || p.contains("subido_$uid")) { ref.removeValue().await(); p.edit().remove("subido_$uid").apply() }
             return@withLock
         }
+        val localId = sharedUser(app, uid) ?: return@withLock
         val user = app.store.data.value.users.firstOrNull { it.id == localId } ?: return@withLock
         val report = build(app, user)
         // La hora no cuenta como cambio
         val print = report.copy(at = 0).encode().hashCode().toString()
         if (!force && p.getString("subido_$uid", null) == print) return@withLock
+        // Se apunta antes de subir: si se corta a medias, al quitar el permiso se sabrá que hay algo que borrar
+        p.edit().putString("subido_$uid", "a medias").apply()
         ref.setValue(mapOf("data" to report.encode(), "at" to ServerValue.TIMESTAMP)).await()
         p.edit().putString("subido_$uid", print).apply()
     }

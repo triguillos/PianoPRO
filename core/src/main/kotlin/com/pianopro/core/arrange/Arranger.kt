@@ -477,7 +477,7 @@ object Arranger {
         val shift = targets.map { t -> ((t - tonic) % 12 + 18) % 12 - 6 }.minBy { abs(it) }
         val newTonic = ((tonic + shift) % 12 + 12) % 12
         return score.copy(notes = score.notes.map { it.copy(pitch = it.pitch + shift) },
-            keyFifths = fifthsOf(newTonic, minor), minor = minor)
+            keyFifths = fifthsOf(newTonic, minor), minor = minor, keys = score.keys.map { it.transposed(shift) })
     }
 
     /** Lleva el bajo a una zona cómoda (Mi1–Si3) doblando por octavas las notas que se salen. */

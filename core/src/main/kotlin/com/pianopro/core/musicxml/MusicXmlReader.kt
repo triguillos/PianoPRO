@@ -1,6 +1,7 @@
 package com.pianopro.core.musicxml
 
 import com.pianopro.core.model.Hand
+import com.pianopro.core.model.KeyChange
 import com.pianopro.core.model.MeterChange
 import com.pianopro.core.model.PedalSpan
 import com.pianopro.core.model.Score
@@ -41,6 +42,7 @@ object MusicXmlReader {
         val pedal = mutableListOf<PedalSpan>()
         var tsNum = 4; var tsDen = 4; var tsSet = false
         val meters = mutableListOf<MeterChange>()
+        val keys = mutableListOf<KeyChange>()
         var pickup = 0.0
         var keyFifths: Int? = null; var keyMinor = false
         val workTitle = root.children("work").firstOrNull()?.children("work-title")?.firstOrNull()?.textContent
@@ -63,6 +65,8 @@ object MusicXmlReader {
                             el.children("key").firstOrNull()?.let { k -> if (keyFifths == null) {
                                 keyFifths = k.children("fifths").firstOrNull()?.textContent?.trim()?.toIntOrNull()
                                 keyMinor = k.children("mode").firstOrNull()?.textContent?.trim() == "minor"
+                            } else if (partIndex == 0 && !firstMeasure) k.children("fifths").firstOrNull()?.textContent?.trim()?.toIntOrNull()?.let { f ->
+                                keys += KeyChange(cursor, f, k.children("mode").firstOrNull()?.textContent?.trim() == "minor")
                             } }
                             el.children("time").firstOrNull()?.let { t ->
                                 val n = t.children("beats").firstOrNull()?.textContent?.trim()?.split('+')?.mapNotNull { it.trim().toIntOrNull() }?.sum()?.takeIf { it > 0 } ?: 4
@@ -143,7 +147,7 @@ object MusicXmlReader {
             beatsPerMeasureNum = tsNum, beatUnit = tsDen,
             pickupBeats = pickup,
             pedal = pedal,
-            keyFifths = keyFifths, minor = keyMinor,
+            keyFifths = keyFifths, minor = keyMinor, keys = KeyPlan.changes(keyFifths, keyMinor, keys),
             meters = meters,
         )
     }

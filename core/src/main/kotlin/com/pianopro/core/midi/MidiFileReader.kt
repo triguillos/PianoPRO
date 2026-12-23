@@ -1,7 +1,9 @@
 package com.pianopro.core.midi
 
 import com.pianopro.core.model.Hand
+import com.pianopro.core.model.KeyChange
 import com.pianopro.core.model.MeterChange
+import com.pianopro.core.musicxml.KeyPlan
 import com.pianopro.core.model.PedalSpan
 import com.pianopro.core.model.Score
 import com.pianopro.core.model.ScoreNote
@@ -52,7 +54,8 @@ object MidiFileReader {
         val notes = mutableListOf<RawNote>()
         val tempos = mutableListOf<Pair<Long, Double>>()
         val tsEvents = mutableListOf<Triple<Long, Int, Int>>()
-        var keyFifths: Int? = null; var keyMinor = false
+        /** Armaduras: pulso (en ticks), quintas y si es menor. */
+        val keyEvents = mutableListOf<Triple<Long, Int, Boolean>>()
         val pedalEvents = mutableListOf<Pair<Long, Boolean>>()
         var lastTick = 0L
         /** Nombre de cada pista («Mano derecha» / «Mano izquierda» en los MIDI que escribe PianoPRO). */
@@ -77,7 +80,7 @@ object MidiFileReader {
                         when (type) {
                             0x51 -> if (l >= 3) { val us = (r.u8() shl 16) or (r.u8() shl 8) or r.u8(); tempos += tick to 60_000_000.0 / us }
                             0x58 -> if (l >= 2) { val nn = r.u8(); val dd = 1 shl r.u8(); tsEvents += Triple(tick, nn, dd) }
-                            0x59 -> if (l >= 2 && keyFifths == null) { keyFifths = r.u8().toByte().toInt(); keyMinor = r.u8() == 1 }
+                            0x59 -> if (l >= 2) { val f = r.u8().toByte().toInt(); val m = r.u8() == 1; if (f in -7..7) keyEvents += Triple(tick, f, m) }
                             0x03 -> if (tick == 0L && l in 1..64) trackNames[t] = String(bytes, r.pos, l, Charsets.UTF_8)
                         }
                         r.pos = start + l
@@ -141,9 +144,17 @@ object MidiFileReader {
             meters += MeterChange(tk / ppq, n, d); curMeter = n to d
         }
 
+        // En el mismo tick puede haber una armadura por pista, y la de un instrumento transpositor es otra: vale la que más se repite
+        val keys = keyEvents.groupBy { it.first }.toSortedMap().map { (tk, l) ->
+            val f = l.groupingBy { it.second }.eachCount().maxBy { it.value }.key
+            KeyChange(tk / ppq, f, l.first { it.second == f }.third)
+        }
+        val firstKey = keys.firstOrNull()
+
         // Si todas las pistas con notas dicen de qué mano son (MIDI de PianoPRO), se respeta; si no, se deduce
         val named = melodic.map { it.track }.distinct().associateWith { trackNames[it] }
-        val hands = if (named.values.all { it == HAND_RIGHT || it == HAND_LEFT })
+        val own = named.values.all { it == HAND_RIGHT || it == HAND_LEFT }
+        val hands = if (own)
             melodic.map { if (named[it.track] == HAND_LEFT) Hand.LEFT else Hand.RIGHT }
             else assignHands(melodic, ppq)
         val scoreNotes = melodic.mapIndexed { i, n ->
@@ -165,7 +176,7 @@ object MidiFileReader {
 
         // Anacrusa: si la primera nota no empieza en 0 y el silencio previo no es múltiplo del compás,
         // no hacemos nada (LilyPond ya escribe la anacrusa con el desplazamiento correcto con \partial).
-        return Score(
+        val score = Score(
             title = title,
             notes = scoreNotes,
             tempos = tempoList,
@@ -173,10 +184,12 @@ object MidiFileReader {
             beatUnit = tsDen,
             pickupBeats = pickup,
             pedal = pedal,
-            keyFifths = keyFifths,
-            minor = keyMinor,
+            keyFifths = firstKey?.fifths,
+            minor = firstKey?.minor ?: false,
             meters = meters,
+            keys = KeyPlan.changes(firstKey?.fifths, firstKey?.minor ?: false, keys.drop(1)),
         )
+        return if (own) KeyPlan.fixOwn(score) else score
     }
 
     private fun assignHands(notes: List<RawNote>, ppq: Double): List<Hand> {

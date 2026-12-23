@@ -1,6 +1,7 @@
 package com.pianopro.core.musicxml
 
 import com.pianopro.core.model.Hand
+import com.pianopro.core.model.KeyChange
 import com.pianopro.core.model.MeterChange
 import com.pianopro.core.model.Score
 import com.pianopro.core.model.ScoreNote
@@ -69,6 +70,7 @@ object MscxReader {
         val notes = mutableListOf<ScoreNote>()
         val tempos = mutableListOf<TempoChange>()
         val meters = mutableListOf<MeterChange>()
+        val keys = mutableListOf<KeyChange>()
         var tsNum = 4; var tsDen = 4; var tsSet = false
         var pickup = 0.0
         var keyFifths: Int? = null; var keyMinor = false
@@ -102,10 +104,12 @@ object MscxReader {
                             }
                         }
                     }
-                    "KeySig" -> if (keyFifths == null) {
-                        keyFifths = (el.kids("concertKey").firstOrNull() ?: el.kids("accidental").firstOrNull() ?: el.kids("key").firstOrNull())
+                    "KeySig" -> {
+                        val f = (el.kids("concertKey").firstOrNull() ?: el.kids("accidental").firstOrNull() ?: el.kids("key").firstOrNull())
                             ?.textContent?.trim()?.toIntOrNull()
-                        keyMinor = el.kids("mode").firstOrNull()?.textContent?.trim() == "minor"
+                        val m = el.kids("mode").firstOrNull()?.textContent?.trim() == "minor"
+                        if (keyFifths == null) { keyFifths = f; keyMinor = m }
+                        else if (staffIndex == 0 && !firstMeasure && f != null) keys += KeyChange(measureStart, f, m)
                     }
                     "Clef" -> if (hand == null && firstMeasure) {
                         val t = (el.kids("concertClefType").firstOrNull() ?: el.kids("subtype").firstOrNull())?.textContent?.trim().orEmpty()
@@ -182,7 +186,7 @@ object MscxReader {
             tempos = tempoList,
             beatsPerMeasureNum = tsNum, beatUnit = tsDen,
             pickupBeats = pickup,
-            keyFifths = keyFifths, minor = keyMinor,
+            keyFifths = keyFifths, minor = keyMinor, keys = KeyPlan.changes(keyFifths, keyMinor, keys),
             meters = meters,
         )
     }

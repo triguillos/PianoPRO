@@ -1,7 +1,9 @@
 package com.pianopro.core.technique
 
 import com.pianopro.core.model.Hand
+import com.pianopro.core.model.MarkKind
 import com.pianopro.core.model.Score
+import com.pianopro.core.model.ScoreMark
 import com.pianopro.core.model.ScoreNote
 import com.pianopro.core.model.TempoChange
 import kotlinx.serialization.Serializable
@@ -214,10 +216,10 @@ object TechniqueGenerator {
                 val lr = lhRoot(spec.key)
                 rh.forEachIndexed { i, ch ->
                     val st = i * 2.0
-                    ch.forEach { notes += ScoreNote(r + it, st, 1.9, 80, Hand.RIGHT) }
+                    ch.forEach { notes += ScoreNote(r + it, st, 2.0 * play, 80, Hand.RIGHT) }
                     val lhPitch = lr + lhRoots[i] - (if (lhRoots[i] == 7 && lr >= 48) 12 else 0)
                     if (spec.hands == TechniqueHands.MJ || spec.hands == TechniqueHands.MI)
-                        notes += ScoreNote(lhPitch, st, 1.9, 76, Hand.LEFT)
+                        notes += ScoreNote(lhPitch, st, 2.0 * play, 76, Hand.LEFT)
                 }
                 if (spec.hands == TechniqueHands.MI) notes.removeAll { it.hand == Hand.RIGHT }
             }
@@ -229,6 +231,11 @@ object TechniqueGenerator {
             tempos = listOf(TempoChange(0.0, spec.tempo)),
             beatsPerMeasureNum = 4, beatUnit = 4,
             keyFifths = fifths(spec.key), minor = spec.key.endsWith("m"),
+            // El staccato se escribe con un punto sobre la nota entera
+            marks = if (!spec.staccato) emptyList() else notes.groupBy { it.hand to it.startBeat }.values.map { it.first() }.mapNotNull { n ->
+                val next = notes.filter { it.hand == n.hand && it.startBeat > n.startBeat }.minOfOrNull { it.startBeat } ?: return@mapNotNull null
+                if (n.durationBeats < 0.5 * (next - n.startBeat) + 1e-6) ScoreMark(MarkKind.STACCATO, n.startBeat, n.startBeat + n.durationBeats / play, n.hand) else null
+            },
         )
     }
 

@@ -164,7 +164,7 @@ object SessionPlanner {
         // Rutina: una técnica ya superada de lo estudiado (escalas primero, lo más relacionado con la lección actual), rotando cada día
         if (unit != null) {
             val warmKinds = setOf(ItemKind.ACORDES, ItemKind.TECNICA)
-            val passedIds = user.history.filter { it.superado }.map { it.pieceId }.toSet()
+            val passedIds = user.passedPieceIds()
             fun spec(i: Item) = (i.options.single().source as? PieceSource.Tecnica)?.spec
             val pool = course.units.take(unitIdx + 1).flatMap { u -> u.step.items.filter { it.kind in warmKinds && !it.optional && it.options.size == 1 }.map { u to it } }
                 .filter { (_, it) -> it.options.single().id in passedIds && spec(it) != null }

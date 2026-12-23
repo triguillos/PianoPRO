@@ -63,7 +63,16 @@ internal class SchoolKit(private val p: String, private val courseName: String) 
     fun lectura(unit: Int, k: Int, r: Reading, hands: ReadingHands, vista: Boolean = false): Piece {
         val seed = 7000 + unit * 100 + k + (if (vista) 50 else 0) + p.hashCode() % 1000
         val minor = r.key.endsWith("m")
-        val spec = ReadingGenerator.generate(seed, hands, r.rh, r.lh, r.rhythms, r.beats, r.bars, r.tempo, fifths(r.key), minor, r.leap, r.focus)
+        val base = ReadingGenerator.generate(seed, hands, r.rh, r.lh, r.rhythms, r.beats, r.bars, r.tempo, fifths(r.key), minor, r.leap, r.focus)
+        // Matices, ligaduras y staccato escritos, como en cualquier partitura (a primera vista bastan las notas y el ritmo).
+        // Cada lectura de la unidad empieza por un punto distinto de la lista
+        fun <T> List<T>.desde(i: Int): List<T> = drop(i % size) + take(i % size)
+        val spec = if (vista) base else base.copy(
+            dinamica = (if (unit == matices) listOf("<", ">") else if (unit < matices) listOf("mf", "p") else listOf("p", "<", "f", ">", "mf")).desde(k - 1),
+            articulacion = listOf("l", "s", "l").desde(k - 1),
+            // Solo la unidad que trata de los matices los exige
+            evaluarMatices = unit == matices,
+        )
         val id = if (vista) "$p-vista-$unit-$k" else "$p-lec-$unit-$k"
         val title = (if (vista) "Primera vista" else "Lectura") + " ${unit / 10}.${unit % 10}.$k · ${r.pos} · ${hands.label}" + if (r.beats == 3) " · 3/4" else ""
         return Piece(id, title, school, PieceSource.Escrita(spec), r.tempo,
@@ -114,6 +123,9 @@ internal class SchoolKit(private val p: String, private val courseName: String) 
      * Una unidad con el orden de una clase: técnica (calentamiento que vuelve en la rutina), tres lecturas (y opcionales), oído,
      * un estudio y las obras por escalones de tempo (60, 80 y 100 %), una prueba a primera vista y obras opcionales.
      */
+    /** Unidad del curso dedicada a los matices (sus lecturas los comprueban); desde ella se usan los reguladores. */
+    var matices = 0
+
     /** Cuántas de las obras «opcionales» de cada unidad pasan a ser obligatorias (para cursos con más tiempo de estudio diario). */
     var extrasRequired = 0
 

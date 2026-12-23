@@ -100,7 +100,7 @@ object SchoolEB3 {
                     "Para la agilidad, trabaja por impulsos: toca cada grupo de cuatro semicorcheas como un solo gesto rápido y para en la primera nota del grupo siguiente. " +
                         "Luego une los grupos de dos en dos. Con el metrónomo, sube solo cuando todo esté limpio.",
                     "Inventa un preludio como el de Bach: elige cuatro acordes y tócalos arpegiados, siempre con el mismo dibujo.",
-                    "Mi mayor" to "Cuatro sostenidos: Fa♯, Do♯, Sol♯ y Re♯. Digitación como en Do. El tercer dedo cae en las negras: la mano se adelanta sobre el teclado.",
+                    "Mi mayor" to "Cuatro sostenidos: Fa♯, Do♯, Sol♯ y Re♯. Digitación como en Do. Los dedos 2, 3 y 4 caen en las negras: la mano se adelanta sobre el teclado.",
                     "El pequeño preludio" to "Bach escribió pequeños preludios para la formación de sus hijos y alumnos: cada uno trabaja un problema concreto (acordes quebrados, dos voces, arpegios). " +
                         "Son el paso previo a las Invenciones.",
                     "Peso y ligereza" to "En los pasajes rápidos el brazo no empuja: acompaña. Los dedos hacen un movimiento pequeño desde la articulación de la mano, cerca de las teclas.",

@@ -47,7 +47,7 @@ object Lessons {
 class Locks(private val user: UserProfile) {
     private val calc = ProgressCalculator(user)
     private val states = HashMap<String, StepState>()
-    private val passedAnywhere: Set<String> by lazy { user.history.filter { it.superado }.map { it.pieceId }.toSet() }
+    private val passedAnywhere: Set<String> by lazy { user.passedPieceIds() }
 
     fun state(step: Step): StepState = states.getOrPut(step.id) { calc.stepState(step) }
 

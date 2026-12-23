@@ -176,6 +176,8 @@ object CurriculumData {
     // (la otra línea del fichero es el acompañamiento del profesor, que no se usa).
     private fun beyerMD(n: Int, file: String) = rep(file, "Ejercicio n.º $n (Escuela preparatoria Op. 101)", "F. Beyer", "Beyer Vorschule Op.101", 66.0,
         "Solo para la mano derecha, en posición de Do: dedo 1 (pulgar) en el Do central.").let { mano(it, "R", 66.0, sufijo = false) }
+        // El original está una octava más arriba: aquí se escribe en la posición en la que se empieza a leer
+        .let { it.copy(source = (it.source as PieceSource.Repertorio).copy(transposeR = -12)) }
     val beyer8 = beyerMD(8, "beyer-08")
     val beyer9 = beyerMD(9, "beyer-09")
     val beyer10 = beyerMD(10, "beyer-10")

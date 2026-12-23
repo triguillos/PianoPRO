@@ -212,7 +212,7 @@ object ModernCourse {
             unit(15, "La menor: el primer acorde triste",
                 "El acorde de La menor y la diferencia entre mayor y menor.",
                 L(listOf("Tocar La menor (Am)", "Distinguir de oído un acorde mayor de uno menor", "Acompañar canciones que mezclan mayores y menores"),
-                    "Toca C y luego Am: solo cambia una nota (el Sol baja a La) y el color cambia por completo. Practica el ejercicio despacio y luego las canciones. " +
+                    "Toca C y luego Am: solo cambia una nota (el Sol sube a La) y el color cambia por completo. Practica el ejercicio despacio y luego las canciones. " +
                         "En el ejercicio de oído, canta mentalmente: el mayor suena «abierto», el menor «a sombra».",
                     "Toca la progresión Am–F–C–G cuatro veces seguidas, cada vez más suave, como un final de película.",
                     null,
@@ -324,7 +324,7 @@ object ModernCourse {
                     null,
                     "I–vi–IV–V" to "C–Am–F–G: la progresión de las baladas de los años 50 (y de muchas canciones de después). Sus acordes son los mismos que I–V–vi–IV, en otro orden: el orden cambia el carácter.",
                     "El Canon de Pachelbel" to "Una obra de hacia 1700 cuya progresión (aquí en Do: C–G–Am–Em–F–C–F–G) ha inspirado infinidad de canciones. " +
-                        "Fíjate cómo el bajo va bajando paso a paso: Do, Si, La, Sol, Fa, Mi, Fa, Sol.",
+                        "El bajo salta (Do, Sol, La, Mi, Fa, Do, Fa, Sol) y lo que baja paso a paso es la melodía: Mi, Re, Do, Si, La, Sol, La, Si.",
                     "La corchea" to "Media negra: dos por pulso. Se cuentan «1 y 2 y…». En «Gramola» la banda toca algunas corcheas: escúchalas mientras llevas el pulso.",
                 ), 20,
                 warmup(tec("arpegios-50", "Arpegios de C, Am, F y G", "C4q E4q G4q E4q | A3q C4q E4q C4q | F4q A4q C5q A4q | G4q B4q D5q B4q | C5w", "C | Am | F | G | C", 76.0)),
@@ -401,7 +401,8 @@ object ModernCourse {
                     "Toca la melodía de «Himno de la alegría» empezando en Sol en vez de Mi: acabas de transportar.",
                     null,
                     "El pentagrama" to "Cinco líneas: cuanto más arriba, más aguda la nota. La clave de sol marca que la segunda línea (empezando por abajo) es Sol. " +
-                        "El Do central va en una pequeña línea adicional debajo del pentagrama. A partir de ahí: Do (línea adicional), Re (debajo de la 1.ª línea), Mi (1.ª línea), Fa (1.er espacio), Sol (2.ª línea)…",
+                        "El Do central va en una pequeña línea adicional debajo del pentagrama. A partir de ahí: Do (línea adicional), Re (debajo de la 1.ª línea), Mi (1.ª línea), Fa (1.er espacio), Sol (2.ª línea), " +
+                        "La (2.º espacio), Si (3.ª línea), Do (3.er espacio), Re (4.ª línea), Mi (4.º espacio) y Fa (5.ª línea). Por debajo del Do central, Si (colgando de su rayita) y La (con dos rayitas).",
                     "Leer por intervalos" to "No hace falta nombrar cada nota: mira si la siguiente sube o baja y cuánto. De línea a espacio vecino es la tecla de al lado (un paso); de línea a línea, saltas una tecla (una tercera).",
                     "Figuras" to "Redonda (4 pulsos), blanca (2), negra (1), corchea (½, con banderita o unida por una barra). " +
                         "El puntillo alarga la nota la mitad de su valor: blanca con puntillo = 3 pulsos; negra con puntillo = 1 y medio.",
@@ -423,8 +424,11 @@ object ModernCourse {
                         "El ensayo guiado hace exactamente esto por frases.",
                     "Toca la melodía una octava más aguda y la izquierda una más grave: escucha cómo se abre el sonido.",
                     null,
-                    "Los acordes en la izquierda" to "Las mismas formas que ya conoces, ahora con la izquierda cerca del Do3 (debajo del Do central). Dedos 5-3-1 (o 5-2-1 en primera inversión). " +
+                    "Los acordes en la izquierda" to "Las mismas formas que ya conoces, ahora con la izquierda cerca del Do3 (debajo del Do central). Dedos 5-3-1 en posición fundamental y en primera inversión, y 5-2-1 en segunda (cuando la cuarta queda abajo). " +
                         "La izquierda busca también la inversión más cercana para no saltar.",
+                    "La clave de fa" to "La izquierda se escribe en el pentagrama de abajo, con otra clave: sus dos puntos rodean la 4.ª línea, que es Fa. " +
+                        "Desde ahí se cuenta igual: Sol (4.º espacio), La (5.ª línea), Si (encima) y Do central (una rayita por arriba); hacia abajo, Mi (3.er espacio), Re (3.ª línea), Do (2.º espacio). " +
+                        "Los acordes se leen por su dibujo: tres notas en líneas seguidas, o en espacios seguidos, son un acorde en posición fundamental.",
                     "Equilibrio" to "La melodía es la protagonista: la derecha un poco más fuerte, la izquierda más suave. Es lo primero que nota un oyente.",
                 ), 20,
                 warmup(tec("escala-do-corcheas", "Escala de Do en corcheas", "C4e D4e E4e F4e G4e A4e B4e C5e | C5e B4e A4e G4e F4e E4e D4e C4e | C4e D4e E4e F4e G4e A4e B4e C5e | C5e B4e A4e G4e F4e E4e D4e C4e | C4w", "C | G | C | G | C", 76.0)),
@@ -550,10 +554,11 @@ object ModernCourse {
             unit(43, "Blues de 12 compases",
                 "La forma del blues, los acordes de séptima y el «boogie» de la izquierda.",
                 L(listOf("Tocar la forma de 12 compases de memoria", "Tocar el patrón 5-6 de la izquierda", "Usar acordes de séptima (C7, F7, G7)", "Tocar la escala de blues"),
-                    "Aprende la forma: 4 compases de C7, 2 de F7, 2 de C7, G7, F7, C7, G7. Luego el patrón de la izquierda solo, y después juntas.",
+                    "Aprende la forma: C7, F7 y dos compases de C7; dos de F7 y dos de C7; y G7, F7, C7, G7. Luego el patrón de la izquierda solo, y después juntas.",
                     "Improvisa sobre la forma con la escala de blues: pocas notas, frases cortas y silencios.",
                     null,
-                    "La forma" to "C7 C7 C7 C7 | F7 F7 C7 C7 | G7 F7 C7 G7. Doce compases que se repiten: la base de cientos de blues, rock and roll y jazz.",
+                    "La forma" to "C7 F7 C7 C7 | F7 F7 C7 C7 | G7 F7 C7 G7. Doce compases que se repiten: la base de cientos de blues, rock and roll y jazz. " +
+                        "El F7 del segundo compás se llama «cambio rápido»; en muchos blues no está y los cuatro primeros son de C7.",
                     "El patrón 5-6" to "La izquierda toca la fundamental con la quinta y luego con la sexta, alternando: Do-Sol, Do-La, Do-Sol, Do-La. Es el «boogie» que mueve el blues.",
                     "Acordes de séptima" to "Al acorde se le añade una cuarta nota, dos semitonos por debajo de la octava: C7 = Do-Mi-Sol-Si♭. Suena «sucio» y con tensión: el sonido del blues.",
                     "La escala de blues" to "Do-Mi♭-Fa-Fa#-Sol-Si♭-Do. Las «notas de blues» (Mi♭, Fa#, Si♭) dan ese sonido quejumbroso.",
@@ -577,6 +582,8 @@ object ModernCourse {
                     "El 3/4" to "Compás de tres pulsos: el primero fuerte y los otros dos débiles. Es el compás del vals, de muchas canciones populares y de villancicos como «Noche de paz».",
                     "La anacrusa" to "Muchas canciones empiezan con una o dos notas antes del primer pulso fuerte («Cumpleaños feliz», «Greensleeves»). " +
                         "Aquí el primer compás lleva silencios delante para que veas dónde cae: cuenta el compás entero y entra en su sitio.",
+                    "Corchea con puntillo y semicorchea" to "Es el ritmo de las dos primeras notas de «Cumpleaños feliz»: larga y muy corta dentro de un solo pulso. " +
+                        "Divide el pulso en cuatro: la primera nota dura tres partes y la segunda, una. Dilo: «cum…ple».",
                 ), 20,
                 exercise(drill("vals", "C–G–G–C en vals", "C | G | G | C", VALS, 96.0)),
                 ear(oido("melodia-5", "Repetir melodías de cinco notas", melodia("C4 D4 E4 F4 G4 A4 B4 C5", 5), "Cinco notas de la escala de Do.")),
@@ -655,7 +662,7 @@ object ModernCourse {
                     "Toca la progresión en Do muy lenta y canta encima la nota de arriba de cada acorde: es una melodía en sí misma.",
                     null,
                     "ii–V–I" to "Dm7–G7–Cmaj7: el acorde de Re menor prepara al de Sol, que resuelve en Do. Es la «frase hecha» del jazz, del bolero y de muchas canciones.",
-                    "Conducción de voces" to "Con inversiones, de Dm7 a G7 solo baja una nota (Do a Si), y de G7 a Cmaj7 otra (Fa a Mi). La mano apenas se mueve: así suenan los pianistas de jazz.",
+                    "Conducción de voces" to "Con inversiones, de Dm7 a G7 solo bajan dos notas (La a Sol y Do a Si) y de G7 a Cmaj7 otras dos (Fa a Mi y Re a Do); las demás se quedan. La mano apenas se mueve: así suenan los pianistas de jazz.",
                     "Dominantes secundarias" to "El A7 de «Noche de jazz» es el V7 de Re menor: lleva Do# y prepara el siguiente Dm7. Un acorde de séptima puede «apuntar» a cualquier otro.",
                 ), 20,
                 exercise(drill("ii-v-i", "ii–V–I en Do, Fa y Sol", "Dm7 | G7 | Cmaj7 | Cmaj7 | Gm7 | C7 | Fmaj7 | Fmaj7 | Am7 | D7 | Gmaj7 | Gmaj7", BLOQUES, 72.0, repeat = 1)),

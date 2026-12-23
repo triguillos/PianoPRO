@@ -99,6 +99,12 @@ private fun VolumeSection(vm: MainViewModel) {
         VolumeRow("Modo orquesta", orq) { orq = it; vm.orchestra.volume = it }
         var acc by remember { mutableFloatStateOf(vm.accompanist.volume) }
         VolumeRow("Acompañador", acc) { acc = it; vm.accompanist.volume = it }
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        var voice by remember { mutableFloatStateOf(com.pianopro.app.ui.TutorProgress.voiceVolume(ctx) / 100f) }
+        VolumeRow("Voz del tutor", voice) { voice = it; com.pianopro.app.ui.TutorProgress.setVoiceVolume(ctx, (it * 100).roundToInt()) }
+        var onTablet by remember { mutableStateOf(com.pianopro.app.ui.TutorProgress.voiceOnTablet(ctx)) }
+        Text("La voz del tutor sale por")
+        Chips(listOf(true to "La tablet", false to "El piano, si está conectado"), onTablet) { onTablet = it; com.pianopro.app.ui.TutorProgress.setVoiceOnTablet(ctx, it) }
         Text("El volumen del metrónomo está en su apartado, justo debajo.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
     }
 }

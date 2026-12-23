@@ -11,6 +11,9 @@ import kotlin.math.roundToInt
 /** Tempo (proporción del real) al que se empieza a ensayar un pasaje y al que se da por bueno. */
 data class TempoPlan(val start: Double, val goal: Double)
 
+/** Metrónomo al cambiar el tempo recomendado de lo que se toca: lo sigue, salvo que el alumno lo haya puesto a mano en otro. */
+fun metronomeAfter(current: Int, oldDefault: Int, newDefault: Int): Int = if (current == oldDefault) newDefault else current
+
 /**
  * A qué velocidad conviene ensayar cada pasaje, según lo que pide a las manos.
  *

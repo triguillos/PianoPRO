@@ -285,14 +285,18 @@ private fun FingerDialog(score: Score, note: ScoreNote, onDone: () -> Unit) {
         title = { androidx.compose.material3.Text("Dedo para $name ($hand)") },
         text = {
             androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.Text(if (mine != null) "Ahora: $mine (puesto por ti)" else "Ahora: ${current ?: "-"} (automático)")
+                androidx.compose.material3.Text(when {
+                    mine != null -> "Ahora: $mine (puesto por ti)"
+                    FingerOverrides.isCopied(score, note) -> "Ahora: ${current ?: "-"} (copiado de otro compás igual que corregiste)"
+                    else -> "Ahora: ${current ?: "-"} (automático)"
+                })
                 androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
                     for (f in 1..5) androidx.compose.material3.FilledTonalButton(onClick = { FingerOverrides.set(score, note, f); onDone() },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), modifier = Modifier.width(44.dp)) {
                         androidx.compose.material3.Text("$f")
                     }
                 }
-                androidx.compose.material3.Text("El resto de dedos se recalcula para que encajen con el que elijas.",
+                androidx.compose.material3.Text("El resto de dedos se recalcula para que encajen con el que elijas, y los compases iguales llevarán el mismo.",
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
             }
         },
@@ -352,11 +356,26 @@ object FingerOverrides {
         version++
     }
 
-    /** La partitura con tus dedos puestos como digitación escrita (mismas notas, en el mismo orden). */
-    fun apply(score: Score): Score {
+    /** Tus dedos por posición de la nota en la partitura. */
+    private fun byIndex(score: Score): Map<Int, Int> {
         val byHand = com.pianopro.core.model.Hand.entries.associateWith { read(handKey(score, it)) }
-        if (byHand.values.all { it.isEmpty() }) return score
-        return score.copy(notes = score.notes.map { n -> byHand[n.hand]?.get(noteKey(n))?.let { n.copy(finger = it) } ?: n })
+        if (byHand.values.all { it.isEmpty() }) return emptyMap()
+        return score.notes.withIndex().mapNotNull { (i, n) -> byHand[n.hand]?.get(noteKey(n))?.let { i to it } }.toMap()
+    }
+
+    /** true si el dedo de esta nota viene de haber corregido otro compás igual. */
+    fun isCopied(score: Score, note: ScoreNote): Boolean =
+        score.notes.indexOf(note) in com.pianopro.core.fingering.FingerRepeats.extend(score, byIndex(score))
+
+    /**
+     * La partitura con tus dedos puestos como digitación escrita (mismas notas, en el mismo orden). Lo que corriges en un
+     * compás vale también en los compases iguales donde no hayas puesto nada.
+     */
+    fun apply(score: Score): Score {
+        val mine = byIndex(score)
+        if (mine.isEmpty()) return score
+        val all = com.pianopro.core.fingering.FingerRepeats.extend(score, mine) + mine
+        return score.copy(notes = score.notes.mapIndexed { i, n -> all[i]?.let { n.copy(finger = it) } ?: n })
     }
 }
 
@@ -583,7 +602,7 @@ object FingeringCache {
 
     /** Digitación completa de una partitura con tus correcciones ya puestas como dedos escritos. */
     @Synchronized private fun full(applied: Score): Map<ScoreNote, Int> = cache.getOrPut(applied) {
-        val auto = AutoFingering.compute(applied)
+        val auto = AutoFingering.compute(applied, hands?.right ?: com.pianopro.core.fingering.HandSize(), hands?.left ?: com.pianopro.core.fingering.HandSize())
         applied.notes.associateWith { n -> n.finger ?: auto[n] }.filterValues { it != null }.mapValues { it.value!! }
     }
 

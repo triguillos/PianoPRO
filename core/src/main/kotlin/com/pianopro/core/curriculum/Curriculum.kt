@@ -37,7 +37,7 @@ sealed class PieceSource {
             fun by(h: com.pianopro.core.model.Hand) = if (h == com.pianopro.core.model.Hand.LEFT) transposeL else transposeR
             // Mover octavas no cambia la armadura; otra distancia, sí: se deduce de las notas
             val sameKey = (if (hand == "L") transposeL else transposeR) % 12 == 0
-            return s.copy(notes = s.notes.map { it.copy(pitch = it.pitch + by(it.hand)) }, keyFifths = if (sameKey) s.keyFifths else null)
+            return s.copy(notes = s.notes.map { it.copy(pitch = it.pitch + by(it.hand)) }, keyFifths = if (sameKey) s.keyFifths else null, keys = if (sameKey) s.keys else emptyList())
         }
         val assetPath get() = "repertorio/$file"
         /** Búsqueda de la obra en IMSLP (PDF de ediciones originales). */

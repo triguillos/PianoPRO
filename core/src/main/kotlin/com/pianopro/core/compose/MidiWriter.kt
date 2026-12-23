@@ -23,6 +23,7 @@ object MidiWriter {
         meta += Ev(0, 0, metaEv(0x03, score.title.toByteArray(Charsets.UTF_8)))
         meta += Ev(0, 1, metaEv(0x58, byteArrayOf(score.beatsPerMeasureNum.toByte(), log2(score.beatUnit).toByte(), 24, 8)))
         score.keyFifths?.let { meta += Ev(0, 2, metaEv(0x59, byteArrayOf(it.toByte(), (if (score.minor) 1 else 0).toByte()))) }
+        for (k in score.keys) meta += Ev(tick(k.beat), 2, metaEv(0x59, byteArrayOf(k.fifths.toByte(), (if (k.minor) 1 else 0).toByte())))
         for (m in score.meters) meta += Ev(tick(m.beat), 1, metaEv(0x58, byteArrayOf(m.num.toByte(), log2(m.den).toByte(), 24, 8)))
         for (t in score.tempos) {
             val us = (60_000_000.0 / t.bpm).toLong().coerceIn(1, 0xFFFFFF)

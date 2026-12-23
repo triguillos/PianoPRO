@@ -122,7 +122,8 @@ internal class LessonBuilder(
     }
 
     fun drill(label: String, sc: Score, pedal: Boolean = false, listen: Boolean = false, bar: Int? = null): Drill? =
-        if (sc.notes.isEmpty()) null else Drill(label, sc, pedal && sc.pedal.isNotEmpty(), listen, bar)
+        if (sc.notes.isEmpty()) null else Drill(label, sc, pedal && sc.pedal.isNotEmpty(), listen, bar,
+            partial = bar != null && s.notes.count { it.durationBeats > 1e-3 && it.startBeat >= start(bar) - 1e-6 && it.startBeat < start(bar + sc.totalMeasures()) - 1e-6 } > sc.notes.size)
 
     /** Ejercicio nuevo a partir de sucesos: a cada uno se le da la duración que diga [dur]. */
     private fun rebuild(evs: List<Ev>, tempo: Double, gap: Double = 0.97, dur: (Int) -> Double): Score {
@@ -710,7 +711,7 @@ internal class LessonBuilder(
         if (worst.isEmpty()) return null
         return Chapter("fallos", "Donde tropiezas", "Sale de tus ensayos", worst.mapNotNull { b ->
             val f = maxOf(1, b - 1); val t = minOf(total, b + 1); val o = find(PhraseInfo(b, b, "", "nueva", null)).firstOrNull()?.make?.invoke("x", false)
-            TutorStep("fallo-$b", "Compás $b", "Aquí has fallado ${errors[b]} veces. " + (o?.say ?: "No hay una dificultad técnica clara: suele ser de lectura o de dedos. Di las notas en voz alta antes de tocarlas y usa siempre los mismos dedos."), "Cinco vueltas limpias seguidas. Después, con el compás de antes y el de después.",
+            TutorStep("fallo-$b", "Compás $b", "Aquí tropiezas a menudo en tus ensayos. " + (o?.say ?: "No hay una dificultad técnica clara: suele ser de lectura o de dedos. Di las notas en voz alta antes de tocarlas y usa siempre los mismos dedos."), "Cinco vueltas limpias seguidas. Después, con el compás de antes y el de después.",
                 listOfNotNull(drill("Solo ese compás", crop(b, b, speed = 0.5), bar = b)) + o?.drills.orEmpty().take(2) + listOfNotNull(drill("Con sus vecinos", crop(f, t, speed = 0.7), wantsPedal(f, t), bar = f)), listOf(Technique.MUY_LENTO, Technique.UNIONES), f, t) })
     }
 

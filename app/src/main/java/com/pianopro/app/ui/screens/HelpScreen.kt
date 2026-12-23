@@ -99,6 +99,9 @@ private val HELP = listOf(
     HelpTopic("Piano por USB",
         "Conecta el piano (USB TO HOST) con un cable OTG. La app lo detecta sola, puede sonar por él y evaluarte. Con el piano conectado la pantalla no se apaga.",
         "Configuración > Piano (MIDI por USB): Buscar, Conectar y «Probar sonido en el piano»."),
+    HelpTopic("Resumen semanal",
+        "De lunes a domingo: el tiempo que has tocado cada día en los cursos y en Diversión, lo que has superado, lo que ha quedado asentado, lo que sale mejor que antes y hasta tres cosas en las que centrarte. Con las flechas miras semanas anteriores. No manda avisos.",
+        "Inicio > Tu progreso > «Tu semana»."),
     HelpTopic("Profesor y alumnos",
         "El profesor ve lo que estudia su alumno (días, tiempo, obras, notas y compases donde tropieza) y le manda deberes: una pieza, unos compases, una canción suya o un texto. El alumno decide si da permiso y puede quitarlo cuando quiera. Solo va en ese sentido: el alumno no ve el progreso del profesor. Puedes tener varios alumnos y, a la vez, tu propio profesor.",
         "Inicio > Profesor y alumnos. Antes tenéis que ser amigos en Amigos. Los deberes pendientes salen arriba en Inicio."),
@@ -109,6 +112,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.23.0" to "Resumen semanal: cuánto has tocado cada día, qué ha mejorado (lo superado, lo que ya está asentado y lo que sale mejor o más rápido que antes) y en qué centrarte, con los compases que se te resisten y un toque para abrir cada obra. Cada usuario ve el suyo y puede mirar semanas anteriores. Al empezar la semana, Inicio te enseña el de la anterior hasta que lo abres; no manda avisos.",
     "0.22.0" to "Recitales: prepara listas de obras para tocarlas tú seguidas delante de alguien, con el nombre y el orden que quieras. Las partituras salen una detrás de otra a pantalla completa y pasan solas al terminar cada obra. Modo concierto: el mismo programa sin parar y sin ayudas (ni dedos, ni colores, ni cursor), y al final la nota de cada obra, la del conjunto y qué mejorar. Está en Inicio y en Modo diversión.",
     "0.21.0" to "Modo profesor (Inicio > Profesor y alumnos). Con el permiso del alumno, su profesor ve desde su propia tablet qué ha estudiado, cuánto tiempo y en qué compases tropieza, y puede mandarle deberes: una pieza, solo unos compases, una canción o un texto, con fecha si hace falta. El alumno los encuentra en Inicio y los marca como hechos. El alumno no ve el progreso del profesor, y puede quitar el permiso cuando quiera. Además, el tiempo que pasas con las canciones de Diversión también se mide.",
     "0.20.2" to "Repaso general con un pianista simulado, que ha tocado unas 2.400 piezas de la app. Evaluaciones más justas: cuando las dos manos coinciden en la misma tecla ya no se cuenta como nota sin tocar, los cambios de tempo escritos no se toman por parones, las notas rápidas no se dan por largas y pararse ya no hace que se cuenten notas falladas. El pedal, que no se ve en la partitura, es un consejo y no impide superar una obra. La evaluación ya no se corta antes de la última nota si la anterior es larga. Ensayo guiado: en las frases que toca una sola mano ya no se queda parado pidiendo la otra. Sin piano: la próxima pieza y los dibujos tampoco se adelantan al curso.",

@@ -60,6 +60,8 @@ sealed class Screen {
     object FreeScores : Screen()
     object History : Screen()
     object Review : Screen()
+    /** Resumen semanal; [back] = semanas hacia atrás (0 = la de ahora). */
+    data class WeekS(val back: Int = 0) : Screen()
     object Settings : Screen()
     object Orchestra : Screen()
     object Accompanist : Screen()

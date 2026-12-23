@@ -76,6 +76,7 @@ fun HomeScreen(vm: MainViewModel) {
         // 1. Retomar lo último que hiciste en un curso
         val last = com.pianopro.app.ui.LastActivity.get(user.id)
         if (last != null) com.pianopro.app.ui.ResumeCard(vm)
+        LastWeekCard(vm, user)
         // Sin piano delante, lo que sí se puede hacer sube aquí
         if (pianoName == null) AwayHomeCard(vm, user.id, pianoOff = true)
 
@@ -151,6 +152,7 @@ fun HomeScreen(vm: MainViewModel) {
         // 4. Tu progreso
         com.pianopro.app.ui.GroupTitle("Tu progreso")
         com.pianopro.app.ui.TileGrid(listOf(
+            com.pianopro.app.ui.Tile("🗓️", "Tu semana", "Cuánto has tocado, qué ha mejorado y qué toca ahora") { vm.go(Screen.WeekS()) },
             com.pianopro.app.ui.Tile("⭐", "Repasar lo superado", "Vuelve a tocar tus obras aprobadas") { vm.go(Screen.Review) },
             com.pianopro.app.ui.Tile("📈", "Historial", "${user.history.size} evaluaciones") { vm.go(Screen.History) },
             com.pianopro.app.ui.Tile("🎯", "Ejercicios a medida", "Estudios escritos para lo que te cuesta") { vm.go(Screen.ComposeS(com.pianopro.app.ui.ComposeTab.MEDIDA)) },

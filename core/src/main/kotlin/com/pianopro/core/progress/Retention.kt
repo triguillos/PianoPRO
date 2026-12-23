@@ -32,7 +32,7 @@ object Retention {
     private const val DAY = 24L * 3600 * 1000
 
     /** Obras: lo demás (técnica, lecturas, oído) tiene su propia rutina. */
-    private val WORKS = setOf(ItemKind.CANCION, ItemKind.METODO, ItemKind.ESTUDIO, ItemKind.BARROCA, ItemKind.CLASICA,
+    internal val WORKS = setOf(ItemKind.CANCION, ItemKind.METODO, ItemKind.ESTUDIO, ItemKind.BARROCA, ItemKind.CLASICA,
         ItemKind.ROMANTICA, ItemKind.MODERNA, ItemKind.ESPANOLA, ItemKind.EXAMEN)
 
     /** En frío basta con que siga saliendo: superada, o un 7 sin quedarse muy corto de tempo (un desliz suelto no es haberla olvidado). */

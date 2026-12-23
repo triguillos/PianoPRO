@@ -120,6 +120,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         Screen.FreeScores -> com.pianopro.app.ui.screens.FreeScoresScreen(vm)
         Screen.History -> HistoryScreen(vm)
         Screen.Review -> ReviewScreen(vm)
+        is Screen.WeekS -> com.pianopro.app.ui.screens.WeekScreen(vm, s.back)
         Screen.Settings -> SettingsScreen(vm)
         Screen.Orchestra -> com.pianopro.app.ui.screens.OrchestraScreen(vm)
         Screen.Accompanist -> com.pianopro.app.ui.screens.AccompanistScreen(vm)

@@ -147,16 +147,21 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 sight || piece.source is PieceSource.Tecnica || history.any { it.nota >= 6.0 } ||
                     GuidedStore.ready(ctx.getSharedPreferences("ensayo_guiado", android.content.Context.MODE_PRIVATE), com.pianopro.app.ui.Arrangements.progressKey(piece), target, piece.id)
             }
-            val passed = !testing && history.any { it.superado }
+            val wasPassed = !testing && history.any { it.superado }
+            // Superada otro día y sin tocar hoy: lo que toca es repasarla evaluándola una vez
+            val startOfDay = remember { java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
+            val review = wasPassed && history.none { it.timestamp >= startOfDay }
+            val passed = wasPassed && !review
             var listenOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
             val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
             SectionCard {
                 val evaluate = { vm.go(Screen.EvaluateS(piece.id, itemId)) }
                 val rehearse = { vm.go(Screen.PracticeS(piece.id, itemId)) }
-                if (!passed) Button(onClick = if (ready) evaluate else rehearse, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                    Text(if (ready) "Evaluar" else "Ensayar", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                if (!passed) Button(onClick = if (ready || review) evaluate else rehearse, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                    Text(if (review) "Repasar: evaluarla una vez" else if (ready) "Evaluar" else "Ensayar", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                 Text(when {
                     passed -> "Ya la tienes superada. Puedes seguir puliéndola o pasar a lo siguiente."
+                    review -> "Ya la superaste. Tócala una vez de principio a fin para que no se te olvide."
                     sight -> "Mírala un momento y tócala sin haberla ensayado."
                     testing -> "Prueba de nivel: evalúala cuando quieras y vuelve con «Atrás»."
                     ready -> "Ya puedes evaluarla."
@@ -169,8 +174,8 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                             vm.play(piece, s)
                         }
                     }, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text(if (playing) "■ Parar" else "▶ Escuchar", maxLines = 1) }
-                    if (!sight && (ready || passed)) OutlinedButton(onClick = rehearse, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text("Ensayar", maxLines = 1) }
-                    if (!ready || passed) OutlinedButton(onClick = evaluate, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text("Evaluar", maxLines = 1) }
+                    if (!sight && (ready || review || passed)) OutlinedButton(onClick = rehearse, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text("Ensayar", maxLines = 1) }
+                    if ((!ready && !review) || passed) OutlinedButton(onClick = evaluate, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text("Evaluar", maxLines = 1) }
                 }
                 if (!sight) Button(onClick = { vm.go(Screen.TutorS(piece.id, itemId)) }, modifier = Modifier.fillMaxWidth().height(50.dp),
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) {

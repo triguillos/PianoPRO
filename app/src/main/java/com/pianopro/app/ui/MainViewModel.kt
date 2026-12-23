@@ -577,7 +577,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val kind = kindOf(p, r.itemId)
                     Evaluator.evaluate(s.filterHands(sel), perf, kind, scores.targetTempo(p, s), ease = com.pianopro.core.fingering.HandEase.of(s, store.currentUser?.hands))
                 }
-                lastResult = res.copy(nota = r.nota, superado = r.superado, dominada = r.dominada, calificacion = Evaluator.calificacion(r.nota))
+                val shown = res.copy(nota = r.nota, superado = r.superado, dominada = r.dominada, calificacion = Evaluator.calificacion(r.nota))
+                // Si no se superó y al corregirla de nuevo no sale ningún motivo, se explica por qué no contó
+                lastResult = if (r.superado || res.motivosNoSuperado.isNotEmpty()) shown else {
+                    val why = listOfNotNull(
+                        if (sel != HandSelection.BOTH && s.hasLeftHand && s.hasRightHand)
+                            "Has evaluado solo la ${sel.etiqueta.lowercase()}. Para superar la pieza tócala con las dos manos." else null,
+                        if (r.arreglo != null) "Has tocado el arreglo de esta pieza. Para superarla tócala sin arreglo." else null)
+                    if (why.isNotEmpty()) shown.copy(consejos = shown.consejos + why)
+                    else shown.copy(motivosNoSuperado = listOf("Aquel día no contó para avanzar. Al corregirla de nuevo no queda ningún motivo a la vista: vuelve a evaluarla."))
+                }
                 lastEvalHands = sel; lastEvalScore = s.filterHands(sel); lastPerformance = perf
                 sayResult = false
                 go(Screen.ResultS(p.id, r.itemId))

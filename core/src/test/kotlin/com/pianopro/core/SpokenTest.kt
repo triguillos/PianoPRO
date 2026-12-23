@@ -61,6 +61,27 @@ class SpokenTest {
         assertTrue(SpokenResult.of(r, score).startsWith("No se ha detectado"))
     }
 
+    /** Un resultado sin fallos que no contó como superado (una sola mano, un arreglo o una evaluación antigua). */
+    private fun notCounted(vararg advice: String): String {
+        val perf = Performance(score.notes.map { n -> val on = 500 + score.beatToMs(n.startBeat)
+            PlayedNote(n.pitch, on, on + n.durationBeats * 750 * 0.95, if (n.hand == Hand.RIGHT) 78 else 68) }.sortedBy { it.onsetMs })
+        val r = Evaluator.evaluate(score, perf, targetTempo = 80.0)
+        assertTrue(r.superado && r.motivosNoSuperado.isEmpty())
+        return SpokenResult.of(r.copy(superado = false, dominada = false, consejos = advice.toList()), score)
+    }
+
+    @Test fun notCountedWithoutReasonAsksToTryAgain() {
+        val t = notCounted("Sonido: el ataque es irregular (unas notas suenan mucho más fuertes que otras).")
+        assertTrue("Vuelve a evaluarla" in t, t)
+        assertFalse("Sonido:" in t, t)
+    }
+
+    @Test fun oneHandSaysWhatIsMissing() {
+        val a = "Has evaluado solo la mano derecha. Para superar la pieza tócala con las dos manos."
+        val t = notCounted(a)
+        assertTrue(t.endsWith(a), t)
+    }
+
     @Test fun symbolsBecomeWords() {
         assertEquals("Fa sostenido, La", SpokenText.clean("«Fa#–La»"))
         assertEquals("Si bemol, Re, Fa", SpokenText.clean("Si♭-Re-Fa"))

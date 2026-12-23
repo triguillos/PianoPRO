@@ -72,6 +72,10 @@ sealed class Screen {
     data class MySongS(val funId: String) : Screen()
     /** Compositor: por estilos, clásico, terminar una idea, improvisar y ejercicios a medida. */
     data class ComposeS(val tab: ComposeTab? = null) : Screen()
+    /** «Sin piano»: portada, una sesión (entera, de un solo tipo o de una pieza) y preparar una pieza. */
+    object Away : Screen()
+    data class AwayRunS(val block: com.pianopro.core.away.AwayBlock? = null, val pieceId: String? = null) : Screen()
+    data class AwayPieceS(val pieceId: String) : Screen()
 }
 
 /** Estado de la grabación para evaluar. */
@@ -226,7 +230,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- volumen y modo ensayo
     private val prefs = app.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
-    init { UiPrefs.init(app); Arrangements.init(app); com.pianopro.app.debug.DebugLog.init(app); com.pianopro.app.ui.screens.FunPrefs.init(app); LastActivity.init(app) }
+    init { UiPrefs.init(app); Arrangements.init(app); com.pianopro.app.debug.DebugLog.init(app); com.pianopro.app.ui.screens.FunPrefs.init(app); LastActivity.init(app); AwayStore.init(app) }
     /** Volumen de lo que toca la app (10-100 %), por el altavoz y por el piano. */
     var volume by mutableStateOf(prefs.getFloat("volumen", 0.6f).also { pp.player.volume = it })
         private set

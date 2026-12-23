@@ -73,6 +73,8 @@ fun HomeScreen(vm: MainViewModel) {
         // 1. Retomar lo último que hiciste en un curso
         val last = com.pianopro.app.ui.LastActivity.get(user.id)
         if (last != null) com.pianopro.app.ui.ResumeCard(vm)
+        // Sin piano delante, lo que sí se puede hacer sube aquí
+        if (pianoName == null) AwayHomeCard(vm, user.id, pianoOff = true)
 
         // 2. Métodos de enseñanza y tus cursos empezados
         SectionCard(onClick = { vm.go(Screen.Methods) }, container = if (last == null) Navy else Color.White) {
@@ -125,6 +127,8 @@ fun HomeScreen(vm: MainViewModel) {
                 }
             }
         }
+
+        if (pianoName != null) AwayHomeCard(vm, user.id, pianoOff = false)
 
         // 3. Tocar por gusto
         val uid = user.id

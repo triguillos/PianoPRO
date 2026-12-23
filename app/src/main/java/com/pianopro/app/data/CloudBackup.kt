@@ -48,7 +48,7 @@ import java.util.zip.GZIPOutputStream
 object CloudBackup {
     private const val PREFS = "nube"
     /** Preferencias que viajan en la copia (las de avisos, actualizaciones y la propia nube son de cada aparato). */
-    private val PREF_FILES = listOf("ajustes", "arreglos", "ensayo_guiado", "dedos_corregidos", "profesor_fallos", "a_medida")
+    private val PREF_FILES = listOf("ajustes", "arreglos", "ensayo_guiado", "dedos_corregidos", "profesor_fallos", "a_medida", "sin_piano")
     /** Carpetas de ficheros que viajan en la copia. */
     private val DIRS = listOf("fun", "grabaciones", "pdfs", "pdf")
     /** Un fichero más grande no se copia (la base de datos admite textos de hasta 10 MB y el base64 crece un 33 %). */

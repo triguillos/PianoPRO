@@ -165,6 +165,8 @@ fun TeacherDialog(
     errorsByBar: Map<Int, Int> = emptyMap(),
     onPractice: ((fromBar: Int, toBar: Int, hand: Hand?) -> Unit)? = null,
     onExercise: ((com.pianopro.core.technique.TechniqueSpec) -> Unit)? = null,
+    /** Abre el tutor, que enseña la obra paso a paso. */
+    onTutor: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -211,6 +213,9 @@ fun TeacherDialog(
                                 Text("Análisis automático a partir de las notas: tómalo como la opinión de un profesor, no como una verdad absoluta.",
                                     fontSize = 11.sp, color = Color.Gray, modifier = Modifier.padding(top = 4.dp))
                             }
+                        }
+                        if (onTutor != null) item(key = "tutor") {
+                            androidx.compose.material3.Button(onClick = onTutor, modifier = Modifier.fillMaxWidth()) { Text("👩‍🏫  Enséñame a tocarla, paso a paso") }
                         }
                         for (sec in a.sections) {
                             item(key = "t-" + sec.title) {

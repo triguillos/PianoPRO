@@ -79,12 +79,12 @@ fun PScaffold(
                 actions = {
                     actions()
                     // Opciones de la partitura: solo en las pantallas que la muestran
-                    if (vm.current.let { it is Screen.PieceS || it is Screen.PracticeS || it is Screen.EvaluateS || it is Screen.ResultS }) {
+                    if (vm.current.let { it is Screen.PieceS || it is Screen.PracticeS || it is Screen.EvaluateS || it is Screen.ResultS || it is Screen.TutorS }) {
                         DurationButton()
                         NoteColorButton()
                     }
                     // Configuración, a mano en toda la app (en el móvil, las pantallas de partitura ya van justas de sitio; grabando, no)
-                    val score = vm.current.let { it is Screen.PieceS || it is Screen.PracticeS || it is Screen.EvaluateS || it is Screen.ResultS }
+                    val score = vm.current.let { it is Screen.PieceS || it is Screen.PracticeS || it is Screen.EvaluateS || it is Screen.ResultS || it is Screen.TutorS }
                     val wideScreen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
                     if (vm.current != Screen.Settings && vm.current != Screen.Home && vm.store.currentUser != null && vm.rec == RecState.Idle && (wideScreen || !score))
                         IconButton(onClick = { vm.go(Screen.Settings) }) { Icon(Icons.Filled.Settings, "Configuración") }
@@ -101,7 +101,7 @@ fun PScaffold(
             val m = Modifier.fillMaxWidth().weight(1f)
             // Las pantallas de menús y textos no se estiran más de ~900 dp (en la tablet en horizontal quedan centradas
             // y se leen mejor); las de partitura usan todo el ancho.
-            val wide = vm.current.let { it is Screen.PieceS || it is Screen.PracticeS || it is Screen.EvaluateS || it is Screen.ResultS }
+            val wide = vm.current.let { it is Screen.PieceS || it is Screen.PracticeS || it is Screen.EvaluateS || it is Screen.ResultS || it is Screen.TutorS }
             if (scroll && !wide) Box(m.verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
                 Column(
                     modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().padding(16.dp),

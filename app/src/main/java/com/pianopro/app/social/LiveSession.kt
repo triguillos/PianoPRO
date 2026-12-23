@@ -100,6 +100,7 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
 
     fun end() {
         val id = sid
+        synth.allOff()   // que no se quede ninguna nota ni el pedal del otro
         link?.let { l -> Thread { l.close() }.start() }; link = null   // fuera del hilo de la pantalla: cerrar la red puede tardar
         releaseCall()
         metroThread?.interrupt(); metroThread = null
@@ -264,7 +265,7 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         when {
             e.isNoteOn -> if (piano) midi.noteOn(e.d1, e.d2) else synth.noteOn(e.d1, e.d2)
             e.isNoteOff -> if (piano) midi.noteOff(e.d1) else synth.noteOff(e.d1)
-            (e.status and 0xF0) == 0xB0 -> if (piano) midi.send(byteArrayOf(0xB0.toByte(), e.d1.toByte(), e.d2.toByte()))
+            (e.status and 0xF0) == 0xB0 -> if (piano) midi.send(byteArrayOf(0xB0.toByte(), e.d1.toByte(), e.d2.toByte())) else if (e.isPedal) synth.pedal(e.d2 >= 64)
         }
     }
 
@@ -272,6 +273,7 @@ class LiveSessions(private val ctx: android.content.Context, private val social:
         val s = _state.value ?: return
         if (s.phase == "ended") return
         val id = sid
+        synth.allOff()   // que no se quede ninguna nota ni el pedal del otro
         link?.let { l -> Thread { l.close() }.start() }; link = null   // fuera del hilo de la pantalla: cerrar la red puede tardar
         releaseCall()
         metroThread?.interrupt(); metroThread = null

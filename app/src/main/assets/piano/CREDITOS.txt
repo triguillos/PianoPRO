@@ -1,0 +1,7 @@
+Piano de PianoPRO - créditos de las grabaciones
+
+Salamander Grand Piano V3, de Alexander Holm (Yamaha C5).
+  https://github.com/sfzinstruments/SalamanderGrandPiano
+  Licencia: Creative Commons Attribution 3.0 Unported - https://creativecommons.org/licenses/by/3.0/
+  Cambios: 4 de las 16 capas de fuerza, muestras recortadas, igualadas de nivel y de estéreo, y comprimidas en
+  Ogg Vorbis (tools/piano_muestras.py).

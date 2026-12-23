@@ -49,6 +49,8 @@ sealed class Screen {
     object Fun : Screen()
     object Playlist : Screen()
     data class PracticeS(val pieceId: String, val itemId: String) : Screen()
+    /** Tutor: enseña la obra paso a paso. */
+    data class TutorS(val pieceId: String, val itemId: String) : Screen()
     object Browser : Screen()
     object FreeScores : Screen()
     object History : Screen()
@@ -74,6 +76,10 @@ sealed class Screen {
     data class MySongS(val funId: String) : Screen()
     /** Compositor: por estilos, clásico, terminar una idea, improvisar y ejercicios a medida. */
     data class ComposeS(val tab: ComposeTab? = null) : Screen()
+    /** «Sin piano»: portada, una sesión (entera, de un solo tipo o de una pieza) y preparar una pieza. */
+    object Away : Screen()
+    data class AwayRunS(val block: com.pianopro.core.away.AwayBlock? = null, val pieceId: String? = null) : Screen()
+    data class AwayPieceS(val pieceId: String) : Screen()
 }
 
 /** Estado de la grabación para evaluar. */
@@ -115,6 +121,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             is Screen.PieceS -> s.pieceId
             is Screen.PracticeS -> s.pieceId
             is Screen.EvaluateS -> s.pieceId
+            is Screen.TutorS -> s.pieceId
             is Screen.MySongS -> return s.funId
             else -> return null
         }
@@ -134,6 +141,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 is Screen.PieceS -> locks.pieceLock(s.itemId, s.pieceId)
                 is Screen.PracticeS -> locks.pieceLock(s.itemId, s.pieceId)
                 is Screen.EvaluateS -> locks.pieceLock(s.itemId, s.pieceId)
+                is Screen.TutorS -> locks.pieceLock(s.itemId, s.pieceId)
                 else -> null
             }
         }.getOrNull()
@@ -277,7 +285,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- volumen y modo ensayo
     private val prefs = app.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
-    init { UiPrefs.init(app); Arrangements.init(app); com.pianopro.app.debug.DebugLog.init(app); com.pianopro.app.ui.screens.FunPrefs.init(app); LastActivity.init(app) }
+    init { UiPrefs.init(app); Arrangements.init(app); com.pianopro.app.debug.DebugLog.init(app); com.pianopro.app.ui.screens.FunPrefs.init(app); LastActivity.init(app); AwayStore.init(app) }
     /** Volumen de lo que toca la app (10-100 %), por el altavoz y por el piano. */
     var volume by mutableStateOf(prefs.getFloat("volumen", 0.6f).also { pp.player.volume = it })
         private set

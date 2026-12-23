@@ -134,7 +134,8 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     teacher = false
                     com.pianopro.app.ui.TeacherLink.pending = com.pianopro.app.ui.TeacherLink.Passage(piece.id, f, t, h)
                     vm.go(Screen.PracticeS(piece.id, itemId))
-                }, onDismiss = { teacher = false })
+                }, onTutor = if (vm.item(itemId)?.kind == com.pianopro.core.curriculum.ItemKind.PRIMERA_VISTA) null else ({ teacher = false; vm.go(Screen.TutorS(piece.id, itemId)) }),
+                onDismiss = { teacher = false })
             // Qué se pide en este ejercicio y la teoría de su unidad (solo en los ejercicios de una lección)
             com.pianopro.app.ui.ExerciseBrief(vm, piece, itemId)
             // A primera vista no se escucha ni se ensaya antes de evaluar
@@ -170,6 +171,10 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     }, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text(if (playing) "■ Parar" else "▶ Escuchar", maxLines = 1) }
                     if (!sight && (ready || passed)) OutlinedButton(onClick = rehearse, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text("Ensayar", maxLines = 1) }
                     if (!ready || passed) OutlinedButton(onClick = evaluate, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text("Evaluar", maxLines = 1) }
+                }
+                if (!sight) Button(onClick = { vm.go(Screen.TutorS(piece.id, itemId)) }, modifier = Modifier.fillMaxWidth().height(50.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) {
+                    Text("👩‍🏫  Tutor: enséñame a tocarla", maxLines = 1, fontWeight = FontWeight.Bold)
                 }
                 // «Al siguiente» de la lección (sale siempre, superada o no)
                 com.pianopro.app.ui.NextStepButton(vm, piece.id, itemId, primary = passed)

@@ -6,6 +6,8 @@ import android.media.AudioTrack
 import com.pianopro.app.debug.DebugLog
 import com.pianopro.core.audio.LoadedInstrument
 import com.pianopro.core.audio.Orchestra
+import com.pianopro.core.audio.PianoBank
+import com.pianopro.core.audio.PianoSampler
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.PI
 import kotlin.math.cos
@@ -15,8 +17,9 @@ import kotlin.math.sin
 import kotlin.math.tanh
 
 /**
- * Sintetizador de la app: el sonido tipo piano (tablas de onda con armónicos y caída exponencial) y, encima,
+ * Sintetizador de la app: el piano (grabaciones de un piano de cola, ver [PianoSampler] y [PianoSamples]) y, encima,
  * el modo orquesta (instrumentos de muestras y sintetizados, ver core/audio/Orchestra).
+ * Mientras las grabaciones no están listas (el primer arranque), el piano suena con unas tablas de onda sencillas.
  * Sale en estéreo: cada nota se coloca según su tecla, graves a la izquierda y agudos a la derecha, como en el piano.
  * Funciona en un hilo propio con AudioTrack; se detiene solo tras un rato de silencio (salvo en el modo orquesta).
  */
@@ -31,6 +34,7 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
 
     private sealed class Cmd {
         data class On(val p: Int, val v: Int, val click: Boolean, val gain: Float = 1f) : Cmd(); data class Off(val p: Int) : Cmd(); object AllOff : Cmd()
+        data class Pedal(val down: Boolean) : Cmd()
         data class OrchOn(val p: Int, val v: Int) : Cmd(); data class OrchOff(val p: Int) : Cmd(); data class OrchPedal(val down: Boolean) : Cmd()
         data class OrchSet(val inst: LoadedInstrument?) : Cmd(); data class OrchTranspose(val semis: Int) : Cmd(); data class OrchWidth(val w: Float) : Cmd()
         data class AccOn(val p: Int, val v: Int) : Cmd(); data class AccOff(val p: Int) : Cmd(); data class AccSet(val inst: LoadedInstrument?) : Cmd(); object AccAllOff : Cmd()
@@ -53,6 +57,9 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
     private var watchdog: Thread? = null
     /** Solo un hilo a la vez calcula sonido (por si al sustituir un hilo el viejo aún estaba a mitad de bloque). */
     private val renderLock = java.util.concurrent.locks.ReentrantLock()
+    private val piano = PianoSampler(rate)
+    /** Pone las grabaciones del piano (cuando terminan de prepararse). */
+    fun setPiano(bank: PianoBank) { piano.bank = bank }
     private val orchestra = Orchestra(rate)
     /** Segundo instrumento, para el acompañador (suena a la vez que el del modo orquesta, con su propio volumen). */
     private val accomp = Orchestra(rate)
@@ -119,6 +126,8 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
 
     fun noteOn(pitch: Int, velocity: Int) { queue += Cmd.On(pitch, velocity, false); ensureRunning() }
     fun noteOff(pitch: Int) { queue += Cmd.Off(pitch) }
+    /** Pedal de resonancia del piano de la app ([allOff] lo suelta). */
+    fun pedal(down: Boolean) { queue += Cmd.Pedal(down) }
     /** Clic del metrónomo: [gain] multiplica su volumen (1 = el de siempre). */
     fun click(accent: Boolean, gain: Float = 1f) { queue += Cmd.On(if (accent) 100 else 93, if (accent) 110 else 80, true, gain); ensureRunning() }
     fun allOff() { queue += Cmd.AllOff }
@@ -193,7 +202,7 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
                 if (gen != generation) break
                 while (true) {
                     when (val c = queue.poll() ?: break) {
-                        is Cmd.On -> {
+                        is Cmd.On -> if (!c.click && piano.bank != null) { piano.noteOn(c.p, c.v); statNotes++ } else {
                             // Sin cortes bruscos (que suenan como un «pet»): la voz que se sustituye se apaga en unos milisegundos.
                             voices.forEach { if (it.pitch == c.p && !it.click && !c.click) it.killed = true }
                             if (voices.count { !it.killed } > 24) voices.firstOrNull { !it.killed }?.killed = true
@@ -204,8 +213,9 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
                             val (gl, gr) = if (c.click) 1f to 1f else keyGains(c.p)
                             voices += Voice(c.p, f * tableSize / rate, (if (c.click) 0.14f * c.gain else 0.22f) * vel.pow(1.6f), exp(-1.0 / (tau * rate)).toFloat(), vel.coerceIn(0f, 1f), c.click, gl, gr)
                         }
-                        is Cmd.Off -> voices.forEach { if (it.pitch == c.p && !it.click) it.releasing = true }
-                        Cmd.AllOff -> voices.forEach { it.releasing = true }
+                        is Cmd.Off -> voices.forEach { if (it.pitch == c.p && !it.click) it.releasing = true }.also { piano.noteOff(c.p) }
+                        Cmd.AllOff -> { voices.forEach { it.releasing = true }; piano.allOff() }
+                        is Cmd.Pedal -> piano.setPedal(c.down)
                         is Cmd.OrchOn -> { orchestra.noteOn(c.p, c.v); statNotes++ }
                         is Cmd.OrchOff -> orchestra.noteOff(c.p)
                         is Cmd.OrchPedal -> orchestra.setPedal(c.down)
@@ -245,6 +255,7 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
                     bl[i] = sl; br[i] = sr
                 }
                 voices.removeAll { !it.attack && it.env < 0.0005f }
+                if (piano.active) piano.render(bl, br, block)
                 orchestra.gain = orchestraVolume
                 if (orchestra.active) orchestra.render(bl, br, block)
                 accomp.gain = accompVolume
@@ -268,11 +279,11 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
                 statFrames += block
                 if (statFrames >= rate * 5) {
                     val head = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
-                    if (statNotes > 0) DebugLog.log("audio", "Orquesta: $statNotes notas, pico ${"%.2f".format(statPeak)}, búfer ${latencyMs} ms, cortes ${track.underrunCount}, reproducido ${(head - lastHead) * 1000 / rate} ms de 5000, ruta ${runCatching { track.routedDevice?.productName }.getOrNull()}")
+                    if (statNotes > 0) DebugLog.log("audio", "Sonido: $statNotes notas, pico ${"%.2f".format(statPeak)}, búfer ${latencyMs} ms, cortes ${track.underrunCount}, reproducido ${(head - lastHead) * 1000 / rate} ms de 5000, ruta ${runCatching { track.routedDevice?.productName }.getOrNull()}")
                     lastHead = head
                     statNotes = 0; statPeak = 0f; statFrames = 0
                 }
-                if (voices.isEmpty() && queue.isEmpty() && !orchestra.active && !accomp.active && !liveMode) {
+                if (voices.isEmpty() && queue.isEmpty() && !piano.active && !orchestra.active && !accomp.active && !liveMode) {
                     idle += block
                     // Se para tras 60 s de silencio (arrancar el audio a menudo también puede sonar a «pet»); con el cerrojo para no perder una nota que llegue justo ahora.
                     if (idle > rate * 60) { var exit = false; synchronized(this) { if (queue.isEmpty() && !liveMode) { thread = null; exit = true } }; if (exit) break }

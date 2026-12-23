@@ -535,14 +535,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val ts = System.currentTimeMillis()
                 val file = saveRecording(ts, perf)
                 val before = store.currentUser
-                store.addRecord(EvalRecord(itemId, p.id, p.title, ts, finalResult.nota, finalResult.superado,
+                addRecord(EvalRecord(itemId, p.id, p.title, ts, finalResult.nota, finalResult.superado,
                     finalResult.tempoTocado, finalResult.tempoObjetivo, sel.etiqueta,
                     "${finalResult.notasCorrectas}/${finalResult.notasEsperadas} notas · ${finalResult.calificacion}", file,
                     fallos = if (Arrangements.isArranged(p)) emptyList() else finalResult.sitiosFallo, dominada = finalResult.dominada,
                     dificultad = com.pianopro.core.eval.Exigencia.indice(s.filterHands(sel)),
                     arreglo = if (Arrangements.isArranged(p)) Arrangements.get(p.id).let { if (it.onlyHard) "MANOS" else it.preset?.name ?: "MANOS" } else null,
                     arregloDominado = Arrangements.isArranged(p) && handsResult.superado))
-                if (finalResult.superado) checkDayEnd(before, itemId)
                 // Ejercicios a medida: aprender qué notas le cuestan al alumno
                 before?.id?.let { uid -> composeLab.recordEvaluation(uid, s.filterHands(sel), finalResult) }
             }
@@ -605,24 +604,66 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         player.play(viewModelScope, REC_KEY, s, out, 1.0)
     }
 
-    /** Aviso de «práctica de hoy terminada» pendiente de mostrar (ver [com.pianopro.core.progress.DayEnd]). */
+    /** Aviso de unidad completada o de lección de hoy terminada, pendiente de mostrar (ver [com.pianopro.core.progress.DayEnd]). */
     var dayEnd by mutableStateOf<com.pianopro.core.progress.DayEnd?>(null)
 
-    private fun checkDayEnd(before: com.pianopro.core.progress.UserProfile?, itemId: String) {
-        val after = store.currentUser ?: return
-        if (before == null || itemId == FUN_ITEM) return
-        dayEnd = runCatching { com.pianopro.core.progress.DayEnd.check(before, after, itemId) }.getOrNull() ?: return
+    /** Guarda una evaluación y avisa si con ella se acaba la unidad o la lección de hoy. */
+    fun addRecord(r: EvalRecord) {
+        val before = store.currentUser
+        store.addRecord(r)
+        checkDayEnd(before, r)
     }
 
-    /** «Seguir avanzando»: abre la unidad siguiente, que empieza por su clase. */
+    private fun checkDayEnd(before: com.pianopro.core.progress.UserProfile?, r: EvalRecord) {
+        val after = store.currentUser ?: return
+        // En plena prueba de nivel no se avisa. Del modo diversión solo cuentan las canciones propias tocadas como pide un ejercicio del curso
+        if (before == null || r.itemId == FUN_ITEM && !r.pieceId.startsWith("mysong~")) return
+        val today = startOfToday()
+        viewModelScope.launch {
+            dayEnd = runCatching {
+                com.pianopro.core.progress.DayEnd.check(before, after, r.itemId) ?: com.pianopro.core.progress.DayEnd.courses(after, r.itemId).filter { it.id !in after.placement }.firstNotNullOfOrNull { c ->
+                    measurePieces(c)
+                    withContext(Dispatchers.Default) {
+                        // Los mismos datos para antes y después: solo cambia lo que se acaba de tocar
+                        val now = System.currentTimeMillis()
+                        val study = dailyStudy(c.id); val times = sessionTimes(after); val seen = LastActivity.classSeen(after.id)
+                        com.pianopro.core.progress.DayEnd.check(before, after, c, today, com.pianopro.core.progress.SessionPlanner.unitDays(after, c, now, today, study, times)) {
+                            com.pianopro.core.progress.SessionPlanner.plan(it, c, now, today, seen, study, times)
+                        }
+                    }
+                }
+            }.getOrNull() ?: return@launch
+        }
+    }
+
+    /** Quita las pantallas del ejercicio que se acaba de hacer. */
+    private fun leaveExercise() {
+        while (stack.size > 1 && (current is Screen.ResultS || current is Screen.PieceS || current is Screen.ItemS || current is Screen.EvaluateS || current is Screen.PracticeS)) if (!back()) break
+    }
+
+    /** «Seguir»: lo que falta de la sesión de hoy o, si ya está hecha, lo siguiente (una unidad nueva empieza por su clase). */
     fun keepGoing() {
         val d = dayEnd ?: return
         dayEnd = null
-        val (step, _) = d.next ?: return
-        // Quita las pantallas del ejercicio y abre la unidad
-        while (stack.size > 1 && (current is Screen.ResultS || current is Screen.PieceS || current is Screen.ItemS || current is Screen.EvaluateS || current is Screen.PracticeS)) if (!back()) break
+        val c = d.course
+        if (c != null && d.left.isNotEmpty()) {
+            leaveExercise()
+            if (current != Screen.SessionS(c.id)) go(Screen.SessionS(c.id))
+            return
+        }
+        val (step, item) = d.next ?: return
+        leaveExercise()
         val lesson = NextStep.lessonScreen(step)
         if (current != lesson) { if (current is Screen.UnitS || current is Screen.StepS) back(); go(lesson) }
+        if (d.unit == null) go(item.options.singleOrNull()?.let { Screen.PieceS(it.id, item.id) } ?: Screen.ItemS(item.id))
+    }
+
+    /** «Repetir»: abre lo que ha salido justo. */
+    fun repeatAdvised() {
+        val (item, pieceId) = dayEnd?.advice?.repeat ?: return
+        dayEnd = null
+        leaveExercise()
+        go(Screen.PieceS(pieceId, item.id))
     }
 
     /** «Terminar por hoy»: vuelve a la pantalla principal. */

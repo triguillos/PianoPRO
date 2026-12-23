@@ -109,7 +109,7 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
             finished = true
             val nota = 10.0 * correct / spec.rounds
             val passed = correct >= spec.pass
-            vm.store.addRecord(EvalRecord(itemId, piece.id, piece.title, System.currentTimeMillis(), nota, passed, 0.0, 0.0, "—",
+            vm.addRecord(EvalRecord(itemId, piece.id, piece.title, System.currentTimeMillis(), nota, passed, 0.0, 0.0, "—",
                 "Oído: $correct de ${spec.rounds} aciertos"))
             return
         }

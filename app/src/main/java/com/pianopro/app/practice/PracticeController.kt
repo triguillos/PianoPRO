@@ -10,6 +10,7 @@ import com.pianopro.app.midi.MidiController
 import com.pianopro.app.midi.MidiIn
 import com.pianopro.core.model.ScoreNote
 import com.pianopro.core.model.pitchName
+import com.pianopro.core.practice.BarPass
 import com.pianopro.core.practice.MetroTurn
 import com.pianopro.core.practice.PracticePlan
 import com.pianopro.core.practice.TimedNote
@@ -75,7 +76,8 @@ class PracticeController(
     private var accompRef = 0.0
 
     fun start(plan: PracticePlan, mode: PracticeMode, accompany: Boolean, loop: Boolean, ramp: Boolean, clicks: Boolean, output: Output, targetTempo: Double, continueOnError: Boolean = true,
-              following: Boolean = com.pianopro.app.ui.UiPrefs.followMode > 0) {
+              following: Boolean = com.pianopro.app.ui.UiPrefs.followMode > 0,
+              onPasses: ((PracticePlan, List<BarPass>) -> Unit)? = null) {
         stop()
         PauseClock.reset()
         this.continueOnError = continueOnError
@@ -101,6 +103,8 @@ class PracticeController(
         }
         listener = l
         midi.addListener(l)
+        passes.clear(); openPass = BarPass.NONE
+        report = onPasses?.let { f -> { ps: List<BarPass> -> f(plan, ps) } }
         running = true
         // «Al ritmo» el ensayo lleva su metrónomo: mientras dure, no suena ningún otro
         if (mode == PracticeMode.TEMPO) clicker.take(MetroTurn.Owner.EXERCISE)
@@ -121,6 +125,15 @@ class PracticeController(
             }
         }
     }
+
+    /** Cómo ha ido cada vuelta, por compases, y la que está a medias. */
+    private val passes = java.util.Collections.synchronizedList(ArrayList<BarPass>())
+    @Volatile private var openPass = BarPass.NONE
+    /**
+     * Quien lanza el ensayo recibe sus vueltas una sola vez, al terminar o al cortarlo (también si se sale de la pantalla).
+     * Así no se apuntan dos veces ni en otra obra que se abra después.
+     */
+    private var report: ((List<BarPass>) -> Unit)? = null
 
     /** Cada vuelta lanzada lleva su número; parar o empezar otra lo cambia (ver el final de [start]). */
     private val lock = Any()
@@ -168,6 +181,9 @@ class PracticeController(
         follow.clock = null
         waitPlan = null
         prompt = ""
+        val all = (passes.toList() + openPass).filterNot { it.isEmpty }
+        passes.clear(); openPass = BarPass.NONE
+        report?.let { r -> report = null; if (all.isNotEmpty()) r(all) }
     }
 
     private fun factor(plan: PracticePlan, target: Double) = speed * target / plan.score.baseTempo
@@ -275,6 +291,7 @@ class PracticeController(
                 val okBefore = fol.correct; val wrongBefore = fol.wrong
                 val errsBefore = HashMap(fol.errorsByBar)
                 val res = fol.onNote(n.pitch)
+                openPass = fol.barPass()
                 markWait(plan, before, n.pitch, res, fol.lastBeat, fol.current)
                 cursorBeat = fol.lastBeat ?: plan.steps.first().beat
                 cursorHint = fol.lastBeat == null
@@ -308,6 +325,7 @@ class PracticeController(
                     prompt = if (next != null) "Toca: " + names(next) else "¡Fragmento completado!"
                 }
             }
+            passes += fol.barPass(); openPass = BarPass.NONE
             loops++
             lastPercent = if (correct + wrong == 0) null else 100 * correct / (correct + wrong)
             D("vuelta", "esperar: vuelta $loops terminada, $lastPercent % (aciertos=$correct fallos=$wrong) fallosPorCompás=$errorsByBar")
@@ -454,7 +472,7 @@ class PracticeController(
             val tol = maxOf(150.0, clickMs * 0.35)
             val r = TimedScorer.score(plan.steps, stepMs, played, tol)
             correct += r.hits; wrong += r.expected - r.hits + r.extra
-            addErrors(r.errorsByBar)
+            addErrors(r.errorsByBar); passes += r.pass
             loops++
             rhythmNote = if (r.percent >= 70) r.rhythmAdvice(clickMs / beatLen) else null
             lastPercent = r.percent

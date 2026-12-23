@@ -72,21 +72,20 @@ object TeacherLink {
     }
 }
 
-/** Fallos por compás acumulados en los ensayos de cada obra (los más recientes pesan más). */
+/**
+ * Compases donde se tropieza en los ensayos de cada obra (ver [com.pianopro.core.practice.TroubleBars]).
+ * Hasta la 0.17.0 se guardaban en «profesor_fallos», pero esas cuentas no valen: los fallos de un ensayo se apuntaban otra
+ * vez al abrir cualquier obra, aunque fuera otra, y no se borraban al tocar bien el compás.
+ */
 object TeacherErrors {
-    private fun prefs(ctx: android.content.Context) = ctx.getSharedPreferences("profesor_fallos", android.content.Context.MODE_PRIVATE)
+    private fun prefs(ctx: android.content.Context) = ctx.getSharedPreferences("profesor_tropiezos", android.content.Context.MODE_PRIVATE)
     fun get(ctx: android.content.Context, key: String): Map<Int, Int> =
-        prefs(ctx).getString(key, null)?.split(",")?.mapNotNull { e -> e.split(":").takeIf { it.size == 2 }?.let { (b, c) -> b.toIntOrNull()?.let { it to (c.toIntOrNull() ?: 0) } } }
-            ?.filter { it.second > 0 }?.toMap().orEmpty()
-    fun add(ctx: android.content.Context, key: String, errors: Map<Int, Int>) {
-        if (errors.isEmpty()) return
-        val m = HashMap<Int, Double>()
-        for ((b, c) in get(ctx, key)) m[b] = c * 0.85            // lo antiguo se va olvidando
-        for ((b, c) in errors) m[b] = (m[b] ?: 0.0) + c
-        val s = m.entries.filter { it.value >= 0.5 }.sortedByDescending { it.value }.take(40).joinToString(",") { "${it.key}:${Math.round(it.value)}" }
-        prefs(ctx).edit().putString(key, s).apply()
+        com.pianopro.core.practice.TroubleBars.shown(com.pianopro.core.practice.TroubleBars.decode(prefs(ctx).getString(key, null)))
+    @Synchronized fun add(ctx: android.content.Context, key: String, passes: List<com.pianopro.core.practice.BarPass>, cleanCounts: Boolean) {
+        val m = com.pianopro.core.practice.TroubleBars.update(com.pianopro.core.practice.TroubleBars.decode(prefs(ctx).getString(key, null)), passes, cleanCounts)
+        com.pianopro.app.debug.DebugLog.log("tropiezos", "$key: ${passes.size} vueltas, fallos en ${passes.flatMap { it.failed }}, limpias ${passes.flatMap { it.clean }} (cuentan=$cleanCounts) -> $m")
+        prefs(ctx).edit().putString(key, com.pianopro.core.practice.TroubleBars.encode(m)).apply()
     }
-    fun clear(ctx: android.content.Context, key: String) { prefs(ctx).edit().remove(key).apply() }
 }
 
 /** Análisis ya hecho de las últimas obras (para abrir el profesor al instante la segunda vez). */

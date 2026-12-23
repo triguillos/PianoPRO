@@ -317,6 +317,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------- evaluación
     var rec by mutableStateOf<RecState>(RecState.Idle)
     var lastResult by mutableStateOf<EvaluationResult?>(null)
+    /** Recién evaluada: la pantalla de resultado la comenta en voz alta una vez (al abrirla del historial, no). */
+    var sayResult = false
     var lastEvalHands by mutableStateOf(HandSelection.BOTH)
     /** Partitura evaluada (ya filtrada por manos) y lo que se tocó, para la pantalla de resultado. */
     var lastEvalScore by mutableStateOf<Score?>(null)
@@ -509,6 +511,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 before?.id?.let { uid -> composeLab.recordEvaluation(uid, s.filterHands(sel), finalResult) }
             }
             rec = RecState.Idle
+            sayResult = true
             stack.removeAt(stack.lastIndex)
             stack += Screen.ResultS(p.id, itemId)
         }
@@ -540,6 +543,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 lastResult = res.copy(nota = r.nota, superado = r.superado, dominada = r.dominada, calificacion = Evaluator.calificacion(r.nota))
                 lastEvalHands = sel; lastEvalScore = s.filterHands(sel); lastPerformance = perf
+                sayResult = false
                 go(Screen.ResultS(p.id, r.itemId))
             }.onFailure { toast = "No se pudo abrir la grabación: ${it.message}" }
         }

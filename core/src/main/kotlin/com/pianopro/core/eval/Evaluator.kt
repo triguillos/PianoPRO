@@ -89,6 +89,8 @@ data class EvaluationResult(
     val sitiosFallo: List<Double> = emptyList(),
     /** Notas interiores que se han dejado en acordes que la mano no abarca (índices en [estadoNotas]): no son un fallo. */
     val perdonadas: List<Int> = emptyList(),
+    /** Compases en los que se ha parado. */
+    val parones: List<Int> = emptyList(),
 )
 
 /**
@@ -412,7 +414,8 @@ object Evaluator {
                     ". Ensaya ese pasaje y vuelve a evaluarla."
             }
         }
-        pauses(score, exp, played, correct, msPerBeatGlobal).takeIf { it.isNotEmpty() }?.let { bars ->
+        val parones = pauses(score, exp, played, correct, msPerBeatGlobal)
+        parones.takeIf { it.isNotEmpty() }?.let { bars ->
             motivos += "Te has parado en ${if (bars.size == 1) "el compás ${bars[0]}" else "los compases ${bars.take(4).joinToString(", ")}"}: si fallas una nota, sigue adelante sin detenerte."
         }
         for (cr in crit) {
@@ -505,7 +508,7 @@ object Evaluator {
             notasEsperadas = n - forgiven.size, notasCorrectas = c, notasEquivocadas = w, notasOmitidas = missedIdx.size, notasDeMas = x,
             tempoTocado = round2(playedTempo), tempoObjetivo = targetTempo, cobertura = round2(coverage), estadoNotas = status,
             desfases = desfases, tocadas = tocadas, motivosNoSuperado = motivos, dominada = superado && fallos == 0,
-            exigencia = exigencia, fallosAdmitidos = admitidos, fallos = fallos, sitiosFallo = sitiosFallo, perdonadas = forgiven,
+            exigencia = exigencia, fallosAdmitidos = admitidos, fallos = fallos, sitiosFallo = sitiosFallo, perdonadas = forgiven, parones = parones,
         )
     }
 

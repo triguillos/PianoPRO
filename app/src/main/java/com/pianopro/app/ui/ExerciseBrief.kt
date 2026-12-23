@@ -76,13 +76,14 @@ fun ExerciseBrief(vm: MainViewModel, piece: Piece, itemId: String) {
             Text("📖  Teoría de la unidad: ${unit.step.title}", maxLines = 1)
         }
     }
-    if (theory && unit != null) UnitTheoryDialog(unit) { theory = false }
+    if (theory && unit != null) UnitTheoryDialog(vm, unit) { theory = false }
 }
 
 /** La clase de la unidad (objetivos, teoría, cómo estudiarla) a pantalla completa, para leerla sin salir del ejercicio. */
 @Composable
-fun UnitTheoryDialog(unit: StudyUnit, onDismiss: () -> Unit) {
+fun UnitTheoryDialog(vm: MainViewModel, unit: StudyUnit, onDismiss: () -> Unit) {
     val lesson = unit.lesson
+    val voice = rememberVoice(keepOnRotate = false)   // al girar, esta ventana se cierra
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
@@ -101,9 +102,10 @@ fun UnitTheoryDialog(unit: StudyUnit, onDismiss: () -> Unit) {
                             Label("Al terminar sabrás")
                             for (g in lesson.goals) Text("• $g")
                         }
+                        LessonVoiceBar(vm, voice, lesson)
                         val figures = remember(lesson) { com.pianopro.core.curriculum.TheoryFigures.forLesson(lesson) }
                         lesson.sections.forEachIndexed { i, s -> SectionCard {
-                            Text(s.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Navy)
+                            SpokenTitle(vm, voice, s)
                             Text(s.text)
                             for (f in figures[i]) TheoryFigure(f.id)
                         } }

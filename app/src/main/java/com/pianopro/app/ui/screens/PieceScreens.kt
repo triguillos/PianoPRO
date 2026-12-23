@@ -452,6 +452,7 @@ fun ResultScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 else -> "Aún no está lista. ¡Sigue practicando!"
             }, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
+        com.pianopro.app.ui.ResultVoice(vm, r)
         if (!r.superado && r.motivosNoSuperado.isNotEmpty()) SectionCard {
             Label("Para superarla te falta", BadRed)
             r.motivosNoSuperado.forEach { Text("• $it") }

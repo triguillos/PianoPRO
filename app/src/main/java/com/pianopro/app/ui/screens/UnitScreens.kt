@@ -167,10 +167,12 @@ fun UnitScreen(vm: MainViewModel, stepId: String) {
             Label("Al terminar sabrás")
             for (g in lesson.goals) Text("• $g")
         }
+        val voice = com.pianopro.app.ui.rememberVoice()
         Label("Clase")
+        com.pianopro.app.ui.LessonVoiceBar(vm, voice, lesson)
         val figures = androidx.compose.runtime.remember(lesson) { com.pianopro.core.curriculum.TheoryFigures.forLesson(lesson) }
         lesson.sections.forEachIndexed { i, s -> SectionCard {
-            Text(s.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Navy)
+            com.pianopro.app.ui.SpokenTitle(vm, voice, s)
             Text(s.text)
             for (f in figures[i]) com.pianopro.app.ui.TheoryFigure(f.id)
         } }

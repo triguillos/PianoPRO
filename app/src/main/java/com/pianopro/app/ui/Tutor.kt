@@ -44,6 +44,9 @@ object TutorProgress {
     /** true = la voz sale siempre por el altavoz de la tablet; false = por donde mande Android (el piano, si está conectado). */
     fun voiceOnTablet(ctx: Context) = prefs(ctx).getBoolean("voz_tablet", true)
     fun setVoiceOnTablet(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("voz_tablet", on).apply() }
+    /** Decir el resultado en voz alta al terminar una evaluación. */
+    fun resultVoice(ctx: Context) = prefs(ctx).getBoolean("voz_resultado", true)
+    fun setResultVoice(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("voz_resultado", on).apply() }
     fun sheet(ctx: Context) = prefs(ctx).getBoolean("partitura", true)
     fun setSheet(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("partitura", on).apply() }
 }
@@ -65,7 +68,7 @@ object TutorLessons {
 }
 
 /**
- * La voz del tutor: lee las explicaciones con la voz en español del aparato. Cada frase se prepara en un fichero y la
+ * La voz de la app (tutor, resultados y teoría): lee las explicaciones con la voz en español del aparato. Cada frase se prepara en un fichero y la
  * reproduce la app: así puede salir siempre por el altavoz de la tablet (con el piano conectado por USB, Android manda
  * todo el sonido al piano) y tener su propio volumen.
  */
@@ -79,7 +82,9 @@ class TutorVoice private constructor(private val ctx: Context) {
     /** null = aún no se sabe; false = el aparato no tiene voz en español. */
     var available by mutableStateOf<Boolean?>(null); private set
     var speaking by mutableStateOf(false); private set
-    private var pending: String? = null
+    /** Qué se está leyendo, si quien llama lo distingue (en la teoría, qué apartado). */
+    var saying by mutableStateOf<String?>(null); private set
+    private var pending: Pair<String, String?>? = null
     private var tts: TextToSpeech? = null
     private val main = Handler(Looper.getMainLooper())
     private val dir = File(ctx.cacheDir, "voz-tutor-${System.nanoTime()}").apply { mkdirs() }
@@ -110,17 +115,16 @@ class TutorVoice private constructor(private val ctx: Context) {
         })
         available = ok
         val p = pending; pending = null
-        if (ok && p != null) say(p)
+        if (ok && p != null) say(p.first, p.second)
     }
 
-    fun say(text: String) {
-        if (available == null) { pending = text; return }
+    fun say(text: String, id: String? = null) {
+        if (available == null) { pending = text to id; return }
         if (available != true) return
         stop()
-        // Frase a frase, para empezar a hablar enseguida
-        val parts = readable(text).split(Regex("(?<=[.:?!])\\s+")).filter { it.isNotBlank() }
+        val parts = com.pianopro.core.voice.SpokenText.sentences(text)
         if (parts.isEmpty()) return
-        total = parts.size; speaking = true
+        total = parts.size; speaking = true; saying = id
         parts.forEachIndexed { i, s ->
             val r = runCatching { tts?.synthesizeToFile(s, Bundle(), file(turn, i), "$turn:$i") }.getOrNull()
             if (r != TextToSpeech.SUCCESS) failed += i
@@ -185,7 +189,4 @@ class TutorVoice private constructor(private val ctx: Context) {
     /** El altavoz de la propia tablet o móvil. */
     private fun speaker(): AudioDeviceInfo? = (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
         .getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-
-    /** «Fa#–La» se lee «Fa sostenido, La». */
-    private fun readable(t: String) = t.replace("#", " sostenido").replace("♭", " bemol").replace("–", ", ").replace("%", " por ciento").replace("«", "").replace("»", "")
 }

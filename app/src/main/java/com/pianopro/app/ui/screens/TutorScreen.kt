@@ -286,6 +286,16 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
                     label = { Text(if (voice.speaking) "Callar" else "Repetir la explicación") })
                 for (t in step.techniques) AssistChip(onClick = { technique = t }, label = { Text(t.title) })
             }
+            if (voiceOn && voice.available != false) {
+                var onTablet by remember { mutableStateOf(TutorProgress.voiceOnTablet(ctx)) }
+                var volume by remember { mutableStateOf(TutorProgress.voiceVolume(ctx) / 100f) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for ((tablet, label) in listOf(true to "Voz por la tablet", false to "Voz por el piano"))
+                        FilterChip(selected = onTablet == tablet, onClick = { onTablet = tablet; TutorProgress.setVoiceOnTablet(ctx, tablet); voice.outputChanged() }, label = { Text(label) })
+                }
+                Text("Volumen de la voz: ${Math.round(volume * 100)} %", style = MaterialTheme.typography.bodySmall)
+                androidx.compose.material3.Slider(value = volume, onValueChange = { volume = it; TutorProgress.setVoiceVolume(ctx, Math.round(it * 100)); voice.volumeChanged() }, valueRange = 0.1f..1f)
+            }
             if (voiceOn && voice.available == false) Text("Este aparato no tiene voz en español. Se instala en Ajustes de Android > Salida de texto a voz.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         }
     }

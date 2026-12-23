@@ -1,5 +1,6 @@
 package com.pianopro.core.compose
 
+import com.pianopro.core.musicxml.KeyPlan
 import com.pianopro.core.model.ChordSymbol
 import com.pianopro.core.model.Hand
 import com.pianopro.core.model.PedalSpan
@@ -482,6 +483,6 @@ class PieceWriter(val style: ComposeStyle, var key: Key, private val rnd: Random
         val chords = ArrayList<ChordSymbol>()
         var lastName = ""
         for (s in spans) if (s.harm.name != lastName) { chords += ChordSymbol(s.start, s.harm.name); lastName = s.harm.name }
-        return Score(title, dedup.map { it.toScore() }, tempos, style.num, style.den, 0.0, pedals.toList(), key.fifths, key.minor, chords = chords)
+        return KeyPlan.fixOwn(Score(title, dedup.map { it.toScore() }, tempos, style.num, style.den, 0.0, pedals.toList(), key.fifths, key.minor, chords = chords))
     }
 }

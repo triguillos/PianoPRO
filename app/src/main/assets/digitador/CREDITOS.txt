@@ -1,0 +1,26 @@
+DIGITADOR DE PIANOPRO: DE DÓNDE HA APRENDIDO
+
+Los números con los que la app propone los dedos (net.bin, transitions.tsv y hand.tsv) se han calculado a partir de los dedos escritos
+en partituras libres. La app no incluye esas partituras. Son del catálogo PDMX (dominio público o CC0, https://zenodo.org/records/15571083)
+y del Mutopia Project (https://www.mutopiaproject.org): 20 obras en dominio público o CC0 y estas otras, con licencia que pide citarlas.
+De ellas se han extraído las notas y los dedos; no se han publicado versiones modificadas.
+
+- BachJS: French Suite no. 6 in E major. Edición de Knute Snortum (Mutopia-2014/04/27-1935). CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- ChopinFF: Nocturne No. 3. Edición de Glen Larsen (Mutopia-2014/05/26-1955). CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- DiabelliA: 28 melodische Übungsstücke (No. 14). Edición de Alberto Simões (Mutopia-2013/01/06-462). CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- DiabelliA: 28 melodische Übungsstücke (No. 17). Edición de Alberto Simões (Mutopia-2013/01/06-530). CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- DiabelliA: 28 melodische Übungsstücke (No. 2). Edición de Alberto Simões (Mutopia-2013/01/06-402). CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- DiabelliA: 28 melodische Übungsstücke (No. 26). Edición de Alberto Simões (Mutopia-2013/01/06-559). CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- DiabelliA: 28 melodische Übungsstücke (No. 4). Edición de Alberto Simões (Mutopia-2013/01/06-404). CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- DiabelliA: 28 melodische Übungsstücke (No. 5). Edición de Alberto Simões (Mutopia-2013/01/06-405). CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- DiabelliA: Jugendfreuden - Sechs Sonatinen. Edición de Alberto Simões (Mutopia-2008/10/09-1566). CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- DiabelliA: Jugendfreuden - Sechs Sonatinen. Edición de Alberto Simões (Mutopia-2008/10/09-1569). CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- GobbaertsL: Les étoiles d'or, No. 1 Valse. Edición de Masamichi Hosoda (Mutopia-2015/12/27-2092). CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- MartiniGB: Gavotte. Edición de Fabien Mirloup (Mutopia-2011/09/17-1785). CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- PachelbelJ: Fugues on the Magnificat III. 7.. Edición de Steve Dunlop (Mutopia-2014/02/25-420). CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- RachmaninoffS: Prelude Op. 23, No. 9. Edición de Joram Berger (Mutopia-2015/09/29-2052). CC-BY-SA-4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- SchumannR: Kinderscenen - Wichtige Begebenheit. Edición de Ying-Chun Liu (Mutopia-2013/01/05-374). CC-BY-4.0, https://creativecommons.org/licenses/by/4.0/
+
+Medidas de la mano simulada:
+- Huesos: A. Buryanov y V. Kotiuk, «Proportions of hand segments», Int. J. Morphol. 28(3):755-758, 2010.
+- Límites de las articulaciones: I. M. Bullock, J. Borràs y A. M. Dollar, «Assessing assumptions in kinematic hand models: a review», BioRob 2012.

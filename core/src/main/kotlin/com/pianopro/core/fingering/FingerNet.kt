@@ -32,7 +32,16 @@ object FingerNet {
     /** Pesos de [outputs] filas por [inputs] columnas, traspuestos: seguidos los de una misma entrada. */
     private class Layer(val inputs: Int, val outputs: Int, val w: FloatArray, val b: FloatArray) {
         fun addTo(x: FloatArray, out: FloatArray) {
-            for (i in x.indices) { val v = x[i]; if (v != 0f) { val r = i * outputs; for (o in 0 until outputs) out[o] += v * w[r + o] } }
+            // De dos en dos entradas, saltando las que son cero (casi todas en la primera capa)
+            var i = 0
+            while (i < x.size) {
+                if (x[i] == 0f) { i++; continue }
+                var j = i + 1; while (j < x.size && x[j] == 0f) j++
+                val v = x[i]; val r = i * outputs
+                if (j < x.size) { val u = x[j]; val q = j * outputs; for (o in 0 until outputs) out[o] += v * w[r + o] + u * w[q + o] }
+                else for (o in 0 until outputs) out[o] += v * w[r + o]
+                i = j + 1
+            }
         }
     }
 
@@ -46,14 +55,22 @@ object FingerNet {
                 val m = memory.b.copyOf(); memory.addTo(h, m)
                 h = FloatArray(size) { k ->
                     val reset = sigmoid(a[k] + m[k]); val keep = sigmoid(a[size + k] + m[size + k])
-                    (1 - keep) * kotlin.math.tanh(a[2 * size + k] + reset * m[2 * size + k]) + keep * h[k]
+                    (1 - keep) * (2 * sigmoid(2 * (a[2 * size + k] + reset * m[2 * size + k])) - 1) + keep * h[k]
                 }
                 out[i] = h
             }
             return out
         }
-        private fun sigmoid(v: Float) = 1f / (1f + exp(-v))
+        private fun sigmoid(v: Float): Float {
+            val at = (v + 12f) * 128f
+            if (at <= 0f) return 0f
+            if (at >= SIGMOID.size - 1) return 1f
+            val i = at.toInt(); return SIGMOID[i] + (at - i) * (SIGMOID[i + 1] - SIGMOID[i])
+        }
     }
+
+    /** 1 / (1 + e^-x) de -12 a 12, para no calcularla en cada nota. */
+    private val SIGMOID = FloatArray(24 * 128 + 1) { (1 / (1 + exp(12.0 - it / 128.0))).toFloat() }
 
     private class Net(val first: Layer, val forward: Reader, val backward: Reader, val last: Layer)
 
@@ -79,13 +96,21 @@ object FingerNet {
             for (o in a.indices) if (a[o] < 0f) a[o] = 0f
             a
         } }
-        val f = n.forward.read(xs, false); val b = n.backward.read(xs, true)
+        val (f, b) = both({ n.forward.read(xs, false) }, { n.backward.read(xs, true) }, xs.size > 200)
         var i = 0
         return which.map { j -> line.keys[j].map {
             val out = n.last.b.copyOf(); n.last.addTo(f[i] + b[i] + xs[i], out); i++
             val alone = costs(out, 0)
             Opinion(alone, FloatArray(25).also { a -> for (p in 0 until 5) { val c = costs(out, 5 + 5 * p); for (q in 0 until 5) a[p * 5 + q] = c[q] - alone[q] } })
         } }
+    }
+
+    /** Hace las dos cosas a la vez si merece la pena ([worth]): en una obra larga se nota. */
+    internal fun <A, B> both(a: () -> A, b: () -> B, worth: Boolean): Pair<A, B> {
+        if (!worth) return a() to b()
+        val other = java.util.concurrent.FutureTask(b); Thread(other, "digitador").start()
+        val first = a()
+        return try { first to other.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
     }
 
     /** -ln de la probabilidad de cada uno de los cinco dedos que empiezan en [at]. */

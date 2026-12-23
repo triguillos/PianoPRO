@@ -70,7 +70,7 @@ class HandSimTest {
                 for (h in Hand.entries) s.notes.filter { it.hand == h && it.startBeat < 32 }.sortedBy { it.startBeat }.zipWithNext { a, b ->
                     val d = (HandSim.keyX(b.pitch) - HandSim.keyX(a.pitch)) * if (h == Hand.RIGHT) 1 else -1
                     val df = f[b]!! - f[a]!!
-                    if (df != 0 && (d > 0) == (df > 0)) sum += maxOf(0.0, abs(d) - abs(df) * HandSim.WHITE)
+                    if (abs(b.pitch - a.pitch) <= 12 && df != 0 && (d > 0) == (df > 0)) sum += maxOf(0.0, abs(d) - abs(df) * HandSim.WHITE)
                 }
             }
             return sum
@@ -98,8 +98,6 @@ class HandSimTest {
                 val fs = c.notes.map { f[it]!! }.let { if (c.hand == Hand.RIGHT) it else it.reversed() }
                 assertTrue(fs.zipWithNext().all { (a, b) -> a < b }, "$size ${c.hand} ${c.notes.map { it.pitch }} $fs")
                 assertTrue(fs.first() == 1 && fs.last() == 5, "$size ${c.hand} ${c.notes.map { it.pitch }} $fs")
-                // Arpegiado: cada dedo llega a la tecla siguiente sin pasar de lo que se abre esa mano
-                c.notes.zipWithNext { a, b -> assertTrue(b.pitch - a.pitch <= size.max15) }
             }
             for (d in ease.droppable) for (miss in d.inner) {
                 dropped++

@@ -22,7 +22,8 @@ import kotlin.math.abs
  * Tras un silencio o una nota larga la mano puede recolocarse, así que las aperturas cuentan menos.
  *
  * A las reglas se suma lo aprendido de digitaciones escritas por pianistas: cuentas ([LearnedFingering]) y una red pequeña
- * que mira las notas de alrededor ([FingerNet]). En las tiradas largas de
+ * que lee la frase entera ([FingerNet]). También cuenta lo que se desplaza la mano sobre un teclado de medidas reales ([HandSim]) y, a
+ * quien no tiene una mano media, lo que cada postura le cuesta de más o de menos a la suya ([JointedHand]). En las tiradas largas de
  * escala o arpegio y en las posiciones de cinco dedos mandan los dedos de los libros.
  *
  * Las notas que ya traen dedo ([ScoreNote.finger], de un MusicXML) se respetan y el resto se ajusta a ellas.
@@ -107,6 +108,15 @@ object AutoFingering {
     private val HZ = prm("HZ", 0.0)
     private val HW = prm("HW", 0.0)
     private val HC = prm("HC", 4.0)
+    /**
+     * Peso de la mano articulada ([JointedHand]) para adaptar los dedos a quien no tiene una mano media: lo que cada postura y cada
+     * paso le cuestan a su mano de más (o de menos) que a la media. Con la mano media no cambia nada. En una mano grande pesa menos (JAG): puede
+     * abrirse más, pero no hace falta que lo busque. JC: tope.
+     */
+    private val JA = prm("JA", 3.0)
+    private val JAG = prm("JAG", 1.0)
+    private val JC = prm("JC", 12.0)
+    private val FOURTH_45 = prm("F45", 8.0)
     /** Peso de la opinión de la red sobre cada paso: entre notas o acordes seguidos y entre las notas de un acorde. */
     private val LS = prm("LS", 2.0)
     private val LSC = prm("LSC", 2.0)
@@ -121,7 +131,35 @@ object AutoFingering {
     }
 
     /** Mano que toca: cuál es y las aperturas de sus dedos (por pareja: dedo menor * 10 + dedo mayor). */
-    private class HandCtx(val hand: Hand, val spans: Array<IntArray>, val shape: HandSim.Shape)
+    private class HandCtx(val hand: Hand, val spans: Array<IntArray>, val shape: HandSim.Shape, val own: JointedHand? = null, val average: JointedHand? = null) {
+        private val adapt = if (shape.scale > 1) JAG else JA
+        // La música se repite mucho: cada acorde y cada paso se calculan una vez
+        private val grips = HashMap<List<Int>, Pair<List<JointedHand.Grip>, List<JointedHand.Grip>>>()
+        private val steps = HashMap<List<Any>, Array<DoubleArray>>()
+
+        /** Los mismos intervalos sobre la misma tecla de la octava son la misma postura. */
+        fun shapeOf(notes: List<N>): List<Int> = notes.map { it.note.pitch - notes[0].note.pitch } + Math.floorMod(notes[0].note.pitch, 12)
+        private fun middle(notes: List<N>) = (if (hand == Hand.RIGHT) 1 else -1) * (HandSim.keyX(notes.first().note.pitch) + HandSim.keyX(notes.last().note.pitch)) / 2
+        private fun gripsOf(notes: List<N>, states: List<IntArray>) = grips.getOrPut(shapeOf(notes)) {
+            val sign = if (hand == Hand.RIGHT) 1 else -1; val m = middle(notes)
+            val xs = DoubleArray(notes.size) { sign * HandSim.keyX(notes[it].note.pitch) - m }; val black = BooleanArray(notes.size) { notes[it].black }
+            states.map { own!!.grip(xs, black, it) } to states.map { average!!.grip(xs, black, it) }
+        }
+        /** Lo que a esta mano le cuesta de más cada postura. */
+        fun posture(e: Event): DoubleArray {
+            val (mine, average) = gripsOf(e.notes, e.states); val low = mine.minOf { it.cost }; val lowAverage = average.minOf { it.cost }
+            return DoubleArray(mine.size) { adapt * (minOf(JC, (mine[it].cost - low).toDouble()) - minOf(JC, (average[it].cost - lowAverage).toDouble())) }
+        }
+        /** Y cada paso de [a] a [b]. */
+        fun step(a: Event, b: Event): Array<DoubleArray> {
+            val ms = Math.round((b.seconds - a.seconds) * 100).toInt().coerceIn(5, 150); val dx = middle(b.notes) - middle(a.notes)
+            return steps.getOrPut(listOf(shapeOf(a.notes), shapeOf(b.notes), Math.round(dx * 10), ms)) {
+                val (ma, aa) = gripsOf(a.notes, a.states); val (mb, ab) = gripsOf(b.notes, b.states)
+                val mine = own!!.moves(ma, mb, dx, ms / 100.0); val other = average!!.moves(aa, ab, dx, ms / 100.0)
+                Array(ma.size) { i -> DoubleArray(mb.size) { j -> adapt * (minOf(JC, mine[i][j].toDouble()) - minOf(JC, other[i][j].toDouble())) } }
+            }
+        }
+    }
 
     /**
      * Aperturas para el tamaño de una mano: cada pareja de dedos se abre (o se cierra) en proporción a lo separados que
@@ -171,10 +209,12 @@ object AutoFingering {
     fun compute(score: Score, right: HandSize = HandSize(), left: HandSize = HandSize()): Map<ScoreNote, Int> {
         val out = HashMap<ScoreNote, Int>()
         val meter = Meter(score.pickupBeats, score.measureLengthBeats, score.takeIf { it.meters.isNotEmpty() })
-        for (hand in Hand.entries) {
+        fun one(hand: Hand): Map<ScoreNote, Int> {
             val notes = score.notes.filter { it.hand == hand }
-            if (notes.isNotEmpty()) out.putAll(computeHand(notes, hand, meter, score.keyFifths, score.minor, if (hand == Hand.RIGHT) right else left, secondsOf(score)))
+            return if (notes.isEmpty()) emptyMap() else computeHand(notes, hand, meter, score.keyFifths, score.minor, if (hand == Hand.RIGHT) right else left, secondsOf(score))
         }
+        val (r, l) = FingerNet.both({ one(Hand.RIGHT) }, { one(Hand.LEFT) }, score.notes.size > 400)
+        out.putAll(r); out.putAll(l)
         return out
     }
 
@@ -248,6 +288,10 @@ object AutoFingering {
                 for (si in e.states.indices) e.stateCost[si] += LC * t[si]
             }
         }
+        if (events.isNotEmpty() && events[0].ctx.own != null) for (e in events) {
+            val more = e.ctx.posture(e)
+            for (si in e.states.indices) e.stateCost[si] += more[si]
+        }
         if (HW > 0.0) for (e in events) if (e.notes.size == 1 && e.notes[0].note.durationBeats >= 2.0) for (si in e.states.indices) if (e.states[si][0] >= 4) e.stateCost[si] += HW
         classicalRuns(events, hand, keyFifths, keyMinor)
         // (en los pasajes de escala, arpegio o cinco dedos mandan los dedos de libro)
@@ -264,7 +308,8 @@ object AutoFingering {
     /** Agrupa las notas de una mano en eventos: notas sueltas y acordes. */
     private fun events(notes: List<ScoreNote>, hand: Hand, size: HandSize, seconds: (Double) -> Double): List<Event> {
         val sign = if (hand == Hand.RIGHT) 1 else -1
-        val ctx = HandCtx(hand, spansFor(size), HandSim.Shape(size))
+        val shape = HandSim.Shape(size); val other = abs(shape.scale - 1) > 0.02
+        val ctx = HandCtx(hand, spansFor(size), shape, if (other) JointedHand.of(size) else null, if (other) JointedHand.of(HandSize()) else null)
         val sorted = notes.sortedWith(compareBy({ it.startBeat }, { it.pitch }))
         val events = mutableListOf<Event>()
         var cur = mutableListOf<ScoreNote>()
@@ -452,9 +497,13 @@ object AutoFingering {
     private class Memo(val forced: IntArray, val costs: Array<DoubleArray>, val offsets: DoubleArray, val backs: Array<IntArray>)
 
     /** Coste de pasar de cada estado de [a] a cada estado de [b] (evento siguiente). No depende de lo que se fuerce. */
-    private fun transitions(a: Event, b: Event): Array<DoubleArray> = b.trans ?: Array(a.states.size) { sa ->
-        DoubleArray(b.states.size) { sb -> transitionCost(a, a.states[sa], b, b.states[sb]) + moveCost(a, sa, b, sb) }
-    }.also { b.trans = it }
+    private fun transitions(a: Event, b: Event): Array<DoubleArray> {
+        b.trans?.let { return it }
+        val adapted = if (a.ctx.own != null) a.ctx.step(a, b) else null
+        return Array(a.states.size) { sa ->
+            DoubleArray(b.states.size) { sb -> transitionCost(a, a.states[sa], b, b.states[sb]) + moveCost(a, sa, b, sb) + (if (adapted != null) adapted[sa][sb] else 0.0) }
+        }.also { b.trans = it }
+    }
 
     /**
      * Viterbi de segundo orden: el estado es la pareja (dedos del evento anterior, dedos del actual), así que además
@@ -874,6 +923,8 @@ object AutoFingering {
         } else {
             // Entre un acorde y un bajo se mide como si sonaran juntos: lo natural es que quepan en una posición
             val span = spanCost(ctx, f1, na.y, f2, nb.y, chord = chordy)
+            // Entre un acorde y un bajo a una cuarta o más, el 4 y el 5 no llegan: Do-Mi-Sol con bajo en Sol, 3-2-1 y 5
+            if (chordy && abs(nb.y - na.y) >= 5 && minOf(f1, f2) == 4 && maxOf(f1, f2) == 5) c += relax * FOURTH_45
             // (entre notas sueltas no rápidas, abrirse más de lo practicable es mover la mano: cuesta, pero no sin límite)
             c += relax * (if (leap) minOf(span, 3.0) else if (!chordy && !crossing && ioi >= 0.45) minOf(span, SHIFT) else span)
             // Salto con los dedos al revés (3 y luego 2 más arriba): se toca, pero se lee raro; mejor en orden

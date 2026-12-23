@@ -71,6 +71,7 @@ data class AccStatus(
  *   hasta dos más. La tonalidad se recuerda: después de un silencio vuelve a entrar con la primera nota.
  * - En cada punto donde puede cambiar el acorde mira qué notas estás tocando y elige el acorde de la tonalidad que mejor les va
  *   (o el que marques con la izquierda). Si tocas un poco antes o un poco después del tiempo, se espera o se adelanta para ir contigo.
+ * - Mide tu tempo con las primeras notas ([lockTempo]) y cuenta los compases desde la primera, aunque no sea el tempo elegido.
  * - Si dejas de tocar unos compases, se calla y vuelve a esperar.
  *
  * Lógica pura sin Android: la app le pasa las notas del piano y le llama a [tick] cada pocos milisegundos;
@@ -82,7 +83,7 @@ class Accompanist(settings: AccompSettings = AccompSettings()) {
             val restart = v.meter != field.meter || v.style != field.style
             field = v
             if (restart) pendingRestyle = true
-            if (!v.followTempo || abs(periodBase - 60000.0 / v.bpm) > 0.5) { periodBase = 60000.0 / v.bpm; period = periodBase }
+            if (!v.followTempo || abs(periodBase - 60000.0 / v.bpm) > 0.5) { periodBase = 60000.0 / v.bpm; period = periodBase; center = periodBase }
         }
 
     private class MNote(val pitch: Int, val on: Double, val vel: Int) { var off = Double.NaN }
@@ -103,6 +104,12 @@ class Accompanist(settings: AccompSettings = AccompSettings()) {
     private var bassNote = 40
     private var periodBase = 60000.0 / settings.bpm
     private var period = periodBase
+    /** Tempo de referencia de lo que tocas: el elegido hasta que se mide el tuyo (ver [lockTempo]). */
+    private var center = periodBase
+    /** Ataques desde que empezaste a tocar (los de un acorde, uno solo) y último pulso ya tocado, contado desde el principio. */
+    private val onsets = ArrayList<Double>()
+    private var startPeriod = periodBase
+    private var lastFired = -1.0
     private var origin = 0.0                 // momento del primer tiempo del compás en curso
     private var steps: List<Step> = emptyList()
     private var stepIdx = 0
@@ -150,7 +157,10 @@ class Accompanist(settings: AccompSettings = AccompSettings()) {
             while (recent.size > 64 || (recent.isNotEmpty() && recent.first().on < now - 12_000)) recent.removeFirst()
             if (settings.source == HarmonySource.AUTO) keyDetector.noteOn(pitch, now)
             melodyVel = melodyVel * 0.8 + velocity * 0.2
-            if (state == AccState.PLAYING && settings.followTempo && settings.style != AccompStyle.LIBRE) followTempo(now)
+            if (state == AccState.PLAYING && settings.followTempo && settings.style != AccompStyle.LIBRE) {
+                if (onsets.isNotEmpty() && now - onsets.last() > 60) onsets += now
+                if (!lockTempo(now)) followTempo(now)
+            }
             lastOnset = now
         }
         val out = ArrayList<AccOut>()
@@ -210,7 +220,10 @@ class Accompanist(settings: AccompSettings = AccompSettings()) {
         decidedKey = -1
         pendingRestyle = false
         lastDecision = Double.NEGATIVE_INFINITY
-        if (!settings.followTempo) period = periodBase
+        if (!settings.followTempo) { period = periodBase; center = periodBase }
+        onsets.clear(); onsets += now
+        startPeriod = period
+        lastFired = -1.0
         listening = settings.source == HarmonySource.AUTO && settings.listenBars > 0 && !keyKnown
         if (settings.style == AccompStyle.LIBRE) freeStrike(now, out, force = true)
     }
@@ -253,6 +266,7 @@ class Accompanist(settings: AccompSettings = AccompSettings()) {
                 if (now < te) break
                 fire(s, now, out, false)
             }
+            lastFired = barNo * settings.meter + s.beat
             stepIdx++
         }
     }
@@ -264,7 +278,28 @@ class Accompanist(settings: AccompSettings = AccompSettings()) {
         val err = (b - k) * period
         if (abs(b - k) > 0.22) return
         origin += err * 0.35
-        period = (period + err * 0.06).coerceIn(periodBase * 0.75, periodBase * 1.33)
+        period = (period + err * 0.06).coerceIn(center * 0.75, center * 1.33)
+    }
+
+    /**
+     * Las primeras notas dicen a qué tempo tocas de verdad. Se busca el pulso que mejor encaja con todos los ataques desde el
+     * primero y se recoloca el compás contando desde tu primera nota, para no entrar a contratiempo. Solo al principio
+     * ([LOCK_ONSETS] ataques); después basta con [followTempo]. Devuelve false si aún no está claro o ya no toca.
+     */
+    private fun lockTempo(now: Double): Boolean {
+        if (onsets.size > LOCK_ONSETS) return false
+        val (p, first) = estimateTempo(onsets, startPeriod) ?: return false
+        period = p; center = p
+        val meter = settings.meter
+        val beat = (now - first) / p
+        // Desde qué pulso queda por tocar: el de ahora, o el siguiente si ya sonó con el tempo anterior
+        val from = if (listening) beat - 0.15 else maxOf(beat - 0.15, minOf(lastFired + 0.01, beat + 0.6))
+        val bar = Math.floor(from / meter).toInt().coerceAtLeast(0)
+        val i = steps.indexOfFirst { bar * meter + it.beat >= from }
+        // El principio de compás se deja a [runSteps], que al pasar de compás decide si ya toca entrar
+        if (i == 0 && bar > 0) { barNo = bar - 1; stepIdx = steps.size } else { barNo = bar; stepIdx = if (i < 0) steps.size else i }
+        origin = first + barNo * meter * p
+        return true
     }
 
     private fun isDecision(beat: Double): Boolean {
@@ -423,6 +458,39 @@ class Accompanist(settings: AccompSettings = AccompSettings()) {
     data class Step(val beat: Double, val roles: List<Role>, val dur: Double, val accent: Float = 1f)
 
     companion object {
+        /** Ataques del principio con los que se mide el tempo. */
+        private const val LOCK_ONSETS = 24
+
+        /**
+         * Duración del pulso y momento del primero, según los ataques [t] (ms), o null si no está claro. Cada ataque debe caer en un
+         * pulso o en su mitad; entre los que encajan gana el que deja más notas en el pulso y se parece más a [guess].
+         */
+        fun estimateTempo(t: List<Double>, guess: Double): Pair<Double, Double>? {
+            if (t.size < 5) return null
+            var best: Pair<Double, Double>? = null
+            var bestCost = Double.MAX_VALUE
+            var f = 0.62
+            while (f <= 1.6) {
+                val p0 = guess * f
+                f *= 1.004
+                if (p0 < 300 || p0 > 1700 || t.last() - t.first() < 3 * p0) continue
+                val k = t.map { Math.round((it - t[0]) / p0 * 2) / 2.0 }
+                val mk = k.average(); val mt = t.average()
+                val den = k.sumOf { (it - mk) * (it - mk) }
+                if (den == 0.0) continue
+                val p = k.indices.sumOf { (k[it] - mk) * (t[it] - mt) } / den
+                if (p <= 0) continue
+                val a = mt - p * mk
+                val ms = k.indices.sumOf { val r = (t[it] - a) / p - k[it]; r * r } / k.size
+                if (ms > 0.08 * 0.08) continue
+                val off = k.count { it != Math.floor(it) } / k.size.toDouble()
+                val far = Math.log(p / guess) / Math.log(2.0)
+                val cost = ms + 0.02 * off + 0.02 * far * far
+                if (cost < bestCost) { bestCost = cost; best = p to a }
+            }
+            return best
+        }
+
         fun buildSteps(style: AccompStyle, meter: Int): List<Step> {
             fun st(b: Double, d: Double, a: Float, vararg r: Role) = Step(b, r.toList(), d, a)
             val list: List<Step> = when (style) {

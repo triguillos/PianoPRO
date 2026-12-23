@@ -779,7 +779,10 @@ object MusicXmlWriter {
         return if (outside(est) < outside(0) * 0.5) est else 0
     }
 
-    /** Estima la armadura con los perfiles de Krumhansl (mayores y menores; un menor da la armadura de su relativo). */
+    /**
+     * Estima la armadura con los perfiles de Krumhansl (mayores y menores; un menor da la armadura de su relativo). Los perfiles solos
+     * confunden Do con Sol cuando pesan mucho el Sol y el Re: por eso restan las notas que quedarían con alteración.
+     */
     fun estimateKey(notes: List<ScoreNote>): Int {
         val hist = DoubleArray(12)
         notes.forEach { hist[it.pitch % 12] += it.durationBeats }
@@ -792,13 +795,21 @@ object MusicXmlWriter {
             for (i in 0 until 12) { num += (x[i] - mx) * (profile[i] - my); dx += (x[i] - mx) * (x[i] - mx); dy += (profile[i] - my) * (profile[i] - my) }
             return if (dx == 0.0 || dy == 0.0) 0.0 else num / Math.sqrt(dx * dy)
         }
+        val total = hist.sum().coerceAtLeast(1e-9)
+        fun outside(tonic: Int, scale: Set<Int>) = OUTSIDE * (0 until 12).filter { it !in scale }.sumOf { hist[(tonic + it) % 12] } / total
         var bestPc = 0; var bestScore = -1e9
         for (tonic in 0 until 12) {
-            val a = corr(major, tonic); if (a > bestScore) { bestScore = a; bestPc = tonic }
-            val b = corr(minor, tonic); if (b > bestScore + 1e-9) { bestScore = b; bestPc = (tonic + 3) % 12 }
+            val a = corr(major, tonic) - outside(tonic, MAJOR_SCALE); if (a > bestScore) { bestScore = a; bestPc = tonic }
+            val b = corr(minor, tonic) - outside(tonic, MINOR_SCALE); if (b > bestScore + 1e-9) { bestScore = b; bestPc = (tonic + 3) % 12 }
         }
         return mapOf(0 to 0, 7 to 1, 2 to 2, 9 to 3, 4 to 4, 11 to 5, 6 to 6, 5 to -1, 10 to -2, 3 to -3, 8 to -4, 1 to -5)[bestPc] ?: 0
     }
+
+    /** Cuánto pesa la proporción de notas fuera de la escala al estimar la armadura. */
+    private const val OUTSIDE = 4.0
+    private val MAJOR_SCALE = setOf(0, 2, 4, 5, 7, 9, 11)
+    /** Menor natural más la sensible, que en menor siempre lleva alteración. */
+    private val MINOR_SCALE = setOf(0, 2, 3, 5, 7, 8, 10, 11)
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 }

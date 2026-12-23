@@ -124,6 +124,26 @@ class AccompanistTest {
         assertTrue(bpmNow in 80.0..90.0, "tempo seguido: $bpmNow")
     }
 
+    @Test fun entersInTimeAtAnyTempo() {
+        // Se toca a un tempo distinto del elegido: entra al empezar un compás de los tuyos y con cada pulso en su sitio
+        val a = arrayOf(64 to 1.0, 64 to 1.0, 65 to 1.0, 67 to 1.0, 67 to 1.0, 65 to 1.0, 64 to 1.0, 62 to 1.0, 60 to 1.0, 60 to 1.0, 62 to 1.0, 64 to 1.0)
+        val ode = melody(*a, 64 to 1.5, 62 to 0.5, 62 to 2.0, *a, 62 to 1.5, 60 to 0.5, 60 to 2.0)
+        val rnd = kotlin.random.Random(3); val late = List(ode.size) { rnd.nextDouble(-25.0, 25.0) }
+        for (bpm in listOf(66.0, 80.0, 90.0, 104.0, 126.0)) {
+            val beat = 60000.0 / bpm
+            fun errors(r: Run, from: Double) = r.outs.filter { it.second.on && it.first >= 1000 + from * beat }.map { ((it.first - 1000) / beat).let { b -> Math.abs(b - Math.round(b)) } }
+            val r = simulate(ode, AccompSettings(style = AccompStyle.PULSO, bpm = 90.0, listenBars = 2), bpm = bpm, jitter = { late[it] })
+            val first = r.outs.first { it.second.on }.first
+            val bar = (first - 1000) / beat / 4
+            assertTrue(Math.abs(bar - Math.round(bar)) < 0.04 && bar in 1.9..4.1, "a $bpm entra en el compás $bar")
+            assertTrue(errors(r, 0.0).max() < 0.13, "a $bpm se desvía ${errors(r, 0.0).max()} de pulso")
+            assertEquals(bpm, r.acc.status.bpm, bpm * 0.03)
+            // Con la tonalidad elegida entra desde la primera nota y se coloca en el segundo compás
+            val f = simulate(ode, AccompSettings(style = AccompStyle.PULSO, bpm = 90.0, source = HarmonySource.FIXED), bpm = bpm, jitter = { late[it] })
+            assertTrue(errors(f, 6.5).max() < 0.13, "fija, a $bpm: ${errors(f, 6.5).max()}")
+        }
+    }
+
     @Test fun detectsMinorKey() {
         val kd = KeyDetector()
         var t = 0.0

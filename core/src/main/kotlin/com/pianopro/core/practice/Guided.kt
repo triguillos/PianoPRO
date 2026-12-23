@@ -304,7 +304,7 @@ class GuidedCoach(
             val need = if (stage == GuidedStage.LEFT && lf != null && rf != null && lf < rf) GOOD_STREAK + 1 else GOOD_STREAK
             val passed = (percent == 100 && rounds == 1 && (stage == GuidedStage.RIGHT || stage == GuidedStage.LEFT)) || streak >= need || perfect >= 2
             if (passed) return "$msg " + passedMsg()
-            msg += if (good) " Bien: llevas $streak de $need seguidas." else " Repite con calma; mira dónde fallas antes de empezar."
+            msg += if (good) (if (perfect == 1) " Perfecta: con otra igual, superado." else " Bien: llevas $streak de $need seguidas.") else " Repite con calma; mira dónde fallas antes de empezar."
             return msg
         }
         // Al ritmo

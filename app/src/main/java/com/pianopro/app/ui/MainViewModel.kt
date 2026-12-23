@@ -93,7 +93,7 @@ sealed class RecState {
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val pp = app as PianoProApp
     val store = pp.store
-    val midi = pp.midi
+    val midi = pp.midi.also { com.pianopro.app.debug.TestBot.midi = it }
     val player = pp.player
     val scores = pp.scores
     val orchestra = pp.orchestra
@@ -381,6 +381,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         listener = l
         midi.addListener(l)
         val expected = score.filterHands(hands).notes.size
+        com.pianopro.app.debug.TestBot.eval(score.filterHands(hands))
         watchJob = viewModelScope.launch {
             while (isActive) {
                 delay(100)

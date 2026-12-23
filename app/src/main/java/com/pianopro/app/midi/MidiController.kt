@@ -247,7 +247,7 @@ class MidiController(private val ctx: Context) {
     fun noteOff(pitch: Int) = send(byteArrayOf(0x80.toByte(), pitch.toByte(), 0))
     /** Nota en un canal concreto (0-15). El canal 10 de MIDI (índice 9) es el de percusión. */
     fun noteOnCh(ch: Int, pitch: Int, velocity: Int) {
-        val v = velocity.coerceIn(1, 127)
+        val v = velocity.coerceIn(1, 127); com.pianopro.app.debug.DebugLog.log("manda", "$pitch $v")
         // Solo se aprende con el canal 1 (el de las teclas): el clic de percusión puede no volver aunque las notas sí.
         if ((ch and 15) == 0) echo.onSent(0, pitch, v, System.nanoTime())
         send(byteArrayOf((0x90 or (ch and 15)).toByte(), pitch.toByte(), v.toByte()))
@@ -273,8 +273,11 @@ class MidiController(private val ctx: Context) {
         send(byteArrayOf(0xB0.toByte(), 123, 0))     // all notes off
     }
 
+    private val testRx by lazy { newReceiver() }
+    fun testRaw(b: ByteArray) { if ((b[0].toInt() and 0xF0) == 0x90) com.pianopro.app.debug.DebugLog.log("toca", "${b[1]} ${b[2]}"); synchronized(testRx) { testRx.onSend(b, 0, b.size, System.nanoTime()) } }
     // ------------------------------------------------------------ recepción
-    private val receiver = object : MidiReceiver() {
+    private val receiver = newReceiver()
+    private fun newReceiver() = object : MidiReceiver() {
         private var running = 0
         private var pending = IntArray(2); private var count = 0
         private var sysex: StringBuilder? = null       // respuestas del piano (identidad, volumen…): solo para el registro

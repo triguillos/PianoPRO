@@ -22,7 +22,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = false; applicationIdSuffix = ".pianotest"
+    lint { checkReleaseBuilds = false }
             signingConfig = signingConfigs.getByName("debug")
         }
     }

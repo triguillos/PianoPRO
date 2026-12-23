@@ -105,6 +105,7 @@ class PracticeController(
         // «Al ritmo» el ensayo lleva su metrónomo: mientras dure, no suena ningún otro
         if (mode == PracticeMode.TEMPO) clicker.take(MetroTurn.Owner.EXERCISE)
         val gen = synchronized(lock) { ++generation }
+        com.pianopro.app.debug.TestBot.follow(plan, mode, this, targetTempo)
         job = scope.launch(Dispatchers.Default) {
             try {
                 when (mode) {

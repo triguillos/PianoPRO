@@ -9,7 +9,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:876870153806:android:f80e17e2089ec26583751f",
         "android_client_info": {
-          "package_name": "com.pianopro.app"
+          "package_name": "com.pianopro.app.pianotest"
         }
       },
       "oauth_client": [
@@ -17,7 +17,7 @@
           "client_id": "876870153806-pem8dshp77q2d78mi7ihmavd9m4nqm8a.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
-            "package_name": "com.pianopro.app",
+            "package_name": "com.pianopro.app.pianotest",
             "certificate_hash": "a44e11ed950dc77da131789c0c279306301f8af9"
           }
         },

@@ -65,6 +65,9 @@ class AppStore(private val ctx: Context) {
     fun setPlacedUnits(courseId: String, n: Int) = updateCurrent {
         it.copy(placement = it.placement - courseId, placedUnits = if (n <= 0) it.placedUnits - courseId else it.placedUnits + (courseId to n)) }
     fun addRecord(r: EvalRecord) = updateCurrent { it.copy(history = it.history + r) }
+    /** Suma tiempo de estudio de una pieza al día de hoy. */
+    fun addPractice(userId: String, pieceId: String, start: Long, seconds: Int, startOfDay: Long) = updateUser(userId) {
+        it.copy(practice = com.pianopro.core.progress.PracticeTime.add(it.practice, pieceId, start, seconds, startOfDay)) }
     fun setChoice(itemId: String, pieceIds: List<String>) = updateCurrent { it.copy(choices = it.choices + (itemId to pieceIds)) }
 
     // ---------------- modo diversión

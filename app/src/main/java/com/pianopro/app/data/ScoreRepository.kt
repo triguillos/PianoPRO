@@ -17,7 +17,7 @@ import java.net.URL
 /** Obtiene la partitura (en notas) de cualquier pieza: descarga de Mutopia, genera ejercicios o lee ficheros importados. */
 class ScoreRepository(private val ctx: Context) {
     private val cacheDir = File(ctx.filesDir, "mutopia").apply { mkdirs() }
-    private val memo = HashMap<String, Score>()
+    private val memo = java.util.concurrent.ConcurrentHashMap<String, Score>()
 
     suspend fun load(piece: Piece): Score = withContext(Dispatchers.IO) {
         memo[piece.id]?.let { return@withContext it }

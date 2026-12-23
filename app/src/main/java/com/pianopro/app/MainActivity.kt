@@ -43,6 +43,8 @@ class MainActivity : ComponentActivity() {
         // Al volver a la app, comprueba que el piano sigue conectado y, si no, lo busca (sin desenchufar el cable)
         runCatching { (application as PianoProApp).midi.ensureConnected("vuelta a la app") }
     }
+    // Tocar la pantalla cuenta como estar estudiando
+    override fun onUserInteraction() { super.onUserInteraction(); com.pianopro.app.ui.PracticeClock.touch() }
     override fun onPause() { com.pianopro.app.social.Notifier.appVisible = false; super.onPause() }
     // Al salir de la app se programa la copia en la nube (si se ha entrado con la cuenta de Google)
     override fun onStop() { super.onStop(); runCatching { com.pianopro.app.data.CloudBackup.schedule(this) } }

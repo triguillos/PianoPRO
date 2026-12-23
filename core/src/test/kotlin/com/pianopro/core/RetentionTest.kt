@@ -97,6 +97,9 @@ class RetentionTest {
         fun min(t: SessionTimes) = SessionPlanner.plan(u, c, start, start, times = t).first { it.itemId == first.itemId }
         val big = mapOf(id to PieceMinutes(200.0, 1.0))
         assertTrue(min(SessionTimes(big)).minutes <= c.dailyMinutes); assertTrue("varios días" in min(SessionTimes(big)).detail)
+        // Una lectura corta que cae al final del día no es una obra larga
+        for (course in UnitCourses.all) { val all = course.units.flatMap { it.step.items }.flatMap { it.options }.associate { it.id to PieceMinutes(5.0, 1.0) }
+            assertFalse(SessionPlanner.plan(u, course, start, start, times = SessionTimes(all)).any { "varios días" in it.detail }, course.id) }
         val small = mapOf(id to PieceMinutes(9.0, 1.0))
         assertEquals(12, min(SessionTimes(small)).minutes)
         assertEquals(6, min(SessionTimes(small, 0.5)).minutes)

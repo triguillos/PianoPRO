@@ -59,6 +59,9 @@ object SessionPlanner {
     private fun reviewsToday(course: UnitCourse, due: List<Settled>) = due.take(if (course.dailyMinutes >= 60 || due.size >= 5) 3 else 2)
     private const val DAY = 24L * 3600 * 1000
     private const val LONG = "Es larga y te llevará varios días: hoy trabaja solo un trozo. "
+    private const val START = "Hoy puede que no te dé tiempo a terminarla: empiézala y mañana sigues. "
+    /** Pasarse de los minutos del día en esto o menos no merece partir una obra en dos días. */
+    private const val SPILL = 5
     /**
      * La tarea por la que sigue el alumno (null si no queda nada): el repaso obligatorio y luego el camino. Si hoy ya ha empezado
      * lo nuevo, no se le corta a medias (por ejemplo, entre el 60 y el 80 %): el repaso queda para el final.
@@ -168,9 +171,9 @@ object SessionPlanner {
                 val steps = tasks.filter { it.itemId == t.itemId }
                 val whole = steps.sumOf { it.minutes }
                 val left = maxOf(MIN_LEFT, budget - used)
-                if (steps.first() == t && whole > (if (steps.size == 1) left else budget)) share = left.toDouble() / whole
+                if (steps.first() == t && whole > (if (steps.size == 1) left + SPILL else budget)) share = left.toDouble() / whole
                 else if (steps.first() == t) share = 1.0
-                add(if (share < 1) t.copy(minutes = maxOf(1, (t.minutes * share).toInt()), detail = (if (steps.first() == t) LONG else "") + t.detail) else t)
+                add(if (share < 1) t.copy(minutes = maxOf(1, (t.minutes * share).toInt()), detail = (if (steps.first() != t) "" else if (whole > budget) LONG else START) + t.detail) else t)
             }
         }
         return out + extras

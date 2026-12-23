@@ -143,8 +143,10 @@ private fun PracticeSection() {
         StepRow("Velocidad en «Esperar mis notas»", wait, 30, 120) { wait = it; prefs.edit().putInt("velocidadEspera", it).apply() }
         var start by remember { mutableIntStateOf(prefs.getInt("inicio", 40)) }
         var goal by remember { mutableIntStateOf(prefs.getInt("objetivo", 60)) }
-        StepRow("Ensayo guiado: cada frase empieza al", start, 25, goal) { start = it; prefs.edit().putInt("inicio", it).apply() }
-        StepRow("Ensayo guiado: pasa a la siguiente al", goal, start, 100) { goal = it; prefs.edit().putInt("objetivo", it).apply() }
+        var tailored by remember { mutableStateOf(prefs.getBoolean("aMedida", true)) }
+        SwitchRow("Ensayo guiado: velocidad a medida de cada obra", "La app la calcula para cada pasaje y se puede ajustar en cada obra. Apagado, vale la misma para todas.", tailored) { tailored = it; prefs.edit().putBoolean("aMedida", it).apply() }
+        if (!tailored) StepRow("Ensayo guiado: cada frase empieza al", start, 25, goal) { start = it; prefs.edit().putInt("inicio", it).apply() }
+        if (!tailored) StepRow("Ensayo guiado: pasa a la siguiente al", goal, start, 100) { goal = it; prefs.edit().putInt("objetivo", it).apply() }
         var slow by remember { mutableStateOf(prefs.getBoolean("bajarAlFallar", true)) }
         SwitchRow("Bajar la velocidad al fallar", "Si una vuelta al ritmo sale mal, baja un poco el tempo", slow) { slow = it; prefs.edit().putBoolean("bajarAlFallar", it).apply() }
         var accomp by remember { mutableStateOf(prefs.getBoolean("acompañar", false)) }

@@ -2,6 +2,7 @@ package com.pianopro.core.analysis
 
 import com.pianopro.core.arrange.ArrangePreset
 import com.pianopro.core.arrange.Arranger
+import com.pianopro.core.fingering.HandProfile
 import com.pianopro.core.model.Score
 import kotlin.math.abs
 import kotlin.math.max
@@ -40,7 +41,7 @@ object Playability {
         JUMP("saltos que no da tiempo a hacer"),
         SPEED("pasajes más rápidos de lo que puede tocar una mano"),
         REPEAT("la misma tecla repetida muy deprisa"),
-        STRETCH("acordes muy abiertos (más de una octava en una mano)"),
+        STRETCH("acordes muy abiertos para una mano"),
         ROLL("acordes tan abiertos que hay que arpegiarlos"),
         MANY_ROLLS("muchísimos acordes que no caben en las manos (parece música para dos pianos o para varios instrumentos)"),
         HARD_JUMP("saltos muy rápidos"),
@@ -101,7 +102,10 @@ object Playability {
 
     private class Hand(val lo: Int, val hi: Int) { val center get() = (lo + hi) / 2.0 }
 
-    fun analyze(score: Score, debug: ((String) -> Unit)? = null): Report {
+    /** Con [hands], lo que cuenta como cómodo o alcanzable es lo que abarca cada mano del alumno. */
+    fun analyze(score: Score, hands: HandProfile? = null, debug: ((String) -> Unit)? = null): Report {
+        val leftMax = hands?.left?.max15 ?: MAX_SPAN; val leftEasy = hands?.left?.comfort15 ?: EASY_SPAN
+        val rightMax = hands?.right?.max15 ?: MAX_SPAN; val rightEasy = hands?.right?.comfort15 ?: EASY_SPAN
         val notes = score.notes
         if (notes.isEmpty()) return Report(Verdict.PLAYABLE, emptyList(), 0, 0, emptyList(), 0, 0, 0)
         val issues = HashMap<Pair<Kind, Severity>, MutableList<Int>>()
@@ -151,8 +155,8 @@ object Playability {
         // Reparto óptimo entre dos manos, momento a momento (programación dinámica que arrastra dónde está cada mano)
         class State(val k: Int, val cost: Double, val prev: State?, val left: Hand?, val leftMs: Double, val right: Hand?, val rightMs: Double)
         var layer: List<State> = listOf(State(-1, 0.0, null, null, 0.0, null, 0.0))
-        fun handCost(lo: Int, hi: Int, n: Int): Double =
-            (if (n > FINGERS) 1000.0 else 0.0) + (if (hi - lo > ROLL_SPAN) 1000.0 else if (hi - lo > MAX_SPAN) 40.0 else if (hi - lo > EASY_SPAN) 5.0 else 0.0)
+        fun handCost(lo: Int, hi: Int, n: Int, reach: Int, easy: Int): Double =
+            (if (n > FINGERS) 1000.0 else 0.0) + (if (hi - lo > ROLL_SPAN) 1000.0 else if (hi - lo > reach) 40.0 else if (hi - lo > easy) 5.0 else 0.0)
         // Segundos mínimos para saltar d semitonos (imposible por debajo) y para que no sea un salto de virtuoso
         fun jumpLimit(d: Double): Double = 0.025 + 0.0022 * d
         fun jumpHard(d: Double): Double = 0.04 + 0.0035 * d
@@ -171,8 +175,8 @@ object Playability {
                 val l = if (k > 0) Hand(p[0], p[k - 1]) else null
                 val r = if (k < n) Hand(p[k], p[n - 1]) else null
                 var local = 0.0
-                if (l != null) local += handCost(l.lo, l.hi, k) + abs(l.center - 50) * 0.05
-                if (r != null) local += handCost(r.lo, r.hi, n - k) + abs(r.center - 70) * 0.05
+                if (l != null) local += handCost(l.lo, l.hi, k, leftMax, leftEasy) + abs(l.center - 50) * 0.05
+                if (r != null) local += handCost(r.lo, r.hi, n - k, rightMax, rightEasy) + abs(r.center - 70) * 0.05
                 var best: State? = null; var bestCost = Double.MAX_VALUE
                 for (s in layer) {
                     var c = s.cost + local
@@ -205,14 +209,17 @@ object Playability {
                 add(if (countOk) Kind.TOO_WIDE else Kind.TOO_MANY, Severity.IMPOSSIBLE, m.beat, mi)
                 debug?.invoke("compás ${bar(m.beat)} (${m.beat}): ${p.joinToString()}")
             } else {
-                val widest = max(if (k > 0) p[k - 1] - p[0] else 0, if (k < n) p[n - 1] - p[k] else 0)
-                if (widest > MAX_SPAN) { add(Kind.ROLL, Severity.HARD, m.beat); rollAt += mi } else if (widest > EASY_SPAN) add(Kind.STRETCH, Severity.HARD, m.beat)
+                val spanL = if (k > 0) p[k - 1] - p[0] else 0; val spanR = if (k < n) p[n - 1] - p[k] else 0
+                if (spanL > leftMax || spanR > rightMax) add(Kind.ROLL, Severity.HARD, m.beat)
+                else if (spanL > leftEasy || spanR > rightEasy) add(Kind.STRETCH, Severity.HARD, m.beat)
+                // Para decidir si es música para un solo piano cuenta una mano grande, no la del alumno
+                if (max(spanL, spanR) > MAX_SPAN) rollAt += mi
                 // Notas largas: ¿cabe lo que suena pulsado más lo nuevo?
                 heldAt[mi]?.let { h ->
                     val all = (p.toList() + h.toList()).distinct().sorted()
                     val a = all.size
                     val ok = (0..a).any { kk -> kk <= FINGERS && a - kk <= FINGERS &&
-                        (kk == 0 || all[kk - 1] - all[0] <= MAX_SPAN) && (kk == a || all[a - 1] - all[kk] <= MAX_SPAN) }
+                        (kk == 0 || all[kk - 1] - all[0] <= leftMax) && (kk == a || all[a - 1] - all[kk] <= rightMax) }
                     if (!ok) add(Kind.HELD, Severity.NOTE, m.beat)
                 }
             }
@@ -272,12 +279,12 @@ object Playability {
      * Prueba los grados del Arreglador de más suave a más fuerte y devuelve el primero con el que la pieza se puede
      * tocar (o el más fuerte si ninguno lo consigue). null si la pieza ya se puede tocar tal cual.
      */
-    fun suggest(original: Score, report: Report = analyze(original)): Suggestion? {
+    fun suggest(original: Score, report: Report = analyze(original), hands: HandProfile? = null): Suggestion? {
         if (report.verdict.ok) return null
         var last: Suggestion? = null
         for (p in ArrangePreset.entries) {
             if (p == ArrangePreset.NONE) continue
-            val r = analyze(Arranger.arrange(original, p))
+            val r = analyze(Arranger.arrange(original, p), hands)
             last = Suggestion(p, r)
             if (r.verdict.ok) return last
         }

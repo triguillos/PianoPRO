@@ -8,6 +8,7 @@ import com.pianopro.core.curriculum.MethodsData
 import com.pianopro.core.curriculum.TeachingMethod
 import com.pianopro.core.curriculum.Piece
 import com.pianopro.core.curriculum.Step
+import com.pianopro.core.fingering.HandProfile
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -72,6 +73,8 @@ data class UserProfile(
     val placement: Map<String, PlacementTest> = emptyMap(),
     /** Unidades que la prueba de nivel ha dado por superadas en cada curso (las primeras n, con sus exámenes). */
     val placedUnits: Map<String, Int> = emptyMap(),
+    /** Lo que abarcan sus manos (pantalla «Mi mano»); null = sin medir. */
+    val hands: HandProfile? = null,
 )
 
 @Serializable
@@ -102,6 +105,7 @@ object ProgressJson {
         manualLevel = a.manualLevel ?: b.manualLevel,
         placedUnits = (a.placedUnits.keys + b.placedUnits.keys).associateWith { maxOf(a.placedUnits[it] ?: 0, b.placedUnits[it] ?: 0) },
         placement = b.placement + a.placement,
+        hands = listOfNotNull(a.hands, b.hands).maxByOrNull { it.updatedAt },
     )
 }
 

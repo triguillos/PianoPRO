@@ -98,7 +98,11 @@ class PlacementTestTest {
         val first = SessionPlanner.current(t)!!
         assertEquals(SessionKind.REPASO, first.kind); assertTrue(t.any { it.kind == SessionKind.A_MEDIDA && !it.must })
         val t2 = SessionPlanner.plan(u.copy(history = hist + rec(first.pieceId!!, 5.0, now - 10, first.itemId!!)), c, now, now - 1000)
-        assertFalse(assertNotNull(SessionPlanner.current(t2)).extra)
+        val new = assertNotNull(SessionPlanner.current(t2)); assertFalse(new.extra)
+        // Con lo nuevo ya empezado no se vuelve al repaso hasta acabar el camino
+        val t3 = t.map { if (it.extra) it else it.copy(done = it == t.first { x -> !x.extra && x.itemId != null }) }
+        assertFalse(SessionPlanner.current(t3)!!.must)
+        assertTrue(SessionPlanner.current(t.map { if (it.must) it else it.copy(done = true) })!!.must)
         for (k in Skill.entries) for (d in 1..5) {
             val a = PieceSource.AMedida(k.name, d, 77).build(); assertEquals(a.score.notes, PieceSource.AMedida(k.name, d, 77).build().score.notes)
             assertTrue(a.score.notes.isNotEmpty())

@@ -59,8 +59,16 @@ object SessionPlanner {
     private val OBRAS = setOf(ItemKind.CANCION, ItemKind.METODO, ItemKind.ESTUDIO, ItemKind.BARROCA, ItemKind.CLASICA,
         ItemKind.ROMANTICA, ItemKind.MODERNA, ItemKind.ESPANOLA, ItemKind.REPASO)
 
-    /** La tarea por la que sigue el alumno: la primera del camino sin hacer (null si no queda nada). */
-    fun current(tasks: List<SessionTask>): SessionTask? = tasks.firstOrNull { it.must && !it.done } ?: tasks.firstOrNull { !it.extra && !it.done }
+    /**
+     * La tarea por la que sigue el alumno (null si no queda nada): el repaso obligatorio y luego el camino. Si hoy ya ha empezado
+     * lo nuevo, no se le corta a medias (por ejemplo, entre el 60 y el 80 %): el repaso queda para el final.
+     */
+    fun current(tasks: List<SessionTask>): SessionTask? {
+        val review = tasks.firstOrNull { it.must && !it.done }
+        val path = tasks.filter { !it.extra }
+        val next = path.firstOrNull { !it.done }
+        return if (path.any { it.done && it.itemId != null }) next ?: review else review ?: next
+    }
 
     private fun minutesOf(item: Item, stage: Boolean): Int = when (item.kind) {
         ItemKind.TECNICA, ItemKind.ACORDES -> 4

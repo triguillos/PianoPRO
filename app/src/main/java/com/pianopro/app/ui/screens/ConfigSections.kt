@@ -55,6 +55,7 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun ConfigSections(vm: MainViewModel) {
+    HandsSection(vm)
     VolumeSection(vm)
     Fold("⏱", "Metrónomo", "Encendido, volumen, tono y sonido del clic", open = true) {
         SwitchRow("Metrónomo encendido", "Suena al abrir una canción o un ejercicio, a su tempo. El tempo se cambia allí. Nunca suenan dos a la vez: si el ejercicio trae el suyo, manda ese.",
@@ -72,6 +73,16 @@ fun ConfigSections(vm: MainViewModel) {
     }
     OrchestraSection(vm)
     AccompanistSection(vm)
+}
+
+@Composable
+private fun HandsSection(vm: MainViewModel) {
+    val data by vm.store.data.collectAsStateWithLifecycle()
+    val hands = data.currentUser?.hands
+    Fold("✋", "Mi mano", hands?.let { "Derecha: ${reachText(it.right)} · Izquierda: ${reachText(it.left)}" } ?: "Sin medir: la app supone una mano media", open = hands == null) {
+        Text("Cuántas teclas abarca cada mano. Con eso, la app te avisa en cada pieza de los acordes que no te caben.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        OutlinedButton(onClick = { vm.go(Screen.MyHands) }, modifier = Modifier.fillMaxWidth()) { Text(if (hands == null) "Medir mi mano" else "Ver o cambiar") }
+    }
 }
 
 @Composable

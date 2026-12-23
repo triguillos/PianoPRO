@@ -73,7 +73,7 @@ object AutoFingering {
     private val REV = prm("REV", 4.0)
     private val BACK = prm("BACK", 0.0)
     private val FAST = prm("FAST", 3.0)
-    private val T1B = prm("T1B", 1.0)
+    private val T1B = prm("T1B", 1.8)
     private val R2 = prm("R2", 3.0)
     private val R3 = prm("R3", 5.0)
     private val R4 = prm("R4", 2.0)
@@ -192,11 +192,12 @@ object AutoFingering {
         }
         classicalRuns(events, hand, keyFifths, keyMinor)
         // (en los pasajes de escala, arpegio o cinco dedos mandan los dedos de libro)
-        if (LP > 0.0) for ((i, e) in events.withIndex()) {
-            if (e.notes.size != 1 || e.book) continue
-            val (below, above) = LearnedFingering.reach(i, events.size, { events[it].onset }, { events[it].notes.first().y }, { events[it].notes.last().y })
-            if (below + above == 0) continue // sola o repetida: el sitio no dice nada
-            for (si in e.states.indices) e.stateCost[si] += LP * LearnedFingering.placeCost(hand, below, above, e.notes[0].black, e.states[si][0])
+        if (LP > 0.0) {
+            val reaches = LearnedFingering.reaches(events.size, { events[it].onset }, { events[it].notes.first().y }, { events[it].notes.last().y })
+            for ((i, e) in events.withIndex()) {
+                val (below, above) = reaches[i]?.takeIf { !e.book } ?: continue
+                for (si in e.states.indices) e.stateCost[si] += LP * LearnedFingering.placeCost(hand, below, above, e.notes[0].black, e.states[si][0])
+            }
         }
 
         val solved = solve(events)
@@ -230,6 +231,14 @@ object AutoFingering {
     private val LONG_ARPEGGIO = prm("LONGA", 7.0).toInt()
     /** Lo mismo en una posición fija de cinco dedos. */
     private val FIVE = prm("FIVE", 8.0)
+    /** Lo mínimo que cuenta lo aprendido en un cruce por grados o en notas lentas. */
+    private val CROSS_FLOOR = prm("XF", 1.5)
+    /** Mano encogida: tres dedos o más de diferencia en un tono o semitono. */
+    private val CRAMP = prm("CRAMP", 4.0)
+    /** Volver enseguida a la misma tecla con otro dedo (La-Sol-La con 2-1-3). */
+    private val RETURN = prm("RET", 2.0)
+    /** Cambiar de dedo en una nota suelta repetida. */
+    private val REPEATED = prm("REP", 16.0)
     private val SAME_STEP = prm("SAMESTEP", 6.0)
     /** Lo más que se acepta empeorar el coste total por tocar igual los compases que se repiten. */
     private val SAME_MUSIC_MAX = prm("SAMEMUSIC", 6.0)
@@ -478,6 +487,7 @@ object AutoFingering {
         // Ir y volver: la mano cambia de sitio y regresa a la posición de antes en la nota siguiente
         val p1 = handPos(na, f1); val p2 = handPos(nb, f2); val p3 = handPos(nc, f3)
         if (abs(p1 - p3) < 0.75 && abs(p2 - p1) >= 1.5) cost += BACK
+        if (a.notes[0].y == c.notes[0].y && fa[0] != fc[0] && abs(b.notes[0].y - a.notes[0].y) <= 4) cost += RETURN
         return cost
     }
 
@@ -707,7 +717,15 @@ object AutoFingering {
         val fast = ioi < 0.2
         var c = 0.0
         // Lo que hacen los pianistas en ese mismo paso (aprendido de digitaciones humanas), sumado a las reglas
-        if (!chordy && LW > 0.0 && ioi < 2.0) c += LW * LearnedFingering.cost(ctx.hand, nb.y - na.y, na.black, nb.black, f1, f2)
+        val step = abs(nb.y - na.y) <= 2
+        val crossing = (f1 < f2) != (na.y < nb.y)
+        if (!chordy && LW > 0.0 && ioi < 2.0) {
+            val learned = LearnedFingering.cost(ctx.hand, nb.y - na.y, na.black, nb.black, f1, f2)
+            // (en un cruce por grados o lento, la costumbre no puede abaratar lo que las reglas castigan)
+            c += LW * if (f1 != f2 && crossing && (step || ioi >= 0.99)) maxOf(learned, CROSS_FLOOR) else learned
+        }
+        // Mano encogida: un tono o semitono con tres dedos o más de diferencia (La-Sol-La con 2-1-4)
+        if (!chordy && step && !crossing && abs(f1 - f2) >= 3) c += relax * CRAMP
         // Salto de más de una octava: la mano se recoloca entera, así que la apertura deja de contar mucho
         // (en un pasaje muy rápido, un salto de más de una quinta ya obliga a mover la mano)
         val leap = abs(nb.y - na.y) > (if (ioi < LEAPQ) 7 else 12)
@@ -720,7 +738,6 @@ object AutoFingering {
             if (abs(nb.y - na.y) <= 2 && relax >= 0.5) c += SAME_STEP
             return c
         }
-        val crossing = (f1 < f2) != (na.y < nb.y)
         if (crossing && (f1 == 1 || f2 == 1)) {
             // Paso del pulgar por debajo o cruce de un dedo por encima del pulgar. No se mide como apertura
             // (Parncutt lo hace y castiga de más el 4-1 de Fa mayor): coste fijo más lo que se pase del alcance
@@ -788,7 +805,7 @@ object AutoFingering {
                     sameChord -> 8.0
                     b.notes.size > 1 -> relax * 1.0
                     // (una nota suelta repetida se toca con el mismo dedo aunque sea larga; solo tras un silencio se cambia)
-                    else -> if (relax >= 0.5) 8.0 else relax * 8.0
+                    else -> if (relax >= 0.5) REPEATED else relax * REPEATED
                 } else if (b.notes.size == 1) repeatedWeak += weak(fb[j], 1)
                 continue
             }

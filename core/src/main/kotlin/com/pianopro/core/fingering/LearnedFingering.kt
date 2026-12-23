@@ -46,18 +46,36 @@ object LearnedFingering {
     private fun place(hand: Hand, below: Int, above: Int, black: Boolean): Int =
         (((if (hand == Hand.RIGHT) 0 else 1) * (MAX_REACH + 1) + below) * (MAX_REACH + 1) + above) * 2 + if (black) 1 else 0
 
-    /** Coste de tocar con el dedo [f] una nota según el sitio que ocupa en su entorno ([reach]). */
+    /** Coste de tocar con el dedo [f] una nota según el sitio que ocupa en su entorno ([reaches]). */
     fun placeCost(hand: Hand, below: Int, above: Int, black: Boolean, f: Int): Double =
         table?.get(SIZE + place(hand, below, above, black) * 5 + f - 1)?.toDouble() ?: 0.0
 
     /**
-     * Semitonos desde la nota [i] hasta la más cercana al pulgar y la más cercana al meñique de su entorno.
-     * [onsets], [low] y [high]: comienzo y extremos de cada nota o acorde, con las alturas crecientes hacia el meñique.
+     * Para cada nota o acorde, los semitonos hasta la nota más cercana al pulgar y la más cercana al meñique de su
+     * entorno, o null si no hay que mirarlo: acordes, notas sin nada alrededor y repeticiones de la misma nota (una nota
+     * repetida cuenta una sola vez, para que no cambie de dedo a mitad).
+     * [onset], [low] y [high]: comienzo y extremos de cada uno, con las alturas crecientes hacia el meñique.
      */
-    fun reach(i: Int, n: Int, onset: (Int) -> Double, low: (Int) -> Int, high: (Int) -> Int): Pair<Int, Int> {
-        var lo = low(i); var hi = high(i)
-        for (k in maxOf(0, i - NEAR)..minOf(n - 1, i + NEAR)) if (kotlin.math.abs(onset(k) - onset(i)) < NEAR_BEATS) { lo = minOf(lo, low(k)); hi = maxOf(hi, high(k)) }
-        return minOf(MAX_REACH, low(i) - lo) to minOf(MAX_REACH, hi - low(i))
+    fun reaches(n: Int, onset: (Int) -> Double, low: (Int) -> Int, high: (Int) -> Int): List<Pair<Int, Int>?> {
+        val out = arrayOfNulls<Pair<Int, Int>>(n)
+        val groups = mutableListOf<IntRange>()
+        for (i in 0 until n) {
+            val g = groups.lastOrNull()
+            if (g != null && low(i) == low(g.first) && high(i) == high(g.first) && onset(i) - onset(g.last) < NEAR_BEATS) groups[groups.lastIndex] = g.first..i
+            else groups += i..i
+        }
+        for ((k, g) in groups.withIndex()) {
+            val y = low(g.first)
+            if (high(g.first) != y) continue
+            var lo = y; var hi = y
+            for (m in maxOf(0, k - NEAR)..minOf(groups.lastIndex, k + NEAR)) {
+                val o = groups[m]
+                val gap = if (m < k) onset(g.first) - onset(o.last) else onset(o.first) - onset(g.last)
+                if (gap < NEAR_BEATS) { lo = minOf(lo, low(o.first)); hi = maxOf(hi, high(o.first)) }
+            }
+            if (lo != y || hi != y) out[g.first] = minOf(MAX_REACH, y - lo) to minOf(MAX_REACH, hi - y)
+        }
+        return out.toList()
     }
 
     private fun parse(input: InputStream): FloatArray {

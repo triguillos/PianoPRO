@@ -86,9 +86,10 @@ class FingeringTrain {
             pieces++
             for (hand in Hand.entries) {
                 val ev = events(s.notes.filter { it.hand == hand }); val sign = if (hand == Hand.RIGHT) 1 else -1
-                for (i in ev.indices) if (ev[i].size == 1) {
+                val reaches = LearnedFingering.reaches(ev.size, { ev[it][0].startBeat }, { k -> ev[k].minOf { it.pitch * sign } }, { k -> ev[k].maxOf { it.pitch * sign } })
+                for (i in ev.indices) {
+                    val (below, above) = reaches[i] ?: continue
                     val n = ev[i][0]; val f = n.finger?.takeIf { it in 1..5 } ?: continue
-                    val (below, above) = LearnedFingering.reach(i, ev.size, { ev[it][0].startBeat }, { k -> ev[k].minOf { it.pitch * sign } }, { k -> ev[k].maxOf { it.pitch * sign } })
                     add(f, 10, minOf(below, 5), minOf(above, 5))
                     add(f, 11, below, above)
                     add(f, 12, below, above, black(n))

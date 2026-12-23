@@ -34,6 +34,48 @@
         }
       }
     },
+    "teaching": {
+      "$student": {
+        ".read": "auth != null && auth.uid === $student",
+        "$teacher": {
+          ".read": "auth != null && auth.uid === $teacher",
+          ".write": "auth != null && $student !== $teacher && ((auth.uid === $student || auth.uid === $teacher) && !newData.exists() || root.child('friends').child($student).child($teacher).child('state').val() === 'friends' && (auth.uid === $student && newData.child('state').val() === 'active' || auth.uid === $teacher && !data.exists() && newData.child('state').val() === 'asked'))",
+          ".validate": "newData.hasChildren(['state', 'at'])",
+          "state": { ".validate": "newData.val() === 'asked' || newData.val() === 'active'" },
+          "at": { ".validate": "newData.isNumber()" },
+          "$x": { ".validate": false }
+        }
+      }
+    },
+    "progress": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('teaching').child($uid).child(auth.uid).child('state').val() === 'active' && root.child('friends').child($uid).child(auth.uid).child('state').val() === 'friends')",
+        ".write": "auth != null && auth.uid === $uid",
+        "data": { ".validate": "newData.isString() && newData.val().length < 500000" },
+        "at": { ".validate": "newData.isNumber()" },
+        "$x": { ".validate": false }
+      }
+    },
+    "homework": {
+      "$student": {
+        ".read": "auth != null && auth.uid === $student",
+        "$teacher": {
+          ".read": "auth != null && auth.uid === $teacher && root.child('teaching').child($student).child($teacher).child('state').val() === 'active' && root.child('friends').child($student).child($teacher).child('state').val() === 'friends'",
+          ".write": "auth != null && !newData.exists() && (auth.uid === $student || auth.uid === $teacher)",
+          "$id": {
+            ".write": "auth != null && auth.uid === $teacher && root.child('teaching').child($student).child($teacher).child('state').val() === 'active' && root.child('friends').child($student).child($teacher).child('state').val() === 'friends'",
+            ".validate": "newData.hasChildren(['data', 'at'])",
+            "data": { ".validate": "newData.isString() && newData.val().length < 5000" },
+            "at": { ".validate": "newData.isNumber()" },
+            "done": {
+              ".write": "auth != null && auth.uid === $student && data.parent().exists()",
+              ".validate": "newData.isNumber()"
+            },
+            "$x": { ".validate": false }
+          }
+        }
+      }
+    },
     "inbox": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",

@@ -1,0 +1,218 @@
+package com.pianopro.core.teaching
+
+import com.pianopro.core.curriculum.CurriculumData
+import com.pianopro.core.curriculum.MethodsData
+import com.pianopro.core.curriculum.Piece
+import com.pianopro.core.curriculum.Step
+import com.pianopro.core.curriculum.UnitCourses
+import com.pianopro.core.curriculum.stageBase
+import com.pianopro.core.progress.EvalRecord
+import com.pianopro.core.progress.Locks
+import com.pianopro.core.progress.PracticeTime
+import com.pianopro.core.progress.ProgressCalculator
+import com.pianopro.core.progress.UserProfile
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * Modo profesor. El papel va por cada relación: la misma persona puede ser profesor de unos y alumno de otro. Solo viaja
+ * en un sentido: el alumno que ha dado permiso sube este resumen y su profesor lo lee; lo del profesor no se sube por serlo.
+ */
+@Serializable
+data class StudentReport(
+    val name: String,
+    val at: Long,
+    /** Minutos de estudio por día (día = días desde 1970), solo los días en que estudió. */
+    val days: List<DayMinutes> = emptyList(),
+    val courses: List<CourseLine> = emptyList(),
+    /** Lo estudiado últimamente, de lo más reciente a lo más antiguo. */
+    val pieces: List<PieceLine> = emptyList(),
+    val evals: List<EvalLine> = emptyList(),
+) {
+    fun minutes(from: Long, to: Long): Int = days.filter { it.day in from..to }.sumOf { it.minutes }
+    fun daysStudied(from: Long, to: Long): Int = days.count { it.day in from..to && it.minutes > 0 }
+
+    /** Obras en las que tropieza, primero lo que ha tocado hace menos. */
+    val stumbles: List<PieceLine> get() = pieces.filter { it.bars.isNotEmpty() }
+
+    fun encode(): String = json.encodeToString(serializer(), this)
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+        fun decode(s: String?): StudentReport? = s?.let { runCatching { json.decodeFromString(serializer(), it) }.getOrNull() }
+    }
+}
+
+@Serializable data class DayMinutes(val day: Long, val minutes: Int)
+
+/** Un curso empezado: por dónde va y qué puede tocar ya de su unidad. */
+@Serializable data class CourseLine(val id: String, val title: String, val unit: String, val progress: Double, val next: List<PieceRef> = emptyList())
+
+@Serializable data class PieceRef(val pieceId: String, val itemId: String, val title: String)
+
+/** [bars] = compases en los que tropieza ahora, de menor a mayor. */
+@Serializable
+data class PieceLine(
+    val pieceId: String, val itemId: String, val title: String,
+    val lastAt: Long,
+    val byDay: List<DayMinutes> = emptyList(),
+    val tries: Int = 0, val best: Double? = null, val last: Double? = null, val passed: Boolean = false,
+    val bars: List<Int> = emptyList(),
+    /** Huella del fichero si es una canción suya, para reconocerla en otra tablet. */
+    val hash: String? = null,
+) {
+    val minutes get() = byDay.sumOf { it.minutes }
+    val ref get() = PieceRef(pieceId, itemId, title)
+}
+
+@Serializable
+data class EvalLine(val at: Long, val pieceId: String, val title: String, val nota: Double, val passed: Boolean, val hands: String,
+                    val summary: String = "", val bars: List<Int> = emptyList())
+
+/** Prepara el resumen que ve el profesor. */
+object StudentReports {
+    const val DAYS = 56L
+    private const val PIECES = 40
+    private const val EVALS = 40
+    private const val NEXT = 15
+    const val FUN_ITEM = "fun"
+
+    /**
+     * [trouble] = compases difíciles de una obra según sus ensayos (por el id de la obra, sin escalón de tempo);
+     * [barsOf] = compases fallados en una evaluación (vacío si no se puede saber).
+     */
+    fun build(user: UserProfile, now: Long, zone: ZoneId, trouble: (String) -> List<Int>, barsOf: (EvalRecord) -> List<Int>): StudentReport {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val first = today.minusDays(DAYS - 1)
+        val since = first.atStartOfDay(zone).toInstant().toEpochMilli()
+        val perDay = PracticeTime.byDay(user, first.toEpochDay(), today.toEpochDay(), zone)
+        val recent = user.history.filter { it.timestamp >= since }
+        val evals = recent.sortedByDescending { it.timestamp }.take(EVALS)
+            .map { EvalLine(it.timestamp, it.pieceId, it.pieceTitle, it.nota, it.superado, it.manos, it.resumen, barsOf(it)) }
+
+        // Los pasos del 60 y el 80 % son la misma obra: se juntan
+        val lastAt = HashMap<String, Long>()
+        for (e in user.practice) if (e.start >= since) lastAt.merge(e.pieceId, e.start, ::maxOf)
+        for (r in recent) lastAt.merge(r.pieceId, r.timestamp, ::maxOf)
+        val works = lastAt.keys.groupBy { stageBase(it) }
+        val finder = Finder(user)
+        val pieces = works.entries.sortedByDescending { (_, ids) -> ids.maxOf { lastAt.getValue(it) } }.mapNotNull { (base, ids) ->
+            // Se abre por el escalón que tocó el último
+            val ref = finder.ref(ids.maxBy { lastAt.getValue(it) }, user.funPieces.firstOrNull { "fun-${it.id}" == base }?.title) ?: return@mapNotNull null
+            val recs = user.history.filter { stageBase(it.pieceId) == base }
+            PieceLine(ref.pieceId, ref.itemId, ref.title, ids.maxOf { lastAt.getValue(it) },
+                byDay = perDay.mapNotNull { (d, m) -> rounded(ids.sumOf { m[it] ?: 0.0 })?.let { DayMinutes(d, it) } },
+                tries = recs.size, best = recs.maxOfOrNull { it.nota }, last = recs.maxByOrNull { it.timestamp }?.nota,
+                passed = recs.any { it.superado && it.pieceId == base }, bars = trouble(base).distinct().sorted(),
+                hash = user.funPieces.firstOrNull { "fun-${it.id}" == base }?.hash)
+        }.take(PIECES)
+
+        return StudentReport(user.name, now,
+            days = perDay.mapNotNull { (d, m) -> rounded(m.values.sum())?.let { DayMinutes(d, it) } },
+            courses = courses(user), pieces = pieces, evals = evals)
+    }
+
+    /** Minutos redondeados; algo de estudio, por poco que sea, cuenta como 1. */
+    private fun rounded(m: Double): Int? = if (m < 0.2) null else maxOf(1, Math.round(m).toInt())
+
+    private fun courses(user: UserProfile): List<CourseLine> {
+        val calc = ProgressCalculator(user)
+        val locks = Locks(user)
+        fun open(step: Step): List<PieceRef> = step.items.filter { it.options.isNotEmpty() }.flatMap { item ->
+            item.options.filter { locks.pieceLock(item, step, it.id) == null }.map { PieceRef(it.id, item.id, it.title) }
+        }.distinctBy { it.pieceId }.take(NEXT)
+        val units = UnitCourses.all.filter { calc.unitCourseStarted(it) }.map { c ->
+            val u = calc.currentUnit(c)
+            CourseLine(c.id, c.title.substringAfter("Escuela PianoPRO · "), u?.let { UnitCourses.heading(it.step) } ?: "Curso terminado",
+                calc.unitCourseProgress(c), u?.let { open(it.step) }.orEmpty())
+        }
+        val methods = MethodsData.methods.filter { calc.methodStarted(it) }.map { m ->
+            val s = calc.methodNext(m)?.first
+            CourseLine(m.id, m.title, s?.let { "Lección ${it.number} · ${it.title}" } ?: "Terminado", calc.methodProgress(m), s?.let { open(it) }.orEmpty())
+        }
+        return units + methods
+    }
+
+    /** Dónde está cada pieza y cómo se llama. */
+    private class Finder(private val user: UserProfile) {
+        private val places: Map<String, Pair<String, Piece>> by lazy {
+            val out = HashMap<String, Pair<String, Piece>>()
+            for (s in CurriculumData.allSteps) for (i in s.items) for (p in i.options) out.putIfAbsent(p.id, i.id to p)
+            out
+        }
+        fun ref(id: String, funTitle: String?): PieceRef? {
+            if (funTitle != null) return PieceRef(id, FUN_ITEM, funTitle)
+            val rec = user.history.lastOrNull { it.pieceId == id }
+            val place = places[id]
+            // Sin sitio ni evaluación es la clase de una unidad: su tiempo cuenta en el día, pero no es una obra
+            return PieceRef(id, rec?.itemId ?: place?.first ?: return null, place?.second?.title ?: rec?.pieceTitle ?: return null)
+        }
+    }
+}
+
+/** Un encargo del profesor: una pieza (entera o unos compases) o un texto libre. */
+@Serializable
+data class HomeworkTask(
+    val title: String,
+    val note: String = "",
+    val pieceId: String? = null,
+    val itemId: String? = null,
+    /** Canción que manda el profesor: su huella y el envío en el que va. */
+    val hash: String? = null,
+    val sharedId: String? = null,
+    val fromBar: Int? = null,
+    val toBar: Int? = null,
+    /** Último día para hacerlo (días desde 1970), o null. */
+    val due: Long? = null,
+) {
+    fun encode(): String = json.encodeToString(serializer(), this)
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+        fun decode(s: String?): HomeworkTask? = s?.let { runCatching { json.decodeFromString(serializer(), it) }.getOrNull() }
+    }
+}
+
+/** El encargo ya enviado. */
+data class Homework(val id: String, val teacher: String, val task: HomeworkTask, val at: Long, val doneAt: Long? = null) {
+    val done get() = doneAt != null
+    fun late(today: Long) = !done && task.due != null && today > task.due
+}
+
+/** Lo que consta de un encargo en el resumen del alumno, lo marque él como hecho o no. */
+data class HomeworkTrace(val minutes: Int, val tries: Int, val best: Double?) {
+    companion object {
+        fun of(h: Homework, r: StudentReport, zone: ZoneId): HomeworkTrace? {
+            val t = h.task
+            val line = r.pieces.firstOrNull { t.pieceId != null && stageBase(it.pieceId) == stageBase(t.pieceId) || t.hash != null && it.hash == t.hash }
+                ?: return if (t.pieceId != null || t.hash != null) HomeworkTrace(0, 0, null) else null
+            val day = Instant.ofEpochMilli(h.at).atZone(zone).toLocalDate().toEpochDay()
+            val evals = r.evals.filter { it.at >= h.at && stageBase(it.pieceId) == stageBase(line.pieceId) }
+            return HomeworkTrace(line.byDay.filter { it.day >= day }.sumOf { it.minutes }, evals.size, evals.maxOfOrNull { it.nota })
+        }
+    }
+}
+
+object Bars {
+    /** «compás 5», «compases 5 y 6», «compases 5 a 8 y 12». */
+    fun text(bars: Collection<Int>): String {
+        val b = bars.distinct().sorted()
+        if (b.isEmpty()) return ""
+        val runs = ArrayList<IntRange>()
+        for (x in b) { val l = runs.lastOrNull(); if (l != null && x == l.last + 1) runs[runs.lastIndex] = l.first..x else runs += x..x }
+        val parts = runs.flatMap { r -> when { r.first == r.last -> listOf("${r.first}"); r.last == r.first + 1 -> listOf("${r.first}", "${r.last}"); else -> listOf("${r.first} a ${r.last}") } }
+        val list = if (parts.size == 1) parts[0] else parts.dropLast(1).joinToString(", ") + " y " + parts.last()
+        return (if (b.size == 1) "compás " else "compases ") + list
+    }
+
+    /** El trozo que conviene mandar: el grupo de compases difíciles más junto y numeroso, con hueco para entrar y salir. */
+    fun passage(bars: Collection<Int>): IntRange? {
+        val b = bars.distinct().sorted()
+        if (b.isEmpty()) return null
+        val groups = ArrayList<MutableList<Int>>()
+        for (x in b) if (groups.isNotEmpty() && x - groups.last().last() <= 2) groups.last() += x else groups += mutableListOf(x)
+        val g = groups.maxBy { it.size }
+        return maxOf(1, g.first() - 1)..g.last()
+    }
+}

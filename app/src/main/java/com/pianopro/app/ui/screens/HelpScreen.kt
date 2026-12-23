@@ -103,6 +103,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.15.3" to "Tutor: al girar la tablet, la voz sigue por donde iba en vez de empezar otra vez. En horizontal, las manos se ven enteras.",
     "0.15.2" to "Acompañador: mide tu tempo con las primeras notas y entra al empezar uno de tus compases, aunque no toques al tempo elegido (antes entraba a destiempo y tardaba varios compases en ajustarse). Las canciones MIDI que no traen la armadura escrita salen casi siempre en su tonalidad: antes, algunas en Do salían en Sol, con becuadros de más. Si no la reconoce bien, los dedos y las notas son los mismos, solo cambia cómo se escribe. Ensayo guiado: avisa de que con dos vueltas perfectas seguidas ya se supera el paso.",
     "0.15.1" to "Voz del tutor: eliges si sale por la tablet o por el piano (de serie, por la tablet, aunque el piano esté conectado) y tiene su propio volumen. Se cambia en el mismo tutor («Ajustes de la voz») y en Configuración > Sonido y volumen. La partitura del ejercicio va ahora justo encima del teclado y sigue sola el compás que suena, para verla a la vez que las manos.",
     "0.15.0" to "Digitación más parecida a la de los pianistas: aprende de 294 obras digitadas a mano. Los dedos ya usan la medida de tu mano (Mi mano). Las escalas menores salen con los dedos de libro. Si corriges un dedo, cambia también en los compases iguales. Las obras largas se digitan en segundos.",

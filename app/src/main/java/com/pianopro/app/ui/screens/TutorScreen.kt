@@ -169,19 +169,22 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
     var seenWrong by remember { mutableIntStateOf(0) }
     var result by remember(step.id, drillIdx) { mutableStateOf<String?>(null) }
 
-    val voice = remember { TutorVoice(ctx) }
+    val voice = remember { TutorVoice.open(ctx) }
     var listenJob by remember { mutableStateOf<Job?>(null) }
     val listening = listenJob != null
     fun silence() { listenJob?.cancel(); listenJob = null; vm.player.stop(); pr.stop(); voice.stop() }
     // El ensayo es el mismo de toda la app: al salir se le devuelve la velocidad que tenía
     DisposableEffect(Unit) {
         val s0 = pr.speed; val w0 = pr.waitSpeed
-        onDispose { listenJob?.cancel(); vm.player.stop(); pr.stop(); voice.close(); pr.speed = s0; pr.waitSpeed = w0 }
+        onDispose { listenJob?.cancel(); vm.player.stop(); pr.stop(); voice.leave((ctx as? android.app.Activity)?.isChangingConfigurations == true); pr.speed = s0; pr.waitSpeed = w0 }
     }
     val head = remember { BringIntoViewRequester() }
+    var spoken by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(step.id) {
         TutorProgress.setLast(ctx, uid, progKey, step.id)
-        if (voiceOn) voice.say(step.title + ". " + step.say)
+        // Al girar la tablet no se empieza otra vez: la voz sigue por donde iba
+        if (voiceOn && spoken != step.id) voice.say(step.title + ". " + step.say)
+        spoken = step.id
         // El paso nuevo se empieza a leer por su título
         withFrameNanos { }; head.bringIntoView()
     }
@@ -369,7 +372,8 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
                 SheetMusic(score, cursorBeat = if (playing) playState.beat else if (pr.running) pr.cursorBeat else null,
                     cursorWrong = pr.running && pr.cursorWrong, cursorHint = pr.running && pr.cursorHint, window = sheetScroll)
             }
-            TutorKeyboard(score, keys, beat = { beat.doubleValue }, showPedal = drill.pedal, pressed = pressed, fall = if (!wide) (if (sheetOn) 100.dp else 130.dp) else if (sheetOn) 64.dp else 88.dp, onKey = { p, d -> touch(p, d) })
+            TutorKeyboard(score, keys, beat = { beat.doubleValue }, showPedal = drill.pedal, pressed = pressed, fall = if (!wide) (if (sheetOn) 100.dp else 130.dp) else if (sheetOn) 48.dp else 88.dp,
+                keyHeight = if (wide) 100.dp else 118.dp, handRoom = if (wide) 50.dp else 62.dp, onKey = { p, d -> touch(p, d) })
             if (!wide) { actions(); status(); options() }
         }
     }

@@ -69,7 +69,13 @@ object TutorLessons {
  * reproduce la app: así puede salir siempre por el altavoz de la tablet (con el piano conectado por USB, Android manda
  * todo el sonido al piano) y tener su propio volumen.
  */
-class TutorVoice(private val ctx: Context) {
+class TutorVoice private constructor(private val ctx: Context) {
+    companion object {
+        /** Al girar la tablet la pantalla se crea de nuevo: la voz se guarda aquí para que siga hablando. */
+        private var kept: TutorVoice? = null
+        fun open(ctx: Context): TutorVoice = kept?.also { kept = null } ?: TutorVoice(ctx.applicationContext)
+    }
+
     /** null = aún no se sabe; false = el aparato no tiene voz en español. */
     var available by mutableStateOf<Boolean?>(null); private set
     var speaking by mutableStateOf(false); private set
@@ -130,7 +136,9 @@ class TutorVoice(private val ctx: Context) {
         dir.listFiles()?.forEach { it.delete() }
     }
 
-    fun close() { stop(); runCatching { tts?.shutdown() }; tts = null; dir.deleteRecursively() }
+    /** Al salir de la pantalla; [rotating] = solo se está girando la tablet y vuelve enseguida. */
+    fun leave(rotating: Boolean) { if (rotating) { kept?.close(); kept = this } else close() }
+    private fun close() { stop(); runCatching { tts?.shutdown() }; tts = null; dir.deleteRecursively() }
 
     /** Cambia de altavoz sin cortar lo que está sonando. */
     fun outputChanged() { runCatching { player?.setPreferredDevice(if (TutorProgress.voiceOnTablet(ctx)) speaker() else null) } }

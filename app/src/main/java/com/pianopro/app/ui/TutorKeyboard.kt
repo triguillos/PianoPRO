@@ -123,12 +123,13 @@ private class HandMotion(score: Score, private val hand: Hand, private val keys:
  */
 @Composable
 fun TutorKeyboard(score: Score, keys: KeyRange, beat: () -> Double, showPedal: Boolean, pressed: Set<Int>, modifier: Modifier = Modifier,
-                  fall: Dp = 130.dp, keyHeight: Dp = 118.dp, onKey: ((Int, Boolean) -> Unit)? = null) {
+                  fall: Dp = 130.dp, keyHeight: Dp = 118.dp,
+                  /** Sitio bajo las teclas para la palma. */ handRoom: Dp = 62.dp, onKey: ((Int, Boolean) -> Unit)? = null) {
     val hands = remember(score, keys) { Hand.entries.map { it to HandMotion(score, it, keys) }.filter { !it.second.empty } }
     val measurer = rememberTextMeasurer(cacheSize = 64)
     val key by rememberUpdatedState(onKey)
     val x = remember { FloatArray(5) }; val black = remember { BooleanArray(5) }
-    val total = fall + keyHeight + 62.dp
+    val total = fall + keyHeight + handRoom
     Canvas(modifier.fillMaxWidth().height(total).semantics { contentDescription = "Teclado con las manos: las notas caen hacia la tecla que hay que tocar" }
         .pointerInput(keys, onKey != null) {
             if (key == null) return@pointerInput
@@ -220,7 +221,7 @@ private fun DrawScope.drawHand(h: Hand, notes: List<ScoreNote>, keys: KeyRange, 
     val now = HashMap<Int, Int>()   // dedo -> tecla que aprieta
     for (n in notes) if (n.startBeat <= t + 1e-3 && n.startBeat + n.durationBeats > t + 1e-3) n.finger?.let { now[it - 1] = n.pitch }
     val palmX = (x[1] + x[2] + x[3]) / 3f * w
-    val palmY = top + kh + 34.dp.toPx()
+    val palmY = top + kh + (size.height - top - kh) * 0.55f
     val fw = (w * 0.62f).coerceIn(9.dp.toPx(), 20.dp.toPx())
     val skin = c.copy(alpha = 0.5f)
     drawRoundRect(skin, Offset(palmX - fw * 2.6f, palmY - fw * 0.9f), Size(fw * 5.2f, minOf(fw * 3.4f, size.height - palmY + fw * 0.9f)), CornerRadius(fw * 1.2f))

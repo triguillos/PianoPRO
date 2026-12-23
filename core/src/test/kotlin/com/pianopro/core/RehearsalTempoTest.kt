@@ -12,6 +12,7 @@ import com.pianopro.core.practice.Phrase
 import com.pianopro.core.practice.PhraseFinder
 import com.pianopro.core.practice.RehearsalTempo
 import com.pianopro.core.practice.TempoPlan
+import com.pianopro.core.practice.metronomeAfter
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -89,5 +90,21 @@ class RehearsalTempoTest {
         assertEquals(0.4, c.speed, 1e-9); assertEquals(0.6, c.plan.goal, 1e-9)
         c.choose(0.55); assertEquals(0.55, c.task.speed, 1e-9)
         c.onRound(95, emptyMap()); assertEquals(0.6, c.speed, 1e-9); c.onRound(95, emptyMap()); assertTrue(c.ready)
+    }
+
+    @Test fun oneHandLabelsDoNotMentionBothHands() {
+        fun coach(left: Boolean) = GuidedCoach(listOf(Phrase(1, 4), Phrase(5, 8)), 8, hasLeft = left, hasRight = true)
+        val one = coach(false); val two = coach(true)
+        assertEquals("Sin prisa", one.label(GuidedStage.BOTH_WAIT)); assertEquals("Al ritmo", one.label(GuidedStage.BOTH_TEMPO))
+        for (s in GuidedStage.entries) { assertEquals(s.etiqueta, two.label(s)); assertTrue("juntas" !in one.label(s), s.name) }
+        one.restore("0;BOTH_WAIT;0.4"); assertEquals("al ritmo", one.nextLabel())
+        two.restore("0;LEFT;0.4"); assertEquals("manos juntas, sin prisa", two.nextLabel())
+        assertTrue(one.save().contains("BOTH_WAIT"))   // lo que se guarda no cambia
+    }
+
+    @Test fun metronomeFollowsTheTempoUnlessChangedByHand() {
+        assertEquals(57, metronomeAfter(34, 34, 57))   // «Cinco dedos»: se abría al 60 % y se quedaba en 34
+        assertEquals(57, metronomeAfter(57, 34, 57))   // ya puesto al nuevo
+        assertEquals(80, metronomeAfter(80, 34, 57))   // elegido a mano
     }
 }

@@ -147,6 +147,14 @@ class GuidedCoach(
         if (task.atTempo && stage != GuidedStage.POLISH && stage != GuidedStage.DONE) speed = plan.start
     }
 
+    /** Nombre del paso para enseñarlo: en una obra de una sola mano no hay manos que juntar. */
+    fun label(stage: GuidedStage): String = when {
+        twoHands -> stage.etiqueta
+        stage == GuidedStage.BOTH_WAIT -> "Sin prisa"
+        stage == GuidedStage.BOTH_TEMPO -> "Al ritmo"
+        else -> stage.etiqueta
+    }
+
     private fun firstStage() = if (twoHands) GuidedStage.RIGHT else GuidedStage.BOTH_WAIT
 
     /** El paso en el que se está, sin contar los desvíos (compás difícil, unión). */
@@ -383,12 +391,12 @@ class GuidedCoach(
 
     /** Qué viene después del paso actual (para el botón «Progresar»). */
     fun nextLabel(): String {
-        if (baseStage == GuidedStage.WHOLE) return if (wholeAtFullTempo) "terminar" else GuidedStage.POLISH.etiqueta.lowercase()
+        if (baseStage == GuidedStage.WHOLE) return if (wholeAtFullTempo) "terminar" else label(GuidedStage.POLISH).lowercase()
         if (baseStage == GuidedStage.POLISH) return "terminar"
         if (baseStage == GuidedStage.READ || baseStage == GuidedStage.HARD) return "frase 1"
         val o = order()
         val i = o.indexOf(baseStage)
-        if (i >= 0 && i + 1 < o.size) return o[i + 1].etiqueta.lowercase()
+        if (i >= 0 && i + 1 < o.size) return label(o[i + 1]).lowercase()
         return if (phraseIndex + 1 < phrases.size) "frase ${phraseIndex + 2}" else "obra completa"
     }
 

@@ -366,6 +366,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun initMetronome(key: String, defaultBpm: Double) {
         val d = Math.round(defaultBpm).toInt()
         if (metroKey != key) { metroKey = key; metroBpm = d }
+        else metroBpm = com.pianopro.core.practice.metronomeAfter(metroBpm, metroDefault, d)
         metroDefault = d
     }
     fun changeMetronome(delta: Int) { metroBpm = (metroBpm + delta).coerceIn(30, 240) }

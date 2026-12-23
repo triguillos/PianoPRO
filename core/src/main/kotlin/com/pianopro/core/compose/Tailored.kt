@@ -155,7 +155,8 @@ object TailoredExercises {
                 for ((i, dur) in r.withIndex()) {
                     val h = harm(b)
                     if (dur < 0) { t += -dur; continue }
-                    if (b == bars - 1) p = (low..high).filter { it.mod(12) == key.tonic }.minBy { abs(it - p) }
+                    // En los ejercicios más fáciles la tónica puede quedar justo fuera del tramo de teclas: se busca un poco más allá
+                    if (b == bars - 1) p = (low - 6..high + 6).filter { it.mod(12) == key.tonic }.minBy { abs(it - p) }
                     else if (!(b == 0 && i == 0)) {
                         val leap = rnd.nextDouble() < leapP
                         val size = if (leap) minLeap + rnd.nextInt(maxLeap - minLeap + 1) else 1

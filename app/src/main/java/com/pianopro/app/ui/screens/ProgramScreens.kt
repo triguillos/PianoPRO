@@ -73,6 +73,8 @@ fun HomeScreen(vm: MainViewModel) {
         // 1. Retomar lo último que hiciste en un curso
         val last = com.pianopro.app.ui.LastActivity.get(user.id)
         if (last != null) com.pianopro.app.ui.ResumeCard(vm)
+        // Sin piano delante, lo que sí se puede hacer sube aquí
+        if (pianoName == null) AwayHomeCard(vm, user.id, pianoOff = true)
 
         // 2. Métodos de enseñanza y tus cursos empezados
         SectionCard(onClick = { vm.go(Screen.Methods) }, container = if (last == null) Navy else Color.White) {
@@ -126,13 +128,15 @@ fun HomeScreen(vm: MainViewModel) {
             }
         }
 
+        if (pianoName != null) AwayHomeCard(vm, user.id, pianoOff = false)
+
         // 3. Tocar por gusto
         val uid = user.id
         val nLists = FunPrefs.playlists(uid).size
         com.pianopro.app.ui.GroupTitle("Tocar por gusto")
         com.pianopro.app.ui.TileGrid(listOf(
             com.pianopro.app.ui.Tile("🎉", "Modo diversión", "Tus canciones: importa, toca y evalúa") { vm.go(Screen.Fun) },
-            com.pianopro.app.ui.Tile("🔎", "Partituras libres", "Busca y descarga obras gratis") { vm.go(Screen.FreeScores) },
+            com.pianopro.app.ui.Tile("🔎", "Buscar partituras", "Busca y descarga obras gratis") { vm.go(Screen.FreeScores) },
             com.pianopro.app.ui.Tile("🎶", "Playlists", if (nLists == 0) "Escucha tus canciones seguidas" else "$nLists playlist${if (nLists == 1) "" else "s"}") { vm.go(Screen.Playlist) },
             com.pianopro.app.ui.Tile("🎻", "Modo orquesta", "Toca con acompañamiento de orquesta") { vm.go(Screen.Orchestra) },
             com.pianopro.app.ui.Tile("🥁", "Acompañador", "Una banda que te sigue al improvisar") { vm.go(Screen.Accompanist) },

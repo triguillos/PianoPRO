@@ -98,6 +98,9 @@ class MidiController(private val ctx: Context) {
     fun addListener(l: (MidiIn) -> Unit) { listeners += l }
     fun removeListener(l: (MidiIn) -> Unit) { listeners -= l }
 
+    /** Nota tocada en las teclas de la pantalla (tutor): llega a quien escucha el piano como si viniera de él. */
+    fun inject(ev: MidiIn) { listeners.forEach { runCatching { it(ev) } } }
+
     fun refresh() {
         val m = manager ?: return
         val infos = runCatching { currentInfos(m) }.getOrElse {

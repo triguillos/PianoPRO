@@ -44,7 +44,13 @@ data class PieceAnalysis(
     val summary: String,
     val sections: List<Section>,
     val chordChart: List<BarChords>,
+    /** Tonalidad (para escribir bien los nombres de las notas) y frases con lo que se repite: los usa el tutor. */
+    val key: PieceAnalyzer.Key? = null,
+    val phrases: List<PhraseInfo> = emptyList(),
 )
+
+/** Una frase de la obra: su letra («A», «A'»), qué es («nueva», «igual», «variada», «transportada») y la frase que repite. */
+data class PhraseInfo(val fromBar: Int, val toBar: Int, val label: String, val kind: String, val model: Int?)
 
 /**
  * «Profesor»: analiza una obra a partir de sus notas, como lo haría un profesor de piano antes de dársela a un alumno.
@@ -83,6 +89,8 @@ object PieceAnalyzer {
         if (i >= 0) return spellLetter((k.tonicLetter + i) % 7, pc)
         if (k.minor && pc == (k.tonic + 11) % 12) return spellLetter((k.tonicLetter + 6) % 7, pc)   // sensible
         if (k.minor && pc == (k.tonic + 9) % 12) return spellLetter((k.tonicLetter + 5) % 7, pc)    // 6.º de la menor melódica
+        // Una tecla blanca ajena a la escala se llama por su nombre: Mi natural en Do menor no es Fa♭
+        if (abs(k.fifths) <= 5 && pc in LETTER_PC) return LETTER[LETTER_PC.indexOf(pc)]
         val below = sc.indexOf((pc + 11) % 12)
         val above = sc.indexOf((pc + 1) % 12)
         return if (k.fifths >= 0 && below >= 0) spellLetter((k.tonicLetter + below) % 7, pc)
@@ -1123,6 +1131,10 @@ object PieceAnalyzer {
         out += errorSection
         out += planSection
         out += adviceSec.copy(title = "Consejos del profesor")
-        return PieceAnalysis(kName, level, levelName, summary, out, chordChart)
+        val infosOfPhrases = phrases.indices.map { i ->
+            PhraseInfo(phrases[i].fromBar, phrases[i].toBar, labels[i], labelKind[i],
+                if (labelKind[i] == "nueva") null else reps.firstOrNull { it.first == labels[i].first() }?.second)
+        }
+        return PieceAnalysis(kName, level, levelName, summary, out, chordChart, key, infosOfPhrases)
     }
 }

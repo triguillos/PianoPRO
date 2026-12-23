@@ -101,10 +101,12 @@ fun UnitTheoryDialog(unit: StudyUnit, onDismiss: () -> Unit) {
                             Label("Al terminar sabrás")
                             for (g in lesson.goals) Text("• $g")
                         }
-                        for (s in lesson.sections) SectionCard {
+                        val figures = remember(lesson) { com.pianopro.core.curriculum.TheoryFigures.forLesson(lesson) }
+                        lesson.sections.forEachIndexed { i, s -> SectionCard {
                             Text(s.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Navy)
                             Text(s.text)
-                        }
+                            for (f in figures[i]) TheoryFigure(f.id)
+                        } }
                         SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
                             Label("Cómo estudiarla")
                             Text(lesson.practice)

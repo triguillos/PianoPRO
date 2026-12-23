@@ -48,7 +48,7 @@ import org.json.JSONObject
 fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String> = emptyMap(), cursorBeat: Double? = null,
                cursorWrong: Boolean = false, cursorHint: Boolean = false, shadeBars: IntRange? = null, shadeHand: com.pianopro.core.model.HandSelection = com.pianopro.core.model.HandSelection.BOTH,
                fingering: Boolean = true, follow: com.pianopro.app.practice.FollowFeed? = null, followIdleBeat: Double = 0.0,
-               recenter: Any? = null) {
+               recenter: Any? = null, /** false = no desplaza la pantalla para seguir al cursor (tutor: manda el teclado). */ autoScroll: Boolean = true) {
     // Seguimiento (solo donde hay un reloj que lo mueva, p. ej. el ensayo): 1 = el cursor avanza, 2 = la partitura se mueve
     val followMode = if (follow != null) UiPrefs.followMode else 0
     val sentFollow = remember { arrayOf<Int?>(null) }
@@ -194,7 +194,7 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
     // y cuando cambia [recenter], p. ej. con la primera nota al evaluar). Si ya se ve, no se mueve.
     LaunchedEffect(cursorTop, follow?.round, recenter) {
         if (followMode == 1) kotlinx.coroutines.delay(300)
-        if (cursorTop >= 0 && (cursorBeat != null || followMode == 1)) with(density) {
+        if (autoScroll && cursorTop >= 0 && (cursorBeat != null || followMode == 1)) with(density) {
             // Deja el sistema actual arriba y los siguientes pentagramas a la vista
             val top = maxOf(0f, (cursorTop - 16).dp.toPx())
             val span = maxOf((cursorH + 32).dp.toPx(), screenH.dp.toPx() * 0.6f)

@@ -148,8 +148,8 @@ object AutoFingering {
     }
 
     /** La partitura con [ScoreNote.finger] relleno en todas las notas. */
-    fun apply(score: Score): Score {
-        val f = compute(score)
+    fun apply(score: Score, hands: HandProfile = HandProfile()): Score {
+        val f = compute(score, hands.right, hands.left)
         return score.copy(notes = score.notes.map { n -> if (n.finger != null) n else f[n]?.let { n.copy(finger = it) } ?: n })
     }
 

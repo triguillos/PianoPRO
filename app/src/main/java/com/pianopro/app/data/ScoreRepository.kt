@@ -23,6 +23,7 @@ class ScoreRepository(private val ctx: Context) {
         memo[piece.id]?.let { return@withContext it }
         val s = when (val src = piece.source) {
             is PieceSource.Cancion -> SongBook.build(src.songId, src.arrangement, src.transpose)
+            is PieceSource.AMedida -> src.build().score
             is PieceSource.Tecnica -> TechniqueGenerator.build(src.spec)
             is PieceSource.Escrita -> com.pianopro.core.notation.WrittenPiece.build(src.spec, piece.title)
             is PieceSource.Oido -> throw IllegalStateException("Los ejercicios de oído no tienen partitura")

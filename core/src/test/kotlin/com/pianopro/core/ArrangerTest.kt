@@ -41,14 +41,57 @@ class ArrangerTest {
         assertEquals(36, lh.min()); assertTrue(lh.size <= 2); assertTrue(lh.max() - lh.min() <= 12)
     }
 
-    @Test fun medioConvierteAlbertiEnBajoYQuinta() {
+    @Test fun medioConvierteAlbertiEnBajoYTercera() {
         // Bajo Alberti Do-Sol-Mi-Sol en corcheas, dos compases de 4/4
         val alb = (0 until 16).map { i -> l(intArrayOf(48, 55, 52, 55)[i % 4], i * 0.5, 0.5) }
         val s = Score("x", listOf(r(72, 0.0, 8.0)) + alb)
         val lh = Arranger.arrange(s, ArrangePreset.MEDIUM).notes.filter { it.hand == Hand.LEFT }
-        // Do + Sol, alargados porque se repiten: una sola blanca... ligada todo el rato
-        assertEquals(setOf(48, 55), lh.map { it.pitch }.toSet())
+        // La derecha no toca la tercera: Do + Mi, alargados porque se repiten
+        assertEquals(setOf(48, 52), lh.map { it.pitch }.toSet())
+        // Si la derecha ya toca el Mi, la izquierda da la quinta
+        val lh2 = Arranger.arrange(Score("x", listOf(r(76, 0.0, 8.0)) + alb), ArrangePreset.MEDIUM).notes.filter { it.hand == Hand.LEFT }
+        assertEquals(setOf(48, 55), lh2.map { it.pitch }.toSet())
         assertTrue(lh.size <= 4, "demasiadas notas: $lh")
+    }
+
+    @Test fun soloLosCompasesDificiles() {
+        // Ocho compases tranquilos salvo el 4 y el 5, con semicorcheas en la izquierda
+        val right = (0 until 16).map { r(72, it * 2.0, 2.0) }
+        val left = (0 until 8).flatMap { b -> if (b in 3..4) (0 until 16).map { l(intArrayOf(48, 55, 52, 55)[it % 4], b * 4 + it * 0.25, 0.25) } else listOf(l(48, b * 4.0, 2.0), l(43, b * 4 + 2.0, 2.0)) }
+        val s = Score("x", right + left)
+        assertEquals(setOf(4, 5), Arranger.hardBars(s))
+        val a = Arranger.arrange(s, ArrangePreset.MEDIUM.arrangement.copy(onlyHard = true))
+        fun of(x: Score, bars: IntRange) = x.notes.filter { x.measureOf(it.startBeat + 1e-6) in bars }.map { Triple(it.startBeat, it.pitch, it.durationBeats) }.toSet()
+        assertEquals(of(s, 1..3), of(a, 1..3)); assertEquals(of(s, 6..8), of(a, 6..8))
+        assertTrue(of(a, 4..5).size < 16); assertTrue(a.notes.filter { it.hand == Hand.LEFT }.zipWithNext().all { (x, y) -> x.startBeat + x.durationBeats <= y.startBeat + 1e-6 || x.startBeat == y.startBeat })
+        assertEquals(emptySet(), Arranger.hardBars(Score("x", right)))
+    }
+
+    @Test fun soloLoDificilEnTodasLasCanciones() {
+        val specs = com.pianopro.core.curriculum.UnitCourses.course("pop")!!.units.flatMap { it.step.items }.flatMap { it.options }
+            .mapNotNull { (it.source as? com.pianopro.core.curriculum.PieceSource.Pop)?.spec }.filter { it.songId != null }.distinct()
+        var some = 0
+        for (sp in specs) {
+            val s = com.pianopro.core.notation.PopArranger.build(sp, "x"); val hard = Arranger.hardBars(s)
+            if (hard.isNotEmpty()) some++
+            for (p in ArrangePreset.entries.drop(1)) for (only in listOf(false, true)) {
+                val a = Arranger.arrange(s, p.arrangement.copy(onlyHard = only))
+                assertTrue(a.notes.isNotEmpty() && a.notes.all { it.durationBeats > 0 && it.pitch in 21..108 }, "${sp.songId} $p")
+                if (only && hard.isEmpty()) assertEquals(s.notes.size, a.notes.size)
+            }
+        }
+        println("con compases difíciles: $some de ${specs.size}"); assertTrue(some in 1 until specs.size)
+    }
+
+    @Test fun recomiendaYProponeElSiguiente() {
+        val s = com.pianopro.core.notation.SongBook.songs.first().let { com.pianopro.core.notation.PopArranger.build(
+            (com.pianopro.core.curriculum.UnitCourses.course("pop")!!.units.last { !it.isExam }.step.items.flatMap { it.options }.first { it.source is com.pianopro.core.curriculum.PieceSource.Pop }.source as com.pianopro.core.curriculum.PieceSource.Pop).spec, it.title) }
+        assertEquals(ArrangePreset.NONE, Arranger.recommend(s, 10.0)); assertEquals(ArrangePreset.DEEP, Arranger.recommend(s, -5.0))
+        val order = listOf(0.0, 2.0, 4.0, 6.0, 8.0).map { Arranger.recommend(s, it).ordinal }
+        assertEquals(order.sortedDescending(), order)
+        var p: ArrangePreset? = ArrangePreset.DEEP; var n = 0
+        while (p != null && p != ArrangePreset.NONE) { val q = Arranger.next(s, p)!!; assertTrue(q.ordinal < p.ordinal); p = q; n++ }
+        assertTrue(n in 1..4); assertEquals(null, Arranger.next(s, ArrangePreset.NONE))
     }
 
     @Test fun profundoMelodiaSolaBajoCadaMedioCompas() {

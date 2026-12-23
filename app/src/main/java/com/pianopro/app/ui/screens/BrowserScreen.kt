@@ -58,6 +58,8 @@ import java.net.URL
 
 /** Página con la que se abre el navegador la próxima vez (p. ej. una obra de IMSLP elegida en el buscador). */
 var browserStartUrl: String? = null
+/** Lo que se busca en todas las webs nada más abrir el navegador (viene de «Buscar partituras»). */
+var browserStartQuery: String? = null
 
 /** Webs de descarga libre y legal con MIDI o MusicXML (sobre todo de piano). */
 private val SITES = listOf(
@@ -172,6 +174,7 @@ fun BrowserScreen(vm: MainViewModel) {
         }
     }
     DisposableEffect(Unit) { onDispose { multi.cancel(); web.stopLoading(); web.destroy() } }
+    androidx.compose.runtime.LaunchedEffect(Unit) { browserStartQuery?.let { q -> browserStartQuery = null; query = q; multi.search(q); showResults = true } }
 
     fun runSearch() {
         val q = query.trim()

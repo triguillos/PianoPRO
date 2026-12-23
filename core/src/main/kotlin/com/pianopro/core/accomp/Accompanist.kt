@@ -42,6 +42,8 @@ data class AccompSettings(
     val silenceBars: Int = 2,
     /** Con acordes con la izquierda: las teclas por debajo de esta (Sol2 = 55) son el acorde. */
     val splitPoint: Int = 55,
+    /** Con tonalidad automática: compases que escucha callado antes de entrar la primera vez (0 = entra con la primera nota). */
+    val listenBars: Int = 0,
 ) {
     val meter: Int get() = style.meter ?: beatsPerBar
 }
@@ -49,7 +51,8 @@ data class AccompSettings(
 /** Nota que tiene que sonar o apagarse. */
 data class AccOut(val on: Boolean, val pitch: Int, val velocity: Int = 0)
 
-enum class AccState { WAITING, PLAYING }
+/** LISTENING = ya llevas tocando, pero aún busca la tonalidad y no suena. */
+enum class AccState { WAITING, LISTENING, PLAYING }
 
 data class AccStatus(
     val state: AccState = AccState.WAITING,
@@ -64,6 +67,8 @@ data class AccStatus(
  * Acompañador en tiempo real: escucha la melodía que improvisas y toca debajo un acompañamiento.
  *
  * - Espera callado hasta que tocas la primera nota; ahí empieza el primer compás.
+ * - Si tiene que adivinar la tonalidad, escucha antes unos compases ([AccompSettings.listenBars]) y entra al empezar uno; si duda, espera
+ *   hasta dos más. La tonalidad se recuerda: después de un silencio vuelve a entrar con la primera nota.
  * - En cada punto donde puede cambiar el acorde mira qué notas estás tocando y elige el acorde de la tonalidad que mejor les va
  *   (o el que marques con la izquierda). Si tocas un poco antes o un poco después del tiempo, se espera o se adelanta para ir contigo.
  * - Si dejas de tocar unos compases, se calla y vuelve a esperar.
@@ -91,6 +96,8 @@ class Accompanist(settings: AccompSettings = AccompSettings()) {
     private var leftChanged = false
 
     private var state = AccState.WAITING
+    private var listening = false
+    private var keyKnown = false
     private var chord: Chord? = null
     private var voicing = IntArray(0)
     private var bassNote = 40
@@ -121,6 +128,7 @@ class Accompanist(settings: AccompSettings = AccompSettings()) {
     fun reset(now: Double): List<AccOut> {
         val out = ArrayList<AccOut>()
         silence(out)
+        keyKnown = false; listening = false
         keyDetector.reset(); voicer.reset(); recent.clear(); held.clear(); leftHeld.clear(); leftChord = null
         chord = null; state = AccState.WAITING; lastOnset = Double.NEGATIVE_INFINITY
         publish(now)
@@ -203,8 +211,12 @@ class Accompanist(settings: AccompSettings = AccompSettings()) {
         pendingRestyle = false
         lastDecision = Double.NEGATIVE_INFINITY
         if (!settings.followTempo) period = periodBase
+        listening = settings.source == HarmonySource.AUTO && settings.listenBars > 0 && !keyKnown
         if (settings.style == AccompStyle.LIBRE) freeStrike(now, out, force = true)
     }
+
+    /** Ha llegado el momento de entrar: ya no se escucha más y el acorde se elige de cero. */
+    private fun enter() { listening = false; keyKnown = true; chord = null; voicer.reset() }
 
     private val early: Double get() = minOf(130.0, period * 0.28)
     private val grace: Double get() = minOf(80.0, period * 0.18)
@@ -216,6 +228,7 @@ class Accompanist(settings: AccompSettings = AccompSettings()) {
                 origin += period * settings.meter
                 stepIdx = 0
                 barNo++
+                if (listening && barNo >= settings.listenBars && (keyDetector.confident || barNo >= settings.listenBars + 2)) enter()
                 if (pendingRestyle) { pendingRestyle = false; steps = buildSteps(settings.style, settings.meter) }
                 continue
             }
@@ -331,6 +344,7 @@ class Accompanist(settings: AccompSettings = AccompSettings()) {
     }
 
     private fun fire(s: Step, now: Double, out: MutableList<AccOut>, changedMidBar: Boolean) {
+        if (listening) return
         val endBar = origin + settings.meter * period
         if (changedMidBar) {
             // Cambio de acorde a mitad de compás: se apaga lo anterior y entra el bajo nuevo (y el acorde si el estilo es de acordes largos)
@@ -377,6 +391,8 @@ class Accompanist(settings: AccompSettings = AccompSettings()) {
     private fun freeOnset(now: Double, out: MutableList<AccOut>) { freeStrike(now, out, force = false) }
 
     private fun freeStrike(now: Double, out: MutableList<AccOut>, force: Boolean) {
+        // Sin compases, escucha hasta tener notas bastantes para saber la tonalidad
+        if (listening) { if (keyDetector.notes < 6 || (!keyDetector.confident && keyDetector.notes < 14)) return else enter() }
         val before = chord
         if (settings.source == HarmonySource.LEFT_HAND) {
             leftChord?.let { if (it != chord) applyChord(it) }
@@ -396,7 +412,7 @@ class Accompanist(settings: AccompSettings = AccompSettings()) {
     private fun publish(now: Double) {
         val beat = if (state == AccState.PLAYING && settings.style != AccompStyle.LIBRE)
             (((now - origin) / period).toInt()).coerceIn(0, settings.meter - 1) else 0
-        status = AccStatus(state, key, chord, beat, if (settings.style == AccompStyle.LIBRE) 0.0 else 60000.0 / period)
+        status = AccStatus(if (listening && state == AccState.PLAYING) AccState.LISTENING else state, key, if (listening) null else chord, beat, if (settings.style == AccompStyle.LIBRE) 0.0 else 60000.0 / period)
     }
 
     // ------------------------------------------------------------------ patrones

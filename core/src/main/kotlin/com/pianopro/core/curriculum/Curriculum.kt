@@ -35,6 +35,12 @@ sealed class PieceSource {
         /** Búsqueda de la obra en IMSLP (PDF de ediciones originales). */
         val pdfUrl get() = "https://imslp.org/index.php?search=" + java.net.URLEncoder.encode(imslp, "UTF-8")
     }
+    /** Estudio de ocho compases escrito para el alumno (ver TailoredExercises): los tres datos lo determinan, no hay que guardarlo. */
+    @Serializable @SerialName("medida")
+    data class AMedida(val skill: String, val difficulty: Int, val seed: Long) : PieceSource() {
+        fun build() = com.pianopro.core.compose.TailoredExercises.make(com.pianopro.core.compose.WeaknessProfile(), difficulty, seed, 1,
+            com.pianopro.core.compose.Skill.valueOf(skill)).first()
+    }
     /** Canción del cancionero con un arreglo generado por la app. */
     @Serializable @SerialName("cancion")
     data class Cancion(val songId: String, val arrangement: Arrangement, val transpose: Int = 0) : PieceSource()

@@ -49,6 +49,8 @@ class PracticeController(
     var loops by mutableIntStateOf(0); private set
     var lastPercent by mutableStateOf<Int?>(null); private set
     var message by mutableStateOf<String?>(null); private set
+    /** Aviso sobre el ritmo de la última vuelta «Al ritmo» (null si va bien o si no hay bastantes notas). */
+    var rhythmNote by mutableStateOf<String?>(null); private set
     /** Fallos acumulados por compás en esta sesión de ensayo. */
     var errorsByBar by mutableStateOf<Map<Int, Int>>(emptyMap()); private set
     /** Velocidad del ensayo, en proporción del tempo objetivo (0.3-1.2). */
@@ -72,16 +74,18 @@ class PracticeController(
     /** Fuerza típica del acompañamiento del ensayo en marcha (para conservar sus matices al nivelarlo). */
     private var accompRef = 0.0
 
-    fun start(plan: PracticePlan, mode: PracticeMode, accompany: Boolean, loop: Boolean, ramp: Boolean, clicks: Boolean, output: Output, targetTempo: Double, continueOnError: Boolean = true) {
+    fun start(plan: PracticePlan, mode: PracticeMode, accompany: Boolean, loop: Boolean, ramp: Boolean, clicks: Boolean, output: Output, targetTempo: Double, continueOnError: Boolean = true,
+              following: Boolean = com.pianopro.app.ui.UiPrefs.followMode > 0) {
         stop()
         PauseClock.reset()
         this.continueOnError = continueOnError
+        this.following = following
         if (plan.steps.isEmpty()) { message = "En esos compases no hay notas de la mano que quieres ensayar."; return }
         out = output
         // Se parte de tu fuerza del ensayo anterior (o de un mezzoforte) y se ajusta con tus primeras notas.
         level = com.pianopro.core.practice.AutoLevel(level.player)
         accompRef = com.pianopro.core.practice.AutoLevel.reference(plan.accompaniment.map { it.velocity })
-        correct = 0; wrong = 0; loops = 0; lastPercent = null; message = null; errorsByBar = emptyMap()
+        correct = 0; wrong = 0; loops = 0; lastPercent = null; message = null; rhythmNote = null; errorsByBar = emptyMap()
         D("start", "modo=$mode mano=${plan.practiced} compases=${plan.fromBar}-${plan.toBar} pasos=${plan.steps.size} acomp=$accompany bucle=$loop seguir=$continueOnError tempo=${Math.round(speed * 100)}% salida=$output")
         val ch = Channel<TimedNote>(Channel.UNLIMITED)
         val l: (MidiIn) -> Unit = { ev ->
@@ -124,6 +128,8 @@ class PracticeController(
 
     /** En el modo de esperar: si fallas, se apunta el fallo y se sigue (true) o se espera a que aciertes (false). */
     private var continueOnError = true
+    /** «Al ritmo» con cuenta de entrada y un reloj que marca cuándo toca cada nota (seguimiento). */
+    private var following = false
 
     fun stop() {
         synchronized(lock) {
@@ -345,7 +351,6 @@ class PracticeController(
             // El metrónomo marca el pulso y espera a que entres: la vuelta empieza con tu primera nota, no te arrastra.
             // Con el seguimiento (partitura en movimiento o cursor que avanza) hay un compás de cuenta y la partitura
             // marca cuándo tocar cada nota: la vuelta empieza al acabar la cuenta, toques o no.
-            val following = com.pianopro.app.ui.UiPrefs.followMode > 0
             prompt = if (following) "Un compás de cuenta… toca cada nota cuando llegue a la línea (${Math.round(speed * 100)} % del tempo)"
                 else "Entra cuando quieras… (${Math.round(speed * 100)} % del tempo)"
             cursorBeat = plan.steps.first().beat; cursorHint = true; cursorWrong = false
@@ -397,7 +402,7 @@ class PracticeController(
             }
             played.firstOrNull()?.let { mark(it) }
             var checked = 0
-            var redUntil = 0.0   // el cursor se queda rojo al menos 0,9 s tras un fallo
+            var redUntil = Double.NEGATIVE_INFINITY   // el cursor se queda rojo al menos 0,9 s tras un fallo
             cursorWrong = false
             // Siguiente clic: en el siguiente pulso de la vuelta después de tu entrada
             var nextClick = if (following) -countMs else Math.ceil((stepMs.first() + 1) / clickMs) * clickMs
@@ -441,6 +446,7 @@ class PracticeController(
             correct += r.hits; wrong += r.expected - r.hits + r.extra
             addErrors(r.errorsByBar)
             loops++
+            rhythmNote = if (r.percent >= 70) r.rhythmAdvice(clickMs / beatLen) else null
             lastPercent = r.percent
             D("vuelta", "ritmo: vuelta $loops terminada, ${r.percent} % (aciertos=${r.hits}/${r.expected}, de más=${r.extra}) tempo=${Math.round(speed * 100)}% fallosPorCompás=${r.errorsByBar}")
             var note = "Vuelta $loops: ${r.percent} % de acierto (${r.hits} de ${r.expected} notas" + (if (r.extra > 0) ", ${r.extra} de más" else "") + ")."
@@ -449,7 +455,7 @@ class PracticeController(
                 else if (r.percent < 60 && speed > 0.35 && slowDownOnMistakes) { speed = maxOf(0.3, speed - 0.05); note += " Bajo un poco el tempo (${Math.round(speed * 100)} %) para que vaya más limpio." }
                 else if (r.percent >= 90) note += " ¡Ya lo tocas al tempo de la obra!"
             }
-            message = note + (advice()?.let { "\n$it" } ?: "")
+            message = note + (rhythmNote?.let { " $it" } ?: "") + (advice()?.let { "\n$it" } ?: "")
             cursorBeat = null; cursorWrong = false
             if (!loop) break
             prompt = "Siguiente vuelta…"

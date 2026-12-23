@@ -11,6 +11,9 @@ enum class GuidedStage(val etiqueta: String) {
     CHAIN("Encadenar con la frase anterior"),
     FIX_BAR("Compás difícil, despacio"),
     JOIN("Unión"),
+    READ("Primera lectura de la obra"),
+    HARD("Lo más difícil, primero"),
+    REVIEW("Repaso"),
     WHOLE("Obra completa, al ritmo"),
     POLISH("Obra completa, subiendo al tempo real"),
     DONE("Obra aprendida");
@@ -44,6 +47,10 @@ data class GuidedTask(
  *  - Si al tocar frases seguidas el tropiezo está en el paso de una a otra ([JOIN_ROUNDS] vueltas seguidas con la mayoría
  *    de los fallos en el último compás de una o el primero de la siguiente), ensaya solo esos dos compases, al mismo
  *    tempo, hasta que salgan bien [GOOD_STREAK] veces seguidas, y vuelve solo a donde estabas.
+ *  - Con [explore], una obra corta empieza con una pasada entera sin prisa (para conocerla; da igual cómo salga) y sigue con
+ *    los compases más difíciles ([hardBars], o donde más se haya fallado en esa pasada) antes de ir frase a frase.
+ *  - Con [alternate], antes de encadenar cada frase se toca una vez otra anterior, para no agotar una y olvidar las demás.
+ *  - Repaso ([startReview]): lo aprendido otro día se toca una vez, al ritmo y sin ayuda, y se repiten solo las frases que fallen.
  */
 class GuidedCoach(
     val phrases: List<Phrase>,
@@ -56,6 +63,9 @@ class GuidedCoach(
     var phraseSpeed: Double = 0.6,
     /** Si una vuelta al ritmo sale mal, bajar el tempo. Con false el tempo solo sube (nunca baja por fallar). */
     var slowDownOnMistakes: Boolean = true,
+    private val explore: Boolean = false,
+    private val hardBars: IntRange? = null,
+    private val alternate: Boolean = false,
 ) {
     companion object {
         const val GOOD = 90
@@ -66,6 +76,13 @@ class GuidedCoach(
         /** Fallos mínimos en la unión para que la vuelta cuente como tropiezo (uno suelto no cuenta). */
         const val JOIN_ERRORS = 2
         private const val JOIN_MARK = "UNION"
+        /** Las obras más largas no se empiezan con una pasada entera. */
+        const val READ_MAX_BARS = 40
+        /** Fallos en una frase para repetirla en el repaso aunque la vuelta haya salido bien. */
+        const val REVIEW_ERRORS = 3
+
+        /** Cuánto sube el tempo tras una vuelta buena: 15 % si es perfecta, 10 % si casi, 5 % si es buena. */
+        fun raise(percent: Int) = if (percent >= 100) 0.15 else if (percent >= 97) 0.10 else 0.05
     }
 
     var phraseIndex = 0; private set
@@ -87,8 +104,23 @@ class GuidedCoach(
     /** Porcentaje de la primera vuelta de cada mano en la frase actual (para dar más trabajo a la más débil). */
     private var rightFirst: Int? = null
     private var leftFirst: Int? = null
+    /** Vueltas perfectas seguidas (dos bastan en los pasos sin prisa). */
+    private var perfect = 0
+    /** La última subida de tempo fue un salto grande: si la vuelta siguiente no sale, se deshace una parte. */
+    private var jumped = false
+    /** Compases difíciles que se ensayan antes de empezar. */
+    private var hard: IntRange? = hardBars
+    /** Repaso: frases que quedan por comprobar (de un tirón o una a una), y a dónde se vuelve. */
+    private val review = ArrayDeque<IntRange>()
+    private var reviewReturn: GuidedStage? = null
+    private var reviewSpeed = 0.0
 
-    init { stage = firstStage() }
+    init { stage = openingStage() }
+
+    private val reads get() = explore && phrases.size > 1 && totalBars <= READ_MAX_BARS
+    /** El pasaje difícil solo se adelanta si no está ya en la primera frase. */
+    private fun hardStage() = if (explore && phrases.size > 1 && hard?.let { it.first > phrases[0].toBar } == true) GuidedStage.HARD else firstStage()
+    private fun openingStage() = if (reads) GuidedStage.READ else hardStage()
 
     private val twoHands get() = hasLeft && hasRight
 
@@ -101,7 +133,55 @@ class GuidedCoach(
     private val baseStage: GuidedStage get() = when (stage) {
         GuidedStage.FIX_BAR -> fixReturn ?: GuidedStage.BOTH_WAIT
         GuidedStage.JOIN -> joinReturn ?: GuidedStage.CHAIN
+        GuidedStage.REVIEW -> reviewReturn ?: firstStage()
         else -> stage
+    }
+
+    /** Frases ya aprendidas mientras se va frase a frase (con la obra completa en marcha no hace falta repasar aparte). */
+    val learned: Int get() = when (baseStage) { GuidedStage.WHOLE, GuidedStage.POLISH, GuidedStage.DONE -> 0; else -> phraseIndex }
+
+    /** Empieza el repaso de lo aprendido desde la frase [fromPhrase] (como mucho, las cuatro últimas). */
+    fun startReview(fromPhrase: Int): Boolean {
+        if (learned == 0 || stage == GuidedStage.REVIEW) return false
+        enterReview(maxOf(fromPhrase.coerceIn(0, learned - 1), learned - 4) until learned)
+        return true
+    }
+
+    private fun enterReview(which: IntRange) {
+        val back = baseStage
+        clearDetours()
+        reviewReturn = back; reviewSpeed = speed
+        review.clear(); review.add(which)
+        stage = GuidedStage.REVIEW; speed = maxOf(phraseSpeed, startSpeed); streak = 0; rounds = 0; perfect = 0; jumped = false
+    }
+
+    private fun leaveReview(intro: String): String {
+        stage = baseStage; speed = reviewSpeed
+        review.clear(); reviewReturn = null; streak = 0; rounds = 0; perfect = 0; jumped = false
+        return "$intro " + instruction()
+    }
+
+    private fun onReviewRound(percent: Int, good: Boolean, errorsByBar: Map<Int, Int>): String {
+        val now = review.first()
+        fun errors(i: Int) = (phrases[i].fromBar..phrases[i].toBar).sumOf { errorsByBar[it] ?: 0 }
+        if (now.first != now.last) {
+            // De un tirón: se repiten solo las frases que han fallado
+            val bad = now.filter { errors(it) >= if (good) REVIEW_ERRORS else 1 }.ifEmpty { if (good) emptyList() else now.toList() }
+            review.clear(); bad.forEach { review.add(it..it) }
+            if (bad.isEmpty()) return leaveReview("¡Lo recuerdas! Seguimos donde lo dejamos.")
+            return "Repetimos solo lo que ha fallado: ${if (bad.size == 1) "la frase ${bad[0] + 1}" else "las frases " + bad.joinToString(", ") { "${it + 1}" }}."
+        }
+        val g = maxOf(phraseSpeed, startSpeed)
+        if (good && speed >= g - 1e-6) {
+            review.removeFirst(); speed = g
+            return if (review.isEmpty()) leaveReview("¡Recuperada!") else "¡Recuperada! " + instruction()
+        }
+        if (good) { speed = minOf(g, speed + raise(percent)); return "¡Bien! Subo el tempo al ${pct(speed)} %." }
+        if (percent < 70 && speed > MIN_SPEED + 1e-6 && slowDownOnMistakes) {
+            speed = maxOf(MIN_SPEED, speed - 0.1)
+            return "La recordamos más despacio, al ${pct(speed)} %."
+        }
+        return "Otra vez esta frase, al mismo tempo."
     }
 
     /** Uniones entre frases que caen dentro de un paso (índice de la frase que acaba en cada una). */
@@ -141,6 +221,9 @@ class GuidedCoach(
             GuidedStage.CHAIN -> GuidedTask(stage, phraseIndex, phrases[phraseIndex - 1].fromBar, ph.toBar, HandSelection.BOTH, true, speed)
             GuidedStage.FIX_BAR -> GuidedTask(stage, phraseIndex, fixBar!!, fixBar!!, HandSelection.BOTH, false, speed)
             GuidedStage.JOIN -> GuidedTask(stage, phraseIndex, phrases[join!!].toBar, phrases[join!! + 1].fromBar, HandSelection.BOTH, true, speed)
+            GuidedStage.READ -> GuidedTask(stage, phraseIndex, phrases.first().fromBar, totalBars, HandSelection.BOTH, false, speed)
+            GuidedStage.HARD -> GuidedTask(stage, phraseIndex, hard!!.first, hard!!.last, HandSelection.BOTH, false, speed)
+            GuidedStage.REVIEW -> review.first().let { GuidedTask(stage, phraseIndex, phrases[it.first].fromBar, phrases[it.last].toBar, HandSelection.BOTH, true, speed) }
             GuidedStage.WHOLE, GuidedStage.POLISH, GuidedStage.DONE -> GuidedTask(stage, phraseIndex, phrases.first().fromBar, totalBars, HandSelection.BOTH, true, speed)
         }
     }
@@ -158,6 +241,10 @@ class GuidedCoach(
             GuidedStage.CHAIN -> "Encadena la frase anterior con esta ($c), al ritmo, al ${pct(speed)} % del tempo, sin pararte entre las dos."
             GuidedStage.FIX_BAR -> "Te atascas en el compás ${fixBar}. Tócalo solo, muy despacio, hasta que salga limpio $GOOD_STREAK veces; luego volvemos a lo de antes."
             GuidedStage.JOIN -> "El tropiezo está en la unión: $c. Ensayamos solo esos dos hasta que salgan bien $GOOD_STREAK veces seguidas y volvemos a ${joinBack()}."
+            GuidedStage.READ -> "Antes de estudiarla, una pasada entera sin prisa ($c) para conocerla: la partitura te espera y da igual si fallas. Si prefieres ir directo a la primera frase, salta este paso."
+            GuidedStage.HARD -> "Empezamos por lo que más cuesta: $c, sin prisa y con calma. En cuanto salga limpio $GOOD_STREAK veces seguidas (o dos perfectas), vamos frase a frase."
+            GuidedStage.REVIEW -> if (review.first().first == review.first().last) "Repaso de la frase ${review.first().first + 1} ($c), al ritmo, al ${pct(speed)} % del tempo."
+                else "Antes de seguir, repaso de lo que ya sabías: $c de un tirón, al ritmo, al ${pct(speed)} % del tempo. Si algo falla, repetimos solo esa frase."
             GuidedStage.WHOLE -> "¡Ya tienes todas las frases! Ahora la obra completa al ritmo, al ${pct(speed)} % del tempo, hasta llegar al ${pct(goal)} %."
             GuidedStage.POLISH -> "¡La obra completa ya sale al ${pct(phraseSpeed)} %! Ahora la subimos poco a poco hasta el tempo real (100 %). Vamos al ${pct(speed)} %."
             GuidedStage.DONE -> "¡Obra aprendida al tempo real! Enhorabuena."
@@ -180,6 +267,13 @@ class GuidedCoach(
         var msg = "Vuelta $rounds: $percent %."
 
         if (stage == GuidedStage.JOIN) return "$msg " + onJoinRound(percent, good)
+        if (stage == GuidedStage.REVIEW) return "$msg " + onReviewRound(percent, good, errorsByBar)
+        if (stage == GuidedStage.READ) {
+            // Donde más se ha fallado al leerla es lo que hay que ensayar primero
+            errorsByBar.entries.filter { it.key > phrases[0].toBar && it.value >= 3 }.maxByOrNull { it.value }
+                ?.let { hard = it.key..minOf(totalBars, it.key + 1) }
+            return "$msg Ya conoces la obra. " + advance()
+        }
 
         // ¿Tropiezo en el paso de una frase a otra? (va antes que el compás difícil: aquí se ensayan los dos compases)
         val stumbled = stumbledJoin(errorsByBar)
@@ -193,7 +287,7 @@ class GuidedCoach(
 
         // ¿Atasco en un compás? (pasos con las dos manos, dos vueltas flojas seguidas en el mismo compás)
         val weak = errorsByBar.entries.filter { it.value >= 2 }.maxByOrNull { it.value }?.key
-        if (!good && stage != GuidedStage.FIX_BAR && stage != GuidedStage.RIGHT && stage != GuidedStage.LEFT &&
+        if (!good && stage != GuidedStage.FIX_BAR && stage != GuidedStage.HARD && stage != GuidedStage.RIGHT && stage != GuidedStage.LEFT &&
             weak != null && weak == lastWeakBar && task.fromBar != task.toBar) {
             fixReturn = stage; fixBar = weak; stage = GuidedStage.FIX_BAR; streak = 0; rounds = 0; lastWeakBar = null
             return "$msg Vamos a arreglar el compás $weak por separado."
@@ -204,10 +298,11 @@ class GuidedCoach(
             if (stage == GuidedStage.RIGHT && rounds == 1) rightFirst = percent
             if (stage == GuidedStage.LEFT && rounds == 1) leftFirst = percent
             if (good) streak++ else streak = 0
+            if (percent == 100) perfect++ else perfect = 0
             // Una mano que sale perfecta a la primera ya está; si la izquierda va peor que la derecha, una vuelta más.
             val lf = leftFirst; val rf = rightFirst
             val need = if (stage == GuidedStage.LEFT && lf != null && rf != null && lf < rf) GOOD_STREAK + 1 else GOOD_STREAK
-            val passed = (percent == 100 && rounds == 1 && (stage == GuidedStage.RIGHT || stage == GuidedStage.LEFT)) || streak >= need
+            val passed = (percent == 100 && rounds == 1 && (stage == GuidedStage.RIGHT || stage == GuidedStage.LEFT)) || streak >= need || perfect >= 2
             if (passed) return "$msg " + passedMsg()
             msg += if (good) " Bien: llevas $streak de $need seguidas." else " Repite con calma; mira dónde fallas antes de empezar."
             return msg
@@ -215,11 +310,17 @@ class GuidedCoach(
         // Al ritmo
         if (good) {
             if (speed >= goal - 1e-6) return "$msg " + passedMsg()
-            speed = minOf(goal, speed + 0.05)
+            val up = raise(percent)
+            jumped = up > 0.06
+            speed = minOf(goal, speed + up)
             msg += " ¡Bien! Subo el tempo al ${pct(speed)} %."
         } else if (percent < 70 && speed > MIN_SPEED + 1e-6 && slowDownOnMistakes) {
             speed = maxOf(MIN_SPEED, speed - 0.05)
             msg += " Bajo el tempo al ${pct(speed)} % para que salga limpio."
+            jumped = false
+        } else if (jumped && slowDownOnMistakes) {
+            jumped = false; speed = maxOf(MIN_SPEED, speed - 0.05)
+            msg += " He subido demasiado de golpe: vamos al ${pct(speed)} %."
         } else msg += " Otra vez, al mismo tempo."
         return msg
     }
@@ -248,11 +349,12 @@ class GuidedCoach(
     private fun clearDetours() {
         fixBar = null; fixReturn = null; lastWeakBar = null
         join = null; joinReturn = null; lastJoin = null; joinMisses = 0
+        review.clear(); reviewReturn = null
     }
 
     /** Paso superado: el compás difícil vuelve solo a lo de antes; lo demás espera a que pulses «Progresar». */
     private fun passedMsg(): String {
-        if (stage == GuidedStage.FIX_BAR) return "¡Superado! " + advance()
+        if (stage == GuidedStage.FIX_BAR || stage == GuidedStage.HARD) return "¡Superado! " + advance()
         val first = !ready
         ready = true
         return if (first) "¡Superado! Cuando quieras, pulsa «Progresar» (${nextLabel()}). Mientras, seguimos con esto."
@@ -263,6 +365,7 @@ class GuidedCoach(
     fun nextLabel(): String {
         if (baseStage == GuidedStage.WHOLE) return GuidedStage.POLISH.etiqueta.lowercase()
         if (baseStage == GuidedStage.POLISH) return "terminar"
+        if (baseStage == GuidedStage.READ || baseStage == GuidedStage.HARD) return "frase 1"
         val o = order()
         val i = o.indexOf(baseStage)
         if (i >= 0 && i + 1 < o.size) return o[i + 1].etiqueta.lowercase()
@@ -271,13 +374,16 @@ class GuidedCoach(
 
     /** El alumno pulsa «Progresar»: pasa al siguiente paso (también desde la unión: el paso ya estaba superado). */
     fun advanceNow(): String {
+        if (stage == GuidedStage.REVIEW) return leaveReview("Dejamos el repaso.")
         if (stage == GuidedStage.JOIN) { stage = baseStage; clearDetours() }
         return advance()
     }
 
     /** Pasa al siguiente paso y devuelve su instrucción. */
     private fun advance(): String {
-        streak = 0; rounds = 0; lastWeakBar = null; lastJoin = null; joinMisses = 0; ready = false
+        streak = 0; rounds = 0; lastWeakBar = null; lastJoin = null; joinMisses = 0; ready = false; perfect = 0; jumped = false
+        if (stage == GuidedStage.READ) { stage = hardStage(); return instruction() }
+        if (stage == GuidedStage.HARD) { stage = firstStage(); return instruction() }
         if (stage == GuidedStage.FIX_BAR) {
             stage = fixReturn ?: GuidedStage.BOTH_WAIT; fixBar = null; fixReturn = null
             return instruction()
@@ -291,6 +397,11 @@ class GuidedCoach(
             stage = o[i + 1]
             if (task.atTempo && !wasTempo) speed = startSpeed
             else if (stage == GuidedStage.CHAIN) speed = maxOf(startSpeed, speed - 0.1)
+            if (alternate && stage == GuidedStage.CHAIN && phraseIndex >= 2) {
+                val old = (phraseIndex * 7) % (phraseIndex - 1)   // una de antes, y no siempre la misma (la inmediata ya se encadena)
+                enterReview(old..old)
+                return "Para no olvidar lo de antes: " + instruction()
+            }
             return instruction()
         }
         // Frase terminada
@@ -304,7 +415,12 @@ class GuidedCoach(
     }
 
     /** Salta el paso actual (si el alumno ya lo domina). En la unión, salta solo la unión y vuelve a donde estaba. */
-    fun skip(): String = if (stage == GuidedStage.JOIN) leaveJoin("Dejamos la unión.") else advance()
+    fun skip(): String = when (stage) {
+        GuidedStage.JOIN -> leaveJoin("Dejamos la unión.")
+        GuidedStage.REVIEW -> leaveReview("Dejamos el repaso.")
+        GuidedStage.READ -> { hard = null; advance() }
+        else -> advance()
+    }
 
     /** Vuelve a empezar la frase actual desde el primer paso. */
     fun restartPhrase(): String {
@@ -316,10 +432,20 @@ class GuidedCoach(
      * Estado para guardar el progreso: "frase;paso;velocidad" y, si se está ensayando una unión, ";UNION;compás" detrás
      * (el paso guardado es aquel al que se vuelve, así que las versiones anteriores también lo entienden).
      */
-    fun save(): String = "$phraseIndex;${baseStage.name};$speed" +
+    fun save(): String = "$phraseIndex;${baseStage.name};${if (stage == GuidedStage.REVIEW) reviewSpeed else speed}" +
         (if (stage == GuidedStage.JOIN) ";$JOIN_MARK;${phrases[join!!].toBar}" else "")
 
-    fun restore(s: String?) {
+    /** Vuelve al principio de todo («Olvidar el aprendizaje»). */
+    fun reset() {
+        phraseIndex = 0; clearDetours(); hard = hardBars; rightFirst = null; leftFirst = null
+        streak = 0; rounds = 0; perfect = 0; jumped = false; ready = false; speed = startSpeed; stage = openingStage()
+    }
+
+    /**
+     * Recupera lo guardado. [ratio] = tempo al que se guardó / tempo de ahora: los escalones del 60, 80 y 100 % de una
+     * obra comparten el ensayo, así que lo aprendido vale igual y solo cambia lo que queda por subir de tempo.
+     */
+    fun restore(s: String?, ratio: Double = 1.0) {
         val p = s?.split(";") ?: return
         if (p.size < 3) return
         val pi = p[0].toIntOrNull() ?: return
@@ -328,13 +454,15 @@ class GuidedCoach(
         phraseIndex = pi
         clearDetours()
         stage = when {
-            st == GuidedStage.JOIN || st == GuidedStage.FIX_BAR -> GuidedStage.BOTH_WAIT   // no se guardan así
+            st == GuidedStage.JOIN || st == GuidedStage.FIX_BAR || st == GuidedStage.REVIEW -> GuidedStage.BOTH_WAIT   // no se guardan así
+            st == GuidedStage.READ && !reads || st == GuidedStage.HARD -> hardStage()
+            st == GuidedStage.DONE && ratio < 0.99 -> GuidedStage.POLISH   // aprendida en un escalón más lento
             (st == GuidedStage.RIGHT || st == GuidedStage.LEFT) && !twoHands -> GuidedStage.BOTH_WAIT
             st == GuidedStage.CHAIN && pi == 0 -> GuidedStage.BOTH_TEMPO
             else -> st
         }
-        speed = p[2].toDoubleOrNull()?.coerceIn(MIN_SPEED, 1.0) ?: startSpeed
-        streak = 0; rounds = 0; ready = false
+        speed = p[2].toDoubleOrNull()?.let { if (ratio == 1.0) it else Math.round(it * ratio * 100) / 100.0 }?.coerceIn(if (ratio == 1.0) MIN_SPEED else startSpeed, 1.0) ?: startSpeed
+        streak = 0; rounds = 0; ready = false; perfect = 0; jumped = false
         if (p.size >= 5 && p[3] == JOIN_MARK) {
             val bar = p[4].toIntOrNull()
             joinsIn(stage).firstOrNull { phrases[it].toBar == bar }?.let { joinReturn = stage; join = it; stage = GuidedStage.JOIN }

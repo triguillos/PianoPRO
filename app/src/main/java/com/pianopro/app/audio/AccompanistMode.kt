@@ -178,6 +178,7 @@ class AccompanistMode(private val ctx: Context, private val synth: Synth, privat
             source = runCatching { HarmonySource.valueOf(prefs.getString("acomp.armonia", d.source.name)!!) }.getOrDefault(d.source),
             fixedKey = MusicalKey(prefs.getInt("acomp.tonica", 0), prefs.getBoolean("acomp.menor", false)),
             changeRate = runCatching { ChangeRate.valueOf(prefs.getString("acomp.cambios", d.changeRate.name)!!) }.getOrDefault(d.changeRate),
+            listenBars = prefs.getInt("acomp.escucha", 2),
         )
     }
 
@@ -186,7 +187,7 @@ class AccompanistMode(private val ctx: Context, private val synth: Synth, privat
             .putString("acomp.estilo", s.style.name).putInt("acomp.compas", s.beatsPerBar).putFloat("acomp.bpm", s.bpm.toFloat())
             .putBoolean("acomp.seguir", s.followTempo).putString("acomp.armonia", s.source.name)
             .putInt("acomp.tonica", s.fixedKey.tonic).putBoolean("acomp.menor", s.fixedKey.minor)
-            .putString("acomp.cambios", s.changeRate.name).apply()
+            .putString("acomp.cambios", s.changeRate.name).putInt("acomp.escucha", s.listenBars).apply()
     }
 
     companion object {

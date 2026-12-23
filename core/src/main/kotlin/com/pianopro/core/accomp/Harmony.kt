@@ -70,7 +70,23 @@ class KeyDetector(private val halfLifeMs: Double = 25_000.0) {
     /** Correlación de lo tocado con cada una de las 24 tonalidades. */
     fun scores(): Map<MusicalKey, Double> = MusicalKey.all.associateWith { k ->
         val prof = if (k.minor) MINOR else MAJOR
-        corr(DoubleArray(12) { prof[(it - k.tonic).mod(12)] }, w) + if (k.minor) 0.0 else 0.02
+        corr(DoubleArray(12) { prof[(it - k.tonic).mod(12)] }, w) + (if (k.minor) 0.0 else 0.02) - 0.6 * outside(k)
+    }
+
+    /** Parte de lo tocado que no es de la escala de [k] (en menor valen también el sexto y el séptimo grados subidos). */
+    private fun outside(k: MusicalKey): Double {
+        val total = w.sum(); if (total <= 0) return 0.0
+        val scale = if (k.minor) setOf(0, 2, 3, 5, 7, 8, 9, 10, 11) else setOf(0, 2, 4, 5, 7, 9, 11)
+        return (0..11).sumOf { if ((it - k.tonic).mod(12) in scale) 0.0 else w[it] } / total
+    }
+
+    /** true si la tonalidad va claramente por delante de las demás (sin contar su relativa, que tiene las mismas notas). */
+    val confident: Boolean get() {
+        val k = current ?: return false
+        if (notes < 5) return false
+        val s = scores()
+        val relative = if (k.minor) MusicalKey((k.tonic + 3) % 12, false) else MusicalKey((k.tonic + 9) % 12, true)
+        return s.getValue(k) - s.filterKeys { it != k && it != relative }.values.max() > 0.06
     }
 
     private fun update() {

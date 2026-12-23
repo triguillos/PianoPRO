@@ -108,7 +108,7 @@ object PopSongs {
             "C | C | C | F | C | C | C | G | G | C | C7 | F | C | C | G | C | C", 84.0, beatsPerMeasure = 3),
     )
 
-    fun find(id: String): Song? = songs.firstOrNull { it.id == id } ?: ModernSongs.songs.firstOrNull { it.id == id }
+    fun find(id: String): Song? = songs.firstOrNull { it.id == id } ?: ModernSongs.songs.firstOrNull { it.id == id } ?: SightSongs.songs.firstOrNull { it.id == id }
     fun song(id: String): Song = find(id) ?: SongBook.song(id)
 }
 

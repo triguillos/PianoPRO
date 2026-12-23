@@ -79,6 +79,25 @@ class AccompanistTest {
         assertEquals(MusicalKey(0, false), r.acc.key)
     }
 
+    @Test fun listensBeforeEntering() {
+        // Melodía en Do que empieza por Sol: escuchando dos compases no se toma la primera nota por la tónica
+        val m = melody(67 to 1.0, 64 to 1.0, 64 to 2.0, 65 to 1.0, 62 to 1.0, 62 to 2.0, 60 to 1.0, 62 to 1.0, 64 to 1.0, 65 to 1.0, 67 to 1.0, 67 to 1.0, 67 to 2.0)
+        for (style in listOf(AccompStyle.PULSO, AccompStyle.ARPEGIO)) {
+            val r = simulate(m, AccompSettings(style = style, bpm = 100.0, listenBars = 2))
+            val first = r.outs.first { it.second.on }.first
+            val bar = 4 * 600.0
+            assertTrue(first >= 1000 + 2 * bar - 140 && first <= 1000 + 4 * bar + 100, "$style entra en $first")
+            assertEquals(0.0, ((first - 1000) / bar).let { Math.abs(it - Math.round(it)) }, 0.08, "entra al empezar un compás")
+            assertEquals(MusicalKey(0, false), r.acc.key)
+        }
+        // Tras un silencio ya sabe la tonalidad y entra con la primera nota
+        val acc = simulate(m, AccompSettings(bpm = 100.0, listenBars = 2), tail = 8000.0).acc
+        assertEquals(AccState.WAITING, acc.status.state)
+        assertTrue(acc.noteOn(67, 70, 60_000.0).any { it.on })
+        val free = simulate(m, AccompSettings(style = AccompStyle.LIBRE, bpm = 100.0, listenBars = 2))
+        assertTrue(free.outs.first { it.second.on }.first > 1000 + 4 * 600.0)
+    }
+
     @Test fun stopsAfterSilenceAndWaitsAgain() {
         val r = simulate(twinkle, AccompSettings(style = AccompStyle.SOSTENIDO, bpm = 120.0), tail = 8000.0)
         assertEquals(AccState.WAITING, r.acc.status.state)

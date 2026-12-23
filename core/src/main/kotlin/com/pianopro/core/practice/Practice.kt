@@ -160,7 +160,30 @@ fun stepForPlayedNote(steps: List<PracticeStep>, stepMs: List<Double>, pitch: In
 data class TimedNote(val pitch: Int, val ms: Double)
 
 /** Resultado de una vuelta tocada "al ritmo". */
-data class TimedResult(val expected: Int, val hits: Int, val extra: Int, val errorsByBar: Map<Int, Int>) {
+data class TimedResult(val expected: Int, val hits: Int, val extra: Int, val errorsByBar: Map<Int, Int>,
+                       /** Compás y desvío (ms; + tarde) de cada paso acertado, en orden. */
+                       val offsets: List<Pair<Int, Double>> = emptyList()) {
+    /**
+     * Aviso si el ritmo no es preciso aunque las notas estén bien ([beatMs] = lo que dura una negra). El límite es el 8 % de pulso
+     * de desvío típico, que es donde la evaluación deja de dar un 7 en pulso y ritmo.
+     */
+    fun rhythmAdvice(beatMs: Double): String? {
+        if (offsets.size < 6 || beatMs <= 0) return null
+        fun median(l: List<Double>) = l.sorted().let { it[it.size / 2] }
+        val mid = median(offsets.map { it.second })
+        val dev = offsets.map { it.first to (it.second - mid) }
+        if (median(dev.map { abs(it.second) }) > 0.08 * beatMs) {
+            val bar = dev.groupBy({ it.first }, { abs(it.second) }).filterValues { it.size >= 2 }.maxByOrNull { it.value.average() }?.key
+            return "Las notas están, pero el ritmo no es preciso" + (if (bar != null) ", sobre todo en el compás $bar" else "") + ". Escucha el metrónomo y cuenta en voz alta."
+        }
+        // Correr o frenar poco a poco: la primera mitad frente a la segunda
+        val drift = median(dev.drop(dev.size / 2).map { it.second }) - median(dev.take(dev.size / 2).map { it.second })
+        if (abs(drift) > 0.12 * beatMs) return (if (drift < 0) "Vas corriendo poco a poco" else "Vas frenando poco a poco") + ": apóyate en el metrónomo."
+        if (abs(mid) > 0.12 * beatMs && abs(mid) > 60) return if (mid < 0) "Vas siempre un poco adelantado: espera al pulso." else "Vas siempre un poco retrasado: prepara la mano antes."
+        return null
+    }
+
+
     /** Porcentaje de acierto (0-100); las notas de más restan. */
     val percent: Int get() = if (expected == 0) 100 else (100.0 * maxOf(0, hits - extra / 2) / expected).toInt().coerceIn(0, 100)
 }
@@ -174,8 +197,10 @@ object TimedScorer {
         val used = BooleanArray(played.size)
         var hits = 0
         val errors = HashMap<Int, Int>()
+        val offsets = ArrayList<Pair<Int, Double>>()
         for ((i, st) in steps.withIndex()) {
             val t = stepMs[i]
+            val offs = ArrayList<Double>()
             for (p in st.pitches) {
                 var best = -1; var bestD = Double.MAX_VALUE
                 for ((j, pn) in played.withIndex()) {
@@ -183,11 +208,12 @@ object TimedScorer {
                     val d = abs(pn.ms - t)
                     if (d <= toleranceMs && d < bestD) { best = j; bestD = d }
                 }
-                if (best >= 0) { used[best] = true; hits++ } else errors[st.bar] = (errors[st.bar] ?: 0) + 1
+                if (best >= 0) { used[best] = true; hits++; offs += played[best].ms - t } else errors[st.bar] = (errors[st.bar] ?: 0) + 1
             }
+            if (offs.isNotEmpty()) offsets += st.bar to offs.average()
         }
         val extra = used.count { !it }
-        return TimedResult(steps.sumOf { it.pitches.size }, hits, extra, errors)
+        return TimedResult(steps.sumOf { it.pitches.size }, hits, extra, errors, offsets)
     }
 }
 

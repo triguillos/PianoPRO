@@ -41,6 +41,7 @@ object LastActivity {
         is Screen.PieceS -> "pieza|${s.pieceId}|${s.itemId}"
         is Screen.PracticeS -> "pieza|${s.pieceId}|${s.itemId}"
         is Screen.EvaluateS -> "pieza|${s.pieceId}|${s.itemId}"
+        is Screen.TutorS -> "pieza|${s.pieceId}|${s.itemId}"
         else -> null
     }
 
@@ -69,6 +70,7 @@ object LastActivity {
         is Screen.PieceS -> ownerOfItem(s.itemId)
         is Screen.PracticeS -> ownerOfItem(s.itemId)
         is Screen.EvaluateS -> ownerOfItem(s.itemId)
+        is Screen.TutorS -> ownerOfItem(s.itemId)
         else -> null
     }
 

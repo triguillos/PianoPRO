@@ -51,6 +51,7 @@ private fun openTask(vm: MainViewModel, t: SessionTask) {
     val item = t.itemId?.let { vm.item(it) }
     when {
         t.kind == com.pianopro.core.progress.SessionKind.IMPROVISAR -> vm.go(Screen.Accompanist)
+        t.kind == com.pianopro.core.progress.SessionKind.A_MEDIDA -> vm.go(Screen.PieceS(t.pieceId!!, MainViewModel.FUN_ITEM))
         item == null -> vm.go(Screen.UnitS(t.stepId))
         t.pieceId != null -> vm.go(Screen.PieceS(t.pieceId!!, item.id))
         else -> openItem(vm, item)
@@ -92,7 +93,7 @@ fun UnitCourseScreen(vm: MainViewModel, courseId: String) {
         }
         val user = vm.store.currentUser
         val now = SessionPlanner.current(if (current != null && user != null)
-            SessionPlanner.plan(user, c, System.currentTimeMillis(), startOfToday(), com.pianopro.app.ui.LastActivity.classSeen(user.id)) else emptyList())
+            SessionPlanner.plan(user, c, System.currentTimeMillis(), startOfToday(), com.pianopro.app.ui.LastActivity.classSeen(user.id), vm.dailyStudy(c.id)) else emptyList())
         if (current != null) SectionCard(onClick = { vm.go(Screen.SessionS(c.id)) }, container = MaterialTheme.colorScheme.secondaryContainer) {
             Label("Sesión de hoy · unos ${c.dailyMinutes} minutos")
             Text("Unidad: ${current.step.title}", style = MaterialTheme.typography.titleMedium)
@@ -106,6 +107,7 @@ fun UnitCourseScreen(vm: MainViewModel, courseId: String) {
                 Button(onClick = { vm.go(Screen.UnitCourseS(nc.id)) }) { Text("Curso siguiente: " + com.pianopro.app.ui.LastActivity.shortTitle(nc.title)) }
             }
         }
+        if (user != null && current != null) PlacementCard(vm, c, user)
         // La presentación del curso, plegada para que la sesión de hoy y las unidades queden arriba
         var about by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
         SectionCard(onClick = { about = !about }) {
@@ -166,10 +168,12 @@ fun UnitScreen(vm: MainViewModel, stepId: String) {
             for (g in lesson.goals) Text("• $g")
         }
         Label("Clase")
-        for (s in lesson.sections) SectionCard {
+        val figures = androidx.compose.runtime.remember(lesson) { com.pianopro.core.curriculum.TheoryFigures.forLesson(lesson) }
+        lesson.sections.forEachIndexed { i, s -> SectionCard {
             Text(s.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Navy)
             Text(s.text)
-        }
+            for (f in figures[i]) com.pianopro.app.ui.TheoryFigure(f.id)
+        } }
         SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
             Label("Cómo estudiarla")
             Text(lesson.practice)
@@ -226,18 +230,20 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
     com.pianopro.app.ui.LastActivity.version
     val user = data.currentUser ?: return
     val c = UnitCourses.course(courseId) ?: return
-    val tasks = SessionPlanner.plan(user, c, System.currentTimeMillis(), startOfToday(), com.pianopro.app.ui.LastActivity.classSeen(user.id))
+    val tasks = SessionPlanner.plan(user, c, System.currentTimeMillis(), startOfToday(), com.pianopro.app.ui.LastActivity.classSeen(user.id), vm.dailyStudy(c.id))
     val path = tasks.filter { !it.extra }
-    val extras = tasks.filter { it.extra }
+    val review = tasks.filter { it.must }
+    val extras = tasks.filter { it.extra && !it.must }
     val now = SessionPlanner.current(tasks)
     PScaffold(vm, "Sesión de hoy") {
         val total = tasks.sumOf { it.minutes }
-        val done = path.count { it.done }
+        val steps = review + path
+        val done = steps.count { it.done }
         SectionCard(container = Navy) {
             Label(c.title, Gold)
             Text("Unos $total minutos", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
-            Progress(if (path.isEmpty()) 1.0 else done.toDouble() / path.size)
-            Text("$done de ${path.size} pasos hechos hoy", style = MaterialTheme.typography.bodySmall, color = Color(0xFFDCE3EE))
+            Progress(if (steps.isEmpty()) 1.0 else done.toDouble() / steps.size)
+            Text("$done de ${steps.size} pasos hechos hoy", style = MaterialTheme.typography.bodySmall, color = Color(0xFFDCE3EE))
         }
         if (now != null) SectionCard(onClick = { openTask(vm, now) }, container = MaterialTheme.colorScheme.secondaryContainer) {
             Label("Sigues por")
@@ -249,18 +255,24 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
             val next = calc.unitCourseNext(c)
             val item = next?.second
             SectionCard(onClick = item?.let { { openItem(vm, it) } }) {
-                Text("Has hecho lo previsto para hoy. Puedes hacer el repaso de abajo, seguir ahora o dejarlo para mañana.")
+                Text("Has hecho lo previsto para hoy. Puedes hacer lo de abajo, seguir ahora o dejarlo para mañana.")
                 if (next != null) Text("Lo siguiente: ${Lessons.label(next.first)}, ejercicio ${Lessons.exerciseNumber(next.first, next.second)} · ${next.second.title}",
                     fontWeight = FontWeight.Bold, color = Navy)
             }
         }
         else SectionCard { Text("¡Has terminado el curso!") }
+        if (review.isNotEmpty()) {
+            com.pianopro.app.ui.GroupTitle("Primero, un repaso corto")
+            Text("Cada día empieza por una pieza que ya superaste. Evalúala una vez, salga como salga, y sigue con lo nuevo.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            review.forEach { t -> TaskCard(vm, null, t, isNow = t == now, locked = false) }
+            com.pianopro.app.ui.GroupTitle("Lo nuevo")
+        }
         Text("Es el mismo orden de la unidad: cada paso se abre al superar el anterior, y al terminar uno el botón «Al siguiente» te lleva al siguiente de esta lista.",
             style = MaterialTheme.typography.bodySmall)
         path.forEachIndexed { i, t -> TaskCard(vm, i + 1, t, isNow = t == now, locked = !t.done && t != now) }
         if (extras.isNotEmpty()) {
-            com.pianopro.app.ui.GroupTitle("Además, repaso de hoy")
-            Text("Lo ya superado, para no olvidarlo. No bloquea nada: hazlo al principio para calentar o al final.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            com.pianopro.app.ui.GroupTitle("Además, para hoy")
+            Text("La técnica de siempre y un estudio para lo que más te cuesta. No bloquea nada: hazlo al principio para calentar o al final.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             extras.forEach { t -> TaskCard(vm, null, t, isNow = false, locked = false) }
         }
         OutlinedButton(onClick = { vm.go(Screen.UnitCourseS(c.id)) }, modifier = Modifier.fillMaxWidth()) { Text("Ver el curso completo") }

@@ -105,6 +105,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         Screen.Fun -> FunScreen(vm)
         Screen.Playlist -> com.pianopro.app.ui.screens.PlaylistScreen(vm)
         is Screen.PracticeS -> com.pianopro.app.ui.screens.PracticeScreen(vm, s.pieceId, s.itemId)
+        is Screen.TutorS -> com.pianopro.app.ui.screens.TutorScreen(vm, s.pieceId)
         Screen.Browser -> com.pianopro.app.ui.screens.BrowserScreen(vm)
         Screen.FreeScores -> com.pianopro.app.ui.screens.FreeScoresScreen(vm)
         Screen.History -> HistoryScreen(vm)
@@ -121,7 +122,11 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         is Screen.MethodDetail -> com.pianopro.app.ui.screens.MethodScreen(vm, s.methodId)
         is Screen.UnitCourseS -> com.pianopro.app.ui.screens.UnitCourseScreen(vm, s.courseId)
         is Screen.UnitS -> com.pianopro.app.ui.screens.UnitScreen(vm, s.stepId)
+        is Screen.PlacementS -> com.pianopro.app.ui.screens.PlacementScreen(vm, s.courseId)
         is Screen.SessionS -> com.pianopro.app.ui.screens.SessionScreen(vm, s.courseId)
+        Screen.Away -> com.pianopro.app.ui.screens.AwayScreen(vm)
+        is Screen.AwayRunS -> com.pianopro.app.ui.screens.AwayRunScreen(vm, s.block, s.pieceId)
+        is Screen.AwayPieceS -> com.pianopro.app.ui.screens.AwayPieceScreen(vm, s.pieceId)
         is Screen.MySongS -> com.pianopro.app.ui.screens.MySongScreen(vm, s.funId)
     }
 }

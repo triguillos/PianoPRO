@@ -31,6 +31,12 @@ data class EvalRecord(
     val fallos: List<Double> = emptyList(),
     /** Superada sin un solo fallo. */
     val dominada: Boolean = false,
+    /** Índice de dificultad (0 a 10, ver Exigencia) de lo que se tocó. */
+    val dificultad: Double? = null,
+    /** Grado del Arreglador con el que se tocó (nombre de ArrangePreset, o "MANOS" si se eligió por manos); null = la obra original. */
+    val arreglo: String? = null,
+    /** Con un arreglo: tocado tan bien como para pasar al siguiente grado (la obra no cuenta como superada). */
+    val arregloDominado: Boolean = false,
 )
 
 /** Pieza importada en el modo diversión. [dataBase64] solo se rellena al exportar. */
@@ -63,6 +69,10 @@ data class UserProfile(
     /** Pieza elegida por el alumno en cada hueco (itemId -> pieceIds elegidas). */
     val choices: Map<String, List<String>> = emptyMap(),
     val funPieces: List<FunPiece> = emptyList(),
+    /** Prueba de nivel en marcha en cada curso por unidades. */
+    val placement: Map<String, PlacementTest> = emptyMap(),
+    /** Unidades que la prueba de nivel ha dado por superadas en cada curso (las primeras n, con sus exámenes). */
+    val placedUnits: Map<String, Int> = emptyMap(),
     /** Lo que abarcan sus manos (pantalla «Mi mano»); null = sin medir. */
     val hands: HandProfile? = null,
 )
@@ -93,6 +103,8 @@ object ProgressJson {
         choices = b.choices + a.choices,
         funPieces = (a.funPieces + b.funPieces).distinctBy { it.id },
         manualLevel = a.manualLevel ?: b.manualLevel,
+        placedUnits = (a.placedUnits.keys + b.placedUnits.keys).associateWith { maxOf(a.placedUnits[it] ?: 0, b.placedUnits[it] ?: 0) },
+        placement = b.placement + a.placement,
         hands = listOfNotNull(a.hands, b.hands).maxByOrNull { it.updatedAt },
     )
 }
@@ -122,6 +134,9 @@ class ProgressCalculator(private val user: UserProfile) {
     private val order: List<Step> = courses.flatMap { it.steps }
 
     private fun isConvalidated(step: Step): Boolean {
+        user.placedUnits[step.courseId]?.let { n ->
+            if (com.pianopro.core.curriculum.UnitCourses.course(step.courseId)?.units?.take(n)?.any { it.id == step.id } == true) return true
+        }
         val lvl = user.manualLevel ?: return false
         var target = order.indexOfFirst { it.courseId == lvl.courseId && it.number == lvl.step }
         // Niveles guardados con el programa antiguo (5 peldaños): si ese trimestre no existe, se toma el último del curso.
@@ -157,7 +172,9 @@ class ProgressCalculator(private val user: UserProfile) {
         }
         val passed = if (MethodsData.isMethodItem(item.id) || com.pianopro.core.curriculum.UnitCourses.isUnitItem(item.id)) {
             val ids = item.options.map { it.id }.toSet()
-            user.history.filter { it.superado && it.pieceId in ids }.map { it.pieceId }.toSet()
+            val now = user.history.filter { it.superado && it.pieceId in ids }.map { it.pieceId }.toSet()
+            // Una prueba a primera vista ya superada vale aunque después haya cambiado su canción
+            if (now.isEmpty() && item.kind == ItemKind.PRIMERA_VISTA && recs.any { it.superado }) ids else now
         } else recs.filter { it.superado }.map { it.pieceId }.toSet()
         val best = recs.groupBy { it.pieceId }.mapValues { (_, l) -> l.maxOf { it.nota } }
         return ItemState(item, passed, best, isConvalidated(step))

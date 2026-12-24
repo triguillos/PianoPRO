@@ -81,6 +81,8 @@ object NextStep {
 /** Ventana de «¡Unidad 1.4 completada!» o «¡Lección de hoy terminada!»: qué hacer ahora. */
 @Composable
 fun DayEndDialog(vm: MainViewModel) {
+    // En mitad de un recital no se interrumpe: sale al terminar
+    if (vm.current is Screen.StageS) return
     val d = vm.dayEnd ?: return
     val bold = androidx.compose.ui.text.font.FontWeight.Bold
     androidx.compose.material3.AlertDialog(

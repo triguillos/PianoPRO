@@ -52,6 +52,12 @@ class PracticePlan(val score: Score, val practiced: HandSelection, fromBar: Int,
         else score.notes.filter { !practiced.includes(it.hand) && inRange(it) }) + score.backing.filter { inRange(it) }).sortedBy { it.startBeat }
 
     val expectedNotes: Int get() = steps.sumOf { it.pitches.size }
+
+    companion object {
+        /** Si [hand] toca algo entre esos compases. */
+        fun plays(score: Score, fromBar: Int, toBar: Int, hand: HandSelection): Boolean =
+            score.notes.any { hand.includes(it.hand) && maxOf(1, score.measureOf(it.startBeat)) in fromBar..toBar }
+    }
 }
 
 /** Resultado de una nota tocada en el modo "esperar mis notas". */
@@ -318,7 +324,15 @@ object PhraseFinder {
         var e = n
         while (e >= start && prev[e] >= start - 1) { out += Phrase(prev[e] + 1, e); e = prev[e] }
         out.reverse()
-        if (out.isEmpty()) return listOf(Phrase(firstBar, total))
-        return out
+        // Unos compases de silencio no son una frase: van con la de antes (o con la siguiente, si la obra empieza así)
+        val sounding = score.notes.mapTo(HashSet()) { maxOf(1, score.measureOf(it.startBeat)) }
+        val merged = ArrayList<Phrase>()
+        for (p in out) {
+            val last = merged.lastOrNull()
+            if (last != null && ((p.fromBar..p.toBar).none { it in sounding } || (last.fromBar..last.toBar).none { it in sounding })) merged[merged.lastIndex] = Phrase(last.fromBar, p.toBar)
+            else merged += p
+        }
+        if (merged.isEmpty()) return listOf(Phrase(firstBar, total))
+        return merged
     }
 }

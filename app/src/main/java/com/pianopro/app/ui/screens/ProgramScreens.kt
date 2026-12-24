@@ -70,9 +70,13 @@ fun HomeScreen(vm: MainViewModel) {
         }
         if (pianoName == null) Text("Conecta el piano por USB (cable OTG) para que la app evalúe cómo tocas.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
 
+        // Deberes que ha mandado el profesor
+        HomeworkHomeCard(vm, user.id)
+
         // 1. Retomar lo último que hiciste en un curso
         val last = com.pianopro.app.ui.LastActivity.get(user.id)
         if (last != null) com.pianopro.app.ui.ResumeCard(vm)
+        LastWeekCard(vm, user)
         // Sin piano delante, lo que sí se puede hacer sube aquí
         if (pianoName == null) AwayHomeCard(vm, user.id, pianoOff = true)
 
@@ -138,6 +142,7 @@ fun HomeScreen(vm: MainViewModel) {
             com.pianopro.app.ui.Tile("🎉", "Modo diversión", "Tus canciones: importa, toca y evalúa") { vm.go(Screen.Fun) },
             com.pianopro.app.ui.Tile("🔎", "Buscar partituras", "Busca y descarga obras gratis") { vm.go(Screen.FreeScores) },
             com.pianopro.app.ui.Tile("🎶", "Playlists", if (nLists == 0) "Escucha tus canciones seguidas" else "$nLists playlist${if (nLists == 1) "" else "s"}") { vm.go(Screen.Playlist) },
+            com.pianopro.app.ui.Tile("🎤", com.pianopro.app.ui.Recitals.MANY, "Toca varias obras seguidas para alguien") { vm.go(Screen.Recitals) },
             com.pianopro.app.ui.Tile("🎻", "Modo orquesta", "Toca con acompañamiento de orquesta") { vm.go(Screen.Orchestra) },
             com.pianopro.app.ui.Tile("🥁", "Acompañador", "Una banda que te sigue al improvisar") { vm.go(Screen.Accompanist) },
             com.pianopro.app.ui.Tile("🎼", "Compositor", "La app compone, improvisa y crea desde tus ideas") { vm.go(Screen.ComposeS()) },
@@ -147,9 +152,11 @@ fun HomeScreen(vm: MainViewModel) {
         // 4. Tu progreso
         com.pianopro.app.ui.GroupTitle("Tu progreso")
         com.pianopro.app.ui.TileGrid(listOf(
+            com.pianopro.app.ui.Tile("🗓️", "Tu semana", "Cuánto has tocado, qué ha mejorado y qué toca ahora") { vm.go(Screen.WeekS()) },
             com.pianopro.app.ui.Tile("⭐", "Repasar lo superado", "Vuelve a tocar tus obras aprobadas") { vm.go(Screen.Review) },
             com.pianopro.app.ui.Tile("📈", "Historial", "${user.history.size} evaluaciones") { vm.go(Screen.History) },
             com.pianopro.app.ui.Tile("🎯", "Ejercicios a medida", "Estudios escritos para lo que te cuesta") { vm.go(Screen.ComposeS(com.pianopro.app.ui.ComposeTab.MEDIDA)) },
+            com.pianopro.app.ui.Tile("🧑‍🏫", "Profesor y alumnos", "Deberes y progreso compartido con permiso") { vm.go(Screen.Classroom) },
         ))
 
     }

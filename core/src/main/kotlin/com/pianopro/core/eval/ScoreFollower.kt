@@ -7,7 +7,7 @@ import com.pianopro.core.model.Score
  * Agrupa las notas por instante de ataque y avanza cuando reconoce las notas que se tocan,
  * tolerando notas equivocadas, saltadas o de más.
  */
-class ScoreFollower(score: Score) {
+class ScoreFollower(private val score: Score) {
     private val groups: List<Pair<Double, MutableList<Int>>> = score.notes
         .groupBy { Math.round(it.startBeat * 1000) / 1000.0 }.toSortedMap()
         .map { (b, l) -> b to l.map { it.pitch }.toMutableList() }
@@ -26,6 +26,25 @@ class ScoreFollower(score: Score) {
 
     /** Fracción de la pieza recorrida (0..1). */
     val progress: Double get() = if (groups.size <= 1) (if (reachedEnd) 1.0 else 0.0) else idx.toDouble() / (groups.size - 1)
+
+    /** Teclas que pide la pieza (un unísono de las dos manos es una). */
+    private val keys = groups.sumOf { it.second.distinct().size }
+
+    /**
+     * La evaluación ha terminado: se ha llegado al final y se han soltado las teclas, o lleva callado mucho más de lo que pide la
+     * partitura. [silenceMs] = desde la última tecla pulsada o soltada; [open] = teclas pulsadas; [count] = notas tocadas. El silencio
+     * o la nota larga que haya escritos por donde va el alumno no cuentan (con margen, por si toca más lento que [targetTempo]).
+     */
+    @Synchronized
+    fun finished(silenceMs: Double, open: Int, count: Int, targetTempo: Double): Boolean {
+        if (reachedEnd && open == 0 && silenceMs > 1200) return true
+        val from = groups.getOrNull(idx)?.first ?: return false
+        val to = groups.getOrNull(idx + 1)?.first ?: score.endBeat
+        val f = targetTempo / score.baseTempo
+        val written = ((score.beatToMs(to, f) - score.beatToMs(from, f)) * 1.5).coerceIn(0.0, 30000.0)
+        return progress >= 0.85 && open == 0 && silenceMs > 2500 + written || count >= keys * 0.9 && silenceMs > 4000 + written ||
+            count >= 3 && silenceMs > 10000 + written
+    }
 
     private var pendingJump = -1
     private var pendingTime = 0.0

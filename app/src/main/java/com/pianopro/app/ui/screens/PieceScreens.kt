@@ -218,6 +218,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             }
         }
         PieceSourceInfo(vm, piece)
+        EvolutionButton(vm, pieceId)
         if (history.isNotEmpty()) Fold("Tus intentos", "${history.size}, el mejor con un ${fmtGrade(history.maxOf { it.nota })}") {
             val fmt = SimpleDateFormat("d MMM yyyy, HH:mm", Locale("es", "ES"))
             for (h in history.take(8)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -499,6 +500,7 @@ fun ResultScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 OutlinedButton(onClick = { if (playingRec) vm.stop() else vm.playPerformance(perf) }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (playingRec) "■ Parar" else "▶ Escuchar mi interpretación")
                 }
+                EvolutionButton(vm, pieceId, atLeast = 2)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -746,7 +748,8 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     startSpeed = maxOf(guidePrefs.getInt("inicio", 40) / 100.0, minSpeed), phraseSpeed = maxOf(guidePrefs.getInt("objetivo", 60) / 100.0, minSpeed),
                     tempoOf = if (tailored) ::tempoFor else null,
                     slowDownOnMistakes = guidePrefs.getBoolean("bajarAlFallar", true),
-                    explore = true, hardBars = if (stored == null || ";READ;" in stored.first || ";HARD;" in stored.first) com.pianopro.core.practice.HardSpot.find(score, target) else null, alternate = true)
+                    explore = true, hardBars = if (stored == null || ";READ;" in stored.first || ";HARD;" in stored.first) com.pianopro.core.practice.HardSpot.find(score, target) else null, alternate = true,
+                    plays = { f, t, h -> com.pianopro.core.practice.PracticePlan.plays(score, f, t, h) })
                     .also { c -> stored?.let { (s, ratio) -> c.restore(s, ratio) } }
             }
             fun saveCoach() = GuidedStore.save(guidePrefs, progKey, target, coach)

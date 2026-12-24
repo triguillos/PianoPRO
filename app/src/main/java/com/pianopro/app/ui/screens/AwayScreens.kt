@@ -182,7 +182,8 @@ private fun upcoming(vm: MainViewModel): List<Piece> {
     val user = vm.store.currentUser ?: return emptyList()
     val calc = vm.calculator() ?: return emptyList()
     val owner = LastActivity.get(user.id)?.let { LastActivity.owner(it.screen) }
-    val course = AwayProfiles.courseOf(user, owner)
+    // Las del curso que marca su nivel; si ya lo ha terminado, las del que tenga abierto
+    val course = AwayProfiles.levelCourse(user, owner)?.let { if (calc.currentUnit(it) != null) it else AwayProfiles.courseOf(user, owner) }
     val out = mutableListOf<Piece>()
     if (course != null) calc.currentUnit(course)?.let { u ->
         for (st in calc.stepState(u.step).items) {

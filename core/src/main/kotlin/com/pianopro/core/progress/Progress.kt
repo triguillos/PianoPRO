@@ -77,6 +77,10 @@ data class UserProfile(
     val hands: HandProfile? = null,
     /** Tiempo de estudio de verdad, por pieza y día (ver PracticeTime). */
     val practice: List<PracticeEntry> = emptyList(),
+    /** Lo tocado en los recitales (las grabaciones de las evaluaciones están en [history]). */
+    val recitalTakes: List<RecitalTake> = emptyList(),
+    /** Grabaciones con estrella (nombre del fichero): no se borran nunca. */
+    val starredTakes: Set<String> = emptySet(),
 ) {
     /** Todas las piezas superadas alguna vez, con las nuevas que sustituyen a otras ya superadas (ver Substitutions). */
     fun passedPieceIds(): Set<String> =
@@ -110,6 +114,8 @@ object ProgressJson {
         funPieces = (a.funPieces + b.funPieces).distinctBy { it.id },
         manualLevel = a.manualLevel ?: b.manualLevel,
         practice = PracticeTime.merge(a.practice, b.practice),
+        recitalTakes = (a.recitalTakes + b.recitalTakes).distinctBy { it.grabacion }.sortedBy { it.timestamp },
+        starredTakes = a.starredTakes + b.starredTakes,
         placedUnits = (a.placedUnits.keys + b.placedUnits.keys).associateWith { maxOf(a.placedUnits[it] ?: 0, b.placedUnits[it] ?: 0) },
         placement = b.placement + a.placement,
         hands = listOfNotNull(a.hands, b.hands).maxByOrNull { it.updatedAt },

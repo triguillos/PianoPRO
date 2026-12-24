@@ -31,12 +31,14 @@ object TheoryBank {
         // Entre las respuestas solo hay figuras que se han visto antes o a la vez
         val order = FIGURE.keys.toList()
         for ((c, name) in FIGURE) {
+            // El dibujo de todas las figuras trae corcheas y semicorcheas: hasta que se ven, el de los pulsos
+            val picture = if (order.indexOf(c) <= 2) "pulso" else "figuras"
             val known = order.take(maxOf(3, order.indexOf(c) + 1))
             val others = FIGURE.filter { it.key != c && it.key in known }
             out += q("fig-dura-$c", "Figuras", "¿Cuánto dura esta figura? (El pulso es la negra)", VALUE.getValue(c), others.keys.map { VALUE.getValue(it) }.takeLast(3),
-                "Es una $name y dura ${VALUE.getValue(c).lowercase()}. Cada figura dura la mitad que la anterior: " + known.joinToString(", ") { "${FIGURE.getValue(it)} ${SHORT.getValue(it)}" } + ".", Fig.Staff('t', "B4$c"), "figuras")
+                "Es una $name y dura ${VALUE.getValue(c).lowercase()}. Cada figura dura la mitad que la anterior: " + known.joinToString(", ") { "${FIGURE.getValue(it)} ${SHORT.getValue(it)}" } + ".", Fig.Staff('t', "B4$c"), picture)
             out += q("fig-nombre-$c", "Figuras", "¿Cómo se llama esta figura?", name.replaceFirstChar { it.uppercase() }, others.values.map { n -> n.replaceFirstChar { it.uppercase() } }.takeLast(3),
-                "Es una $name. Fíjate en la cabeza (hueca o rellena), en si lleva plica y en cuántos corchetes tiene.", Fig.Staff('t', "A4$c"), "figuras")
+                "Es una $name. Fíjate en la cabeza (hueca o rellena), en si lleva plica y en cuántos corchetes tiene.", Fig.Staff('t', "A4$c"), picture)
             out += q("sil-$c", "Silencios", "¿Qué silencio es este?", "De $name", others.values.map { "De $it" }.takeLast(3),
                 "Es el silencio de $name: dura ${VALUE.getValue(c).lowercase()}, lo mismo que la figura." + when (c) {
                     "w" -> " Cuelga de la cuarta línea, como un cuadro."
@@ -50,8 +52,8 @@ object TheoryBank {
             "El puntillo añade la mitad del valor: la negra vale 1, su mitad es ½, y 1 + ½ = 1½. Suele ir seguida de una corchea, que completa el segundo pulso.", Fig.Staff('t', "A4q."), "puntillo")
         out += q("cuantas-e", "Figuras", "¿Cuántas corcheas caben en una negra?", "2", listOf("1", "3", "4"), "Dos corcheas = una negra. Por eso se cuentan «1 y».", Fig.Staff('t', "A4e A4e"), "corcheas")
         out += q("cuantas-eh", "Figuras", "¿Cuántas corcheas caben en una blanca?", "4", listOf("2", "3", "8"), "La blanca dura 2 pulsos y en cada pulso caben 2 corcheas: 2 × 2 = 4.", null, "corcheas")
-        out += q("cuantas-hw", "Figuras", "¿Cuántas blancas caben en una redonda?", "2", listOf("1", "3", "4"), "La redonda dura 4 pulsos y la blanca 2: caben dos.", null, "figuras")
-        out += q("cuantas-qh", "Figuras", "¿Cuántas negras caben en una blanca?", "2", listOf("1", "3", "4"), "La blanca dura 2 pulsos y la negra 1: caben dos.", null, "figuras")
+        out += q("cuantas-hw", "Figuras", "¿Cuántas blancas caben en una redonda?", "2", listOf("1", "3", "4"), "La redonda dura 4 pulsos y la blanca 2: caben dos.", null, "pulso")
+        out += q("cuantas-qh", "Figuras", "¿Cuántas negras caben en una blanca?", "2", listOf("1", "3", "4"), "La blanca dura 2 pulsos y la negra 1: caben dos.", null, "pulso")
         out += q("cuantas-s", "Figuras", "¿Cuántas semicorcheas caben en una negra?", "4", listOf("2", "3", "8"), "Cuatro semicorcheas = una negra. Se unen con dos barras.", Fig.Staff('t', "A4s A4s A4s A4s"), "semicorcheas")
         out += q("silencio-que", "Silencios", "¿Qué se hace en un silencio?", "No se toca, pero se sigue contando", listOf("Se para el pulso", "Se repite la nota anterior", "Se mantiene la nota anterior"),
             "El silencio dura exactamente lo mismo que su figura: la mano se levanta y el pulso sigue.", Fig.Staff('t', "A4q rq A4h"), "silencios")
@@ -227,10 +229,10 @@ object TheoryBank {
         q("escala-fa", "Escalas", "¿Qué alteración lleva la escala de Fa mayor?", "Si♭", listOf("Fa♯", "Mi♭", "Ninguna"), "Hace falta Si♭ para que entre la 3.ª y la 4.ª nota haya un semitono.", Fig.Staff('t', "F4q G4q A4q Bb4q C5q D5q E5q F5q"), "escala-mayor"),
         q("sensible", "Escalas", "En la escala de La menor armónica, ¿qué nota se sube?", "Sol (Sol♯)", listOf("Do (Do♯)", "Fa (Fa♯)", "Re (Re♯)"), "Se sube el 7.º grado, la sensible, para que «tire» hacia La.", Fig.Staff('t', "A4q B4q C5q D5q E5q F5q G#5q A5q")),
         q("relativa-do", "Escalas", "¿Cuál es la relativa menor de Do mayor?", "La menor", listOf("Do menor", "Mi menor", "Re menor"), "Comparten armadura. La relativa menor está una 3.ª menor por debajo.", null, "armadura"),
-        q("acorde-do", "Acordes", "¿Qué notas forman el acorde de Do mayor?", "Do – Mi – Sol", listOf("Do – Fa – La", "Do – Re – Mi", "Do – Mi – La"), "Una sí, una no: Do, (Re), Mi, (Fa), Sol.", Fig.Staff('t', "C4+E4+G4w"), "acorde-do"),
-        q("acorde-sol", "Acordes", "¿Qué notas forman el acorde de Sol mayor?", "Sol – Si – Re", listOf("Sol – La – Si", "Sol – Do – Mi", "Sol – Si – Mi"), "Una sí, una no desde Sol: Sol, Si, Re.", Fig.Staff('t', "G4+B4+D5w"), "acordes-basicos"),
-        q("acorde-fa", "Acordes", "¿Qué notas forman el acorde de Fa mayor?", "Fa – La – Do", listOf("Fa – Sol – La", "Fa – Si – Re", "Fa – La – Re"), "Una sí, una no desde Fa: Fa, La, Do.", Fig.Staff('t', "F4+A4+C5w"), "acordes-basicos"),
-        q("acorde-lam", "Acordes", "¿Qué notas forman el acorde de La menor?", "La – Do – Mi", listOf("La – Do – Fa", "La – Re – Fa", "La – Si – Do"), "Una sí, una no desde La: La, Do, Mi.", Fig.Staff('t', "A4+C5+E5w"), "acordes-basicos"),
+        q("acorde-do", "Acordes", "¿Qué notas forman el acorde de Do mayor?", "Do – Mi – Sol", listOf("Do – Fa – La", "Do – Re – Mi", "Do – Mi – La"), "Una sí, una no: Do, (Re), Mi, (Fa), Sol.", Fig.Keys(60, 76, listOf(60, 64, 67)), "acorde-do"),
+        q("acorde-sol", "Acordes", "¿Qué notas forman el acorde de Sol mayor?", "Sol – Si – Re", listOf("Sol – La – Si", "Sol – Do – Mi", "Sol – Si – Mi"), "Una sí, una no desde Sol: Sol, Si, Re.", Fig.Keys(65, 79, listOf(67, 71, 74)), "acordes-basicos"),
+        q("acorde-fa", "Acordes", "¿Qué notas forman el acorde de Fa mayor?", "Fa – La – Do", listOf("Fa – Sol – La", "Fa – Si – Re", "Fa – La – Re"), "Una sí, una no desde Fa: Fa, La, Do.", Fig.Keys(64, 77, listOf(65, 69, 72)), "acordes-basicos"),
+        q("acorde-lam", "Acordes", "¿Qué notas forman el acorde de La menor?", "La – Do – Mi", listOf("La – Do – Fa", "La – Re – Fa", "La – Si – Do"), "Una sí, una no desde La: La, Do, Mi.", Fig.Keys(65, 79, listOf(69, 72, 76)), "acordes-basicos"),
         q("mayor-menor", "Acordes", "Para convertir Do mayor en Do menor hay que…", "Bajar el Mi a Mi♭", listOf("Subir el Sol a Sol♯", "Bajar el Do a Si", "Subir el Mi a Fa"), "Solo cambia la 3.ª: baja un semitono y el acorde pasa de alegre a triste.", null, "mayor-menor"),
         q("grados-ppales", "Acordes", "En Do mayor, ¿cuáles son los acordes I, IV y V?", "Do, Fa y Sol", listOf("Do, Re y Mi", "Do, Mi y Sol", "La, Re y Mi"), "Se construyen sobre la 1.ª, la 4.ª y la 5.ª nota de la escala: Do, Fa y Sol.", null, "grados"),
         q("grado-v", "Acordes", "¿Qué acorde crea tensión y pide volver al I?", "El V", listOf("El IV", "El vi", "El propio I"), "El I es el reposo y el V crea la tensión que pide volver a él. Por eso V–I cierra tantas frases.", null, "grados"),

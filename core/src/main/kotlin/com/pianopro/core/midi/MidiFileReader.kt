@@ -165,6 +165,8 @@ object MidiFileReader {
             // Varios cambios en el mismo instante: vale el último (como en cualquier secuenciador)
             .reversed().distinctBy { it.beat }.reversed()
             .let { if (it.isEmpty() || it.first().beat > 0) listOf(TempoChange(0.0, it.firstOrNull()?.bpm ?: 120.0)) + it else it }
+            // Un 120 solo en la anacrusa es el valor de fábrica del MIDI, no el tempo de la obra: vale el que viene después
+            .let { l -> if (l.size > 1 && Math.abs(l[0].bpm - 120.0) < 0.01 && l[1].beat < 4.0 && l[1].bpm < l[0].bpm) listOf(TempoChange(0.0, l[1].bpm)) + l.drop(2) else l }
 
         val pedal = mutableListOf<PedalSpan>()
         var downAt: Long? = null

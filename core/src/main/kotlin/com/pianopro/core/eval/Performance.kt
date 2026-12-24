@@ -31,6 +31,8 @@ class PerformanceRecorder {
     @Synchronized fun noteOff(pitch: Int, timeMs: Double) {
         open.remove(pitch)?.let { (on, v) -> done += PlayedNote(pitch, on, maxOf(timeMs, on + 1), v) }
     }
+    /** Da por soltadas todas las teclas (se ha perdido la conexión con el piano: ya no llegará su «soltar»). */
+    @Synchronized fun releaseAll(timeMs: Double) { open.keys.toList().forEach { noteOff(it, timeMs) } }
     @Synchronized fun sustain(value: Int, timeMs: Double) {
         val down = value >= 64
         if (down != pedalDown) { pedal += PedalEvent(timeMs, down); pedalDown = down }

@@ -86,8 +86,8 @@ data class DayEnd(
          */
         fun advice(user: UserProfile, course: UnitCourse, tasks: List<SessionTask>, startOfDay: Long): Advice {
             val today = user.history.filter { it.timestamp >= startOfDay }
-            // Lo estudiado de verdad; sin tiempo guardado no se sabe si ha terminado antes
-            val real = user.practice.filter { it.start >= startOfDay }.sumOf { it.seconds } / 60
+            // Lo estudiado de verdad en el curso, sin las canciones de Diversión; sin tiempo guardado no se sabe si ha terminado antes
+            val real = user.practice.filter { it.start >= startOfDay && !PracticeTime.isFun(it.pieceId) }.sumOf { it.seconds } / 60
             val spare = if (real > 0) course.dailyMinutes - real else 0
             val early = spare >= SPARE
             val time = if (early) "Has tardado $real minutos, y la sesión es de unos ${course.dailyMinutes}. " else ""
@@ -112,7 +112,7 @@ data class DayEnd(
             if (tight != null) {
                 val (t, nota, n) = tight
                 val title = t.title.removeSuffix(" · a tempo (100 %)")
-                val why = "un ${String.format(java.util.Locale("es", "ES"), "%.1f", nota)}" + if (n > 1) ", al intento $n" else ""
+                val why = "un ${String.format(java.util.Locale.forLanguageTag("es-ES"), "%.1f", nota)}" + if (n > 1) ", al intento $n" else ""
                 return Advice(time + if (early) "«$title» ha salido justo ($why): repítela un par de veces, despacio, antes de seguir."
                     else "«$title» ha salido justo ($why). Si te quedan ganas, repítela un par de veces, despacio; si no, déjalo aquí.",
                     item(t) to t.pieceId!!, title)

@@ -83,6 +83,8 @@ fun FunScreen(vm: MainViewModel) {
     var plMenu by remember { mutableStateOf(false) }
     var newPl by remember { mutableStateOf(false) }
     var pickFriend by remember { mutableStateOf(false) }
+    var recitalMenu by remember { mutableStateOf(false) }
+    var newRecital by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val uid = data.currentUser?.id
     PScaffold(vm, "Modo diversión") {
@@ -110,6 +112,10 @@ fun FunScreen(vm: MainViewModel) {
         val nLists = uid?.let { FunPrefs.playlists(it).size } ?: 0
         OutlinedButton(onClick = { vm.go(Screen.Playlist) }, modifier = Modifier.fillMaxWidth()) {
             Text(if (nLists == 0) "Playlists" else "Playlists ($nLists)")
+        }
+        val nRecitals = uid?.let { com.pianopro.app.ui.Recitals.all(it).size } ?: 0
+        OutlinedButton(onClick = { vm.go(Screen.Recitals) }, modifier = Modifier.fillMaxWidth()) {
+            Text(com.pianopro.app.ui.Recitals.MANY + if (nRecitals == 0) "" else " ($nRecitals)")
         }
         if (pieces.isEmpty()) Text("Aún no has importado ninguna canción.")
         else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -142,6 +148,21 @@ fun FunScreen(vm: MainViewModel) {
                 }
                 OutlinedButton(enabled = chosen.isNotEmpty(), onClick = { pickFriend = true }) { Text("Enviar a un amigo") }
             }
+            // Añadirlas a un recital, en el orden en que se han marcado
+            val rc = com.pianopro.app.ui.Recitals
+            fun addTo(r: com.pianopro.core.concert.Recital) {
+                rc.edit(uid, r.id) { it.add(chosen.map { id -> "fun-$id" }) }
+                vm.toast = "Añadidas a «${r.name}»."
+                selecting = false; chosen.clear()
+            }
+            androidx.compose.foundation.layout.Box {
+                OutlinedButton(enabled = chosen.isNotEmpty(), onClick = { recitalMenu = true }) { Text("Añadir a un ${rc.ONE.lowercase()}") }
+                androidx.compose.material3.DropdownMenu(expanded = recitalMenu, onDismissRequest = { recitalMenu = false }) {
+                    for (r in rc.all(uid)) androidx.compose.material3.DropdownMenuItem(text = { Text(r.name) }, onClick = { recitalMenu = false; addTo(r) })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Nuevo ${rc.ONE.lowercase()}…") }, onClick = { recitalMenu = false; newRecital = true })
+                }
+            }
+            if (newRecital) PlaylistNameDialog("Nuevo ${rc.ONE.lowercase()}", "", { newRecital = false }) { name -> newRecital = false; addTo(rc.create(uid, name)) }
         }
         val collator = remember { java.text.Collator.getInstance(Locale("es", "ES")).apply { strength = java.text.Collator.PRIMARY } }
         val sorted = if (FunPrefs.alphabetical) pieces.sortedWith { a, b -> collator.compare(a.title.trim(), b.title.trim()) }
@@ -241,6 +262,7 @@ fun HistoryScreen(vm: MainViewModel) {
         else {
             Text("${hist.size} evaluaciones · ${hist.count { it.superado }} superadas · media ${"%.2f".format(hist.map { it.nota }.average()).replace('.', ',')}")
         }
+        if (hist.any { it.grabacion != null } || data.currentUser?.recitalTakes?.isNotEmpty() == true) OutlinedButton(onClick = { vm.go(Screen.EvolutionS()) }, modifier = Modifier.fillMaxWidth()) { Text("🎧  Escuchar mi evolución") }
         if (hist.any { it.grabacion != null }) Text("Toca una evaluación para volver a ver tus fallos sobre la partitura y escuchar lo que tocaste.",
             style = MaterialTheme.typography.bodySmall)
         for (h in hist) SectionCard(onClick = if (h.grabacion != null) ({ vm.openRecording(h) }) else null) {

@@ -126,7 +126,7 @@ private fun BeforeAndNow(vm: MainViewModel, takes: List<Take>, playing: Take?) {
     val pair = Takes.beforeAndNow(takes)
     SectionCard(container = Navy) {
         Label("Antes y ahora", Gold)
-        if (pair == null) { Text("Cuando vuelvas a grabarla podrás oír las dos tomas seguidas y notar la diferencia.", color = Color.White); return@SectionCard }
+        if (pair == null) { Text(if (takes.size == 1) "Cuando vuelvas a grabarla podrás oír las dos tomas seguidas y notar la diferencia." else "Tus tomas son de manos o arreglos distintos. Cuando repitas una de la misma forma podrás oír las dos seguidas.", color = Color.White); return@SectionCard }
         val (a, b) = pair
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for ((name, t) in listOf("Antes" to a, "Ahora" to b)) Column(Modifier.weight(1f)) {

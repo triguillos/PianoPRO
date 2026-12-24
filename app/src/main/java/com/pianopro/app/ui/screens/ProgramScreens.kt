@@ -70,6 +70,9 @@ fun HomeScreen(vm: MainViewModel) {
         }
         if (pianoName == null) Text("Conecta el piano por USB (cable OTG) para que la app evalúe cómo tocas.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
 
+        // Deberes que ha mandado el profesor
+        HomeworkHomeCard(vm, user.id)
+
         // 1. Retomar lo último que hiciste en un curso
         val last = com.pianopro.app.ui.LastActivity.get(user.id)
         if (last != null) com.pianopro.app.ui.ResumeCard(vm)
@@ -151,6 +154,7 @@ fun HomeScreen(vm: MainViewModel) {
             com.pianopro.app.ui.Tile("⭐", "Repasar lo superado", "Vuelve a tocar tus obras aprobadas") { vm.go(Screen.Review) },
             com.pianopro.app.ui.Tile("📈", "Historial", "${user.history.size} evaluaciones") { vm.go(Screen.History) },
             com.pianopro.app.ui.Tile("🎯", "Ejercicios a medida", "Estudios escritos para lo que te cuesta") { vm.go(Screen.ComposeS(com.pianopro.app.ui.ComposeTab.MEDIDA)) },
+            com.pianopro.app.ui.Tile("🧑‍🏫", "Profesor y alumnos", "Deberes y progreso compartido con permiso") { vm.go(Screen.Classroom) },
         ))
 
     }

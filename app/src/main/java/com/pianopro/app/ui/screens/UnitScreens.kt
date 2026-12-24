@@ -250,7 +250,7 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
         val steps = review + path
         val done = steps.count { it.done }
         // Lo estudiado hoy de verdad, según el reloj de la app
-        val real = user.practice.filter { it.start >= startOfToday() }.sumOf { it.seconds } / 60
+        val real = user.practice.filter { it.start >= startOfToday() && !com.pianopro.core.progress.PracticeTime.isFun(it.pieceId) }.sumOf { it.seconds } / 60
         SectionCard(container = Navy) {
             Label(c.title, Gold)
             Text("Unos $total minutos", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)

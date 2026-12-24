@@ -225,6 +225,12 @@ fun FriendsScreen(vm: MainViewModel) {
             }
         }
 
+        // ---------------- modo profesor
+        if (mine.isNotEmpty()) SectionCard(onClick = { vm.go(com.pianopro.app.ui.Screen.Classroom) }) {
+            Text("Profesor y alumnos  ›", fontWeight = FontWeight.Bold, color = Navy)
+            Text("Si alguno es tu alumno o tu profesor, aquí se ve el progreso (con permiso del alumno) y se mandan los deberes.", style = MaterialTheme.typography.bodySmall)
+        }
+
         // ---------------- añadir
         SectionCard {
             Label("Añadir amigo")

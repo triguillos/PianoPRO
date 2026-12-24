@@ -53,7 +53,7 @@ data class ConcertReview(
             for ((p, r) in stops) todo += "«${p.title}»: te has parado en ${bars(r.parones)}. Ensaya cómo seguir desde ahí sin volver atrás."
             for ((p, _) in unfinished) todo += "«${p.title}»: no has llegado al final."
             if (skipped.isNotEmpty()) todo += (if (skipped.size == 1) "Te ha faltado una obra: " else "Te han faltado ${skipped.size} obras: ") +
-                skipped.joinToString(", ") { "«${it.title}»" } + ". No cuentan en la nota."
+                skipped.joinToString(", ") { "«${it.title}»" } + (if (skipped.size == 1) ". No cuenta en la nota." else ". No cuentan en la nota.")
 
             // Nervios al salir y cansancio al final: solo se ven con varias obras
             if (played.size >= 3) {

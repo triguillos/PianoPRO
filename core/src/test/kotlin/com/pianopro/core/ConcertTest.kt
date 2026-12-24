@@ -54,7 +54,7 @@ class ConcertTest {
         assertEquals(1, r.tocadas); assertEquals(2, r.total)
         assertTrue(r.nota >= 9)
         assertEquals("Aún no has tocado el programa entero.", r.veredicto)
-        assertTrue(r.mejorar.any { "«B»" in it && "No cuentan" in it })
+        assertTrue(r.mejorar.any { "«B»" in it && "No cuenta en la nota" in it })
         assertEquals("No has tocado ninguna obra.", ConcertReview.of(listOf(piece("A", null))).veredicto)
     }
 

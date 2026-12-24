@@ -148,6 +148,21 @@ object Evaluator {
      * [fallosAnteriores] = sitios (pulsos) donde se falló en el intento anterior de esta misma pieza. */
     fun evaluate(score: Score, perf: Performance, kind: EvalKind = EvalKind.PIEZA, targetTempo: Double = score.baseTempo,
                  fallosAnteriores: List<Double> = emptyList(), ease: HandEase = HandEase.NONE): EvaluationResult {
+        // Un unísono (las dos manos en la misma tecla a la vez) es una sola tecla: se evalúa una vez y vale para las dos notas
+        val exp = score.notes.sortedWith(compareBy({ it.startBeat }, { it.pitch }))
+        val key = exp.map { it.pitch to Math.round(it.startBeat * 96) }
+        val keep = exp.indices.groupBy { key[it] }.values.map { g -> g.maxBy { exp[it].durationBeats } }.sorted()
+        if (keep.size == exp.size) return evaluateKeys(score, perf, kind, targetTempo, fallosAnteriores, ease)
+        val r = evaluateKeys(score.copy(notes = keep.map { exp[it] }), perf, kind, targetTempo, fallosAnteriores, ease)
+        if (r.estadoNotas.size != keep.size) return r
+        val at = HashMap<Pair<Int, Long>, Int>(); keep.forEachIndexed { k, i -> at[key[i]] = k }
+        val forgiven = r.perdonadas.toSet()
+        return r.copy(estadoNotas = exp.indices.map { r.estadoNotas[at.getValue(key[it])] }, desfases = exp.indices.map { r.desfases[at.getValue(key[it])] },
+            perdonadas = exp.indices.filter { at.getValue(key[it]) in forgiven },
+            tocadas = r.tocadas.map { if (it.esperada < 0) it else it.copy(esperada = keep[it.esperada]) })
+    }
+
+    private fun evaluateKeys(score: Score, perf: Performance, kind: EvalKind, targetTempo: Double, fallosAnteriores: List<Double>, ease: HandEase): EvaluationResult {
         val exp = score.notes.sortedWith(compareBy({ it.startBeat }, { it.pitch }))
         val played = clusterSort(perf.notes)
         if (exp.isEmpty()) error("Partitura vacía")
@@ -162,7 +177,10 @@ object Evaluator {
             if (res.correct.size >= 3) map = TimeMap.fit(res.correct.filter { it.e !in rolled }.map { exp[it.e].startBeat to played[it.p].onsetMs }, targetTempo)
             res = windowMatch(exp, played, map)
         }
-        val correct = res.correct
+        // Notas que el orden empareja y el tempo no (un cambio brusco, al volver de un parón): están tocadas, solo que a destiempo
+        val taken = (res.correct + res.wrong).let { l -> l.mapTo(HashSet()) { it.e } to l.mapTo(HashSet()) { it.p } }
+        val late = dpMatches.filter { it.e !in taken.first && it.p !in taken.second && abs(map.timeToBeat(played[it.p].onsetMs) - exp[it.e].startBeat) < 2.0 }
+        val correct = if (late.isEmpty()) res.correct else (res.correct + late).sortedBy { it.e }
         val wrong = res.wrong
         val rolled = rolledNotes(ease, exp, played, correct, map)
         val matchedExp = BooleanArray(exp.size)
@@ -196,7 +214,12 @@ object Evaluator {
         val pairs = correct.map { exp[it.e] to played[it.p] }
         /** Sin las notas de los acordes arpegiados que no caen en el pulso. */
         val timed = correct.filter { it.e !in rolled }.map { exp[it.e] to played[it.p] }
-        val msPerBeatGlobal = map.globalMsPerBeat
+        // Si la partitura cambia de tempo y el alumno la sigue, el pulso se mide sobre esos cambios: hacerlos no es frenar ni pararse
+        val follows = score.tempos.size > 1 && followsTempoChanges(score, timed)
+        val f = targetTempo / score.baseTempo
+        val axis = HashMap<Double, Double>()
+        fun ax(beat: Double) = if (follows) axis.getOrPut(beat) { score.beatToMs(beat, f) * targetTempo / 60000.0 } else beat
+        val msPerBeatGlobal = (if (follows) TimeMap.slope(onsets(timed) { ax(it) }) else null) ?: map.globalMsPerBeat
         val playedTempo = 60000.0 / msPerBeatGlobal
         val speedRatio = playedTempo / targetTempo
         val window = maxOf(2.0, score.measureLengthBeats * 1.5)
@@ -207,8 +230,8 @@ object Evaluator {
             if (m.e in rolled) continue
             val e = exp[m.e]; val p = played[m.p]
             val local = timed.filter { abs(it.first.startBeat - e.startBeat) <= window }
-            val fit = linFit(local.map { it.first.startBeat }, local.map { it.second.onsetMs }) ?: continue
-            val pred = fit.first + fit.second * e.startBeat
+            val fit = linFit(local.map { ax(it.first.startBeat) }, local.map { it.second.onsetMs }) ?: continue
+            val pred = fit.first + fit.second * ax(e.startBeat)
             val dev = (p.onsetMs - pred) / maxOf(fit.second, 1.0)
             desfases[m.e] = dev
             devs += dev
@@ -227,7 +250,7 @@ object Evaluator {
         for ((m, l) in byMeasure) {
             val beats = l.map { it.first.startBeat }.distinct()
             if (beats.size < 3 || beats.max() - beats.min() < 1.0) continue
-            val fit = linFit(l.map { it.first.startBeat }, l.map { it.second.onsetMs }) ?: continue
+            val fit = linFit(l.map { ax(it.first.startBeat) }, l.map { it.second.onsetMs }) ?: continue
             if (fit.second > 50) localTempo[m] = 60000.0 / fit.second
         }
         val lt = localTempo.values.toList()
@@ -265,10 +288,12 @@ object Evaluator {
         for ((e, p) in pairs) {
             if (e in wideNotes) continue
             if (e.startBeat >= lastStart - 1e-6 || e.durationBeats < 0.2) continue
-            // 80 ms de margen: es lo que tarda en subir una tecla y nadie lo oye como nota cortada
-            val playedBeats = (p.offsetMs - p.onsetMs + 80.0) / msPerBeatGlobal
-            val r = playedBeats / e.durationBeats
-            if (r <= 0) continue
+            // 80 ms de margen: es lo que tarda en subir una tecla y nadie lo oye como nota cortada. Solo perdona cortar:
+            // sumado siempre, en las notas rápidas hacía pasar por larga la que dura justo lo escrito
+            val written = (ax(e.startBeat + e.durationBeats) - ax(e.startBeat)) * msPerBeatGlobal
+            val held = p.offsetMs - p.onsetMs
+            if (held <= 0 || written <= 0) continue
+            val r = if (held > written) held / written else minOf(1.0, (held + 80.0) / written)
             val l2 = if (e in nextSame) maxOf(0.0, ln(r) / ln(2.0)) else ln(r) / ln(2.0)
             artSigned += l2
             artErr += maxOf(0.0, abs(l2) - 0.25)
@@ -414,7 +439,7 @@ object Evaluator {
                     ". Ensaya ese pasaje y vuelve a evaluarla."
             }
         }
-        val parones = pauses(score, exp, played, correct, msPerBeatGlobal)
+        val parones = pauses(score, exp, played, correct, msPerBeatGlobal, ::ax)
         parones.takeIf { it.isNotEmpty() }?.let { bars ->
             motivos += "Te has parado en ${if (bars.size == 1) "el compás ${bars[0]}" else "los compases ${bars.take(4).joinToString(", ")}"}: si fallas una nota, sigue adelante sin detenerte."
         }
@@ -423,6 +448,8 @@ object Evaluator {
             if (sight && cr.id != "pulso") continue
             // En una obra, la regularidad del sonido y los matices que la partitura no marca son expresión: se aconseja, no se suspende
             if (kind != EvalKind.TECNICA && (cr.id == "sonido" || cr.id == "dinamica" && !marksDynamics)) continue
+            // El pedal no está escrito en la partitura que ve el alumno: también es un consejo
+            if (cr.id == "pedal") continue
             val r = Math.round(v * 4) / 4.0
             if (r < NOTA_SUPERADO) motivos += "«${cr.nombre}» tiene un ${fmtNota(r)}: cada criterio necesita al menos un ${fmtNota(NOTA_SUPERADO)}."
         }
@@ -512,6 +539,17 @@ object Evaluator {
         )
     }
 
+    /** Cuándo suena cada ataque: (posición según [ax], ms). */
+    private fun onsets(timed: List<Pair<ScoreNote, PlayedNote>>, ax: (Double) -> Double): List<Pair<Double, Double>> =
+        timed.groupBy { it.first.startBeat }.toSortedMap().map { (b, l) -> ax(b) to percentile(l.map { it.second.onsetMs }.sorted(), 0.5) }
+
+    /** El alumno hace los cambios de tempo de la partitura: lo tocado encaja mejor con ellos que con un pulso fijo. */
+    private fun followsTempoChanges(score: Score, timed: List<Pair<ScoreNote, PlayedNote>>): Boolean {
+        fun miss(p: List<Pair<Double, Double>>): Double { val (a, b) = linFit(p.map { it.first }, p.map { it.second }) ?: return Double.MAX_VALUE
+            return p.sumOf { (x, t) -> (t - a - b * x).let { it * it } } }
+        return miss(onsets(timed) { score.beatToMs(it) }) < miss(onsets(timed) { it })
+    }
+
     /** Sitios (pulsos) fallados en el mismo punto de dos o más compases idénticos. */
     private fun failedInRepeats(score: Score, exp: List<ScoreNote>, failed: List<Int>): List<Double> {
         if (failed.size < 2) return emptyList()
@@ -524,11 +562,11 @@ object Evaluator {
     }
 
     /** Compases en los que el alumno se para (sin contar los dos últimos, donde es normal retener el final). */
-    private fun pauses(score: Score, exp: List<ScoreNote>, pl: List<PlayedNote>, correct: List<Match>, msPerBeat: Double): List<Int> {
+    private fun pauses(score: Score, exp: List<ScoreNote>, pl: List<PlayedNote>, correct: List<Match>, msPerBeat: Double, ax: (Double) -> Double): List<Int> {
         val lastBar = score.measureOf(exp.last().startBeat)
         val at = correct.groupBy { exp[it.e].startBeat }.toSortedMap().map { (b, l) -> b to l.minOf { pl[it.p].onsetMs } }
         return at.zipWithNext().mapNotNull { (a, b) ->
-            val over = (b.second - a.second) - (b.first - a.first) * msPerBeat
+            val over = (b.second - a.second) - (ax(b.first) - ax(a.first)) * msPerBeat
             val bar = maxOf(1, score.measureOf(b.first))
             bar.takeIf { over > PARON_MS && over > PARON_PULSOS * msPerBeat && bar < lastBar - 1 }
         }.distinct()
@@ -586,7 +624,8 @@ object Evaluator {
                 val del = cost[(i - 1) * w + j] + 1f
                 val ins = cost[i * w + j - 1] + 0.8f
                 var best = diag; var b: Byte = 0
-                if (del < best) { best = del; b = 1 }
+                // A igual coste, lo tocado es lo primero que encaja: quien lo deja a medias en una pieza que se repite no ha llegado al final
+                if (del <= best) { best = del; b = 1 }
                 if (ins < best) { best = ins; b = 2 }
                 cost[i * w + j] = best; back[i * w + j] = b
             }
@@ -737,6 +776,23 @@ internal class TimeMap private constructor(private val beats: DoubleArray, priva
     }
 
     companion object {
+        /** Los mismos ataques (posición, ms) quitando lo que duran los parones, para que uno solo no falsee el tempo de toda la obra. */
+        fun withoutPauses(p: List<Pair<Double, Double>>): List<Pair<Double, Double>> {
+            if (p.size < 4) return p
+            val step = p.zipWithNext { a, b -> (b.second - a.second) / (b.first - a.first) }.sorted().let { it[it.size / 2] }
+            if (step <= 0) return p
+            var off = 0.0
+            return p.mapIndexed { i, (x, t) ->
+                if (i > 0) { val over = (t - p[i - 1].second) - (x - p[i - 1].first) * step
+                    if (over > Evaluator.PARON_MS && over > Evaluator.PARON_PULSOS * step) off += over }
+                x to t - off
+            }
+        }
+
+        /** Milisegundos por pulso, sin contar los parones. */
+        fun slope(p: List<Pair<Double, Double>>): Double? = withoutPauses(p).let { q -> Evaluator.linFit(q.map { it.first }, q.map { it.second }) }
+            ?.second?.takeIf { it > 30 && it < 6000 }
+
         fun fit(anchors: List<Pair<Double, Double>>, targetTempo: Double): TimeMap {
             val defMs = 60000.0 / targetTempo
             if (anchors.isEmpty()) return TimeMap(doubleArrayOf(0.0), doubleArrayOf(0.0), defMs)
@@ -744,19 +800,23 @@ internal class TimeMap private constructor(private val beats: DoubleArray, priva
             val byBeat = anchors.groupBy { Math.round(it.first * 1000) / 1000.0 }.toSortedMap()
                 .map { (b, l) -> b to l.map { it.second }.sorted()[l.size / 2] }
             // Pendiente global robusta
-            val global = Evaluator.linFit(byBeat.map { it.first }, byBeat.map { it.second })?.second?.takeIf { it > 30 && it < 6000 } ?: defMs
+            val global = slope(byBeat) ?: defMs
             // Quitar puntos que rompen la monotonía (o con tempo absurdo)
             val b = mutableListOf<Double>(); val t = mutableListOf<Double>()
-            for ((beat, time) in byBeat) {
+            for ((i, bt) in byBeat.withIndex()) {
+                val (beat, time) = bt
                 if (b.isNotEmpty()) {
                     val dB = beat - b.last(); val dT = time - t.last()
-                    if (dT <= 0 || dT / dB < global * 0.3 || dT / dB > global * 3.5) continue
+                    if (dT <= 0 || dT / dB < global * 0.3) continue
+                    // Un hueco largo es un parón si después se sigue al paso normal; si no, es una nota mal colocada
+                    if (dT / dB > global * 3.5 && byBeat.getOrNull(i + 1)?.let { (nb, nt) -> (nt - time) / (nb - beat) in global * 0.3..global * 3.5 } != true) continue
                 }
                 b += beat; t += time
             }
             // Suavizado ligero (media móvil de 3) para no seguir el error de cada nota
             val ts = DoubleArray(t.size) { i ->
-                if (i == 0 || i == t.lastIndex) t[i] else {
+                fun stop(k: Int) = (t[k] - t[k - 1]) / (b[k] - b[k - 1]) > global * 3.5
+                if (i == 0 || i == t.lastIndex || stop(i) || stop(i + 1)) t[i] else {
                     val pred = t[i - 1] + (t[i + 1] - t[i - 1]) * (b[i] - b[i - 1]) / (b[i + 1] - b[i - 1])
                     0.5 * t[i] + 0.5 * pred
                 }

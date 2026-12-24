@@ -69,6 +69,8 @@ class GuidedCoach(
     private val alternate: Boolean = false,
     /** Tempo de cada pasaje (del compás, al compás, mano). null = [startSpeed] y [phraseSpeed] en todos. */
     var tempoOf: ((Int, Int, HandSelection) -> TempoPlan)? = null,
+    /** Si una mano toca algo entre dos compases: en las frases de una sola mano no se ensaya la otra. */
+    private val plays: (Int, Int, HandSelection) -> Boolean = { _, _, _ -> true },
 ) {
     companion object {
         const val GOOD = 90
@@ -125,7 +127,9 @@ class GuidedCoach(
     private fun hardStage() = if (explore && phrases.size > 1 && hard?.let { it.first > phrases[0].toBar } == true) GuidedStage.HARD else firstStage()
     private fun openingStage() = if (reads) GuidedStage.READ else hardStage()
 
-    private val twoHands get() = hasLeft && hasRight
+    /** Las dos manos tocan en la frase actual. */
+    private val twoHands: Boolean get() = hasLeft && hasRight && phrases[phraseIndex.coerceAtMost(phrases.size - 1)].let {
+        plays(it.fromBar, it.toBar, HandSelection.RIGHT) && plays(it.fromBar, it.toBar, HandSelection.LEFT) }
 
     /** Obra sencilla que ya sale entera a su tempo: no queda nada que subir. */
     private val wholeAtFullTempo get() = speed >= 1.0 - 1e-6
@@ -483,15 +487,15 @@ class GuidedCoach(
         if (p.size < 3) return
         val pi = p[0].toIntOrNull() ?: return
         val st = runCatching { GuidedStage.valueOf(p[1]) }.getOrNull() ?: return
-        if (pi !in phrases.indices) return
-        phraseIndex = pi
+        if (pi < 0) return
+        phraseIndex = minOf(pi, phrases.size - 1)   // una frase que solo era silencio ahora va con la de antes
         clearDetours()
         stage = when {
             st == GuidedStage.JOIN || st == GuidedStage.FIX_BAR || st == GuidedStage.REVIEW -> GuidedStage.BOTH_WAIT   // no se guardan así
             st == GuidedStage.READ && !reads || st == GuidedStage.HARD -> hardStage()
             st == GuidedStage.DONE && ratio < 0.99 -> GuidedStage.POLISH   // aprendida en un escalón más lento
             (st == GuidedStage.RIGHT || st == GuidedStage.LEFT) && !twoHands -> GuidedStage.BOTH_WAIT
-            st == GuidedStage.CHAIN && pi == 0 -> GuidedStage.BOTH_TEMPO
+            st == GuidedStage.CHAIN && phraseIndex == 0 -> GuidedStage.BOTH_TEMPO
             else -> st
         }
         speed = p[2].toDoubleOrNull()?.let { if (ratio == 1.0) it else Math.round(it * ratio * 100) / 100.0 }?.coerceIn(if (ratio == 1.0) MIN_SPEED else plan.start, 1.0) ?: plan.start
@@ -504,7 +508,7 @@ class GuidedCoach(
 
     /** Pasos completados sobre el total (para la barra de progreso). */
     val progress: Float get() {
-        val perPhrase = (if (twoHands) 2 else 0) + 2
+        val perPhrase = (if (hasLeft && hasRight) 2 else 0) + 2
         val total = phrases.size * perPhrase + (phrases.size - 1) + 1
         if (stage == GuidedStage.DONE) return 1f
         if (baseStage == GuidedStage.WHOLE) return (total - 1).toFloat() / total

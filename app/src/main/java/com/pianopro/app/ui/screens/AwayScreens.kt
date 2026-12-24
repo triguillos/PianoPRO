@@ -114,7 +114,7 @@ private val BadBg = Color(0xFFFFEBEE)
 private val Early = Color(0xFF1E88E5)
 private val Late = Color(0xFFEF6C00)
 
-/** Curso por el que se guía el modo «Sin piano»: el último que se ha abierto o evaluado. */
+/** Lo que el alumno ya ha visto en el curso que sigue (ver [AwayProfiles.levelCourse]). */
 private fun profileOf(vm: MainViewModel): AwayProfile {
     val user = vm.store.currentUser ?: return AwayProfiles.beginner
     val owner = LastActivity.get(user.id)?.let { LastActivity.owner(it.screen) }?.takeIf { com.pianopro.core.curriculum.UnitCourses.course(it) != null }
@@ -125,7 +125,7 @@ private fun profileOf(vm: MainViewModel): AwayProfile {
 @Composable
 fun AwayHomeCard(vm: MainViewModel, uid: String, pianoOff: Boolean) {
     AwayStore.version
-    val due = remember(uid, AwayStore.version) { AwayStore.get(uid).dueCount(AwayStore.today()) }
+    val due = remember(uid, AwayStore.version, vm.store.currentUser?.history?.size) { AwayPlanner(profileOf(vm), AwayStore.get(uid), AwayStore.today()).dueCount() }
     SectionCard(onClick = { vm.go(Screen.Away) }, container = if (pianoOff) MaterialTheme.colorScheme.secondaryContainer else Color.White) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("📱", fontSize = 28.sp)
@@ -144,23 +144,25 @@ fun AwayScreen(vm: MainViewModel) {
     vm.store.data.collectAsStateWithLifecycle().value
     val uid = vm.store.currentUser?.id ?: return
     val state = remember(uid, AwayStore.version) { AwayStore.get(uid) }
-    val profile = remember(uid) { profileOf(vm) }
+    val profile = remember(uid, vm.store.currentUser?.history?.size) { profileOf(vm) }
     val today = AwayStore.today()
+    // En «Piano moderno» el pentagrama llega más tarde: hasta entonces no hay notas que leer
+    val readsNotes = profile.treble.isNotEmpty() || profile.bass.isNotEmpty()
     PScaffold(vm, "Sin piano") {
         Text("Para practicar cuando no tienes el piano: leer, medir y escuchar. Funciona sin internet. No sustituye al piano para los dedos.", style = MaterialTheme.typography.bodyMedium)
         SectionCard(container = Navy) {
             Label(profile.unitLabel?.let { "Según tu curso · $it" } ?: "Desde el principio", Gold)
             Text("Sesión de hoy", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
-            val due = state.dueCount(today)
-            Text("Notas, ritmo, teoría y oído: entre 5 y 10 minutos." + if (due > 0) " Empieza por $due ${if (due == 1) "cosa que fallaste" else "cosas que fallaste"}." else "", color = Color(0xFFDCE3EE))
+            val due = remember(profile, state, today) { AwayPlanner(profile, state, today).dueCount() }
+            Text((if (readsNotes) "Notas, ritmo, teoría y oído" else "Ritmo, teoría y oído") + ", solo con lo que ya has visto en el curso: entre 5 y 10 minutos." + if (due > 0) " Empieza por $due ${if (due == 1) "cosa que fallaste" else "cosas que fallaste"}." else "", color = Color(0xFFDCE3EE))
             Button(onClick = { vm.go(Screen.AwayRunS()) }, colors = ButtonDefaults.buttonColors(containerColor = Gold), modifier = Modifier.fillMaxWidth()) { Text("Empezar", fontWeight = FontWeight.Bold) }
             val streak = state.streak(today)
             val done = (state.days[today]?.sessions ?: 0) > 0
             if (done || streak > 1) Text((if (done) "Hoy ya has practicado. " else "") + (if (streak > 1) "Llevas $streak días seguidos." else ""), color = Gold, style = MaterialTheme.typography.bodyMedium)
         }
         GroupTitle("Practicar solo una cosa")
-        TileGrid(listOf(
-            Tile("🎼", "Leer notas", "Toca en el teclado la nota escrita, cada vez con menos tiempo") { vm.go(Screen.AwayRunS(AwayBlock.NOTAS)) },
+        TileGrid(listOfNotNull(
+            if (!readsNotes) null else Tile("🎼", "Leer notas", "Toca en el teclado la nota escrita, cada vez con menos tiempo") { vm.go(Screen.AwayRunS(AwayBlock.NOTAS)) },
             Tile("👏", "Ritmo", "Lee el compás y márcalo con golpecitos") { vm.go(Screen.AwayRunS(AwayBlock.RITMO)) },
             Tile("💡", "Teoría", "Preguntas con dibujos y su explicación") { vm.go(Screen.AwayRunS(AwayBlock.TEORIA)) },
             Tile("👂", "Oído", "Escucha y elige qué ha sonado") { vm.go(Screen.AwayRunS(AwayBlock.OIDO)) },
@@ -180,7 +182,8 @@ private fun upcoming(vm: MainViewModel): List<Piece> {
     val user = vm.store.currentUser ?: return emptyList()
     val calc = vm.calculator() ?: return emptyList()
     val owner = LastActivity.get(user.id)?.let { LastActivity.owner(it.screen) }
-    val course = AwayProfiles.courseOf(user, owner)
+    // Las del curso que marca su nivel; si ya lo ha terminado, las del que tenga abierto
+    val course = AwayProfiles.levelCourse(user, owner)?.let { if (calc.currentUnit(it) != null) it else AwayProfiles.courseOf(user, owner) }
     val out = mutableListOf<Piece>()
     if (course != null) calc.currentUnit(course)?.let { u ->
         for (st in calc.stepState(u.step).items) {

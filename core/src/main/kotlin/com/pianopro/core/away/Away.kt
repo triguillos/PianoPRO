@@ -1,5 +1,6 @@
 package com.pianopro.core.away
 
+import com.pianopro.core.curriculum.ModernCourse
 import com.pianopro.core.curriculum.PieceSource
 import com.pianopro.core.curriculum.UnitCourse
 import com.pianopro.core.curriculum.UnitCourses
@@ -74,7 +75,14 @@ data class AwayProfile(
     val unitLabel: String? = null,
     /** Notas de la unidad actual: salen más. */
     val fresh: Set<String> = emptySet(),
-)
+    /** Hasta dónde ha visto, como posición en [TheoryLessons.school] o [TheoryLessons.modern]. */
+    val reached: Int = 0,
+) {
+    /** true si ya se ha visto la clase que enseña esta pregunta. */
+    fun knows(q: TheoryQuestion) = TheoryLessons.at(q.id, modern)?.let { it <= reached } ?: false
+    /** true si la enseña la unidad en curso o una de las dos anteriores: sale más. */
+    fun isRecent(q: TheoryQuestion) = TheoryLessons.at(q.id, modern)?.let { it in reached - 2..reached } ?: false
+}
 
 object AwayProfiles {
     private val R = ReadingGenerator
@@ -89,24 +97,43 @@ object AwayProfiles {
     /** Sin curso empezado: lo primero de Iniciación. */
     val beginner = AwayProfile(T_START, emptyList(), (R.R_BLANCAS + R.R_NEGRAS).map { 4 to it }, emptyList(), 1, setOf("w", "h", "q"))
 
+    /**
+     * Curso que marca el nivel. Abrir otro curso por curiosidad, o probar en él una pieza suelta, no lo cambia: hacen falta
+     * tres evaluaciones recientes; si no, manda el curso con más evaluaciones entre las últimas. Sin ninguna evaluación solo
+     * cuenta el abierto si es de los que empiezan de cero.
+     */
+    fun levelCourse(user: UserProfile, opened: String?): UnitCourse? {
+        val recent = user.history.sortedByDescending { it.timestamp }.mapNotNull { UnitCourses.courseOfItem(it.itemId) }.take(20)
+        val open = opened?.let { UnitCourses.course(it) }
+        val placed = open != null && (user.placedUnits[open.id] ?: 0) > 0
+        return when {
+            open != null && (placed || recent.count { it.id == open.id } >= 3) -> open
+            recent.isNotEmpty() -> recent.groupingBy { it }.eachCount().maxBy { it.value }.key
+            else -> open?.takeIf { it.id == "esc" || it.id == ModernCourse.ID }
+        }
+    }
+
     /** Curso que está siguiendo: el pedido, o el de su última evaluación. */
     fun courseOf(user: UserProfile, preferred: String?): UnitCourse? =
         preferred?.let { UnitCourses.course(it) }
             ?: user.history.sortedByDescending { it.timestamp }.firstNotNullOfOrNull { UnitCourses.courseOfItem(it.itemId) }
 
     fun of(user: UserProfile, preferredCourse: String? = null): AwayProfile {
-        val course = courseOf(user, preferredCourse) ?: return beginner
-        val current = ProgressCalculator(user).currentUnit(course)
-        return of(course, current?.id)
+        val course = levelCourse(user, preferredCourse) ?: return beginner
+        val current = ProgressCalculator(user).currentUnit(course) ?: return of(course, null)
+        // La unidad que aún no se ha empezado no se da por vista: se pregunta hasta la anterior
+        val started = user.history.any { it.itemId.startsWith(current.id + "-") }
+        val i = course.units.indexOf(current)
+        return of(course, if (started || i == 0) current.id else course.units[i - 1].id)
     }
 
-    /** [unitId] = unidad por la que va (null = curso terminado). */
+    /** [unitId] = última unidad vista (null = curso terminado). */
     fun of(course: UnitCourse, unitId: String?): AwayProfile {
         val units = course.units
         val idx = units.indexOfFirst { it.id == unitId }.let { if (it < 0) units.lastIndex else it }
         val unit = units[idx]
         val levelNo = course.levelOf(unit.id)?.number ?: 1
-        val modern = course.id == com.pianopro.core.curriculum.ModernCourse.ID
+        val modern = course.id == ModernCourse.ID
         val treble = LinkedHashSet<String>(); val bass = LinkedHashSet<String>(); val fresh = LinkedHashSet<String>()
         val rhythms = LinkedHashSet<Pair<Int, String>>()
         val ear = mutableListOf<EarSpec>()
@@ -125,15 +152,21 @@ object AwayProfiles {
             is PieceSource.Oido -> ear += s.spec
             else -> {}
         }
-        // «Piano moderno» y las unidades sin lecturas escritas: por niveles
-        if (treble.isEmpty()) treble += when { !modern || levelNo <= 1 -> T_START; levelNo == 2 -> whites("C4", "C5"); levelNo == 3 -> whites("B3", "E5"); else -> whites("A3", "G5") }
-        if (bass.isEmpty() && (modern || idx >= 2)) bass += when { levelNo <= 1 -> B_START; levelNo == 2 -> whites("G2", "C4"); else -> whites("E2", "C4") }
+        val number = unit.step.number
+        // «Piano moderno» no lee el pentagrama hasta la 3.1, ni la clave de fa hasta la 3.2: antes no se preguntan notas
+        if (modern) {
+            if (number >= 31) treble += when { number < 39 -> whites("C4", "C5"); levelNo <= 4 -> whites("B3", "E5"); else -> whites("A3", "F5") }
+            if (number >= 32) bass += if (number < 39) whites("C3", "C4") else whites("G2", "C4")
+        } else {
+            if (treble.isEmpty()) treble += T_START
+            if (bass.isEmpty() && idx >= 2) bass += B_START
+        }
         if (rhythms.isEmpty()) {
             val l = (R.R_BLANCAS + R.R_NEGRAS).toMutableList()
-            if (modern && unit.step.number >= 12) l += R.R_SILENCIOS
-            if (modern && levelNo >= 2) l += R.R_CORCHEAS
-            if (modern && levelNo >= 3) l += R.R_PUNTILLO
-            if (modern && levelNo >= 4) l += listOf("e q e q q", "q e q e q")
+            if (modern && number >= 12) l += R.R_SILENCIOS
+            if (modern && number >= 23) l += R.R_CORCHEAS
+            if (modern && number >= 31) l += R.R_PUNTILLO
+            if (modern && number >= 42) l += listOf("e q e q q", "q e q e q")
             rhythms += l.filter { RhythmTap.onsets(it).size >= 2 }.map { 4 to it }
         }
         // Las primeras unidades traen muy pocos ritmos distintos: se completan con otros de las mismas figuras
@@ -142,12 +175,13 @@ object AwayProfiles {
         val level = when (course.id) {
             "esc" -> levelNo
             "esc1" -> 3; "esc2" -> 4; "esc3", "esc4" -> 5
-            com.pianopro.core.curriculum.ModernCourse.ID -> minOf(4, levelNo)
+            ModernCourse.ID -> minOf(4, levelNo)
             else -> 6
         }
         val heading = UnitCourses.heading(unit.step)
         return AwayProfile(byPitch(treble), byPitch(bass), rhythms.toList(), ear.filter { it.kind != EarKind.RITMO && it.kind != EarKind.MELODIA }, level, figures, modern,
-            if (UnitCourses.displayNumber(unit.step) != null) "Unidad $heading" else heading, fresh)
+            if (UnitCourses.displayNumber(unit.step) != null) "Unidad $heading" else heading, fresh,
+            (if (modern) TheoryLessons.modern else TheoryLessons.school).indexOf(unit.id))
     }
 
     /** Notas y ritmos de una obra concreta, para prepararla sin piano. */
@@ -212,9 +246,6 @@ data class AwayState(
         while ((days[d]?.sessions ?: 0) > 0) { n++; d-- }
         return n
     }
-    /** Cuántas cosas falladas o a medio aprender toca repasar hoy. */
-    fun dueCount(today: Long) = cards.values.count { it.box <= 1 && it.ko > 0 && it.due <= today }
-
     fun answered(task: AwayTask, right: Boolean, today: Long, slow: Boolean = false): AwayState {
         val c = cards[task.key] ?: AwayCard()
         val day = days[today] ?: AwayDay()
@@ -250,20 +281,10 @@ data class AwayState(
 class AwayPlanner(private val profile: AwayProfile, private val state: AwayState, private val today: Long, private val rnd: Random = Random.Default) {
 
     /** Sesión completa de 5 a 10 minutos: notas, ritmo, teoría y oído. */
-    fun session(): List<AwayTask> = notes(12) + rhythms(4) + theory(6) + ears(5)
+    fun session(): List<AwayTask> = notes(12).let { n -> if (n.isEmpty()) rhythms(5) + theory(10) + ears(8) else n + rhythms(4) + theory(6) + ears(5) }
 
     fun block(b: AwayBlock): List<AwayTask> = when (b) {
         AwayBlock.NOTAS -> notes(25); AwayBlock.RITMO -> rhythms(8); AwayBlock.TEORIA -> theory(12); AwayBlock.OIDO -> ears(10)
-    }
-
-    /** Ampliación: cuando las notas del curso ya salen bien, se añaden las vecinas (blancas) por arriba y por abajo. */
-    private fun widen(pool: List<String>, clef: Char): List<String> {
-        if (pool.isEmpty() || pool.count { (state.cards["nota:$clef:$it"]?.box ?: 0) >= 3 } < pool.size * 0.8) return pool
-        val lo = if (clef == 't') NoteNames.step("G3") else NoteNames.step("C2")
-        val hi = if (clef == 't') NoteNames.step("C6") else NoteNames.step("F4")
-        val steps = pool.map { NoteNames.step(it) }
-        val extra = listOf(steps.min() - 1, steps.max() + 1, steps.max() + 2).filter { it in lo..hi }.map { "CDEFGAB"[it % 7].toString() + it / 7 }
-        return AwayProfiles.byPitch(pool + extra)
     }
 
     private fun weight(key: String): Double {
@@ -289,9 +310,33 @@ class AwayPlanner(private val profile: AwayProfile, private val state: AwayState
         return out
     }
 
+    private fun notePool() = profile.treble.map { AwayTask.Note(it, 't') } + profile.bass.map { AwayTask.Note(it, 'b') }
+    private fun theoryPool() = TheoryBank.all.filter { profile.knows(it) }
+    /** Un ritmo guardado de otro día solo vuelve si todas sus figuras se han visto ya en el curso. */
+    private fun canRead(pattern: String) = pattern.split(' ').filter { it != "|" }.all { t -> if (t.startsWith("r")) "r" in profile.figures && t.drop(1) in profile.figures else t in profile.figures }
+
+    /** Cuántas de las cosas falladas que tocan hoy pueden salir: las que el alumno aún no ha visto en su curso no cuentan. */
+    fun dueCount(): Int {
+        val notes = notePool().mapTo(mutableSetOf()) { it.key }
+        val theory = theoryPool().mapTo(mutableSetOf()) { "teoria:${it.id}" }
+        return state.cards.count { (k, c) ->
+            c.box <= 1 && c.ko > 0 && c.due <= today && when (k.substringBefore(':')) {
+                "nota" -> k in notes
+                "teoria" -> k in theory
+                "ritmo" -> canRead(k.split(':', limit = 3)[2])
+                else -> k.split(':', limit = 3).let { (_, kind, answer) ->
+                    when (kind) {
+                        AwayEar.DIRECCION.name -> true
+                        AwayEar.COMPAS.name -> canRead(answer)
+                        else -> profile.ear.any { it.kind.name == kind && answer in it.options }
+                    }
+                }
+            }
+        }
+    }
+
     fun notes(n: Int): List<AwayTask> {
-        val pool = widen(profile.treble, 't').map { AwayTask.Note(it, 't') } + widen(profile.bass, 'b').map { AwayTask.Note(it, 'b') }
-        return notesFrom(pool, n) { if ("${it.clef}:${it.name}" in profile.fresh) 1.6 else 1.0 }
+        return notesFrom(notePool(), n) { if ("${it.clef}:${it.name}" in profile.fresh) 1.6 else 1.0 }
     }
     /** En cada clave por separado: primero sol y luego fa, para no cambiar de clave a cada nota. */
     private fun notesFrom(pool: List<AwayTask.Note>, n: Int, boost: (AwayTask.Note) -> Double): List<AwayTask> =
@@ -307,6 +352,7 @@ class AwayPlanner(private val profile: AwayProfile, private val state: AwayState
     fun rhythms(n: Int): List<AwayTask> {
         val recent = profile.rhythms.takeLast(12).toSet()
         val known = state.cards.filter { (k, c) -> k.startsWith("ritmo:") && c.ko > 0 && c.box <= 1 && c.due <= today }.keys
+            .filter { canRead(it.split(':', limit = 3)[2]) }
             .mapNotNull { k -> k.split(':', limit = 3).let { p -> p[1].toIntOrNull()?.let { b -> AwayTask.Rhythm(p[2], b, tempo()) } } }
         val one = profile.rhythms.map { (b, r) -> AwayTask.Rhythm(r, b, tempo()) }
         val pool = if (profile.level < 2) one else {
@@ -318,8 +364,7 @@ class AwayPlanner(private val profile: AwayProfile, private val state: AwayState
     }
 
     fun theory(n: Int): List<AwayTask> {
-        val pool = TheoryBank.all.filter { it.level <= profile.level && (it.needs - profile.figures).isEmpty() && (it.topic != TheoryBank.CIFRADO || profile.modern) }
-        return pick(pool, n, { "teoria:${it.id}" }, { if (it.level == profile.level || (profile.modern && it.topic == TheoryBank.CIFRADO)) 2.0 else 1.0 }).map { AwayTask.Theory(it) }
+        return pick(theoryPool(), n, { "teoria:${it.id}" }, { if (profile.isRecent(it)) 4.0 else 1.0 }).map { AwayTask.Theory(it) }
     }
 
     fun ears(n: Int): List<AwayTask> {
@@ -330,7 +375,6 @@ class AwayPlanner(private val profile: AwayProfile, private val state: AwayState
             val k = when (s.kind) { EarKind.CALIDAD -> AwayEar.CALIDAD; EarKind.INTERVALO -> AwayEar.INTERVALO; EarKind.GRADOS -> AwayEar.GRADOS; else -> continue }
             for (o in s.options) { pool.removeAll { it.kind == k && it.answer == o && it.options.size <= s.options.size }; if (pool.none { it.kind == k && it.answer == o }) pool += AwayTask.Ear(k, o, s.options) }
         }
-        if (profile.level >= 2 && pool.none { it.kind == AwayEar.CALIDAD }) listOf("", "m").forEach { pool += AwayTask.Ear(AwayEar.CALIDAD, it, listOf("", "m")) }
         // ¿Qué ritmo ha sonado?: tres ritmos distintos del mismo compás
         for ((beats, l) in profile.rhythms.groupBy { it.first }) {
             val rs = l.map { it.second }.distinctBy { RhythmTap.onsets(it) }

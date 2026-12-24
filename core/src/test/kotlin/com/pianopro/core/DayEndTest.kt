@@ -113,22 +113,25 @@ class DayEndTest {
     @Test fun avisaUnaVezAlAcabarLoDelDia() {
         for (c in listOf(SchoolCourse.course, ModernCourse.course, UnitCourses.course("ep1")!!)) {
             val t = times(c, 6.0); val seen = c.units.map { it.id }.toSet()
-            var user = UserProfile("u", "Ana", 0)
+            var user = UserProfile("u", "Ana", 0); var reviews = 0
             for (d in 0 until 12) {
                 val s0 = start + d * day; var n = 0; var ends = 0; val label = SessionPlanner.unitDays(user, c, s0, s0, null, t)
                 fun plan(u: UserProfile) = SessionPlanner.plan(u, c, s0 + 1000, s0, seen, null, t)
+                val list = plan(user).map { it.kind to it.itemId to (it.pieceId ?: "") }
                 while (true) {
                     val cur = SessionPlanner.current(plan(user)) ?: break
                     assertEquals(0, ends, "${c.id} día $d: siguió habiendo tareas tras el aviso")
                     val i = CurriculumData.item(cur.itemId!!)
                     val pid = if (i.kind == ItemKind.TU_CANCION) "mysong~a~b~${(i.options.first().source as PieceSource.Pop).spec.style.name}~f" else null
-                    // Los repasos salen mal: cuentan igual
+                    // Unos repasos salen y otros no: cuentan igual y no cambian la lista
                     val recs = (pid?.let { listOf(it) } ?: cur.pieceId?.let { listOf(it) } ?: i.options.take(i.required).map { it.id })
-                        .map { pass(i, it, s0 + 1000L * ++n).let { r -> if (cur.must) r.copy(superado = false, nota = 5.0) else r } }
+                        .map { pass(i, it, s0 + 1000L * ++n).let { r -> if (cur.must && ++reviews % 2 == 0) r.copy(superado = false, nota = 5.0) else r } }
                     val after = user.copy(history = user.history + recs)
                     val days = SessionPlanner.unitDays(after, c, s0, s0, null, t)
-                    assertEquals(label, days, "${c.id} día $d: el día de la unidad cambia a mitad de la sesión")
+                    assertEquals(label?.copy(finished = false), days?.copy(finished = false), "${c.id} día $d: el día de la unidad cambia a mitad de la sesión")
                     val e = DayEnd.check(user, after, c, s0, days, ::plan)
+                    assertEquals(list, plan(after).map { it.kind to it.itemId to (it.pieceId ?: "") }, "${c.id} día $d: la lista cambia tras ${cur.title}")
+                    if (days?.finished == true && e != null) assertFalse(e.lines.any { "Aún te queda" in it }, "${e.lines}")
                     if (e?.today == true) { ends++; assertNotNull(e.advice); assertTrue(e.left.isEmpty()) }
                     else if (e != null) assertTrue(e.left.isNotEmpty())
                     user = after
@@ -153,6 +156,7 @@ class DayEndTest {
             DayEnd.advice(UserProfile("u", "Ana", 0, history = r.toList(), practice = listOf(PracticeEntry(p.id, start, min * 60))), c, listOf(t), start)
         val ok = pass(item, p.id, now)
         advice(8, task(), ok.copy(nota = 9.5)).let { assertNull(it.repeat); assertTrue("avanza" in it.text && "8 minutos" in it.text, it.text) }
+        assertTrue("1 minuto," in advice(1, task(), ok.copy(nota = 9.5)).text)
         advice(8, task(), ok.copy(nota = 7.3)).let { assertEquals(p.id, it.repeat?.second); assertTrue("7,3" in it.text, it.text) }
         val bad = ok.copy(nota = 5.0, superado = false)
         advice(8, task(), bad, bad, ok.copy(nota = 9.0)).let { assertEquals(p.id, it.repeat?.second); assertTrue("al intento 3" in it.text, it.text) }

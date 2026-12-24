@@ -35,8 +35,8 @@ data class DayEnd(
         if (unit != null) {
             add("Has superado todo lo obligatorio de «${unit.title}»." + if (next == null) " ¡Y con esto has terminado todo el curso!" else "")
             if (today) add("También has terminado la lección de hoy.")
-            else if (left.isNotEmpty()) add("De la lección de hoy te queda${if (left.size == 1) "" else "n"} ${left.size} ${if (left.size == 1) "paso" else "pasos"}, unos ${left.sumOf { it.minutes }} minutos.")
-        } else days?.let { add("${it.label}. Aún te queda parte de la unidad.") }
+            else if (left.isNotEmpty()) add("De la lección de hoy te queda${if (left.size == 1) "" else "n"} ${left.size} ${if (left.size == 1) "paso" else "pasos"}, ${left.sumOf { it.minutes }.let { if (it == 1) "1 minuto" else "unos $it minutos" }}.")
+        } else days?.let { add("${it.label}." + if (it.finished) "" else " Aún te queda parte de la unidad.") }
         advice?.let { add(it.text) }
     }
 
@@ -90,7 +90,7 @@ data class DayEnd(
             val real = user.practice.filter { it.start >= startOfDay && !PracticeTime.isFun(it.pieceId) }.sumOf { it.seconds } / 60
             val spare = if (real > 0) course.dailyMinutes - real else 0
             val early = spare >= SPARE
-            val time = if (early) "Has tardado $real minutos, y la sesión es de unos ${course.dailyMinutes}. " else ""
+            val time = if (early) "Has tardado $real ${if (real == 1) "minuto" else "minutos"}, y la sesión es de unos ${course.dailyMinutes}. " else ""
             fun item(t: SessionTask) = CurriculumData.item(t.itemId!!)
             // Un repaso que hoy no ha salido
             for (t in tasks.filter { it.must && it.done }) {

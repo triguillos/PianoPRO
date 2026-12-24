@@ -92,6 +92,16 @@ class FairEvaluationTest {
         assertFalse(eval(c, shorten(p, 0.35) { true }).superado)
     }
 
+    /** Las notas de más no son notas de la partitura: nunca «156 de 93 notas». */
+    @Test fun losFallosSeCuentanPorTipo() {
+        val c = case("esc-can-bollos-md-72"); val p = play(c); val end = p.notes.maxOf { it.offsetMs }
+        val extra = List(p.notes.size * 2) { val on = 200.0 + it * (end - 400) / (p.notes.size * 2); PlayedNote(90 + it % 5, on, on + 300, 90) }
+        val r = eval(c, Performance((p.notes.drop(1) + extra).sortedBy { it.onsetMs }))
+        assertTrue(r.fallos > r.notasEsperadas, "${r.fallos}")
+        val t = r.textoFallos(); assertTrue(t.startsWith("${r.fallos} fallos (") && "de más" in t && " de ${r.notasEsperadas} notas" !in t, t)
+        assertEquals("0 fallos", eval(c, p).textoFallos())
+    }
+
     /** La partitura pone un tempo y el ejercicio pide menos: vale cualquiera de los dos y lo que haya en medio. */
     @Test fun aTempoDeLaPartituraNoEsIrDeprisa() {
         for (id in listOf("esc-can-bollos-md-72", "esc-can-corderito-md-76")) { val c = case(id)

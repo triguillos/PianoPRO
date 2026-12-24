@@ -93,7 +93,22 @@ data class EvaluationResult(
     val parones: List<Int> = emptyList(),
     /** La última nota se ha soltado mucho antes de tiempo. */
     val finalCortado: Boolean = false,
-)
+) {
+    /**
+     * «3 fallos: 1 nota equivocada, 1 sin tocar y 1 de más». No se dice «de N notas»: las de más no están en la partitura
+     * y podrían salir más fallos que notas.
+     */
+    fun textoFallos(): String {
+        val deMas = (fallos - notasEquivocadas - notasOmitidas).coerceAtLeast(0)
+        val partes = listOfNotNull(
+            if (notasEquivocadas > 0) "$notasEquivocadas equivocada${if (notasEquivocadas == 1) "" else "s"}" else null,
+            if (notasOmitidas > 0) "$notasOmitidas sin tocar" else null,
+            if (deMas > 0) "$deMas de más" else null,
+        )
+        val lista = if (partes.size < 2) partes.joinToString() else partes.dropLast(1).joinToString(", ") + " y " + partes.last()
+        return "$fallos fallo${if (fallos == 1) "" else "s"}" + if (lista.isEmpty()) "" else " ($lista)"
+    }
+}
 
 /**
  * Motor de evaluación. Compara una interpretación (MIDI) con la partitura y puntúa con criterios

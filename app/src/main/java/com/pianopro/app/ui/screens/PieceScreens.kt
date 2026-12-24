@@ -448,7 +448,7 @@ fun ResultScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             Text(r.calificacion, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium)
             Text(when {
                 r.dominada -> "¡Dominada! Superada sin un solo fallo."
-                r.superado -> "¡Superada! Cuenta para avanzar en el programa." + if (r.fallos > 0) " Has fallado ${r.fallos} de ${r.notasEsperadas} notas y se admitía${if (r.fallosAdmitidos == 1) "" else "n"} ${r.fallosAdmitidos}: tócala limpia para dominarla." else ""
+                r.superado -> "¡Superada! Cuenta para avanzar en el programa." + if (r.fallos > 0) " Has tenido ${r.textoFallos()} y se admitía${if (r.fallosAdmitidos == 1) "" else "n"} ${r.fallosAdmitidos}: tócala limpia para dominarla." else ""
                 r.aprobado -> "Aprobada, pero todavía no cuenta para avanzar."
                 else -> "Aún no está lista. ¡Sigue practicando!"
             }, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())

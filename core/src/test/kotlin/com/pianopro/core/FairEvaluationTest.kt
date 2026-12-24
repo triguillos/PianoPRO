@@ -64,6 +64,42 @@ class FairEvaluationTest {
         )) { val c = case(id); val r = eval(c, play(c)); assertTrue(r.superado, "$id: ${r.motivosNoSuperado}"); assertEquals(c.score.notes.size, r.estadoNotas.size, id) }
     }
 
+    /** Notas cuyos índices elige [which], soltadas a [k] de lo que se sostenían. */
+    private fun shorten(p: Performance, k: Double, which: (Int) -> Boolean) =
+        Performance(p.notes.mapIndexed { i, n -> if (which(i)) n.copy(offsetMs = n.onsetMs + (n.offsetMs - n.onsetMs) * k) else n })
+
+    @Test fun laUltimaNotaHayQueMantenerla() {
+        for (id in listOf("esc-can-bollos-md-72", "esc-lec-11-3")) {
+            val c = case(id); val p = play(c); val last = p.notes.maxOf { it.onsetMs }
+            assertTrue(c.score.notes.maxBy { it.startBeat }.durationBeats >= 1.0, id)
+            val cut = eval(c, shorten(p, 0.25) { p.notes[it].onsetMs >= last - 1 })
+            assertFalse(cut.superado, id); assertTrue(cut.finalCortado, id); assertEquals(0, cut.fallos, id)
+            assertTrue(cut.motivosNoSuperado.any { "última nota" in it }, "$id: ${cut.motivosNoSuperado}")
+            assertTrue(eval(c, shorten(p, 0.75) { p.notes[it].onsetMs >= last - 1 }).superado, "$id algo corta")
+            assertTrue(eval(c, shorten(p, 2.0) { p.notes[it].onsetMs >= last - 1 }).superado, "$id alargada")
+        }
+    }
+
+    @Test fun variasLargasCortadasNoValen() {
+        val c = case("esc-lec-11-3"); val p = play(c)
+        val r = eval(c, shorten(p, 0.3) { it % 2 == 0 })
+        assertFalse(r.superado); assertTrue(r.motivosNoSuperado.any { "Articulación" in it }, "${r.motivosNoSuperado}")
+    }
+
+    @Test fun aPrimeraVistaTambienDuranLasNotas() {
+        val c = case("esc-vista-39-1").let { Case(it.score, it.target, EvalKind.PRIMERA_VISTA) }; val p = play(c)
+        assertTrue(eval(c, p).superado); assertTrue(eval(c, shorten(p, 0.35) { it % 4 == 0 }).superado)
+        assertFalse(eval(c, shorten(p, 0.35) { true }).superado)
+    }
+
+    /** La partitura pone un tempo y el ejercicio pide menos: vale cualquiera de los dos y lo que haya en medio. */
+    @Test fun aTempoDeLaPartituraNoEsIrDeprisa() {
+        for (id in listOf("esc-can-bollos-md-72", "esc-can-corderito-md-76")) { val c = case(id)
+            assertTrue(c.score.baseTempo > c.target * 1.2, id)
+            for (k in listOf(1.0, 1.15, c.score.baseTempo / c.target)) eval(c, play(c, k)).let { assertTrue(it.superado, "$id $k: ${it.motivosNoSuperado}") }
+            assertFalse(eval(c, play(c, c.score.baseTempo / c.target * 1.6)).superado, id) }
+    }
+
     @Test fun unisonoFalladoEsUnSoloFallo() {
         val c = case("tec-eb1-p3-t2"); val p = play(c)
         val r = eval(c, Performance(listOf(p.notes[0].copy(pitch = p.notes[0].pitch + 1)) + p.notes.drop(1)))

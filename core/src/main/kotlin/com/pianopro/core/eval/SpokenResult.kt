@@ -50,13 +50,14 @@ object SpokenResult {
         }
         // Todo bien, pero con una sola mano o con un arreglo: el último consejo dice qué falta para que cuente
         if (r.motivosNoSuperado.isEmpty()) r.consejos.lastOrNull { it.startsWith("Has evaluado solo") || it.startsWith("Has tocado el arreglo") }?.let { return it }
-        val slow = r.tempoObjetivo > 0 && r.tempoTocado / r.tempoObjetivo < Evaluator.TEMPO_MINIMO_SUPERADO
+        val slow = r.motivosNoSuperado.any { it.startsWith("Tempo:") }
         return when {
             // Al pararse suele fallar también esa nota: la causa es el parón
             r.parones.isNotEmpty() && failed.all { it in r.parones } -> stopped(r)
             r.fallos > r.fallosAdmitidos && failed.isNotEmpty() ->
                 "Lo más importante ahora son las notas: ensaya despacio ${bars(failed)}."
             r.parones.isNotEmpty() -> stopped(r)
+            r.finalCortado && r.motivosNoSuperado.size == 1 -> "Ahora cuida el final: mantén la última nota todo su valor."
             else -> weakest(r, score, below = Evaluator.NOTA_SUPERADO, slow = slow)
                 ?: if (failed.isNotEmpty()) "Repasa despacio ${bars(failed)}, donde has fallado, y vuelve a evaluarla."
                 else "Vuelve a evaluarla para que cuente."

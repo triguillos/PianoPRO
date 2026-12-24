@@ -91,6 +91,8 @@ data class EvaluationResult(
     val perdonadas: List<Int> = emptyList(),
     /** Compases en los que se ha parado. */
     val parones: List<Int> = emptyList(),
+    /** La última nota se ha soltado mucho antes de tiempo. */
+    val finalCortado: Boolean = false,
 )
 
 /**
@@ -263,6 +265,8 @@ object Evaluator {
         }
         val speedScore = when {
             speedRatio >= 0.95 && speedRatio <= 1.1 -> 10.0
+            // Muchas piezas piden menos tempo del que lleva escrito la partitura: tocarla como está escrita nunca es ir deprisa
+            speedRatio > 1.1 && playedTempo <= score.baseTempo * 1.1 -> 10.0
             speedRatio > 1.1 -> interp(speedRatio, listOf(1.1 to 10.0, 1.25 to 7.0, 1.5 to 5.0))
             else -> interp(speedRatio, listOf(0.3 to 1.0, 0.5 to 3.0, 0.6 to 4.5, 0.7 to 6.0, 0.8 to 7.5, 0.9 to 9.0, 0.95 to 10.0))
         }
@@ -274,6 +278,18 @@ object Evaluator {
         val notasScore = interp(noteAcc, listOf(0.5 to 0.0, 0.7 to 2.5, 0.8 to 4.0, 0.85 to 5.0, 0.9 to 6.5, 0.95 to 8.0, 0.98 to 9.25, 1.0 to 10.0))
 
         // ---------- 4. Articulación ----------
+        val pedalTimes = perf.pedal.sortedBy { it.timeMs }
+        fun pedalAt(t: Double): Boolean { var d = false; for (ev in pedalTimes) { if (ev.timeMs > t) break; d = ev.down }; return d }
+        // Un acorde que no se abarca no se puede mantener: lo sostiene el pedal
+        val wideNotes = ease.rollable.flatMapTo(HashSet()) { it }
+        // Notas largas (un pulso o más) soltadas hacia la mitad o antes: ya es otra figura. El error mediano no las ve si son pocas
+        fun cut(e: ScoreNote, p: PlayedNote): Boolean {
+            if (e.durationBeats < 1.0 - 1e-6 || e in wideNotes || pedalAt(p.offsetMs)) return false
+            val beats = minOf(e.durationBeats, 4.0)
+            // Si la pieza frena al final, vale tanto quien frena como quien sigue a tempo
+            val written = minOf(ax(e.startBeat + beats) - ax(e.startBeat), beats) * msPerBeatGlobal
+            return written >= 400 && p.offsetMs - p.onsetMs + 80.0 < 0.55 * written
+        }
         val artErr = mutableListOf<Double>(); val artSigned = mutableListOf<Double>()
         val lastStart = exp.maxOf { it.startBeat }
         // Notas que se repiten (misma tecla justo después): hay que soltarla antes para volver a tocarla,
@@ -283,8 +299,6 @@ object Evaluator {
             val sorted = l.sortedBy { it.startBeat }
             for (i in 0 until sorted.size - 1) if (sorted[i + 1].startBeat - (sorted[i].startBeat + sorted[i].durationBeats) < 0.26) nextSame += sorted[i]
         }
-        // Un acorde que no se abarca no se puede mantener: lo sostiene el pedal
-        val wideNotes = ease.rollable.flatMapTo(HashSet()) { it }
         for ((e, p) in pairs) {
             if (e in wideNotes) continue
             if (e.startBeat >= lastStart - 1e-6 || e.durationBeats < 0.2) continue
@@ -298,7 +312,14 @@ object Evaluator {
             artSigned += l2
             artErr += maxOf(0.0, abs(l2) - 0.25)
         }
-        val artScore = if (artErr.size < 4) null else interp(percentile(artErr.sorted(), 0.5), listOf(0.05 to 10.0, 0.15 to 8.5, 0.3 to 7.0, 0.5 to 5.0, 0.8 to 3.0, 1.2 to 1.0))
+        val longNotes = pairs.filter { it.first.durationBeats >= 1.0 - 1e-6 && it.first !in wideNotes }
+        val cutShare = if (longNotes.size < 2) 0.0 else longNotes.count { cut(it.first, it.second) }.toDouble() / longNotes.size
+        val artScore = if (artErr.size < 4 && cutShare == 0.0) null else minOf(
+            if (artErr.size < 4) 10.0 else interp(percentile(artErr.sorted(), 0.5), listOf(0.05 to 10.0, 0.15 to 8.5, 0.3 to 7.0, 0.5 to 5.0, 0.8 to 3.0, 1.2 to 1.0)),
+            interp(cutShare, listOf(0.1 to 10.0, 0.25 to 7.0, 0.5 to 4.0, 1.0 to 1.0)))
+        // El final no se da por bueno con solo pulsarlo: hay que mantenerlo. Alargarlo sí vale, es lo natural en un final
+        val finals = pairs.filter { it.first.startBeat >= lastStart - 1e-6 }
+        val finalCortado = finals.isNotEmpty() && finals.all { cut(it.first, it.second) }
         val artBias = if (artSigned.isEmpty()) 0.0 else percentile(artSigned.sorted(), 0.5)
 
         // ---------- 5. Coordinación ----------
@@ -344,8 +365,6 @@ object Evaluator {
         val sonidoScore = if (diffs.size < 6) null else interp(percentile(diffs.sorted(), 0.5), listOf(4.0 to 10.0, 7.0 to 8.5, 10.0 to 7.0, 14.0 to 5.0, 20.0 to 3.0, 30.0 to 1.0))
 
         // ---------- 8. Pedal ----------
-        val pedalTimes = perf.pedal.sortedBy { it.timeMs }
-        fun pedalAt(t: Double): Boolean { var d = false; for (ev in pedalTimes) { if (ev.timeMs > t) break; d = ev.down }; return d }
         var pedalDetail = ""
         val pedalScore: Double? = if (score.pedal.isNotEmpty() && pairs.size >= 4) {
             val agree = pairs.count { (e, p) ->
@@ -376,7 +395,7 @@ object Evaluator {
         add("velocidad", "Velocidad (tempo)", speedScore, 0.14, 0.12, "${playedTempo.roundToInt()} negras/min de ${targetTempo.roundToInt()} (${(speedRatio * 100).roundToInt()} %)")
         add("articulacion", "Articulación y duración", artScore, 0.08, 0.05, when {
             artScore == null -> "No valorable"
-            artBias < -0.4 -> "Tiendes a cortar las notas"
+            artBias < -0.4 || cutShare > 0.25 -> "Tiendes a cortar las notas"
             artBias > 0.4 -> "Tiendes a alargar las notas"
             else -> "Duraciones ajustadas"
         })
@@ -439,13 +458,16 @@ object Evaluator {
                     ". Ensaya ese pasaje y vuelve a evaluarla."
             }
         }
+        // Un final cortado cuenta como un fallo más de los que admite la pieza
+        if (finalCortado && fallos + 1 > admitidos) motivos += "Has soltado la última nota antes de tiempo: mantenla todo su valor."
         val parones = pauses(score, exp, played, correct, msPerBeatGlobal, ::ax)
         parones.takeIf { it.isNotEmpty() }?.let { bars ->
             motivos += "Te has parado en ${if (bars.size == 1) "el compás ${bars[0]}" else "los compases ${bars.take(4).joinToString(", ")}"}: si fallas una nota, sigue adelante sin detenerte."
         }
         for (cr in crit) {
             val v = cr.nota ?: continue
-            if (sight && cr.id != "pulso") continue
+            // A primera vista solo cuenta el pulso, salvo que casi todo lo largo se haya tocado corto: eso ya es otro ritmo
+            if (sight && cr.id != "pulso" && !(cr.id == "articulacion" && cutShare > 0.5)) continue
             // En una obra, la regularidad del sonido y los matices que la partitura no marca son expresión: se aconseja, no se suspende
             if (kind != EvalKind.TECNICA && (cr.id == "sonido" || cr.id == "dinamica" && !marksDynamics)) continue
             // El pedal no está escrito en la partitura que ve el alumno: también es un consejo
@@ -454,7 +476,7 @@ object Evaluator {
             if (r < NOTA_SUPERADO) motivos += "«${cr.nombre}» tiene un ${fmtNota(r)}: cada criterio necesita al menos un ${fmtNota(NOTA_SUPERADO)}."
         }
         val minTempo = if (sight) TEMPO_MINIMO_PRIMERA_VISTA else TEMPO_MINIMO_SUPERADO
-        if (speedRatio < minTempo) motivos += "Tempo: has tocado a ${playedTempo.roundToInt()} negras/min y necesitas al menos ${(targetTempo * minTempo).roundToInt()}."
+        if (playedTempo.roundToInt() < (targetTempo * minTempo).roundToInt()) motivos += "Tempo: has tocado a ${playedTempo.roundToInt()} negras/min y necesitas al menos ${(targetTempo * minTempo).roundToInt()}."
         if (coverage < 0.9) motivos += "Tienes que tocar la pieza completa."
         val superado = motivos.isEmpty()
 
@@ -481,13 +503,14 @@ object Evaluator {
         }
         when {
             speedRatio < 0.8 -> consejos += "Velocidad: has tocado a ${playedTempo.roundToInt()} negras/min y el tempo objetivo es ${targetTempo.roundToInt()}. Ve subiendo el metrónomo poco a poco; para superar el ejercicio necesitas al menos el ${(TEMPO_MINIMO_SUPERADO * 100).roundToInt()} %."
-            speedRatio > 1.2 -> consejos += "Velocidad: vas más rápido de lo indicado (${playedTempo.roundToInt()} frente a ${targetTempo.roundToInt()}). La prisa provoca errores: respeta el tempo."
+            speedRatio > 1.2 && playedTempo > score.baseTempo * 1.1 -> consejos += "Velocidad: vas más rápido de lo indicado (${playedTempo.roundToInt()} frente a ${targetTempo.roundToInt()}). La prisa provoca errores: respeta el tempo."
             speedRatio >= 0.95 -> fortalezas += "Tempo adecuado."
         }
         artScore?.let {
-            if (it < 7) consejos += if (artBias < 0) "Articulación: estás cortando las notas. Mantén cada tecla pulsada todo su valor y une los sonidos (legato) salvo donde haya staccato."
+            if (it < 7) consejos += if (artBias < 0 || cutShare > 0.25) "Articulación: estás cortando las notas. Mantén cada tecla pulsada todo su valor y une los sonidos (legato) salvo donde haya staccato."
             else "Articulación: sueltas las teclas tarde y los sonidos se solapan. Cuida los finales de frase, los silencios y los staccatos."
         }
+        if (finalCortado) consejos += "El final: mantén la última nota todo su valor antes de levantar la mano."
         coordScore?.let {
             if (it < 7) {
                 val lagTxt = when { meanLag > 25 -> " La mano izquierda suele entrar tarde (unos ${meanLag.roundToInt()} ms)."; meanLag < -25 -> " La mano izquierda suele adelantarse (unos ${(-meanLag).roundToInt()} ms)."; else -> "" }
@@ -534,8 +557,8 @@ object Evaluator {
             criterios = crit, problemas = problemas.distinct().take(8), consejos = consejos, fortalezas = fortalezas,
             notasEsperadas = n - forgiven.size, notasCorrectas = c, notasEquivocadas = w, notasOmitidas = missedIdx.size, notasDeMas = x,
             tempoTocado = round2(playedTempo), tempoObjetivo = targetTempo, cobertura = round2(coverage), estadoNotas = status,
-            desfases = desfases, tocadas = tocadas, motivosNoSuperado = motivos, dominada = superado && fallos == 0,
-            exigencia = exigencia, fallosAdmitidos = admitidos, fallos = fallos, sitiosFallo = sitiosFallo, perdonadas = forgiven, parones = parones,
+            desfases = desfases, tocadas = tocadas, motivosNoSuperado = motivos, dominada = superado && fallos == 0 && !finalCortado,
+            exigencia = exigencia, fallosAdmitidos = admitidos, fallos = fallos, sitiosFallo = sitiosFallo, perdonadas = forgiven, parones = parones, finalCortado = finalCortado,
         )
     }
 

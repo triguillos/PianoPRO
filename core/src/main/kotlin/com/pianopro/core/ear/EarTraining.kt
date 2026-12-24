@@ -46,7 +46,15 @@ data class EarQuestion(
     val onsets: List<Double> = emptyList(),
     /** Notas de la respuesta en MELODIA. */
     val pitches: List<Int> = emptyList(),
+    /** RITMO: lo que vale cada nota, en pulsos (mismo orden que [onsets]). */
+    val lengths: List<Double> = emptyList(),
 )
+
+/** Corrección de un ritmo repetido. */
+enum class RhythmVerdict { BIEN, ATAQUES, CORTA, LARGA }
+
+/** [note]: la primera nota mal sostenida (solo en CORTA y LARGA). */
+data class RhythmCheck(val verdict: RhythmVerdict, val note: Int = -1) { val ok get() = verdict == RhythmVerdict.BIEN }
 
 object EarTraining {
     private val QUALITY = mapOf(
@@ -126,6 +134,7 @@ object EarTraining {
             val bars = maxOf(1, spec.length)
             val onsets = mutableListOf<Double>()
             val notes = mutableListOf<EarNote>()
+            val lengths = mutableListOf<Double>()
             var t = 0.0
             val figs = spec.options.map { it to figure(it) }
             for (b in 0 until bars) {
@@ -139,11 +148,11 @@ object EarTraining {
                     val ok = fit.filter { val d = it.second.first; d >= 1.0 || ((4.0 - left) % 1.0 + d) <= 1.0 + 1e-6 }.ifEmpty { fit }
                     val (_, fd) = ok.random(rnd)
                     val (d, rest) = fd
-                    if (!rest) { onsets += t; notes += EarNote(72, t, d * 0.9) }
+                    if (!rest) { onsets += t; lengths += d; notes += EarNote(72, t, d * 0.9) }
                     t += d; left -= d; first = false
                 }
             }
-            EarQuestion(clicks(4), notes, onsets.joinToString(","), onsets)
+            EarQuestion(clicks(4), notes, onsets.joinToString(","), onsets, lengths = lengths)
         }
         EarKind.MELODIA -> {
             val pool = spec.options.map { com.pianopro.core.notation.SimpleNotation.pitchOf(it) }.sorted()
@@ -169,10 +178,55 @@ object EarTraining {
     fun rhythmOk(expected: List<Double>, played: List<Double>, tol: Double = 0.22): Boolean {
         if (expected.size != played.size || expected.isEmpty()) return false
         val shift = played.first() - expected.first()
-        // Se admite que lo toque un poco más rápido o lento en conjunto (hasta un 15 %)
+        val scale = rhythmScale(expected, played)
+        return expected.indices.all { i -> abs((played[i] - shift - expected.first()) / scale + expected.first() - expected[i]) <= tol }
+    }
+
+    /** Se admite que lo toque un poco más rápido o lento en conjunto (hasta un 15 %). */
+    private fun rhythmScale(expected: List<Double>, played: List<Double>): Double {
+        if (expected.size != played.size || expected.isEmpty()) return 1.0
         val span = expected.last() - expected.first()
         val pSpan = played.last() - played.first()
-        val scale = if (span > 0.5 && pSpan > 0.0) (pSpan / span).coerceIn(0.85, 1.15) else 1.0
-        return expected.indices.all { i -> abs((played[i] - shift - expected.first()) / scale + expected.first() - expected[i]) <= tol }
+        return if (span > 0.5 && pSpan > 0.0) (pSpan / span).coerceIn(0.85, 1.15) else 1.0
+    }
+
+    /**
+     * Lo menos que hay que sostener una nota que vale [beats] pulsos. Perdona soltar antes para preparar la siguiente, pero no
+     * confundirla con la figura de la mitad (una blanca con una negra, una negra con una corchea).
+     */
+    fun minHold(beats: Double): Double = if (beats <= 1.0) 0.55 * beats else 0.75 * beats - 0.1
+
+    /** Lo más que se puede sostener una nota que vale [beats] pulsos: pasado esto ya se oye como una figura más larga o tapa el silencio. */
+    fun maxHold(beats: Double): Double = 1.35 * beats + 0.15
+
+    /** Corrige un ritmo repetido: cuándo empieza cada nota ([played]) y cuánto se sostiene ([holds]), en pulsos. */
+    fun checkRhythm(q: EarQuestion, played: List<Double>, holds: List<Double>): RhythmCheck {
+        if (!rhythmOk(q.onsets, played) || holds.size != played.size) return RhythmCheck(RhythmVerdict.ATAQUES)
+        val scale = rhythmScale(q.onsets, played)
+        for ((i, v) in q.lengths.withIndex()) {
+            if (holds[i] / scale < minHold(v)) return RhythmCheck(RhythmVerdict.CORTA, i)
+            if (holds[i] / scale > maxHold(v)) return RhythmCheck(RhythmVerdict.LARGA, i)
+        }
+        return RhythmCheck(RhythmVerdict.BIEN)
+    }
+
+    /** Pulsos que hay que esperar tras el golpe número [taps] antes de dar por hecho que no viene otro. */
+    fun nextTapWait(q: EarQuestion, taps: Int): Double =
+        if (taps in 1 until q.onsets.size) (q.onsets[taps] - q.onsets[taps - 1]) * 1.3 + 1.0 else 0.0
+
+    /** Nombre de una figura por lo que vale: «blanca (2 pulsos)». */
+    fun figureName(beats: Double): String = when (beats) {
+        4.0 -> "redonda (4 pulsos)"; 3.0 -> "blanca con puntillo (3 pulsos)"; 2.0 -> "blanca (2 pulsos)"
+        1.5 -> "negra con puntillo (un pulso y medio)"; 1.0 -> "negra (1 pulso)"; 0.75 -> "corchea con puntillo (tres cuartos de pulso)"
+        0.5 -> "corchea (medio pulso)"; 0.25 -> "semicorchea (un cuarto de pulso)"; else -> "nota de $beats pulsos"
+    }
+
+    /** Lo que se le dice al alumno sobre la nota mal sostenida. */
+    fun explain(q: EarQuestion, c: RhythmCheck): String {
+        if (c.verdict == RhythmVerdict.BIEN) return "¡Bien! Mismo ritmo."
+        if (c.verdict == RhythmVerdict.ATAQUES) return "No era exactamente ese ritmo. Escúchalo otra vez con «Repetir» antes de seguir."
+        val which = when { q.lengths.size == 1 -> "La nota"; c.note == q.lengths.lastIndex -> "La última nota"; else -> "La nota ${c.note + 1}" }
+        return "$which era una ${figureName(q.lengths[c.note])} y " +
+            if (c.verdict == RhythmVerdict.CORTA) "la has soltado antes de tiempo. Mantén la tecla todo su valor." else "la has mantenido de más. Suéltala cuando se acabe su valor."
     }
 }

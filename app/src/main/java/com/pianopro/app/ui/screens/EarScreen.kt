@@ -1,11 +1,16 @@
 package com.pianopro.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -20,9 +25,13 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +77,8 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
     var playing by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }     // esperando lo que toque el alumno (ritmo / melodía)
     val taps = remember { mutableStateListOf<Long>() }      // nanos de cada ataque
+    val keys = remember { mutableStateListOf<Int>() }       // tecla de cada ataque (-1 = el botón)
+    val holds = remember { mutableStateListOf<Long>() }     // nanos que se ha mantenido cada uno (0 = sigue pulsado)
     val notes = remember { mutableStateListOf<Int>() }
     var lastMsg by remember { mutableStateOf("") }
     val beatNs = 60e9 / spec.tempo
@@ -90,7 +101,7 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
         }
     }
 
-    fun startListening() { taps.clear(); notes.clear(); listening = true }
+    fun startListening() { taps.clear(); keys.clear(); holds.clear(); notes.clear(); listening = true }
 
     fun ask(q: EarQuestion) {
         answered = null; lastMsg = ""
@@ -118,13 +129,12 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
         ask(question)
     }
 
-    // Ritmo: se corrige cuando ha tocado tantas notas como el modelo (o 2,5 s después del último golpe)
-    fun checkRhythm() {
-        val exp = question.onsets
-        if (taps.size < exp.size) return
-        val played = taps.map { (it - taps.first()) / beatNs }
-        val ok = EarTraining.rhythmOk(exp, played.take(exp.size)) && taps.size == exp.size
-        grade(ok, if (ok) "¡Bien! Mismo ritmo." else "No era exactamente ese ritmo. Escúchalo otra vez con «Repetir» antes de seguir.")
+    // Ritmo: se corrige cuando ha tocado tantas notas como el modelo y ha soltado la última (o ya la ha mantenido de más)
+    fun checkRhythm(now: Long, force: Boolean = false) {
+        if (taps.size < question.onsets.size || (!force && holds.any { it == 0L })) return
+        val r = EarTraining.checkRhythm(question, taps.map { (it - taps.first()) / beatNs },
+            holds.mapIndexed { i, h -> (if (h == 0L) now - taps[i] else h) / beatNs })
+        grade(r.ok, EarTraining.explain(question, r))
     }
 
     fun checkMelody() {
@@ -137,23 +147,44 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
     fun tap(pitch: Int?, nanos: Long) {
         if (!listening || answered != null) return
         when (spec.kind) {
-            EarKind.RITMO -> { taps += nanos; checkRhythm() }
+            EarKind.RITMO -> {
+                val key = pitch ?: -1
+                keys.indices.lastOrNull { keys[it] == key && holds[it] == 0L }?.let { holds[it] = maxOf(1L, nanos - taps[it]) }
+                taps += nanos; keys += key; holds += 0L
+            }
             EarKind.MELODIA -> if (pitch != null) { notes += pitch; checkMelody() }
             else -> {}
         }
     }
 
+    fun release(pitch: Int?, nanos: Long) {
+        if (!listening || answered != null || spec.kind != EarKind.RITMO) return
+        val i = keys.indices.lastOrNull { keys[it] == (pitch ?: -1) && holds[it] == 0L } ?: return
+        holds[i] = maxOf(1L, nanos - taps[i])
+        checkRhythm(nanos)
+    }
+
     // Lo que se toca en el piano cuenta como respuesta
     DisposableEffect(Unit) {
-        val l: (MidiIn) -> Unit = { ev -> if (ev is MidiIn.NoteOn && ev.velocity > 0 && !playing) tap(ev.pitch, System.nanoTime()) }
+        val l: (MidiIn) -> Unit = { ev ->
+            if (ev is MidiIn.NoteOn && ev.velocity > 0) { if (!playing) tap(ev.pitch, System.nanoTime()) }
+            else if (ev is MidiIn.NoteOn) release(ev.pitch, System.nanoTime())
+            else if (ev is MidiIn.NoteOff) release(ev.pitch, System.nanoTime())
+        }
         vm.midi.addListener(l)
         onDispose { vm.midi.removeListener(l); vm.player.stop() }
     }
     // Ritmo con menos golpes de los debidos: se corrige tras una pausa
     LaunchedEffect(taps.size, listening) {
         if (spec.kind == EarKind.RITMO && listening && taps.isNotEmpty() && answered == null) {
-            delay(2500)
-            if (listening && answered == null && taps.size < question.onsets.size)
+            if (taps.size >= question.onsets.size) {
+                // La última sigue pulsada: no hace falta esperar más allá de lo que puede durar (con el margen de quien va lento)
+                delay((EarTraining.maxHold(question.lengths.last()) * 1.2 * beatNs / 1e6).toLong())
+                if (listening && answered == null) checkRhythm(System.nanoTime(), force = true)
+                return@LaunchedEffect
+            }
+            delay(maxOf(2500L, (EarTraining.nextTapWait(question, taps.size) * beatNs / 1e6).toLong()))
+            if (listening && answered == null)
                 grade(false, "Faltan golpes: el ritmo tenía ${question.onsets.size} notas y has tocado ${taps.size}.")
         }
     }
@@ -181,7 +212,7 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
             EarKind.CALIDAD -> "Escucha el acorde (primero nota a nota, luego junto) y elige qué tipo es."
             EarKind.INTERVALO -> "Suenan dos notas, primero una tras otra y luego juntas. ¿Qué intervalo forman? Cántalo por dentro: la distancia se reconoce mejor cantando."
             EarKind.GRADOS -> "Primero suena la cadencia de Do mayor (Do–Fa–Sol–Do) para situarte; después, un acorde. ¿Qué grado es?"
-            EarKind.RITMO -> "Cuatro golpes de entrada y el ritmo. Cuando acabe, repítelo en cualquier tecla del piano o con el botón grande, al mismo tempo."
+            EarKind.RITMO -> "Cuatro golpes de entrada y el ritmo. Cuando acabe, repítelo en cualquier tecla del piano o con el botón grande, al mismo tempo. Mantén cada nota lo que dura, también la última."
             EarKind.MELODIA -> "Escucha las notas (la primera es siempre Do) y repítelas en el piano o con los botones."
         }
         Text(howTo, style = MaterialTheme.typography.bodyMedium)
@@ -202,8 +233,8 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
                     }
                 }
             }
-            EarKind.RITMO -> Button(onClick = { tap(null, System.nanoTime()) }, enabled = listening && answered == null,
-                modifier = Modifier.fillMaxWidth().height(110.dp)) { Text("Toca aquí el ritmo (${taps.size})", fontSize = 20.sp) }
+            EarKind.RITMO -> HoldPad("Toca aquí el ritmo (${taps.size})", listening && answered == null,
+                { tap(null, System.nanoTime()) }, { release(null, System.nanoTime()) })
             EarKind.MELODIA -> {
                 val pool = spec.options.map { com.pianopro.core.notation.SimpleNotation.pitchOf(it) }.sorted()
                 Text("Tus notas: " + notes.joinToString(" – ") { NOTE_ES[it % 12] }.ifEmpty { "…" })
@@ -219,4 +250,23 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
             Button(onClick = { next() }, modifier = Modifier.fillMaxWidth()) { Text(if (round + 1 >= spec.rounds) "Ver resultado" else "Siguiente") }
         }
     }
+}
+
+/** Botón grande que distingue pulsar de soltar: lo que se mantiene es lo que dura la nota. */
+@Composable
+private fun HoldPad(label: String, enabled: Boolean, onDown: () -> Unit, onUp: () -> Unit) {
+    val down by rememberUpdatedState(onDown)
+    val up by rememberUpdatedState(onUp)
+    var held by remember { mutableStateOf(false) }
+    val color = if (!enabled) Color(0xFFD9DCE1) else if (held) OkGreen else Navy
+    Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(20.dp)).background(color).pointerInput(enabled) {
+        if (enabled) awaitEachGesture {
+            val first = awaitFirstDown(requireUnconsumed = false)
+            first.consume(); held = true; down()
+            try {
+                // Mover el dedo sin levantarlo no suelta la nota
+                do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.id == first.id && it.pressed })
+            } finally { held = false; up() }
+        }
+    }, contentAlignment = Alignment.Center) { Text(label, fontSize = 20.sp, color = if (enabled) Color.White else Color.Gray) }
 }

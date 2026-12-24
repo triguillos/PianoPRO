@@ -89,6 +89,8 @@ private fun dayText(day: Long): String = when (day - today()) {
     0L -> "hoy"; 1L -> "mañana"; -1L -> "ayer"
     else -> LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", ES))
 }
+/** Con «para»: «para mañana», «para el martes 22 de diciembre». */
+private fun forDay(day: Long) = if (day - today() in -1L..1L) dayText(day) else "el " + dayText(day)
 private fun minutesText(m: Int) = if (m < 60) "$m min" else "${m / 60} h" + if (m % 60 > 0) " ${m % 60} min" else ""
 
 /** Lanza algo de internet y avisa si falla. No depende de la pantalla: una tarjeta de deberes se quita antes de que conteste el servidor. */
@@ -285,7 +287,7 @@ private fun HomeworkCard(vm: MainViewModel, h: Homework, teacher: String?) {
         Text(t.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
         barsOf(t)?.let { Text(it.replaceFirstChar { c -> c.uppercase() }) }
         if (t.note.isNotBlank()) Text(t.note)
-        t.due?.let { Text("Para ${dayText(it)}", color = if (h.late(today())) BadRed else Soft, fontWeight = FontWeight.SemiBold) }
+        t.due?.let { Text("Para ${forDay(it)}", color = if (h.late(today())) BadRed else Soft, fontWeight = FontWeight.SemiBold) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (t.pieceId != null || t.hash != null) Button(enabled = !busy, onClick = {
                 val me = vm.store.currentUser
@@ -470,7 +472,7 @@ private fun SentHomework(list: List<Homework>, r: StudentReport?, onRemove: (Hom
             Dot(if (h.done) OkGreen else if (h.late(today())) BadRed else Gold)
             Column(Modifier.weight(1f)) {
                 Text(listOfNotNull(h.task.title, barsOf(h.task)).joinToString(" · "), fontWeight = FontWeight.Bold)
-                val state = h.doneAt?.let { "Hecho: ${LastActivity.whenLabel(it)}" } ?: h.task.due?.let { (if (h.late(today())) "Sin hacer, era para " else "Para ") + dayText(it) } ?: "Pendiente"
+                val state = h.doneAt?.let { "Hecho: ${LastActivity.whenLabel(it)}" } ?: h.task.due?.let { (if (h.late(today())) "Sin hacer, era para " else "Para ") + forDay(it) } ?: "Pendiente"
                 // Lo que consta en su progreso, lo marque o no
                 val trace = r?.let { HomeworkTrace.of(h, it, ZoneId.systemDefault()) }?.let { x ->
                     if (x.minutes == 0 && x.tries == 0) "aún no la ha tocado desde entonces"
@@ -511,7 +513,7 @@ private fun HomeworkDialog(vm: MainViewModel, name: String, r: StudentReport?, s
 
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Deberes para $name") },
         text = {
-            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (preset) Text(start.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 else {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (s in Source.entries) FilterChip(selected = source == s, onClick = { source = s }, label = { Text(s.label) }) }

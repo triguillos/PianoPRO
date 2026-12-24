@@ -84,6 +84,7 @@ enum class CallKind(val id: String, val label: String) {
  *   friends/{uid}/{otro}    state = sent | received | friends, name, email
  *   inbox/{uid}/{id}        canción que te envía un amigo (fichero en base64)
  *   invites/{uid}/{sesión}  invitación a tocar
+ *   teaching, progress, homework   modo profesor (ver Classroom)
  *   sessions/{sesión}       a (invita), b, mode, state, cand/{uid} (direcciones), relay/{uid} (notas por el servidor)
  */
 class Social(private val ctx: Context) {
@@ -202,17 +203,22 @@ class Social(private val ctx: Context) {
     /** Rechazar una solicitud, cancelarla o dejar de ser amigos. */
     suspend fun remove(uid: String) {
         val me = _me.value ?: return
+        // Con la amistad se acaba también la clase, en los dos sentidos: si volvéis a ser amigos, el permiso se da de nuevo
+        for (path in listOf("homework/${me.uid}/$uid", "homework/$uid/${me.uid}", "teaching/${me.uid}/$uid", "teaching/$uid/${me.uid}"))
+            runCatching { db.child(path).removeValue().await() }
         db.updateChildren(mapOf("friends/${me.uid}/$uid" to null, "friends/$uid/${me.uid}" to null)).await()
     }
 
     // ------------------------------------------------------------------ canciones
-    suspend fun sendSong(toUid: String, title: String, fileName: String, bytes: ByteArray) {
+    suspend fun sendSong(toUid: String, title: String, fileName: String, bytes: ByteArray): String {
         val me = _me.value ?: error("Inicia sesión primero.")
         require(bytes.size <= MAX_SONG_BYTES) { "La canción es demasiado grande para enviarla (máximo ${MAX_SONG_BYTES / 1024} KB)." }
-        db.child("inbox").child(toUid).push().setValue(mapOf(
+        val ref = db.child("inbox").child(toUid).push()
+        ref.setValue(mapOf(
             "from" to me.uid, "fromName" to me.name, "title" to title, "fileName" to fileName,
             "data" to Base64.encodeToString(bytes, Base64.NO_WRAP), "at" to ServerValue.TIMESTAMP,
         )).await()
+        return ref.key!!
     }
 
     /**
@@ -237,6 +243,9 @@ class Social(private val ctx: Context) {
             "kind" to "playlist", "group" to group, "count" to songs.size, "at" to ServerValue.TIMESTAMP,
         )).await()
     }
+
+    /** Una canción de la bandeja por su envío (la que acompaña a unos deberes), o null si ya se guardó o se descartó. */
+    fun shared(id: String): SharedSong? = _inbox.value.firstOrNull { it.id == id }
 
     /** Descarga una canción recibida y la quita de la bandeja. */
     suspend fun takeSong(s: SharedSong): ByteArray {

@@ -245,15 +245,18 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
     val review = tasks.filter { it.must }
     val extras = tasks.filter { it.extra && !it.must }
     val now = SessionPlanner.current(tasks)
+    val days = SessionPlanner.unitDays(user, c, System.currentTimeMillis(), startOfToday(), vm.dailyStudy(c.id), vm.sessionTimes(user))
     PScaffold(vm, "Sesión de hoy") {
         val total = tasks.sumOf { it.minutes }
         val steps = review + path
         val done = steps.count { it.done }
         // Lo estudiado hoy de verdad, según el reloj de la app
-        val real = user.practice.filter { it.start >= startOfToday() }.sumOf { it.seconds } / 60
+        val real = user.practice.filter { it.start >= startOfToday() && !com.pianopro.core.progress.PracticeTime.isFun(it.pieceId) }.sumOf { it.seconds } / 60
         SectionCard(container = Navy) {
             Label(c.title, Gold)
             Text("Unos $total minutos", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+            // Una unidad suele durar varios días: aquí se ve por cuál va
+            days?.let { Text(it.label, style = MaterialTheme.typography.titleSmall, color = Color.White) }
             Progress(if (steps.isEmpty()) 1.0 else done.toDouble() / steps.size)
             Text("$done de ${steps.size} pasos hechos hoy" + if (real > 0) " · llevas $real min de estudio" else "", style = MaterialTheme.typography.bodySmall, color = Color(0xFFDCE3EE))
         }
@@ -267,8 +270,10 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
             val next = calc.unitCourseNext(c)
             val item = next?.second
             SectionCard(onClick = item?.let { { openItem(vm, it) } }) {
-                Text(if (real in 1 until c.dailyMinutes * 3 / 4) "Has hecho lo previsto para hoy en $real minutos, y la sesión es de unos ${c.dailyMinutes}. Si tienes tiempo, sigue con lo siguiente."
-                    else "Has hecho lo previsto para hoy. Puedes hacer lo de abajo, seguir ahora o dejarlo para mañana.")
+                Text("Lección de hoy terminada", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
+                val advice = com.pianopro.core.progress.DayEnd.advice(user, c, tasks, startOfToday())
+                Text(advice.text)
+                advice.repeat?.let { (i, pid) -> Button(onClick = { vm.go(Screen.PieceS(pid, i.id)) }) { Text("Repetir «${advice.repeatTitle}»") } }
                 if (next != null) Text("Lo siguiente: ${Lessons.label(next.first)}, ejercicio ${Lessons.exerciseNumber(next.first, next.second)} · ${next.second.title}",
                     fontWeight = FontWeight.Bold, color = Navy)
             }

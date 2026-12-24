@@ -13,7 +13,7 @@ fun startOfToday(): Long = java.util.Calendar.getInstance().apply {
 }.timeInMillis
 
 /**
- * Mide lo que el alumno estudia de verdad en cada pieza de un curso. Corre mientras su pantalla está abierta y pasa algo: se toca el
+ * Mide lo que el alumno estudia de verdad en cada pieza. Corre mientras su pantalla está abierta y pasa algo: se toca el
  * piano o la pantalla, o suena la partitura. Tras un par de minutos sin nada se para, y lo que se dejó abierto no cuenta.
  */
 class PracticeClock(private val vm: MainViewModel) {
@@ -55,16 +55,17 @@ class PracticeClock(private val vm: MainViewModel) {
         seconds = 0
     }
 
-    /** La pieza que se está estudiando (o la unidad, si se lee su clase); null fuera de los cursos. */
-    private fun target(s: Screen): String? = if (LastActivity.owner(s) == null && s !is Screen.ResultS) null else when (s) {
-        is Screen.PieceS -> s.pieceId
-        is Screen.PracticeS -> s.pieceId
-        is Screen.EvaluateS -> s.pieceId
-        is Screen.TutorS -> s.pieceId
-        is Screen.ResultS -> s.pieceId.takeIf { s.itemId != MainViewModel.FUN_ITEM && s.itemId != MainViewModel.REC_KEY }
-        is Screen.UnitS -> s.stepId
+    /** La pieza que se está estudiando (o la unidad, si se lee su clase), de un curso o de Diversión; null en lo demás. */
+    private fun target(s: Screen): String? = when (s) {
+        is Screen.PieceS -> s.pieceId.takeIf { studied(s, s.itemId) }
+        is Screen.PracticeS -> s.pieceId.takeIf { studied(s, s.itemId) }
+        is Screen.EvaluateS -> s.pieceId.takeIf { studied(s, s.itemId) }
+        is Screen.TutorS -> s.pieceId.takeIf { studied(s, s.itemId) }
+        is Screen.ResultS -> s.pieceId.takeIf { s.itemId != MainViewModel.REC_KEY }
+        is Screen.UnitS -> s.stepId.takeIf { LastActivity.owner(s) != null }
         else -> null
     }
+    private fun studied(s: Screen, itemId: String) = itemId == MainViewModel.FUN_ITEM || LastActivity.owner(s) != null
 
     companion object {
         @Volatile private var lastTouch = 0L

@@ -66,6 +66,8 @@ object Arrangements {
 
     /** true si la pieza se está tocando con algún arreglo. */
     fun isArranged(p: Piece): Boolean = applies(p) && !get(p.id).isOriginal
+    /** El arreglo puesto, como se anota en el historial (null = la obra original). */
+    fun recordName(p: Piece): String? = if (isArranged(p)) get(p.id).let { if (it.onlyHard) "MANOS" else it.preset?.name ?: "MANOS" } else null
 
     /** Sin «solo lo difícil» se escribe como siempre: así no se pierde el ensayo guardado de los arreglos. */
     private fun code(a: Arr) = "${a.right.name},${a.left.name},${if (a.easyKey) 1 else 0}" + if (a.onlyHard) ",1" else ""

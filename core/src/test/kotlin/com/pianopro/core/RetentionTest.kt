@@ -117,7 +117,7 @@ class RetentionTest {
     } }.getOrNull()
 
     private class Sim(val weeks: Double, val works: Int, val settled: Int, val firstBack: Int, val firstBack90: Int, val lateDays: Int, val pace: Double,
-        val planned: Double, val finished: Boolean)
+        val planned: Double, val finished: Boolean, val unitDays: List<Pair<Int, Int>>)
 
     /**
      * Un alumno que estudia cinco días por semana los minutos del curso, que tarda [speed] veces lo previsto (con altibajos) y al que una de
@@ -131,6 +131,7 @@ class RetentionTest {
         val hist = mutableListOf<EvalRecord>(); var practice = listOf<PracticeEntry>(); val seen = mutableSetOf<String>()
         val need = HashMap<String, Double>(); val worked = HashMap<String, Double>()
         val passedOn = HashMap<String, Int>(); val back = mutableListOf<Int>(); val late = mutableListOf<Int>(); val planned = mutableListOf<Int>()
+        val guess = LinkedHashMap<String, Int>(); val real = HashMap<String, Int>()
         var d = 0; var finished = false; var pace = 1.0
         while (d < 1400) {
             if (d % 7 < 5) {
@@ -140,6 +141,7 @@ class RetentionTest {
                 val tasks = SessionPlanner.plan(user, course, s0 + 19 * 3600_000L, s0, seen, times = times)
                 if (tasks.none { !it.extra }) { finished = true; break }
                 planned += tasks.sumOf { it.minutes }
+                SessionPlanner.unitDays(user, course, s0, s0, null, times)?.let { u -> u.of?.let { n -> guess.putIfAbsent(u.unit.id, n) }; real[u.unit.id] = u.day }
                 var clock = 0.0
                 for (t in tasks.sortedByDescending { it.extra }) {
                     if (t.itemId == null) { seen += t.stepId; clock += t.minutes; continue }
@@ -172,7 +174,7 @@ class RetentionTest {
         val all = Retention.of(UserProfile("u", "Ana", 0, history = hist.toList()), course, start + d * day)
         back.sort(); late.sort()
         return Sim(d / 7.0, all.size, all.count { it.settled }, back.getOrElse(back.size / 2) { 0 }, back.getOrElse(back.size * 9 / 10) { 0 },
-            late.getOrElse(late.size * 9 / 10) { 0 }, pace, planned.average(), finished)
+            late.getOrElse(late.size * 9 / 10) { 0 }, pace, planned.average(), finished, guess.map { (u, n) -> n to real.getValue(u) })
     }
     private val WORKS = setOf("CANCION", "METODO", "ESTUDIO", "BARROCA", "CLASICA", "ROMANTICA", "MODERNA", "ESPANOLA", "EXAMEN")
 
@@ -182,6 +184,8 @@ class RetentionTest {
             val s = simulate(course, v)
             println("SIM $id x$v: ${"%.0f".format(s.weeks)} semanas, ${s.works} obras, ${s.settled} asentadas, vuelven a los ${s.firstBack} días (90 %: ${s.firstBack90}), " +
                 "retraso ${s.lateDays}, ritmo ${"%.2f".format(s.pace)}, sesión de ${"%.0f".format(s.planned)} min (curso ${course.dailyMinutes}), terminado ${s.finished}")
+            val err = s.unitDays.map { (g, r) -> Math.abs(g - r) }.average(); val mean = s.unitDays.map { it.second }.average()
+            println("SIM $id x$v días por unidad: previstos ${"%.1f".format(s.unitDays.map { it.first }.average())}, de verdad ${"%.1f".format(mean)}, error medio ${"%.1f".format(err)} en ${s.unitDays.size}")
             assertTrue(s.finished, id)
             assertTrue(s.planned in course.dailyMinutes * 0.85..course.dailyMinutes * 1.15, "$id: sesión de ${s.planned} min")
             assertTrue(s.pace in v * 0.75..v * 1.3, "$id: ritmo ${s.pace} y era $v")

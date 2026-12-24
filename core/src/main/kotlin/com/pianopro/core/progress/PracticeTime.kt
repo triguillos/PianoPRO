@@ -53,11 +53,21 @@ object PracticeTime {
     /** Minutos de cada pieza entre [from] y [to]. Los días en que la app aún no guardaba el tiempo se sacan de los huecos entre evaluaciones. */
     fun spent(user: UserProfile, from: Long, to: Long): Map<String, Double> {
         val out = HashMap<String, Double>()
-        val since = user.practice.minOfOrNull { it.start } ?: Long.MAX_VALUE
+        // Las canciones de Diversión se miden desde más tarde que los cursos: no dicen desde cuándo se guarda el tiempo
+        val since = user.practice.filter { !isFun(it.pieceId) }.minOfOrNull { it.start } ?: Long.MAX_VALUE
         for (e in user.practice) if (e.start in from until to) out.merge(e.pieceId, e.seconds / 60.0, Double::plus)
         val old = user.history.filter { it.timestamp in from until minOf(to, since) }.sortedBy { it.timestamp }
         for ((a, b) in old.zipWithNext()) if (b.timestamp - a.timestamp < GAP) out.merge(b.pieceId, (b.timestamp - a.timestamp) / 60_000.0, Double::plus)
         return out
+    }
+
+    /** Canción del modo diversión (o su versión de «Piano moderno»), que no es de ningún curso. */
+    fun isFun(pieceId: String) = pieceId.startsWith("fun-") || pieceId.startsWith("mysong~")
+
+    /** Minutos de cada pieza en cada día de [from] a [to], los dos incluidos (días desde 1970, en la hora de [zone]). */
+    fun byDay(user: UserProfile, from: Long, to: Long, zone: java.time.ZoneId): Map<Long, Map<String, Double>> {
+        fun start(day: Long) = java.time.LocalDate.ofEpochDay(day).atStartOfDay(zone).toInstant().toEpochMilli()
+        return (from..to).associateWith { spent(user, start(it), start(it + 1)) }
     }
 
     /** Las últimas piezas superadas antes de [before]: de ellas sale el ritmo. Las obras largas a medias aún no dicen nada. */

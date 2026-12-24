@@ -78,23 +78,33 @@ object NextStep {
     }
 }
 
-/** Ventana de «¡Has terminado la práctica de hoy!»: seguir avanzando o terminar por hoy. */
+/** Ventana de «¡Unidad 1.4 completada!» o «¡Lección de hoy terminada!»: qué hacer ahora. */
 @Composable
 fun DayEndDialog(vm: MainViewModel) {
+    // En mitad de un recital no se interrumpe: sale al terminar
+    if (vm.current is Screen.StageS) return
     val d = vm.dayEnd ?: return
+    val bold = androidx.compose.ui.text.font.FontWeight.Bold
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { vm.dayEnd = null },
         title = { Text(d.title) },
         text = {
             androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                Text(d.detail)
-                d.nextLabel?.let {
-                    Text("¿Quieres seguir avanzando?", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                    Text("Lo siguiente: $it")
-                }
+                d.lines.forEach { Text(it) }
+                if (d.left.isEmpty()) d.nextLabel?.let { Text("Lo siguiente: $it", fontWeight = bold) }
             }
         },
-        confirmButton = { if (d.next != null) Button(onClick = { vm.keepGoing() }) { Text("Seguir avanzando") } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { vm.endForToday() }) { Text("Terminar por hoy") } },
+        confirmButton = {
+            androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                val repeat = d.advice?.repeat
+                if (repeat != null) Button(onClick = { vm.repeatAdvised() }) { Text("Repetir «${d.advice?.repeatTitle}»", maxLines = 2) }
+                val label = if (d.left.isNotEmpty()) "Seguir con lo de hoy" else if (d.next != null) "Seguir avanzando" else null
+                if (label != null) {
+                    if (repeat == null) Button(onClick = { vm.keepGoing() }) { Text(label) }
+                    else OutlinedButton(onClick = { vm.keepGoing() }) { Text(label) }
+                }
+                androidx.compose.material3.TextButton(onClick = { vm.endForToday() }) { Text("Terminar por hoy") }
+            }
+        },
     )
 }

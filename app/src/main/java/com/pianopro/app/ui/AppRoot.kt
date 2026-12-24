@@ -76,6 +76,12 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         com.pianopro.app.IncomingFiles.openFriends = false
         if (vm.current != Screen.Friends) vm.go(Screen.Friends)
     }
+    val openClass = com.pianopro.app.IncomingFiles.openClass
+    LaunchedEffect(openClass, data.currentUser?.id) {
+        if (!openClass || data.currentUser == null) return@LaunchedEffect
+        com.pianopro.app.IncomingFiles.openClass = false
+        if (vm.current != Screen.Classroom) vm.go(Screen.Classroom)
+    }
     // Canciones recibidas con «Compartir» / «Abrir con»: entran en el modo diversión del usuario actual
     val incoming = com.pianopro.app.IncomingFiles.pending
     LaunchedEffect(incoming.size, data.currentUser?.id) {
@@ -104,12 +110,18 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         is Screen.ResultS -> ResultScreen(vm, s.pieceId, s.itemId)
         Screen.Fun -> FunScreen(vm)
         Screen.Playlist -> com.pianopro.app.ui.screens.PlaylistScreen(vm)
+        Screen.Recitals -> com.pianopro.app.ui.screens.RecitalsScreen(vm)
+        is Screen.RecitalDetail -> com.pianopro.app.ui.screens.RecitalScreen(vm, s.recitalId)
+        is Screen.StageS -> com.pianopro.app.ui.screens.StageScreen(vm, s.recitalId, s.graded)
+        is Screen.ConcertResultS -> com.pianopro.app.ui.screens.ConcertResultScreen(vm, s.recitalId)
         is Screen.PracticeS -> com.pianopro.app.ui.screens.PracticeScreen(vm, s.pieceId, s.itemId)
         is Screen.TutorS -> com.pianopro.app.ui.screens.TutorScreen(vm, s.pieceId)
         Screen.Browser -> com.pianopro.app.ui.screens.BrowserScreen(vm)
         Screen.FreeScores -> com.pianopro.app.ui.screens.FreeScoresScreen(vm)
         Screen.History -> HistoryScreen(vm)
+        is Screen.EvolutionS -> com.pianopro.app.ui.screens.EvolutionScreen(vm, s.work)
         Screen.Review -> ReviewScreen(vm)
+        is Screen.WeekS -> com.pianopro.app.ui.screens.WeekScreen(vm, s.back)
         Screen.Settings -> SettingsScreen(vm)
         Screen.Orchestra -> com.pianopro.app.ui.screens.OrchestraScreen(vm)
         Screen.Accompanist -> com.pianopro.app.ui.screens.AccompanistScreen(vm)
@@ -119,6 +131,8 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         Screen.MyHands -> com.pianopro.app.ui.screens.MyHandsScreen(vm)
         Screen.Help -> com.pianopro.app.ui.screens.HelpScreen(vm)
         Screen.Friends -> com.pianopro.app.ui.screens.FriendsScreen(vm)
+        Screen.Classroom -> com.pianopro.app.ui.screens.ClassroomScreen(vm)
+        is Screen.StudentS -> com.pianopro.app.ui.screens.StudentScreen(vm, s.uid)
         is Screen.MethodDetail -> com.pianopro.app.ui.screens.MethodScreen(vm, s.methodId)
         is Screen.UnitCourseS -> com.pianopro.app.ui.screens.UnitCourseScreen(vm, s.courseId)
         is Screen.UnitS -> com.pianopro.app.ui.screens.UnitScreen(vm, s.stepId)

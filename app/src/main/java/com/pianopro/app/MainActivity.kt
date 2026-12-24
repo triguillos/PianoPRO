@@ -20,6 +20,8 @@ object IncomingFiles {
     var failed: String? = null
     /** Se ha tocado una notificación de Amigos: abrir esa pantalla. */
     var openFriends by androidx.compose.runtime.mutableStateOf(false)
+    /** Lo mismo con una notificación de clase (profesor, alumnos o deberes). */
+    var openClass by androidx.compose.runtime.mutableStateOf(false)
 }
 
 class MainActivity : ComponentActivity() {
@@ -47,7 +49,7 @@ class MainActivity : ComponentActivity() {
     override fun onUserInteraction() { super.onUserInteraction(); com.pianopro.app.ui.PracticeClock.touch() }
     override fun onPause() { com.pianopro.app.social.Notifier.appVisible = false; super.onPause() }
     // Al salir de la app se programa la copia en la nube (si se ha entrado con la cuenta de Google)
-    override fun onStop() { super.onStop(); runCatching { com.pianopro.app.data.CloudBackup.schedule(this) } }
+    override fun onStop() { super.onStop(); runCatching { com.pianopro.app.data.CloudBackup.schedule(this) }; runCatching { com.pianopro.app.social.ClassSync.schedule(this) } }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -58,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private fun receive(intent: Intent?) {
         intent ?: return
         if (intent.getStringExtra(com.pianopro.app.social.Notifier.EXTRA_OPEN) == com.pianopro.app.social.Notifier.OPEN_FRIENDS) { IncomingFiles.openFriends = true; return }
+        if (intent.getStringExtra(com.pianopro.app.social.Notifier.EXTRA_OPEN) == com.pianopro.app.social.Notifier.OPEN_CLASS) { IncomingFiles.openClass = true; return }
         val uris: List<Uri> = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             Intent.ACTION_SEND -> listOfNotNull(stream(intent))

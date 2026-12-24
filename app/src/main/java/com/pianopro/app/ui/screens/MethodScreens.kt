@@ -123,6 +123,12 @@ private fun currentSchoolCourse(vm: MainViewModel, calc: ProgressCalculator): St
     return LastActivity.schoolPath.lastOrNull { unitState(calc, it) == PathState.EN_CURSO }
 }
 
+@Composable
+private fun StartOption(answer: String, where: String, onClick: () -> Unit) = SectionCard(onClick = onClick) {
+    Text(answer, fontWeight = FontWeight.Bold, color = Navy)
+    Text(where, style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270))
+}
+
 /** «Métodos de enseñanza»: Iniciación, Piano moderno y Conservatorio (con sus 10 cursos), y los métodos complementarios. */
 @Composable
 fun MethodsScreen(vm: MainViewModel) {
@@ -131,6 +137,15 @@ fun MethodsScreen(vm: MainViewModel) {
     val calc = vm.calculator() ?: return
     PScaffold(vm, "Métodos de enseñanza") {
         ResumeCard(vm)
+        // A quien no ha empezado nada se le aconseja por dónde
+        if (vm.store.currentUser?.let { it.placedUnits.values.none { n -> n > 0 } && it.placement.isEmpty() } == true &&
+            UnitCourses.all.none { calc.unitCourseStarted(it) } && MethodsData.methods.none { calc.methodStarted(it) })
+            SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
+                Text("¿Has tocado antes?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
+                StartOption("Nunca he tocado", "Iniciación: desde cero, con lectura y técnica") { vm.go(Screen.UnitCourseS("esc")) }
+                StartOption("Quiero tocar canciones con acordes", "Piano moderno: para adultos con poco tiempo") { vm.go(Screen.UnitCourseS("pop")) }
+                StartOption("Ya sé tocar", "Elige tu curso del Conservatorio: con su prueba de nivel te saltas lo que ya dominas") { vm.go(Screen.Conservatory) }
+            }
         Text("Elige un camino. Cada curso tiene su sesión de cada día, sus unidades y sus exámenes; puedes llevar varios a la vez " +
             "y lo que superes en uno cuenta también en los demás.", style = MaterialTheme.typography.bodyMedium)
         val esc = UnitCourses.course("esc")

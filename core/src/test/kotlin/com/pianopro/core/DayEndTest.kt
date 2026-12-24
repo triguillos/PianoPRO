@@ -109,7 +109,7 @@ class DayEndTest {
     private fun times(c: UnitCourse, m: Double) =
         SessionTimes(c.units.flatMap { it.step.items }.flatMap { it.options }.associate { it.id to PieceMinutes(m, 0.0) })
 
-    /** Tocando siempre lo que dice la sesión, «Lección de hoy terminada» sale una vez al día, con lo último de la lista, y la unidad cuando toca. */
+    /** Tocando siempre lo que dice la sesión, «Sesión de hoy terminada» sale una vez al día, con lo último de la lista, y la unidad cuando toca. */
     @Test fun avisaUnaVezAlAcabarLoDelDia() {
         for (c in listOf(SchoolCourse.course, ModernCourse.course, UnitCourses.course("ep1")!!)) {
             val t = times(c, 6.0); val seen = c.units.map { it.id }.toSet()

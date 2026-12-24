@@ -152,7 +152,7 @@ fun AwayScreen(vm: MainViewModel) {
         Text("Para practicar cuando no tienes el piano: leer, medir y escuchar. Funciona sin internet. No sustituye al piano para los dedos.", style = MaterialTheme.typography.bodyMedium)
         SectionCard(container = Navy) {
             Label(profile.unitLabel?.let { "Según tu curso · $it" } ?: "Desde el principio", Gold)
-            Text("Sesión de hoy", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Repaso sin piano", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
             val due = remember(profile, state, today) { AwayPlanner(profile, state, today).dueCount() }
             Text((if (readsNotes) "Notas, ritmo, teoría y oído" else "Ritmo, teoría y oído") + ", solo con lo que ya has visto en el curso: entre 5 y 10 minutos." + if (due > 0) " Empieza por $due ${if (due == 1) "cosa que fallaste" else "cosas que fallaste"}." else "", color = Color(0xFFDCE3EE))
             Button(onClick = { vm.go(Screen.AwayRunS()) }, colors = ButtonDefaults.buttonColors(containerColor = Gold), modifier = Modifier.fillMaxWidth()) { Text("Empezar", fontWeight = FontWeight.Bold) }
@@ -215,6 +215,9 @@ fun AwayRunScreen(vm: MainViewModel, block: AwayBlock?, pieceId: String?) {
     var total by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf(AwayStore.get(uid)) }
     val failed = remember { mutableStateListOf<AwayTask>() }
+    // Bloques de los que nunca ha contestado nada, según estaba al entrar
+    val firstTime = remember { AwayStore.get(uid).cards.keys.map { it.substringBefore(':') }.toSet().let { seen -> AwayBlock.entries.filter { b ->
+        when (b) { AwayBlock.NOTAS -> "nota"; AwayBlock.RITMO -> "ritmo"; AwayBlock.TEORIA -> "teoria"; AwayBlock.OIDO -> "oido" } !in seen } } }
 
     LaunchedEffect(round) {
         ready = false; index = 0; hits = 0; total = 0; failed.clear(); queue.clear()
@@ -236,8 +239,9 @@ fun AwayRunScreen(vm: MainViewModel, block: AwayBlock?, pieceId: String?) {
         state = state.answered(t, right, today, slow)
         AwayStore.save(uid, state)
         if (!t.again) { total++; if (right) hits++ else failed += t }
-        // Lo fallado vuelve una vez al final de su bloque, antes de cambiar de tema (o de clave)
+        // Lo fallado vuelve una vez al final de su bloque, antes de cambiar de tema (o de clave), con un tope para que no se alargue sin fin
         if (!right && !t.again) {
+            if (queue.count { it.again && it.block == t.block } >= AwayPlanner.maxRepeats(queue.count { !it.again && it.block == t.block })) return
             fun same(o: AwayTask) = o.block == t.block && (t !is AwayTask.Note || (o as AwayTask.Note).clef == t.clef)
             var at = index + 1
             while (at < queue.size && same(queue[at])) at++
@@ -252,7 +256,7 @@ fun AwayRunScreen(vm: MainViewModel, block: AwayBlock?, pieceId: String?) {
 
     // «Siguiente» va fijo abajo: así se ve siempre, también con la tablet en horizontal y una explicación larga
     var onward by remember { mutableStateOf<(() -> Unit)?>(null) }
-    PScaffold(vm, block?.label ?: "Sesión sin piano", bottomBar = {
+    PScaffold(vm, block?.label ?: "Repaso sin piano", bottomBar = {
         onward?.let { go ->
             Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                 Button(onClick = { onward = null; go() }, modifier = Modifier.widthIn(max = com.pianopro.app.ui.MaxContentWidth).fillMaxWidth().padding(horizontal = 16.dp).height(54.dp)) { Text("Siguiente", fontSize = 17.sp) }
@@ -272,6 +276,17 @@ fun AwayRunScreen(vm: MainViewModel, block: AwayBlock?, pieceId: String?) {
             Text(task.block.label + if (task.again) " · otra vez" else "", fontWeight = FontWeight.Bold, color = Navy)
             LinearProgressIndicator(progress = { index.toFloat() / queue.size }, modifier = Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)), color = Gold, trackColor = Color(0xFFE6E0D4))
             Text("${index + 1} de ${queue.size}", style = MaterialTheme.typography.bodySmall)
+        }
+        // La primera vez que sale cada tipo de pregunta se explica cómo va
+        if (task.block in firstTime && queue.indexOfFirst { it.block == task.block } == index) SectionCard(container = Color(0xFFFFF8EA)) {
+            Label("Cómo va")
+            Text(when (task.block) {
+                AwayBlock.NOTAS -> if ((task as? AwayTask.Note)?.clef == 'b') "Cada línea y cada espacio del pentagrama es una nota. La clave de fa marca el Fa en la cuarta línea, contando desde abajo; desde ahí, cada paso hacia arriba o hacia abajo es la nota vecina. Toca en el teclado la que veas."
+                    else "Cada línea y cada espacio del pentagrama es una nota. La clave de sol marca el Sol en la segunda línea, contando desde abajo; desde ahí, cada paso hacia arriba o hacia abajo es la nota vecina. El Do central va debajo, en una línea suelta. Toca en el teclado la que veas."
+                AwayBlock.RITMO -> "Lee el compás, espera a la cuenta y márcalo con golpecitos en la pantalla, un golpe por nota. Lo que importa es cuándo tocas."
+                AwayBlock.TEORIA -> "Elige una respuesta. Si fallas no pasa nada: te explico por qué y mañana vuelve a salir."
+                AwayBlock.OIDO -> "Escucha y elige lo que ha sonado. Puedes repetirlo las veces que quieras."
+            })
         }
         key(round, index) {
             val offer: () -> Unit = { onward = ::next }
@@ -299,14 +314,15 @@ private fun describe(t: AwayTask): String = when (t) {
 @Composable
 private fun Summary(vm: MainViewModel, hits: Int, total: Int, failed: List<AwayTask>, streak: Int, again: () -> Unit) {
     SectionCard(container = GoodBg) {
-        Text("¡Sesión terminada!", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = OkGreen)
+        Text("¡Repaso terminado!", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = OkGreen)
         Text("$hits aciertos de $total a la primera.")
         if (streak > 1) Text("Llevas $streak días seguidos.", fontWeight = FontWeight.Bold, color = Navy)
     }
     if (failed.isNotEmpty()) SectionCard {
         Label("Mañana vuelve a salir")
-        for (t in failed.distinctBy { it.key }.take(8)) Text("• " + describe(t))
-        if (failed.size > 8) Text("…y ${failed.size - 8} más", color = Color.Gray)
+        val lines = failed.distinctBy { it.key }.groupingBy { describe(it) }.eachCount().entries.toList()
+        for ((what, n) in lines.take(8)) Text("• " + what + if (n > 1) " ($n distintos)" else "")
+        if (lines.size > 8) Text("…y ${lines.drop(8).sumOf { it.value }} más", color = Color.Gray)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = again, modifier = Modifier.weight(1f)) { Text("Otra tanda") }

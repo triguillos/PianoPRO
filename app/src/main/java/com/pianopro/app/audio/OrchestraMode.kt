@@ -27,7 +27,7 @@ class OrchestraMode(private val ctx: Context, private val synth: Synth, private 
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LoadedInstrument>?) = size > 6
     }
 
-    private val _selected = MutableStateFlow(InstrumentCatalog.byId(prefs.getString("orquesta.instrumento", null)) ?: InstrumentCatalog.all.first())
+    private val _selected = MutableStateFlow(InstrumentCatalog.byId(prefs.getString("orquesta.instrumento", null)) ?: InstrumentCatalog.byId("cuerdas") ?: InstrumentCatalog.all.first())
     val selected: StateFlow<InstrumentDef> = _selected
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading

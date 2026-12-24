@@ -105,7 +105,7 @@ fun FunScreen(vm: MainViewModel) {
                 PinButton(uid, p.id)
             }
         }
-        Text("Toca lo que te apetezca, sin subir de nivel. Busca una canción en las webs de partituras en formato MIDI, MusicXML o MuseScore (.mscz), impórtala (o compártela con PianoPRO desde el navegador o la carpeta de descargas) y la app te la reproducirá y evaluará igual que las del programa.")
+        Text("Toca lo que te apetezca, sin subir de nivel. Busca una canción en las webs de partituras en formato MIDI, MusicXML o MuseScore (.mscz), impórtala (o compártela con PianoPRO desde el navegador o la carpeta de descargas) y la app te la reproducirá y evaluará igual que las de los cursos.")
         Button(onClick = { importLauncher.launch(arrayOf("audio/midi", "audio/x-midi", "audio/mid", "application/x-midi", "application/vnd.recordare.musicxml+xml", "application/vnd.recordare.musicxml", "application/xml", "text/xml", "application/octet-stream", "*/*")) },
             modifier = Modifier.fillMaxWidth()) { Text("Importar MIDI, MusicXML o MuseScore (una o varias)") }
         Button(onClick = { vm.go(Screen.FreeScores) }, modifier = Modifier.fillMaxWidth()) { Text("Buscar partituras") }
@@ -184,7 +184,7 @@ fun FunScreen(vm: MainViewModel) {
                     IconButton(onClick = { confirmDelete = p.id }) { Icon(Icons.Filled.Delete, "Borrar") }
                 }
                 Row {
-                    TextButton(onClick = { vm.go(Screen.MySongS(p.id)) }) { Text("Piano moderno") }
+                    TextButton(onClick = { vm.go(Screen.MySongS(p.id)) }) { Text("Tocarla con acordes") }
                     if (uid != null) AddToPlaylistButton(uid, p.id)
                 }
             }
@@ -286,6 +286,13 @@ fun UsersScreen(vm: MainViewModel, firstRun: Boolean) {
     var name by remember { mutableStateOf("") }
     var renaming by remember { mutableStateOf<Pair<String, String>?>(null) }
     var deleting by remember { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current
+    var exporting by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val id = exporting
+        if (uri != null && id != null) runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(vm.store.exportJson(listOf(id)).toByteArray()) } }
+            .onSuccess { vm.toast = "Historial exportado." }.onFailure { vm.toast = "Error al exportar: ${it.message}" }
+    }
     PScaffold(vm, if (firstRun) "Bienvenido a PianoPRO" else "Usuarios") {
         if (firstRun) {
             Text("PianoPRO te guía en el estudio del piano como en un conservatorio (Iniciación, Enseñanzas Básicas y Profesionales) o con Piano moderno, y evalúa cómo tocas conectando tu piano por USB.")
@@ -326,7 +333,10 @@ fun UsersScreen(vm: MainViewModel, firstRun: Boolean) {
     }
     deleting?.let { id ->
         AlertDialog(onDismissRequest = { deleting = null }, title = { Text("¿Borrar este usuario?") },
-            text = { Text("Se borrará su historial de este dispositivo. Si quieres conservarlo, exporta antes el historial desde Configuración.") },
+            text = { Column {
+                Text("Se borrará su historial de este aparato. Si quieres conservarlo, expórtalo antes.")
+                TextButton(onClick = { exporting = id; exportLauncher.launch("pianopro-${data.users.firstOrNull { it.id == id }?.name ?: "historial"}.json") }) { Text("Exportar su historial") }
+            } },
             confirmButton = { TextButton(onClick = { vm.store.deleteUser(id); deleting = null }) { Text("Borrar") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancelar") } })
     }
@@ -373,7 +383,7 @@ fun SettingsScreen(vm: MainViewModel) {
                     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ vm.midi.allNotesOff(); listOf(60, 64, 67).forEach { vm.midi.noteOff(it) } }, 1200)
                 }) { Text("Probar sonido en el piano") }
             }
-            Text("Conecta el puerto USB TO HOST del piano al móvil con un cable USB-B a USB-C (OTG). En el YDP-145 no hace falta configurar nada.", style = MaterialTheme.typography.bodySmall)
+            Text("Conecta el puerto USB TO HOST del piano a este aparato con un cable USB-B a USB-C (OTG). En el YDP-145 no hace falta configurar nada.", style = MaterialTheme.typography.bodySmall)
         }
         ConfigSections(vm)
         SectionCard {

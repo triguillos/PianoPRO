@@ -62,7 +62,7 @@ object PracticeTime {
     }
 
     /** Canción del modo diversión (o su versión de «Piano moderno»), que no es de ningún curso. */
-    fun isFun(pieceId: String) = pieceId.startsWith("fun-") || pieceId.startsWith("mysong~")
+    fun isFun(pieceId: String) = pieceId.startsWith("fun-") || pieceId.startsWith("mysong~") || pieceId.startsWith(AppSongs.PREFIX)
 
     /** Minutos de cada pieza en cada día de [from] a [to], los dos incluidos (días desde 1970, en la hora de [zone]). */
     fun byDay(user: UserProfile, from: Long, to: Long, zone: java.time.ZoneId): Map<Long, Map<String, Double>> {

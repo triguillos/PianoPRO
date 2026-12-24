@@ -373,7 +373,7 @@ private fun ImproviseTab(vm: MainViewModel, lab: ComposeLab, scope: CoroutineSco
             }
         }
         Text(if (vm.output == Output.PIANO && canSend) "Suena por tu piano" else "Suena por la tablet" +
-            (if (canSend) " (en Ajustes puedes hacer que suene por el piano)" else ""), color = Color(0xFFDCE3EE), style = MaterialTheme.typography.bodySmall)
+            (if (canSend) " (en Configuración puedes hacer que suene por el piano)" else ""), color = Color(0xFFDCE3EE), style = MaterialTheme.typography.bodySmall)
     }
     SectionCard {
         Text("Estilo", style = MaterialTheme.typography.titleSmall)

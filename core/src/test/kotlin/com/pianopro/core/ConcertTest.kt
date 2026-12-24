@@ -68,6 +68,9 @@ class ConcertTest {
         val half = ConcertReview.of(listOf(piece("A", play()), piece("B", play(notes = 14))))
         assertTrue(half.mejorar.any { "«B»: no has llegado al final" in it }, half.mejorar.toString())
         assertTrue(ConcertReview.of(listOf(piece("A", play(speed = 1.4)))).mejorar.any { "corrido" in it })
+        // Si el curso pide menos que la partitura, tocarla al tempo escrito no es correr
+        val written = Evaluator.evaluate(score, play()).copy(tempoObjetivo = score.baseTempo * 0.7)
+        assertTrue(ConcertReview.of(listOf(ConcertPiece("A", written, score))).mejorar.none { "corrido" in it })
     }
 
     @Test fun soloSePasaDeObraAlTerminarla() {

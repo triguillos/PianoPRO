@@ -46,10 +46,11 @@ import com.pianopro.core.progress.Lessons
 /**
  * Ficha «Qué hay que hacer» en la pantalla de un ejercicio de una lección: dónde estás (unidad y número de ejercicio),
  * qué se pide en este ejercicio y un botón para releer la teoría de la unidad sin salir.
+ * En un repaso ([review]) solo se pide tocarla, sin las instrucciones de cuando era nueva.
  * Sale desplegada la primera vez que se abre cada ejercicio y plegada las siguientes.
  */
 @Composable
-fun ExerciseBrief(vm: MainViewModel, piece: Piece, itemId: String) {
+fun ExerciseBrief(vm: MainViewModel, piece: Piece, itemId: String, review: Boolean = false) {
     val item = vm.item(itemId) ?: return
     val step = remember(itemId) { LessonNav.stepOfItem(itemId) } ?: return
     val unit = remember(step.id) { UnitCourses.unit(step.id) }
@@ -66,8 +67,9 @@ fun ExerciseBrief(vm: MainViewModel, piece: Piece, itemId: String) {
             Text(if (open) "Ocultar ▴" else "Ver ▾", style = MaterialTheme.typography.labelLarge, color = Navy)
         }
         if (open) {
-            for (line in ExerciseHints.lines(item, piece)) Text(line)
-            unit?.lesson?.goals?.takeIf { it.isNotEmpty() }?.let { goals ->
+            if (review) Text("Es un repaso: tócala una vez de principio a fin, sin ensayarla antes, para ver si sigue saliendo.")
+            else for (line in ExerciseHints.lines(item, piece)) Text(line)
+            if (!review) unit?.lesson?.goals?.takeIf { it.isNotEmpty() }?.let { goals ->
                 Text("En esta unidad: " + goals.joinToString("; ") { it.replaceFirstChar { c -> c.lowercase() } } + ".",
                     style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270))
             }

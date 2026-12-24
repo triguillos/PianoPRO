@@ -297,6 +297,9 @@ object PieceAnalyzer {
         3 to "Siglo XX: ritmo preciso y vivo, acentos marcados y sonido muy definido. Muchas piezas vienen del folclore: piensa en una danza o una canción popular.",
         4 to "Música popular o tradicional: la melodía manda; tócala como si la cantaras, con pulso firme y sin complicarla.",
     )
+    /** Autores que no son un compositor: lo escrito por la propia app y lo tradicional o popular. */
+    private val OWN = listOf("PianoPRO", "Técnica", "técnico", "Ejercicio", "Oído", "Modo diversión", "tradicional", "popular", "infantil", "Tu canción")
+
     private val COMPOSERS = listOf(
         Composer(listOf("leopold", "l. mozart"), "Leopold Mozart", "1719–1787", 1, "Padre de Wolfgang; escribió piezas breves para enseñar a sus hijos (el «Cuaderno de Nannerl»)."),
         Composer(listOf("mozart"), "Wolfgang Amadeus Mozart", "1756–1791", 1, "Compuso sus primeras piezas siendo niño; su música pide claridad, ligereza y canto."),
@@ -1046,7 +1049,7 @@ object PieceAnalyzer {
             for ((b, c) in errorHistory) all[b] = (all[b] ?: 0) + c
             for ((b, c) in errorsByBar) all[b] = (all[b] ?: 0) + c
             val worst = all.entries.filter { it.value >= 2 }.sortedByDescending { it.value }.take(4)
-            if (worst.isEmpty()) pts += Point(if (all.isEmpty()) "Aún no hay datos: ensaya en el modo ensayo y aquí verás en qué compases fallas más y qué hacer."
+            if (worst.isEmpty()) pts += Point(if (all.isEmpty()) "Aún no hay datos: ensáyala y aquí verás en qué compases fallas más y qué hacer."
                 else "Por ahora no fallas de forma repetida en ningún compás. ¡Bien!", tone = Tone.INFO)
             for ((bar, c) in worst) {
                 val why = infos[bar]?.reasons?.maxByOrNull { it.weight }
@@ -1095,7 +1098,7 @@ object PieceAnalyzer {
                 pts += Point(ERA_STYLE.getValue(who.era), tone = Tone.TIP)
             }
             GENRES.firstOrNull { g -> g.keys.any { text.contains(it) } }?.let { pts += Point(it.text, tone = Tone.KEY) }
-            if (who == null && !text.isBlank()) pts += Point("No reconozco al compositor: la interpretación sale del análisis de las notas.")
+            if (who == null && !composer.isNullOrBlank() && OWN.none { composer.contains(it, ignoreCase = true) }) pts += Point("No reconozco al compositor: la interpretación sale del análisis de las notas.")
             // Matices y carácter deducidos de la obra
             val startDyn = when { key.minor && targetBpm < 80 -> "p (piano)"; targetBpm > 120 && !key.minor -> "f (forte)"; else -> "mf (mezzoforte)" }
             pts += Point("Carácter: " + when {
@@ -1130,7 +1133,7 @@ object PieceAnalyzer {
         out += critical
         out += errorSection
         out += planSection
-        out += adviceSec.copy(title = "Consejos del profesor")
+        out += adviceSec.copy(title = "Consejos")
         val infosOfPhrases = phrases.indices.map { i ->
             PhraseInfo(phrases[i].fromBar, phrases[i].toBar, labels[i], labelKind[i],
                 if (labelKind[i] == "nueva") null else reps.firstOrNull { it.first == labels[i].first() }?.second)

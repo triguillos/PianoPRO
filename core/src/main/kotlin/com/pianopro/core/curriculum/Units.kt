@@ -101,7 +101,7 @@ internal class UnitBuilder(private val courseId: String) {
     }
 
     /** Aplicar la unidad a una canción propia del modo diversión, en el estilo [piece] (vale cualquier canción tuya superada con ese estilo). */
-    fun yourSong(piece: Piece): (String) -> Item = { id -> Item(id, ItemKind.TU_CANCION, piece.title, listOf(piece), note = piece.note) }
+    fun yourSong(piece: Piece): (String) -> Item = { id -> Item(id, ItemKind.TU_CANCION, piece.title, listOf(piece), optional = true, note = piece.note) }
 
     fun extras(options: List<Piece>): (String) -> Item = { id ->
         Item(id, ItemKind.CANCION, "Más canciones, si te quedas con ganas", options, 1, optional = true,

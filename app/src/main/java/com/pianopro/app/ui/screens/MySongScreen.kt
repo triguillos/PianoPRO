@@ -38,7 +38,7 @@ import com.pianopro.core.notation.PopTexture
 /** Una canción del modo diversión llevada a «Piano moderno»: revisar el cifrado y tocarla al nivel de cada uno. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MySongScreen(vm: MainViewModel, funId: String) {
+fun MySongScreen(vm: MainViewModel, funId: String, asked: com.pianopro.core.notation.PopSpec? = null) {
     val data by vm.store.data.collectAsStateWithLifecycle()
     val fp = data.currentUser?.funPieces?.firstOrNull { it.id == funId }
     var ex by remember(funId) { mutableStateOf<ExtractedSong?>(null) }
@@ -69,9 +69,12 @@ fun MySongScreen(vm: MainViewModel, funId: String) {
             }
         }
 
+        if (asked != null) Text(if (asked.style == PopStyle.VALS && song.beatsPerBar != 3) "La unidad pide un vals y esta canción no lleva tres tiempos por compás: elige otra para que cuente."
+            else "Ya está puesto lo que pide la unidad: ${asked.style.label.lowercase()}. Si cambias de estilo, no contará para ese ejercicio.",
+            fontWeight = FontWeight.Bold, color = com.pianopro.app.ui.Navy)
         Text("Tócala a tu nivel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        var texture by remember { mutableStateOf(PopTexture.ACORDES) }
-        var style by remember { mutableStateOf(if (song.beatsPerBar == 3) PopStyle.VALS else PopStyle.BLOQUES) }
+        var texture by remember { mutableStateOf(asked?.texture ?: PopTexture.ACORDES) }
+        var style by remember { mutableStateOf(asked?.style?.takeIf { song.beatsPerBar == 3 || it != PopStyle.VALS } ?: if (song.beatsPerBar == 3) PopStyle.VALS else PopStyle.BLOQUES) }
         var simple by remember { mutableStateOf(true) }
         Text("Qué tocas tú", fontWeight = FontWeight.Bold)
         for ((t, label) in listOf(

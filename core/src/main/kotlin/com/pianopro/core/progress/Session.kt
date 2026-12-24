@@ -19,6 +19,7 @@ enum class SessionKind(val label: String) {
     LECTURA("Lectura"),
     IMPROVISAR("Improvisación"),
     A_MEDIDA("Estudio a tu medida"),
+    TU_CANCION("Tu canción, si te apetece"),
 }
 
 /**
@@ -40,6 +41,8 @@ data class SessionTask(
     val extra: Boolean = false,
     /** Repaso obligatorio: la sesión empieza por él y no se da por hecha sin él (no cierra ningún ejercicio del curso). */
     val must: Boolean = false,
+    /** Repaso hecho hoy que no salió a la primera: cuenta como hecho, pero vuelve mañana. */
+    val failed: Boolean = false,
 )
 
 /** Día [day] de unos [of] en una unidad ([of] = null si aún no se puede calcular); [finished] = la ha terminado hoy. */
@@ -113,7 +116,7 @@ object SessionPlanner {
         ItemKind.OIDO -> item.note ?: "Escucha y responde."
         ItemKind.LECTURA -> "Antes de tocar, nombra las notas del primer compás de cada mano y busca lo que se repite. Despacio y sin pararte."
         ItemKind.PRIMERA_VISTA -> "Léela un minuto en silencio y evalúala sin ensayar: así se entrena la lectura."
-        ItemKind.TU_CANCION -> "Abre Diversión, elige una canción tuya y pulsa «Piano moderno»: tócala en el estilo de la unidad."
+        ItemKind.TU_CANCION -> "Lo de la unidad, en una canción tuya o en una de la app."
         ItemKind.EXAMEN -> "Elige las obras del examen y tócalas como en un examen: de principio a fin y sin pararte."
         else -> when {
             stage -> "Paso a paso: primero al 60 %, luego al 80 % y por fin a tempo. Ensaya con el ensayo guiado y evalúa cuando te salga."
@@ -170,8 +173,14 @@ object SessionPlanner {
         return out + extras
     }
 
+    /** Minutos de lo que hay que hacer hoy: los repasos y lo nuevo. */
+    fun minutes(tasks: List<SessionTask>): Int = tasks.filter { !it.extra || it.must }.sumOf { it.minutes }
+
+    /** Minutos de lo que se puede hacer además, sin que haga falta. */
+    fun optionalMinutes(tasks: List<SessionTask>): Int = tasks.filter { it.extra && !it.must }.sumOf { it.minutes }
+
     /** Minutos del día para lo nuevo, quitado lo de aparte. */
-    private fun budget(course: UnitCourse, extras: List<SessionTask>) = maxOf(course.dailyMinutes - extras.sumOf { it.minutes }, (course.dailyMinutes + 1) / 2)
+    private fun budget(course: UnitCourse, extras: List<SessionTask>) = maxOf(course.dailyMinutes - extras.filter { it.kind != SessionKind.TU_CANCION }.sumOf { it.minutes }, (course.dailyMinutes + 1) / 2)
 
     /** Lo que queda de una unidad (y lo superado hoy), en orden: cada paso de un ejercicio por escalones es una tarea. */
     private fun unitTasks(u: StudyUnit, user: UserProfile, locks: Locks, before: Locks, passedToday: Set<String>, times: SessionTimes): List<SessionTask> {
@@ -278,10 +287,17 @@ object SessionPlanner {
                 r.level < Retention.SETTLED -> "Ya ha salido ${r.level} ${if (r.level == 1) "vez" else "veces"} otro día. A las ${Retention.SETTLED} queda asentada. Tócala entera, a la primera."
                 else -> "Asentada: de vez en cuando se toca para no perderla."
             }, times.pieces[r.piece.id]?.let { maxOf(2, Math.ceil(it.play + 1).toInt()) } ?: maxOf(3, course.dailyMinutes / 12), r.unitId, r.item.id, r.piece.id, done = user.history.any { h -> h.pieceId == r.piece.id && h.timestamp >= startOfDay },
-                where = (if (c.id != course.id) c.title.substringAfter("· ") + ", " else "") + Lessons.label(step), extra = true, must = true)
+                where = (if (c.id != course.id) c.title.substringAfter("· ") + ", " else "") + Lessons.label(step), extra = true, must = true,
+                failed = Retention.today(user.history.filter { h -> h.pieceId == r.piece.id }, startOfDay).let { it == Retention.Today.FAILED || it == Retention.Today.RECOVERED })
         }
         if (study != null && unit != null) out += SessionTask(SessionKind.A_MEDIDA, study.title, study.why, 4, unit.id, null, study.pieceId,
             done = user.history.any { it.pieceId == study.pieceId && it.timestamp >= startOfDay }, extra = true)
+        // «Tu canción» de la última unidad terminada: es opcional y no gasta los minutos del día
+        course.units.take(unitIdx).lastOrNull()?.let { u ->
+            val song = calc.stepState(u.step).items.firstOrNull { it.item.kind == ItemKind.TU_CANCION && !it.done }?.item ?: return@let
+            out += SessionTask(SessionKind.TU_CANCION, song.title, detailOf(song, false), usualMinutes(song, false), u.id, song.id, song.options.first().id,
+                done = ProgressCalculator(user).itemState(song, u.step).done, where = Lessons.label(u.step).replaceFirstChar { it.uppercase() }, extra = true)
+        }
         if (unit?.lesson?.action == LessonAction.ACOMPANADOR) out += SessionTask(SessionKind.IMPROVISAR, "Improvisa con el acompañador",
             "Cinco minutos de improvisación libre con la escala de la unidad, sin evaluar.", 5, unit.id, extra = true)
         return out

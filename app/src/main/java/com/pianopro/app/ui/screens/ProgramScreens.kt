@@ -77,9 +77,6 @@ fun HomeScreen(vm: MainViewModel) {
         val last = com.pianopro.app.ui.LastActivity.get(user.id)
         if (last != null) com.pianopro.app.ui.ResumeCard(vm)
         LastWeekCard(vm, user)
-        // Sin piano delante, lo que sí se puede hacer sube aquí
-        if (pianoName == null) AwayHomeCard(vm, user.id, pianoOff = true)
-
         // 2. Métodos de enseñanza y tus cursos empezados
         SectionCard(onClick = { vm.go(Screen.Methods) }, container = if (last == null) Navy else Color.White) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -93,6 +90,9 @@ fun HomeScreen(vm: MainViewModel) {
             }
             if (last == null) Text("Empieza aquí: elige tu curso y la app te prepara la sesión de cada día.", color = Gold, fontWeight = FontWeight.Bold)
         }
+        // Sin piano delante, lo que sí se puede hacer va detrás de los métodos
+        if (pianoName == null) AwayHomeCard(vm, user.id, pianoOff = true)
+
         val lastOwner = last?.let { com.pianopro.app.ui.LastActivity.owner(it.screen) }
         val started = com.pianopro.core.curriculum.UnitCourses.all.filter { calc.unitCourseStarted(it) || it.id == lastOwner }
             .sortedByDescending { it.id == lastOwner }
@@ -111,9 +111,7 @@ fun HomeScreen(vm: MainViewModel) {
                             Progress(p)
                             Text("${(p * 100).toInt()} % · ${c.countLabel(calc.completedUnits(c))}", style = MaterialTheme.typography.bodySmall)
                             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                            if (calc.currentUnit(c) != null) Button(onClick = { vm.go(Screen.SessionS(c.id)) }, modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Filled.PlayArrow, null); Text(" Sesión de hoy · ${c.dailyMinutes} min")
-                            } else Text("¡Curso terminado!", color = OkGreen, fontWeight = FontWeight.Bold)
+                            if (calc.currentUnit(c) != null) SessionButton(vm, user, c) else Text("¡Curso terminado!", color = OkGreen, fontWeight = FontWeight.Bold)
                         }
                     }
                 } else {
@@ -153,12 +151,21 @@ fun HomeScreen(vm: MainViewModel) {
         com.pianopro.app.ui.GroupTitle("Tu progreso")
         com.pianopro.app.ui.TileGrid(listOf(
             com.pianopro.app.ui.Tile("🗓️", "Tu semana", "Cuánto has tocado, qué ha mejorado y qué toca ahora") { vm.go(Screen.WeekS()) },
-            com.pianopro.app.ui.Tile("⭐", "Repasar lo superado", "Vuelve a tocar tus obras aprobadas") { vm.go(Screen.Review) },
+            com.pianopro.app.ui.Tile("⭐", "Repasar lo superado", "Vuelve a tocar tus obras superadas") { vm.go(Screen.Review) },
             com.pianopro.app.ui.Tile("📈", "Historial", "${user.history.size} evaluaciones") { vm.go(Screen.History) },
             com.pianopro.app.ui.Tile("🎯", "Ejercicios a medida", "Estudios escritos para lo que te cuesta") { vm.go(Screen.ComposeS(com.pianopro.app.ui.ComposeTab.MEDIDA)) },
             com.pianopro.app.ui.Tile("🧑‍🏫", "Profesor y alumnos", "Deberes y progreso compartido con permiso") { vm.go(Screen.Classroom) },
         ))
 
+    }
+}
+
+/** «Sesión de hoy» de un curso empezado, con los mismos minutos que se ven dentro. */
+@Composable
+private fun SessionButton(vm: MainViewModel, user: com.pianopro.core.progress.UserProfile, c: com.pianopro.core.curriculum.UnitCourse) {
+    val minutes = sessionOf(vm, user, c)?.let { com.pianopro.core.progress.SessionPlanner.minutes(it) }
+    Button(onClick = { vm.go(Screen.SessionS(c.id)) }, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Filled.PlayArrow, null); Text(" Sesión de hoy" + (minutes?.let { " · $it min" } ?: ""))
     }
 }
 
@@ -194,7 +201,7 @@ fun StepScreen(vm: MainViewModel, stepId: String) {
                 }
                 if (lock != null) Text("🔒 " + lock.reason, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 if (item.required > 1 || item.kind == ItemKind.REPASO) Text("Superadas: ${its.passedPieces.size} de ${item.required}", style = MaterialTheme.typography.bodySmall)
-                if (item.optional) Text("Opcional en esta versión", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                if (item.optional) Text("Opcional", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 if (its.convalidated) Text("Convalidado por tu nivel de partida", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             }
         }

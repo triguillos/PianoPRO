@@ -41,6 +41,10 @@ object Placement {
     fun passes(r: EvalRecord) = r.nota >= MIN_GRADE && r.tempoTocado >= MIN_TEMPO * r.tempoObjetivo - 1e-6 &&
         r.manos != com.pianopro.core.model.HandSelection.LEFT.etiqueta && r.manos != com.pianopro.core.model.HandSelection.RIGHT.etiqueta
 
+    /** El curso cuya prueba de nivel está pidiendo ahora mismo la pieza [pieceId] (null si ninguna). */
+    fun courseAsking(user: UserProfile, pieceId: String): String? = user.placement.entries.firstOrNull { (id, test) ->
+        com.pianopro.core.curriculum.UnitCourses.course(id)?.let { (state(user, it, test) as? State.Ask)?.piece?.id } == pieceId }?.key
+
     fun state(user: UserProfile, course: UnitCourse, test: PlacementTest): State {
         val units = course.units.filter { !it.isExam && pieceOf(it) != null }
         var lo = 0; var hi = units.size; var asked = 0

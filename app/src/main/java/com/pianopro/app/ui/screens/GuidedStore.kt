@@ -27,6 +27,10 @@ internal object GuidedStore {
         return ratio >= 0.95 && s.split(";").getOrNull(1).let { it == GuidedStage.DONE.name || it == GuidedStage.POLISH.name }
     }
 
+    /** true si este usuario ha ensayado la pieza alguna vez, con el ensayo guiado o con el libre. */
+    fun rehearsed(p: SharedPreferences, user: String?, key: String): Boolean = p.getBoolean("$key.ensayada.$user", false)
+    fun markRehearsed(p: SharedPreferences, user: String?, key: String) = p.edit().putBoolean("$key.ensayada.$user", true).apply()
+
     private fun rank(s: String): Double {
         val f = s.split(";")
         val st = f.getOrNull(1)?.let { n -> GuidedStage.entries.firstOrNull { it.name == n } }

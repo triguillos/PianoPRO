@@ -34,7 +34,7 @@ fun PlacementCard(vm: MainViewModel, c: UnitCourse, user: UserProfile) {
     var undo by remember { mutableStateOf(false) }
     SectionCard {
         Text(if (placed > 0) "Prueba de nivel hecha" else "¿Ya sabes tocar?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        Text(if (placed > 0) "Se dan por superadas todas las lecciones hasta «${c.units[minOf(placed, c.units.size) - 1].step.title}»."
+        Text(if (placed > 0) "Se dan por superadas todas las unidades hasta «${c.units[minOf(placed, c.units.size) - 1].step.title}»."
             else "Haz la prueba de nivel: tocas unas pocas obras del curso y te saltas las unidades que ya dominas. Son unos 15 minutos.",
             style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { vm.go(Screen.PlacementS(c.id)) }) {
@@ -75,7 +75,7 @@ fun PlacementScreen(vm: MainViewModel, courseId: String) {
                     OutlinedButton(onClick = { vm.store.setPlacement(courseId, test.copy(skipped = test.skipped + s.piece.id)) }, modifier = Modifier.fillMaxWidth()) {
                         Text("No me sale: probar una más fácil") }
                 }
-                Text("Después de evaluarla, vuelve aquí con «Atrás»: ya estará la siguiente.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                Text("Después de evaluarla, pulsa «Seguir con la prueba» y te propongo la siguiente.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 TextButton(onClick = { vm.store.setPlacement(courseId, null); vm.back() }) { Text("Dejar la prueba sin cambiar nada") }
             }
             is Placement.State.Done -> {
@@ -83,7 +83,7 @@ fun PlacementScreen(vm: MainViewModel, courseId: String) {
                     Label("Resultado")
                     Text(if (s.units == 0) "Lo mejor es empezar el curso desde la primera unidad." else if (s.next == null) "Dominas todo el curso." else "Puedes empezar por «${s.next!!.step.title}».",
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    if (s.units > 0) Text("Las lecciones anteriores quedan superadas. Puedes abrirlas cuando quieras, y quitar la convalidación desde la pantalla del curso.", style = MaterialTheme.typography.bodySmall)
+                    if (s.units > 0) Text("Las unidades anteriores quedan superadas. Puedes abrirlas cuando quieras, y quitar la convalidación desde la pantalla del curso.", style = MaterialTheme.typography.bodySmall)
                     Button(onClick = { vm.store.setPlacedUnits(courseId, s.units); vm.back() }, modifier = Modifier.fillMaxWidth()) { Text(if (s.units == 0) "Entendido" else "Aceptar y empezar por ahí") }
                     if (s.units > 0) OutlinedButton(onClick = { vm.store.setPlacement(courseId, null); vm.back() }, modifier = Modifier.fillMaxWidth()) { Text("Prefiero no saltarme nada") }
                 }

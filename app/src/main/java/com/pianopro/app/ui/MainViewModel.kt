@@ -84,7 +84,7 @@ sealed class Screen {
     /** Prueba de nivel de un curso por unidades. */
     data class PlacementS(val courseId: String) : Screen()
     /** Una canción importada llevada a «Piano moderno»: su cifrado y sus versiones por nivel. */
-    data class MySongS(val funId: String) : Screen()
+    data class MySongS(val funId: String, val itemId: String? = null) : Screen()
     /** Compositor: por estilos, clásico, terminar una idea, improvisar y ejercicios a medida. */
     data class ComposeS(val tab: ComposeTab? = null) : Screen()
     /** «Sin piano»: portada, una sesión (entera, de un solo tipo o de una pieza) y preparar una pieza. */
@@ -171,7 +171,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val clock = PracticeClock(this).also { it.run(viewModelScope) }
 
     // ---------------- piezas
-    fun piece(id: String): Piece? = CurriculumData.allPieces[id] ?: funPiece(id) ?: mySongPiece(id) ?: TeacherLink.techPiece(id) ?: studyPiece(id)
+    fun piece(id: String): Piece? = CurriculumData.allPieces[id] ?: funPiece(id) ?: mySongPiece(id) ?: com.pianopro.core.progress.AppSongs.piece(id) ?: TeacherLink.techPiece(id) ?: studyPiece(id)
 
     /** Estudio a medida de la sesión (id "medida~<destreza>~<dificultad>~<semilla>"). */
     private fun studyPiece(id: String): Piece? = runCatching {
@@ -269,7 +269,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             com.pianopro.core.notation.PopTexture.SOLO_MELODIA -> "Tú tocas la melodía y la banda los acordes."
             com.pianopro.core.notation.PopTexture.MELODIA -> "Tú tocas melodía y acompañamiento."
         }
-        return Piece(id, "${fp.title} · ${style.label}", "Tu canción en Piano moderno",
+        return Piece(id, "${fp.title} · ${style.label}", "Tu canción, con acordes",
             PieceSource.Pop(com.pianopro.core.notation.PopSpec(style, texture, fp.chords ?: "", funFile = fp.fileName, simple = simple)),
             null, what + if (simple) " Acordes simplificados." else "")
     }
@@ -636,8 +636,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun checkDayEnd(before: com.pianopro.core.progress.UserProfile?, r: EvalRecord) {
         val after = store.currentUser ?: return
-        // En plena prueba de nivel no se avisa. Del modo diversión solo cuentan las canciones propias tocadas como pide un ejercicio del curso
-        if (before == null || r.itemId == FUN_ITEM && !r.pieceId.startsWith("mysong~")) return
+        // En plena prueba de nivel no se avisa. Del modo diversión solo cuentan las canciones tocadas como pide un ejercicio del curso
+        if (before == null || r.itemId == FUN_ITEM && !r.pieceId.startsWith("mysong~") && !r.pieceId.startsWith(com.pianopro.core.progress.AppSongs.PREFIX)) return
         val today = startOfToday()
         viewModelScope.launch {
             dayEnd = runCatching {

@@ -27,15 +27,15 @@ data class DayEnd(
     val advice: Advice? = null,
     val course: UnitCourse? = null,
 ) {
-    /** «¡Unidad 1.4 completada!» o «¡Lección de hoy terminada!». */
-    val title get() = unit?.let { "¡${name(it)} ${if (Lessons.article(it) == "el") "completado" else "completada"}!" } ?: "¡Lección de hoy terminada!"
+    /** «¡Unidad 1.4 completada!» o «¡Sesión de hoy terminada!». */
+    val title get() = unit?.let { "¡${name(it)} ${if (Lessons.article(it) == "el") "completado" else "completada"}!" } ?: "¡Sesión de hoy terminada!"
 
     /** Los párrafos del aviso. */
     val lines: List<String> get() = buildList {
         if (unit != null) {
             add("Has superado todo lo obligatorio de «${unit.title}»." + if (next == null) " ¡Y con esto has terminado todo el curso!" else "")
-            if (today) add("También has terminado la lección de hoy.")
-            else if (left.isNotEmpty()) add("De la lección de hoy te queda${if (left.size == 1) "" else "n"} ${left.size} ${if (left.size == 1) "paso" else "pasos"}, ${left.sumOf { it.minutes }.let { if (it == 1) "1 minuto" else "unos $it minutos" }}.")
+            if (today) add("También has terminado la sesión de hoy.")
+            else if (left.isNotEmpty()) add("De la sesión de hoy te queda${if (left.size == 1) "" else "n"} ${left.size} ${if (left.size == 1) "paso" else "pasos"}, ${left.sumOf { it.minutes }.let { if (it == 1) "1 minuto" else "unos $it minutos" }}.")
         } else days?.let { add("${it.label}." + if (it.finished) "" else " Aún te queda parte de la unidad.") }
         advice?.let { add(it.text) }
     }

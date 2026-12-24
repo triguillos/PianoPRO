@@ -205,6 +205,7 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
                 Button(onClick = { round = 0; correct = 0; finished = false; question = EarTraining.question(spec, rnd); ask(question) }, modifier = Modifier.weight(1f)) { Text("Otra vez") }
                 OutlinedButton(onClick = { vm.back() }, modifier = Modifier.weight(1f)) { Text("Volver") }
             }
+            com.pianopro.app.ui.NextStepButton(vm, piece.id, itemId)
             return@PScaffold
         }
         Label("Pregunta ${round + 1} de ${spec.rounds} · aciertos: $correct (necesitas ${spec.pass})")

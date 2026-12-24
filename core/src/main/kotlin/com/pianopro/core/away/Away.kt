@@ -280,6 +280,11 @@ data class AwayState(
 
 class AwayPlanner(private val profile: AwayProfile, private val state: AwayState, private val today: Long, private val rnd: Random = Random.Default) {
 
+    companion object {
+        /** Cuántas preguntas falladas de un bloque se repiten como mucho en el mismo repaso; las demás vuelven otro día. */
+        fun maxRepeats(asked: Int): Int = maxOf(2, asked / 4)
+    }
+
     /** Sesión completa de 5 a 10 minutos: notas, ritmo, teoría y oído. */
     fun session(): List<AwayTask> = notes(12).let { n -> if (n.isEmpty()) rhythms(5) + theory(10) + ears(8) else n + rhythms(4) + theory(6) + ears(5) }
 

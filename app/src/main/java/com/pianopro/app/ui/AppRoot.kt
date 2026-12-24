@@ -58,7 +58,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         AlertDialog(onDismissRequest = {},
             title = { Text("La app se cerró la última vez") },
             text = { Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                Text("Copia este informe y pégalo en el chat para que pueda corregirlo:", style = MaterialTheme.typography.bodySmall)
+                Text("Copia este informe y envíaselo a quien te instaló la app, para que pueda corregirlo:", style = MaterialTheme.typography.bodySmall)
                 Text(txt.take(4000), style = MaterialTheme.typography.bodySmall, fontSize = 10.sp)
             } },
             confirmButton = { TextButton(onClick = { clip.setText(AnnotatedString(txt.take(6000))); java.io.File(ctx.filesDir, "crash.txt").delete(); crash = null; vm.toast = "Informe copiado" }) { Text("Copiar y cerrar") } },
@@ -102,7 +102,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             when {
                 // Ejercicios de oído y «tu canción» de Piano moderno: no tienen partitura propia
                 p?.source is com.pianopro.core.curriculum.PieceSource.Oido -> com.pianopro.app.ui.screens.EarScreen(vm, p, s.itemId)
-                s.pieceId.startsWith("pop-tuya-") -> FunScreen(vm)
+                s.pieceId.startsWith("pop-tuya-") -> com.pianopro.app.ui.screens.YourSongScreen(vm, s.itemId)
                 else -> PieceScreen(vm, s.pieceId, s.itemId)
             }
         }
@@ -141,6 +141,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         Screen.Away -> com.pianopro.app.ui.screens.AwayScreen(vm)
         is Screen.AwayRunS -> com.pianopro.app.ui.screens.AwayRunScreen(vm, s.block, s.pieceId)
         is Screen.AwayPieceS -> com.pianopro.app.ui.screens.AwayPieceScreen(vm, s.pieceId)
-        is Screen.MySongS -> com.pianopro.app.ui.screens.MySongScreen(vm, s.funId)
+        is Screen.MySongS -> com.pianopro.app.ui.screens.MySongScreen(vm, s.funId,
+            s.itemId?.let { vm.item(it) }?.options?.firstOrNull()?.source.let { it as? com.pianopro.core.curriculum.PieceSource.Pop }?.spec)
     }
 }

@@ -176,9 +176,9 @@ class ProgressCalculator(private val user: UserProfile) {
         val recs = user.history.filter { it.itemId == item.id }
         // En los métodos de enseñanza, una pieza superada en cualquier sitio (programa u otro método) cuenta también aquí
         if (item.kind == com.pianopro.core.curriculum.ItemKind.TU_CANCION) {
-            // Vale cualquier canción propia («mysong~<canción>~<textura>~<estilo>~…») superada en el estilo pedido
+            // Vale cualquier canción propia («mysong~<canción>~<textura>~<estilo>~…») o de la app (ver AppSongs) superada en el estilo pedido
             val want = (item.options.firstOrNull()?.source as? com.pianopro.core.curriculum.PieceSource.Pop)?.spec
-            val mine = user.history.filter { r -> r.pieceId.startsWith("mysong~") &&
+            val mine = user.history.filter { r -> (r.pieceId.startsWith("mysong~") || r.pieceId.startsWith(AppSongs.PREFIX)) &&
                 r.pieceId.split('~').let { p -> p.size >= 4 && (want == null || p[3] == want.style.name) } }
             val passedTu = if (mine.any { it.superado }) item.options.map { it.id }.toSet() else emptySet()
             return ItemState(item, passedTu, item.options.associate { it.id to (mine.maxOfOrNull { it.nota } ?: 0.0) }.filterValues { it > 0 }, isConvalidated(step))

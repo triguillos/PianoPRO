@@ -72,9 +72,9 @@ object ModernCourse {
     private fun tuya(style: PopStyle, texture: PopTexture? = null) =
         Piece("pop-tuya-${style.name.lowercase()}" + (texture?.let { "-" + it.name.lowercase() } ?: ""), "Tu canción en ${style.label.lowercase()}", "Modo diversión",
             PieceSource.Pop(PopSpec(style, texture ?: ACORDES)), null,
-            "Importa en Diversión una canción que te guste y, con su botón «Piano moderno», tócala en ${style.label.lowercase()}" +
+            "Toca una canción que te guste, o una de la app, en ${style.label.lowercase()}" +
                 (texture?.let { " (" + when (it) { ACORDES -> "tú los acordes"; SOLO_MELODIA -> "tú la melodía"; MELODIA -> "tú todo" } + ")" } ?: "") +
-                ". Cuenta en cuanto la superes.")
+                ". Puedes dejarla para otro día: no cierra la unidad siguiente.")
 
     private fun L(goals: List<String>, practice: String, creative: String? = null, action: LessonAction? = null, vararg sections: Pair<String, String>) =
         Lesson(goals, sections.map { LessonSection(it.first, it.second) }, practice, creative, action)
@@ -171,7 +171,7 @@ object ModernCourse {
                     "Cambiar a tiempo" to "El cambio de acorde es lo que más cuesta al principio. No se trata de ir rápido, sino de anticipar: mientras suena el último pulso de Do, " +
                         "tus ojos y tu mano ya van hacia Sol. Si llegas tarde, baja el tempo; nunca te pares a esperar a la mano.",
                     "Tus canciones" to "Desde esta unidad, cada semana aplicarás lo aprendido a una canción que te guste: impórtala en Diversión (MIDI o MusicXML) " +
-                        "y pulsa «Piano moderno». La app saca la melodía y los acordes y te la monta en el estilo de la unidad.",
+                        "y pulsa «Tocarla con acordes». La app saca la melodía y los acordes y te la monta en el estilo de la unidad.",
                 ), 20,
                 warmup(tec("cinco-sol", "Cinco dedos en Sol", "G4q A4q B4q C5q | D5q C5q B4q A4q | G4q A4q B4q C5q | D5q C5q B4q A4q | G4w", "G | G | G | G | G", 72.0,
                     note = "La mano se traslada: pulgar en Sol. Misma forma que en Do.")),
@@ -738,7 +738,7 @@ object ModernCourse {
                 "Dos canciones a tempo, una desde el cifrado a primera vista y una prueba de oído.",
                 L(listOf("Demostrar todo lo del curso: estilos, melodía y acordes, lectura y oído"),
                     "Elige dos canciones del repertorio final y prepáralas como para tocarlas en público. La primera vista, desde el cifrado y sin ensayar.",
-                    "Después del examen: sigue con tus canciones en Diversión y con el botón «Piano moderno». Ya tienes las herramientas.",
+                    "Después del examen: sigue con tus canciones en Diversión y con el botón «Tocarla con acordes». Ya tienes las herramientas.",
                     null,
                     "Cómo es el examen" to "Repertorio a tempo, lectura de un cancionero a primera vista y oído. Al aprobarlo terminas el curso.",
                 ), 20,

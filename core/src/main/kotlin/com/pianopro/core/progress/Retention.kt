@@ -38,6 +38,36 @@ object Retention {
     /** En frío basta con que siga saliendo: superada, o un 7 sin quedarse muy corto de tempo (un desliz suelto no es haberla olvidado). */
     fun holds(r: EvalRecord) = r.superado || r.nota >= 7.0 && r.tempoTocado >= 0.8 * r.tempoObjetivo
 
+    /** Cómo va hoy una pieza que ya se había superado otro día. */
+    enum class Today {
+        /** No es un repaso: nunca se había superado antes de hoy. */
+        NEW,
+        /** Hoy aún no se ha tocado. */
+        PENDING,
+        /** Ha salido a la primera. */
+        HELD,
+        /** No salió a la primera, pero en otro intento de hoy sí. */
+        RECOVERED,
+        /** Hoy no ha salido. */
+        FAILED,
+    }
+
+    /** [history] = las evaluaciones de esa pieza. Cuenta el primer intento del día, como en [of]. */
+    fun today(history: List<EvalRecord>, startOfDay: Long): Today {
+        if (history.none { it.superado && it.timestamp < startOfDay }) return Today.NEW
+        val now = history.filter { it.timestamp >= startOfDay }.sortedBy { it.timestamp }
+        return when {
+            now.isEmpty() -> Today.PENDING
+            holds(now.first()) -> Today.HELD
+            now.any(::holds) -> Today.RECOVERED
+            else -> Today.FAILED
+        }
+    }
+
+    /** true si la app vuelve a pedir esta pieza en la sesión de otro día (las obras de los cursos por unidades). */
+    fun comesBack(itemId: String, pieceId: String): Boolean =
+        !isSlowStage(pieceId) && UnitCourses.courseOfItem(itemId)?.units?.any { u -> u.step.items.any { it.id == itemId && it.kind in WORKS } } == true
+
     /** La misma obra a otro tempo (en su unidad y en el examen) es una sola. */
     private fun work(p: Piece): Any = (p.source as? PieceSource.Pop)?.let { PieceSource.Pop(it.spec.copy(tempo = 0.0)) } ?: p.source
 

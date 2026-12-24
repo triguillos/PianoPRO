@@ -68,7 +68,8 @@ data class ConcertReview(
                     played.maxOf { it.second.nota } - played.minOf { it.second.nota } < GAP -> good += "Todas las obras te han salido a un nivel muy parecido."
                 }
             }
-            val fast = played.filter { it.second.tempoObjetivo > 0 && it.second.tempoTocado / it.second.tempoObjetivo > 1.12 }
+            // Tocar al tempo escrito nunca es correr, aunque el curso pida menos
+            val fast = played.filter { (p, r) -> r.tempoObjetivo > 0 && r.tempoTocado / r.tempoObjetivo > 1.12 && (p.score == null || r.tempoTocado > p.score.baseTempo * 1.1) }
             if (fast.isNotEmpty()) todo += "Has corrido más de la cuenta en ${fast.joinToString(", ") { "«${it.first.title}»" }}. Con público se tiende a acelerar: respira y piensa el tempo antes de empezar."
 
             if (played.size >= 2) {

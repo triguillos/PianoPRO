@@ -118,7 +118,7 @@ fun RecommendedExercises(piece: com.pianopro.core.curriculum.Piece, score: Score
     val list = recs ?: return
     if (list.isEmpty()) return
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFF8E1)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("🎓  El profesor recomienda antes de tocarla", fontWeight = FontWeight.Bold, color = Navy)
+        Text("🎓  Ejercicios recomendados antes de tocarla", fontWeight = FontWeight.Bold, color = Navy)
         for (r in list) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(r.spec.title, fontWeight = FontWeight.Medium, fontSize = 15.sp)
@@ -129,15 +129,15 @@ fun RecommendedExercises(piece: com.pianopro.core.curriculum.Piece, score: Score
     }
 }
 
-/** Botón «Profesor» de la barra de arriba. */
+/** Botón «Consejos» de la barra de arriba. */
 @Composable
 fun TeacherButton(onClick: () -> Unit) {
     Box(Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
-        .semantics { contentDescription = "Profesor: análisis de la obra" }
+        .semantics { contentDescription = "Consejos: qué tiene de difícil la obra" }
         .padding(horizontal = 8.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("🎓", fontSize = 16.sp, lineHeight = 17.sp)
-            Text("Profesor", color = Color.White, fontSize = 10.sp, lineHeight = 11.sp)
+            Text("Consejos", color = Color.White, fontSize = 10.sp, lineHeight = 11.sp)
         }
     }
 }
@@ -187,7 +187,7 @@ fun TeacherDialog(
                 Row(Modifier.fillMaxWidth().background(Navy).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("🎓", fontSize = 22.sp, modifier = Modifier.padding(horizontal = 8.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("El profesor analiza la obra", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("Consejos para tocarla", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text(title, color = Color(0xCCFFFFFF), fontSize = 13.sp, maxLines = 1)
                     }
                     IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Cerrar", tint = Color.White) }

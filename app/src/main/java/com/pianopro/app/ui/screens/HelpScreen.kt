@@ -2,8 +2,10 @@ package com.pianopro.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -11,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -121,6 +124,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.25.0" to "Recorrido de bienvenida: al crear un usuario, la app enseña en un minuto dónde está cada cosa y pregunta por dónde empezar (desde cero, con acordes o si ya sabes tocar). Se puede saltar y volver a ver desde Ayuda. A los usuarios que ya existen no les sale solo.",
     "0.24.3" to "Repaso de lo que despistaba en la app. Repasos: si uno no sale, te lo dice y mañana vuelves a intentarlo. «Al siguiente» sigue la lista de «Sesión de hoy», también tras los ejercicios de oído. «Tu canción», en Piano moderno, es opcional y se puede hacer con una canción de la app. Sin piano conectado, cada obra ofrece el Tutor o prepararla sin piano. La prueba de nivel sigue con un botón. Nombres más claros: «Consejos» (antes Profesor, el análisis de la obra), «Casi» (antes Aprobada), «Repaso sin piano» y «Tocarla con acordes» (antes el botón Piano moderno). Los minutos de la sesión son los mismos fuera y dentro, con lo opcional aparte, y la técnica para calentar va la primera. En Métodos de enseñanza, si empiezas, una pregunta te dice por dónde. Un ejercicio de técnica nuevo empieza por «Ensayar», no por «Evaluar». «Sin piano» explica cada ejercicio la primera vez y no se alarga tanto al fallar. Y la Ayuda, puesta al día.",
     "0.24.2" to "Ritmos y evaluaciones más justos con lo que dura cada nota. En «Repetir ritmos» ya no basta con tocar a tiempo: también cuenta lo que mantienes cada nota, incluida la última y la única (una blanca ya no vale si la sueltas como una corchea), y la app te dice qué nota has soltado pronto o tarde. En ritmos lentos ya no dice «Faltan golpes» antes de tiempo. En las evaluaciones, soltar la última nota demasiado pronto cuenta como un fallo; alargarla sí vale. Tocar una pieza al tempo escrito en la partitura ya no penaliza, aunque el ejercicio pida menos. Y el resultado explica mejor los fallos: equivocadas, sin tocar y de más.",
     "0.24.1" to "Avisos más claros al estudiar un curso. Al acabar la lista de «Sesión de hoy», repasos incluidos, sale «Lección de hoy terminada»; al superar todo lo de una unidad, «Unidad 1.4 completada» (antes ese aviso hablaba de la práctica de hoy, y no salía si lo último era un ejercicio de oído). «Sesión de hoy» dice por qué día vas de la unidad y cuántos te llevará más o menos, según tu ritmo. Y si terminas antes de tiempo, te aconseja: repetir algo concreto que ha salido justo o seguir avanzando.",
@@ -245,6 +249,7 @@ fun HelpScreen(vm: MainViewModel) {
             FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("Novedades") })
         }
         if (tab == 0) {
+            OutlinedButton(onClick = { vm.home(); vm.tour.start() }, modifier = Modifier.fillMaxWidth()) { Text("Ver el recorrido de bienvenida") }
             Text("Toca un apartado para ver cómo se activa.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             for (t in HELP) {
                 var open by remember(t.title) { mutableStateOf(false) }

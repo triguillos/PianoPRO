@@ -41,10 +41,12 @@ import com.pianopro.app.ui.PScaffold
 import com.pianopro.app.ui.Progress
 import com.pianopro.app.ui.Screen
 import com.pianopro.app.ui.SectionCard
+import com.pianopro.app.ui.tourSpot
 import com.pianopro.core.curriculum.Course
 import com.pianopro.core.curriculum.CurriculumData
 import com.pianopro.core.curriculum.ItemKind
 import com.pianopro.core.curriculum.MethodsData
+import com.pianopro.core.tour.TourSpot
 
 @Composable
 fun HomeScreen(vm: MainViewModel) {
@@ -53,9 +55,9 @@ fun HomeScreen(vm: MainViewModel) {
     val user = data.currentUser ?: return
     val calc = vm.calculator() ?: return
     com.pianopro.app.ui.LastActivity.version
-    PScaffold(vm, "PianoPRO", actions = {
+    PScaffold(vm, "PianoPRO", bottomBar = { com.pianopro.app.ui.WelcomeTourPanel(vm) }, actions = {
         IconButton(onClick = { vm.go(Screen.Users) }) { Icon(Icons.Filled.Person, "Usuarios") }
-        IconButton(onClick = { vm.go(Screen.Help) }) { Icon(Icons.Filled.Info, "Ayuda") }
+        IconButton(onClick = { vm.go(Screen.Help) }, modifier = Modifier.tourSpot(vm, TourSpot.AYUDA)) { Icon(Icons.Filled.Info, "Ayuda") }
         androidx.compose.material3.TextButton(onClick = { vm.go(Screen.Settings) }) {
             Icon(Icons.Filled.Settings, null, tint = Color.White)
             Text(" Configuración", color = Color.White)
@@ -64,7 +66,8 @@ fun HomeScreen(vm: MainViewModel) {
         // Saludo y estado del piano (tocar el aviso lleva a los ajustes del piano)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Hola, ${user.name}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Navy, modifier = Modifier.weight(1f))
-            androidx.compose.material3.AssistChip(onClick = { vm.go(Screen.Settings) },
+            androidx.compose.material3.AssistChip(onClick = { vm.go(Screen.Settings) }, modifier = Modifier.tourSpot(vm, TourSpot.PIANO, frame = false),
+                border = if (vm.tour.spot == TourSpot.PIANO) androidx.compose.foundation.BorderStroke(4.dp, Gold) else androidx.compose.material3.AssistChipDefaults.assistChipBorder(true),
                 label = { Text(if (pianoName != null) "Piano conectado" else "Piano sin conectar", maxLines = 1) },
                 leadingIcon = { Dot(if (pianoName != null) OkGreen else Color.Gray) })
         }
@@ -77,8 +80,9 @@ fun HomeScreen(vm: MainViewModel) {
         val last = com.pianopro.app.ui.LastActivity.get(user.id)
         if (last != null) com.pianopro.app.ui.ResumeCard(vm)
         LastWeekCard(vm, user)
+
         // 2. Métodos de enseñanza y tus cursos empezados
-        SectionCard(onClick = { vm.go(Screen.Methods) }, container = if (last == null) Navy else Color.White) {
+        SectionCard(Modifier.tourSpot(vm, TourSpot.METODOS), onClick = { vm.go(Screen.Methods) }, container = if (last == null) Navy else Color.White) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("🎓", fontSize = 28.sp)
                 Column(Modifier.weight(1f)) {
@@ -91,7 +95,7 @@ fun HomeScreen(vm: MainViewModel) {
             if (last == null) Text("Empieza aquí: elige tu curso y la app te prepara la sesión de cada día.", color = Gold, fontWeight = FontWeight.Bold)
         }
         // Sin piano delante, lo que sí se puede hacer va detrás de los métodos
-        if (pianoName == null) AwayHomeCard(vm, user.id, pianoOff = true)
+        if (pianoName == null) AwayHomeCard(vm, user.id, pianoOff = true, Modifier.tourSpot(vm, TourSpot.SIN_PIANO))
 
         val lastOwner = last?.let { com.pianopro.app.ui.LastActivity.owner(it.screen) }
         val started = com.pianopro.core.curriculum.UnitCourses.all.filter { calc.unitCourseStarted(it) || it.id == lastOwner }
@@ -130,14 +134,14 @@ fun HomeScreen(vm: MainViewModel) {
             }
         }
 
-        if (pianoName != null) AwayHomeCard(vm, user.id, pianoOff = false)
+        if (pianoName != null) AwayHomeCard(vm, user.id, pianoOff = false, Modifier.tourSpot(vm, TourSpot.SIN_PIANO))
 
         // 3. Tocar por gusto
         val uid = user.id
         val nLists = FunPrefs.playlists(uid).size
         com.pianopro.app.ui.GroupTitle("Tocar por gusto")
         com.pianopro.app.ui.TileGrid(listOf(
-            com.pianopro.app.ui.Tile("🎉", "Modo diversión", "Tus canciones: importa, toca y evalúa") { vm.go(Screen.Fun) },
+            com.pianopro.app.ui.Tile("🎉", "Modo diversión", "Tus canciones: importa, toca y evalúa", modifier = Modifier.tourSpot(vm, TourSpot.DIVERSION)) { vm.go(Screen.Fun) },
             com.pianopro.app.ui.Tile("🔎", "Buscar partituras", "Busca y descarga obras gratis") { vm.go(Screen.FreeScores) },
             com.pianopro.app.ui.Tile("🎶", "Playlists", if (nLists == 0) "Escucha tus canciones seguidas" else "$nLists playlist${if (nLists == 1) "" else "s"}") { vm.go(Screen.Playlist) },
             com.pianopro.app.ui.Tile("🎤", com.pianopro.app.ui.Recitals.MANY, "Toca varias obras seguidas para alguien") { vm.go(Screen.Recitals) },
@@ -150,7 +154,7 @@ fun HomeScreen(vm: MainViewModel) {
         // 4. Tu progreso
         com.pianopro.app.ui.GroupTitle("Tu progreso")
         com.pianopro.app.ui.TileGrid(listOf(
-            com.pianopro.app.ui.Tile("🗓️", "Tu semana", "Cuánto has tocado, qué ha mejorado y qué toca ahora") { vm.go(Screen.WeekS()) },
+            com.pianopro.app.ui.Tile("🗓️", "Tu semana", "Cuánto has tocado, qué ha mejorado y qué toca ahora", modifier = Modifier.tourSpot(vm, TourSpot.PROGRESO)) { vm.go(Screen.WeekS()) },
             com.pianopro.app.ui.Tile("⭐", "Repasar lo superado", "Vuelve a tocar tus obras superadas") { vm.go(Screen.Review) },
             com.pianopro.app.ui.Tile("📈", "Historial", "${user.history.size} evaluaciones") { vm.go(Screen.History) },
             com.pianopro.app.ui.Tile("🎯", "Ejercicios a medida", "Estudios escritos para lo que te cuesta") { vm.go(Screen.ComposeS(com.pianopro.app.ui.ComposeTab.MEDIDA)) },

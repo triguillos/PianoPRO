@@ -168,7 +168,7 @@ fun GroupTitle(text: String) {
 }
 
 /** Una baldosa de menú: icono (emoji), título y una línea de explicación. Todas las de una fila miden lo mismo. */
-class Tile(val icon: String, val title: String, val subtitle: String, val highlight: Boolean = false, val onClick: () -> Unit)
+class Tile(val icon: String, val title: String, val subtitle: String, val highlight: Boolean = false, val modifier: Modifier = Modifier, val onClick: () -> Unit)
 
 /** Rejilla de baldosas: 2 columnas en el móvil en vertical, 3 en el móvil en horizontal o tablet, 4 en pantallas anchas. */
 @Composable
@@ -179,7 +179,7 @@ fun TileGrid(tiles: List<Tile>, minColumns: Int = 2) {
         val cols = (maxCols downTo minColumns).firstOrNull { tiles.size % it == 0 } ?: maxCols
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (row in tiles.chunked(cols)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (t in row) TileCard(t, Modifier.weight(1f).fillMaxHeight())
+                for (t in row) TileCard(t, Modifier.weight(1f).fillMaxHeight().then(t.modifier))
                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }

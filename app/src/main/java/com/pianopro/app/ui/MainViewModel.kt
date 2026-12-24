@@ -168,6 +168,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun home() { playlist.stop(); player.stop(); practice.stop(); stopRecording(cancel = true); while (stack.size > 1) stack.removeAt(stack.lastIndex) }
 
     var toast by mutableStateOf<String?>(null)
+    /** Recorrido de bienvenida: se pone en marcha al crear un usuario o desde Ayuda. */
+    val tour = TourState()
     private val clock = PracticeClock(this).also { it.run(viewModelScope) }
 
     // ---------------- piezas

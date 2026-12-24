@@ -123,10 +123,10 @@ private fun profileOf(vm: MainViewModel): AwayProfile {
 
 /** Tarjeta de Inicio: sin el piano delante es lo primero que se ofrece. */
 @Composable
-fun AwayHomeCard(vm: MainViewModel, uid: String, pianoOff: Boolean) {
+fun AwayHomeCard(vm: MainViewModel, uid: String, pianoOff: Boolean, modifier: Modifier = Modifier) {
     AwayStore.version
     val due = remember(uid, AwayStore.version, vm.store.currentUser?.history?.size) { AwayPlanner(profileOf(vm), AwayStore.get(uid), AwayStore.today()).dueCount() }
-    SectionCard(onClick = { vm.go(Screen.Away) }, container = if (pianoOff) MaterialTheme.colorScheme.secondaryContainer else Color.White) {
+    SectionCard(modifier, onClick = { vm.go(Screen.Away) }, container = if (pianoOff) MaterialTheme.colorScheme.secondaryContainer else Color.White) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("📱", fontSize = 28.sp)
             Column(Modifier.weight(1f)) {

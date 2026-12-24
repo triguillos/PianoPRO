@@ -50,6 +50,7 @@ import com.pianopro.app.ui.SectionCard
 import com.pianopro.core.curriculum.MethodsData
 import com.pianopro.core.curriculum.UnitCourses
 import com.pianopro.core.progress.ProgressCalculator
+import com.pianopro.core.tour.WelcomeTour
 
 /** Reparte [count] tarjetas en filas de igual altura: 1 columna en el móvil en vertical y más cuanto más ancha es la pantalla. */
 @Composable
@@ -141,10 +142,8 @@ fun MethodsScreen(vm: MainViewModel) {
         if (vm.store.currentUser?.let { it.placedUnits.values.none { n -> n > 0 } && it.placement.isEmpty() } == true &&
             UnitCourses.all.none { calc.unitCourseStarted(it) } && MethodsData.methods.none { calc.methodStarted(it) })
             SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
-                Text("¿Has tocado antes?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
-                StartOption("Nunca he tocado", "Iniciación: desde cero, con lectura y técnica") { vm.go(Screen.UnitCourseS("esc")) }
-                StartOption("Quiero tocar canciones con acordes", "Piano moderno: para adultos con poco tiempo") { vm.go(Screen.UnitCourseS("pop")) }
-                StartOption("Ya sé tocar", "Elige tu curso del Conservatorio: con su prueba de nivel te saltas lo que ya dominas") { vm.go(Screen.Conservatory) }
+                Text(WelcomeTour.START_TITLE, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
+                for (s in WelcomeTour.starts) StartOption(s.label, s.detail) { vm.go(s.courseId?.let { Screen.UnitCourseS(it) } ?: Screen.Conservatory) }
             }
         Text("Elige un camino. Cada curso tiene su sesión de cada día, sus unidades y sus exámenes; puedes llevar varios a la vez " +
             "y lo que superes en uno cuenta también en los demás.", style = MaterialTheme.typography.bodyMedium)

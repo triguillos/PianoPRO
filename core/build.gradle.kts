@@ -16,3 +16,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.2.0")
 }
+
+// WelcomeTourTest compara el recorrido de bienvenida con las pantallas: si cambian, hay que volver a pasar las pruebas
+tasks.test {
+    inputs.dir("../app/src/main/java/com/pianopro/app/ui").withPathSensitivity(PathSensitivity.RELATIVE)
+}

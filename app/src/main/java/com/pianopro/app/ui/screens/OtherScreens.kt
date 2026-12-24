@@ -299,7 +299,7 @@ fun UsersScreen(vm: MainViewModel, firstRun: Boolean) {
         }
         if (!firstRun) for (u in data.users) {
             val selected = u.id == data.currentUser?.id
-            SectionCard(onClick = { vm.store.selectUser(u.id); vm.home() }, container = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.White) {
+            SectionCard(onClick = { vm.store.selectUser(u.id); vm.tour.close(); vm.home() }, container = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.White) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(u.name, fontWeight = FontWeight.Bold)
@@ -318,7 +318,7 @@ fun UsersScreen(vm: MainViewModel, firstRun: Boolean) {
             Text("Después elige tu curso en Métodos de enseñanza: Iniciación si empiezas de cero, o directamente el curso de conservatorio que te corresponda.", style = MaterialTheme.typography.bodySmall)
             Button(onClick = {
                 vm.store.addUser(name, null)
-                adding = false; name = ""; vm.home()
+                adding = false; name = ""; vm.home(); vm.tour.start()
             }, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Crear") }
         } else Button(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) { Text("Añadir usuario") }
         // Instalación nueva: recuperar lo guardado en la nube desde otra tablet

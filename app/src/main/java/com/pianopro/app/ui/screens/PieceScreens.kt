@@ -762,7 +762,18 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             // Velocidad a medida: la app propone la de cada pasaje según lo que cuesta, y el ajuste a mano de esta obra se le suma
             val measured = remember(score, target) { com.pianopro.core.practice.RehearsalTempo(score, target) }
             var tailored by remember { mutableStateOf(guidePrefs.getBoolean("aMedida", true)) }
-            val shifts = remember(pieceId) { guidePrefs.getString("$pieceId.velocidad", null)?.split(";")?.map { it.toIntOrNull() ?: 0 }.orEmpty() }
+            val shifts = remember(pieceId) {
+                val stored = guidePrefs.getString("$pieceId.velocidad", null)?.split(";")?.map { it.toIntOrNull() ?: 0 }.orEmpty()
+                // Lo ajustado a mano hasta la 0.25.0 era sobre una propuesta más rápida: se conserva la velocidad elegida, no la diferencia
+                if (guidePrefs.getBoolean("$pieceId.ajuste2", false)) stored else {
+                    val old = measured.previous(1, total, HandSelection.BOTH); val new = measured.plan(1, total, HandSelection.BOTH)
+                    val start = ((old.start - new.start) * 100).roundToInt(); val goal = ((old.goal - new.goal) * 100).roundToInt()
+                    val kept = stored.mapIndexed { i, v -> if (v == 0) 0 else v + (if (i == 1) goal else start) }
+                    guidePrefs.edit().putBoolean("$pieceId.ajuste2", true)
+                        .apply { if (kept.isNotEmpty()) putString("$pieceId.velocidad", kept.joinToString(";")) }.apply()
+                    kept
+                }
+            }
             var startShift by remember(pieceId) { mutableIntStateOf(shifts.getOrElse(0) { 0 }) }
             var goalShift by remember(pieceId) { mutableIntStateOf(shifts.getOrElse(1) { 0 }) }
             var waitShift by remember(pieceId) { mutableIntStateOf(shifts.getOrElse(2) { 0 }) }
@@ -788,7 +799,15 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     slowDownOnMistakes = guidePrefs.getBoolean("bajarAlFallar", true),
                     explore = true, hardBars = if (stored == null || ";READ;" in stored.first || ";HARD;" in stored.first) com.pianopro.core.practice.HardSpot.find(score, target) else null, alternate = true,
                     plays = { f, t, h -> com.pianopro.core.practice.PracticePlan.plays(score, f, t, h) })
-                    .also { c -> stored?.let { (s, ratio) -> c.restore(s, ratio) } }
+                    .also { c ->
+                        stored?.let { (s, ratio) -> c.restore(s, ratio) }
+                        // Un paso que seguía en la velocidad que se proponía antes pasa a la de ahora; si ya había subido, se queda
+                        if (!guidePrefs.getBoolean("$progKey.calculo2", false)) {
+                            val t = c.task
+                            if (tailored && startShift == 0 && kotlin.math.abs(c.speed - maxOf(measured.previous(t.fromBar, t.toBar, t.hand).start, minSpeed)) < 0.011) c.retune()
+                            guidePrefs.edit().putBoolean("$progKey.calculo2", true).apply()
+                        }
+                    }
             }
             fun saveCoach() = GuidedStore.save(guidePrefs, progKey, target, coach)
             var guided by remember(pieceId) { mutableStateOf(sv(0)?.toBoolean() ?: true) }   // pestaña: guiado o libre

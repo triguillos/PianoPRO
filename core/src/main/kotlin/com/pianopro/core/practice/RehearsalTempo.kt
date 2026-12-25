@@ -19,8 +19,9 @@ fun metronomeAfter(current: Int, oldDefault: Int, newDefault: Int): Int = if (cu
  *
  * Se mira cuántos ataques por segundo tiene cada mano a su tempo en los momentos más exigentes; cuestan más los
  * acordes, los saltos y las manos que no van a la vez. La velocidad propuesta es la que deja ese trabajo en algo
- * cómodo para empezar ([START]) y para darlo por aprendido ([GOAL]), sin bajar del todo en proporción ([CURVE]): lo sencillo sale casi a su tempo (ir muy lento
- * no ayuda, cuesta más llevar el pulso) y lo rapidísimo empieza muy por debajo del 40 %, también con una sola mano.
+ * cómodo para empezar ([START]) y para darlo por aprendido ([GOAL]). Lo sencillo sale casi a su tempo (ir muy lento
+ * no ayuda, cuesta más llevar el pulso); lo que ya pide bastante empieza más despacio de lo que tocaría en proporción
+ * ([START_CURVE]), para afianzar las notas antes de correr, y lo rapidísimo, en el mínimo.
  */
 class RehearsalTempo(private val score: Score, targetBpm: Double = score.baseTempo) {
     companion object {
@@ -29,8 +30,12 @@ class RehearsalTempo(private val score: Score, targetBpm: Double = score.baseTem
         const val GOAL = 3.3
         const val MIN_START = 0.2
         const val MIN_GOAL = 0.3
-        /** Quien se pone con una obra rápida ya toca con soltura: el tempo baja menos de lo que sube el trabajo. */
-        const val CURVE = 0.8
+        /** Más de 1: al empezar, el tempo baja más de lo que sube el trabajo (una obra rápida se empieza sin prisa). */
+        const val START_CURVE = 1.15
+        /** Menos de 1: para darla por buena baja algo menos, porque a esas alturas las notas ya están aprendidas. */
+        const val GOAL_CURVE = 0.9
+        /** La de las versiones 0.19.0 a 0.25.0, para las dos velocidades (ver [previous]). */
+        private const val OLD_CURVE = 0.8
         /** Intervalos entre ataques que se miran seguidos: un adorno suelto no convierte en rápida una frase tranquila. */
         private const val WINDOW = 6
         /** Mano quieta: hasta una quinta de desplazamiento no es un salto. */
@@ -83,10 +88,16 @@ class RehearsalTempo(private val score: Score, targetBpm: Double = score.baseTem
         return hardest * (1.15 + 0.35 * apart)
     }
 
-    fun plan(fromBar: Int, toBar: Int, hand: HandSelection): TempoPlan = cache.getOrPut(Triple(fromBar, toBar, hand)) {
+    fun plan(fromBar: Int, toBar: Int, hand: HandSelection): TempoPlan =
+        cache.getOrPut(Triple(fromBar, toBar, hand)) { compute(fromBar, toBar, hand, START_CURVE, GOAL_CURVE) }
+
+    /** Lo que se proponía hasta la 0.25.0: sirve para reconocer un ensayo guardado que aún está en esa velocidad. */
+    fun previous(fromBar: Int, toBar: Int, hand: HandSelection): TempoPlan = compute(fromBar, toBar, hand, OLD_CURVE, OLD_CURVE)
+
+    private fun compute(fromBar: Int, toBar: Int, hand: HandSelection, startCurve: Double, goalCurve: Double): TempoPlan {
         val e = effort(fromBar, toBar, hand).coerceAtLeast(0.01)
         fun step(x: Double) = Math.floor(x * 20 + 1e-6) / 20   // de 5 en 5 %
-        val start = step((START / e).pow(CURVE)).coerceIn(MIN_START, 1.0)
-        TempoPlan(start, step((GOAL / e).pow(CURVE)).coerceIn(maxOf(MIN_GOAL, start), 1.0))
+        val start = step((START / e).pow(startCurve)).coerceIn(MIN_START, 1.0)
+        return TempoPlan(start, step((GOAL / e).pow(goalCurve)).coerceIn(maxOf(MIN_GOAL, start), 1.0))
     }
 }

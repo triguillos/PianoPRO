@@ -35,6 +35,22 @@ class RehearsalTempoTest {
         }
     }
 
+    /** Javier, 25-12-2026: Game of Thrones empezaba al 45 % y no daba tiempo a afianzar las notas. */
+    @Test fun demandingPiecesStartSlowerThanBeforeAndEasyOnesStayLight() {
+        val got = Score("got", (0 until 8).flatMap { b -> val q = b * 3.0
+            listOf(ScoreNote(67, q, 1.0), ScoreNote(60, q + 1, 1.0), ScoreNote(63, q + 2, 0.5), ScoreNote(65, q + 2.5, 0.5), ScoreNote(36, q, 3.0, hand = Hand.LEFT)) },
+            listOf(TempoChange(0.0, 200.0)), beatsPerMeasureNum = 3, beatUnit = 4)
+        val t = RehearsalTempo(got)
+        assertEquals(0.45, t.previous(1, 8, HandSelection.BOTH).start, 1e-9)
+        assertTrue(t.plan(1, 8, HandSelection.BOTH).start in 0.3..0.35, "${t.plan(1, 8, HandSelection.BOTH)}")
+        for (n in listOf("beyer-09", "beyer-08", "pop-himno-alegria")) assertTrue(whole(piece(n)).start >= 0.85, n)
+    }
+
+    @Test fun slowTemposClimbInSmallSteps() {
+        assertEquals(0.05, GuidedCoach.raise(100, 0.3), 1e-9); assertEquals(0.10, GuidedCoach.raise(100, 0.45), 1e-9)
+        assertEquals(0.15, GuidedCoach.raise(100, 0.6), 1e-9); assertEquals(0.05, GuidedCoach.raise(92, 0.8), 1e-9)
+    }
+
     @Test fun fasterTargetMeansLowerPercentage() {
         val s = scale(2, 120.0)
         val slow = whole(s, bpm = 72.0); val fast = whole(s, bpm = 200.0)
@@ -70,7 +86,7 @@ class RehearsalTempoTest {
         c.advanceNow(); assertEquals(1, c.phraseIndex)
         repeat(3) { c.advanceNow() }
         assertEquals(GuidedStage.BOTH_TEMPO, c.stage); assertEquals(0.25, c.speed, 1e-9)
-        c.onRound(100, emptyMap()); assertEquals(0.4, c.speed, 1e-9)
+        c.onRound(100, emptyMap()); assertEquals(0.3, c.speed, 1e-9)
         c.advanceNow(); assertEquals(GuidedStage.CHAIN, c.stage); assertEquals(0.3, c.speed, 1e-9)
         c.advanceNow(); assertEquals(GuidedStage.WHOLE, c.stage); assertEquals(0.3, c.speed, 1e-9)
         c.advanceNow(); assertEquals(GuidedStage.POLISH, c.stage); assertEquals(0.5, c.speed, 1e-9)

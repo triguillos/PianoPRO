@@ -68,9 +68,9 @@ class GuidedReviewTest {
 
     @Test fun bigJumpIsUndoneIfItFails() {
         val c = coach(); c.restore("0;BOTH_TEMPO;0.4")
-        c.onRound(100, emptyMap()); assertEquals(0.55, c.speed, 1e-9)
-        c.onRound(80, emptyMap()); assertEquals(0.50, c.speed, 1e-9)
-        c.onRound(80, emptyMap()); assertEquals(0.50, c.speed, 1e-9)
+        c.onRound(100, emptyMap()); assertEquals(0.50, c.speed, 1e-9)
+        c.onRound(80, emptyMap()); assertEquals(0.45, c.speed, 1e-9)
+        c.onRound(80, emptyMap()); assertEquals(0.45, c.speed, 1e-9)
     }
 
     @Test fun warnsAboutRhythm() {

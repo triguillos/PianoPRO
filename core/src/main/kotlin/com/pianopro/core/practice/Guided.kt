@@ -38,7 +38,7 @@ data class GuidedTask(
  * Criterios (la calidad de cada vuelta importa más que el número de repeticiones):
  *  - Pasos sin prisa: hace falta [GOOD_STREAK] vueltas seguidas con [GOOD] % o más. Si la primera vuelta de una mano
  *    sale perfecta, se da por superada.
- *  - Pasos al ritmo: empieza al [startSpeed] del tempo, sube entre el 5 y el 15 % con cada vuelta buena y baja si sale mal
+ *  - Pasos al ritmo: empieza al [startSpeed] del tempo, sube entre el 5 y el 15 % con cada vuelta buena (menos si va muy lento, ver [raise]) y baja si sale mal
  *    (salvo con [slowDownOnMistakes] desactivado: entonces se queda al mismo tempo);
  *    se supera con una vuelta buena a [phraseSpeed]. Con [tempoOf], los dos se calculan para cada pasaje según lo que
  *    cuesta ([RehearsalTempo]); sin él, valen los mismos para toda la obra.
@@ -86,8 +86,14 @@ class GuidedCoach(
         /** Fallos en una frase para repetirla en el repaso aunque la vuelta haya salido bien. */
         const val REVIEW_ERRORS = 3
 
-        /** Cuánto sube el tempo tras una vuelta buena: 15 % si es perfecta, 10 % si casi, 5 % si es buena. */
-        fun raise(percent: Int) = if (percent >= 100) 0.15 else if (percent >= 97) 0.10 else 0.05
+        /**
+         * Cuánto sube el tempo tras una vuelta buena: 15 % si es perfecta, 10 % si casi, 5 % si es buena. A velocidades bajas
+         * sube menos (como mucho, la cuarta parte de la que se lleva): pasar del 30 al 45 % es tocar la mitad más rápido.
+         */
+        fun raise(percent: Int, speed: Double): Double {
+            val full = if (percent >= 100) 0.15 else if (percent >= 97) 0.10 else 0.05
+            return minOf(full, maxOf(0.05, Math.floor(speed * 5 + 1e-6) / 20))
+        }
     }
 
     var phraseIndex = 0; private set
@@ -208,7 +214,7 @@ class GuidedCoach(
             review.removeFirst(); if (review.isNotEmpty()) speed = plan.goal
             return if (review.isEmpty()) leaveReview("¡Recuperada!") else "¡Recuperada! " + instruction()
         }
-        if (good) { speed = minOf(g, speed + raise(percent)); return "¡Bien! Subo el tempo al ${pct(speed)} %." }
+        if (good) { speed = minOf(g, speed + raise(percent, speed)); return "¡Bien! Subo el tempo al ${pct(speed)} %." }
         if (percent < 70 && speed > MIN_SPEED + 1e-6 && slowDownOnMistakes) {
             speed = maxOf(MIN_SPEED, speed - 0.1)
             return "La recordamos más despacio, al ${pct(speed)} %."
@@ -342,7 +348,7 @@ class GuidedCoach(
         // Al ritmo
         if (good) {
             if (speed >= goal - 1e-6) return "$msg " + passedMsg()
-            val up = raise(percent)
+            val up = raise(percent, speed)
             jumped = up > 0.06
             speed = minOf(goal, speed + up)
             msg += " ¡Bien! Subo el tempo al ${pct(speed)} %."

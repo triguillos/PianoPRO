@@ -76,6 +76,8 @@ sealed class Screen {
     data class StudentS(val uid: String) : Screen()
     /** Mi mano: cuánto abarca cada mano. */
     object MyHands : Screen()
+    /** Registro de digitación: los dedos cambiados a mano y por qué. */
+    object FingerLogS : Screen()
     data class MethodDetail(val methodId: String) : Screen()
     /** Curso por unidades (Piano moderno, Escuela), una unidad y la sesión de hoy. */
     data class UnitCourseS(val courseId: String) : Screen()

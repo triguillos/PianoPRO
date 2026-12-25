@@ -62,7 +62,7 @@ fun ConfigSections(vm: MainViewModel) {
             vm.metronomeOn) { vm.metronomeOn = it }
         MetroSoundSettings(vm)
     }
-    SheetSection()
+    SheetSection(vm)
     Fold("🎹", "Cómo toca la app", "Pianista virtuoso al escuchar canciones y playlists de Diversión (en los cursos suena siempre exacto)") { VirtuosoSwitch() }
     PracticeSection()
     Fold("🎉", "Diversión y playlists", "Orden de tus canciones, aleatoria y continua") {
@@ -113,12 +113,13 @@ private fun VolumeSection(vm: MainViewModel) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SheetSection() {
+private fun SheetSection(vm: MainViewModel) {
     Fold("🎼", "Partitura", "Cursor, digitación, colores, compases por línea y duraciones") {
         SwitchRow("Cursor", "Marca en la partitura por dónde vas", UiPrefs.showCursor) { UiPrefs.toggleCursor() }
         SwitchRow("Números de compás", null, UiPrefs.measureNumbers) { UiPrefs.toggleMeasureNumbers() }
         Text("Digitación (números de dedo)")
         Chips(FingeringLevel.entries.map { it to it.etiqueta.replaceFirstChar(Char::uppercase) }, UiPrefs.fingeringLevel) { UiPrefs.changeFingeringLevel(it) }
+        OutlinedButton(onClick = { vm.go(Screen.FingerLogS) }, modifier = Modifier.fillMaxWidth()) { Text("Registro de digitación") }
         BarsPerLineControl(Modifier.fillMaxWidth())
         Text("Colores de las notas")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

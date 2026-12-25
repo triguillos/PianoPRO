@@ -51,6 +51,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     }
     LaunchedEffect(vm.toast) { vm.toast?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show(); vm.toast = null } }
     DayEndDialog(vm)
+    com.pianopro.app.ui.screens.FingerReasonDialog()
 
     var crash by remember { mutableStateOf(java.io.File(ctx.filesDir, "crash.txt").takeIf { it.exists() }?.readText()) }
     crash?.let { txt ->
@@ -128,6 +129,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         is Screen.ComposeS -> com.pianopro.app.ui.screens.ComposeScreen(vm, s.tab)
         Screen.Methods -> com.pianopro.app.ui.screens.MethodsScreen(vm)
         Screen.Conservatory -> com.pianopro.app.ui.screens.ConservatoryScreen(vm)
+        Screen.FingerLogS -> com.pianopro.app.ui.screens.FingerLogScreen(vm)
         Screen.MyHands -> com.pianopro.app.ui.screens.MyHandsScreen(vm)
         Screen.Help -> com.pianopro.app.ui.screens.HelpScreen(vm)
         Screen.Friends -> com.pianopro.app.ui.screens.FriendsScreen(vm)

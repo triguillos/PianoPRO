@@ -50,7 +50,7 @@ object CloudBackup {
     /** Preferencias que viajan en la copia (las de avisos, actualizaciones y la propia nube son de cada aparato). */
     private val PREF_FILES = listOf("ajustes", "arreglos", "ensayo_guiado", "dedos_corregidos", "profesor_fallos", "a_medida", "sin_piano", "tutor")
     /** Carpetas de ficheros que viajan en la copia. */
-    private val DIRS = listOf("fun", "grabaciones", "pdfs", "pdf")
+    private val DIRS = listOf("fun", "grabaciones", "pdfs", "pdf", "registro")
     /** Un fichero más grande no se copia (la base de datos admite textos de hasta 10 MB y el base64 crece un 33 %). */
     const val MAX_FILE = 6 * 1024 * 1024
 

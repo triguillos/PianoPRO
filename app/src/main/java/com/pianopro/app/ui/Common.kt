@@ -66,9 +66,16 @@ fun PScaffold(
         bottomBar = bottomBar,
         // Al corregir dedos: salir de la edición sin tener que volver arriba
         floatingActionButton = {
-            if (UiPrefs.editingSheets > 0) androidx.compose.material3.ExtendedFloatingActionButton(
-                onClick = { UiPrefs.editFingers = false }, containerColor = Navy, contentColor = Color.White,
-            ) { Text("Terminar edición", fontWeight = FontWeight.Bold) }
+            if (UiPrefs.editingSheets > 0) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // El motivo se puede escribir ya, sin salir de la edición, para separar cambios hechos por razones distintas
+                val pending = com.pianopro.app.data.FingerLog.pending
+                if (pending.isNotEmpty()) androidx.compose.material3.ExtendedFloatingActionButton(
+                    onClick = { com.pianopro.app.data.FingerLog.ask(pending) }, containerColor = Color.White, contentColor = Navy,
+                ) { Text("Escribir motivo (${pending.size})") }
+                androidx.compose.material3.ExtendedFloatingActionButton(
+                    onClick = { UiPrefs.endEditing() }, containerColor = Navy, contentColor = Color.White,
+                ) { Text("Terminar edición", fontWeight = FontWeight.Bold) }
+            }
         },
         topBar = {
             TopAppBar(

@@ -276,15 +276,19 @@ private fun findTappedNote(score: Score, midi: Int, beat: Double, staff: Int): S
         ?: same.firstOrNull { it.startBeat <= beat + 0.06 && beat < it.startBeat + it.durationBeats }
 }
 
-private val NOTE_NAMES = listOf("Do", "Do#", "Re", "Mi♭", "Mi", "Fa", "Fa#", "Sol", "La♭", "La", "Si♭", "Si")
-
 /** Elegir el dedo de una nota (o volver al automático). La digitación de alrededor se recalcula sola. */
 @Composable
 private fun FingerDialog(score: Score, note: ScoreNote, onDone: () -> Unit) {
-    val current = FingeringCache.get(score)[note]
+    val shown = FingeringCache.get(score)
+    val current = shown[note]
     val mine = FingerOverrides.get(score, note)
-    val name = NOTE_NAMES[((note.pitch % 12) + 12) % 12] + (note.pitch / 12 - 1)
-    val hand = if (note.hand == com.pianopro.core.model.Hand.RIGHT) "mano derecha" else "mano izquierda"
+    val name = com.pianopro.core.fingering.FingerLogData.noteName(note.pitch)
+    val hand = note.hand.etiqueta
+    // Cada cambio queda apuntado en el registro de digitación
+    fun choose(f: Int?) {
+        com.pianopro.app.data.FingerLog.record(score, note, shown, FingerOverrides.sourceOf(score, note), f)
+        FingerOverrides.set(score, note, f); onDone()
+    }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDone,
         title = { androidx.compose.material3.Text("Dedo para $name ($hand)") },
@@ -296,7 +300,7 @@ private fun FingerDialog(score: Score, note: ScoreNote, onDone: () -> Unit) {
                     else -> "Ahora: ${current ?: "-"} (automático)"
                 })
                 androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
-                    for (f in 1..5) androidx.compose.material3.FilledTonalButton(onClick = { FingerOverrides.set(score, note, f); onDone() },
+                    for (f in 1..5) androidx.compose.material3.FilledTonalButton(onClick = { choose(f) },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), modifier = Modifier.width(44.dp)) {
                         androidx.compose.material3.Text("$f")
                     }
@@ -307,7 +311,7 @@ private fun FingerDialog(score: Score, note: ScoreNote, onDone: () -> Unit) {
         },
         confirmButton = { androidx.compose.material3.TextButton(onClick = onDone) { androidx.compose.material3.Text("Cancelar") } },
         dismissButton = {
-            if (mine != null) androidx.compose.material3.TextButton(onClick = { FingerOverrides.set(score, note, null); onDone() }) {
+            if (mine != null) androidx.compose.material3.TextButton(onClick = { choose(null) }) {
                 androidx.compose.material3.Text("Volver al automático")
             }
         },
@@ -371,6 +375,14 @@ object FingerOverrides {
     /** true si el dedo de esta nota viene de haber corregido otro compás igual. */
     fun isCopied(score: Score, note: ScoreNote): Boolean =
         score.notes.indexOf(note) in com.pianopro.core.fingering.FingerRepeats.extend(score, byIndex(score))
+
+    /** De dónde sale el dedo que se ve ahora en esta nota. */
+    fun sourceOf(score: Score, note: ScoreNote): com.pianopro.core.fingering.FingerSource = when {
+        get(score, note) != null -> com.pianopro.core.fingering.FingerSource.TUYO
+        isCopied(score, note) -> com.pianopro.core.fingering.FingerSource.COPIADO
+        note.finger != null -> com.pianopro.core.fingering.FingerSource.PARTITURA
+        else -> com.pianopro.core.fingering.FingerSource.AUTOMATICO
+    }
 
     /**
      * La partitura con tus dedos puestos como digitación escrita (mismas notas, en el mismo orden). Lo que corriges en un
@@ -523,6 +535,8 @@ object UiPrefs {
 
     /** Modo «Corregir dedos»: tocar una nota de la partitura para elegir su dedo (no se guarda al salir). */
     var editFingers by mutableStateOf(false)
+    /** Termina de corregir dedos y pregunta el motivo de los que se han cambiado. */
+    fun endEditing() { editFingers = false; com.pianopro.app.data.FingerLog.run { ask(pending) } }
     /** Partituras a la vista que se están editando (si hay alguna, sale el botón flotante «Terminar edición»). */
     var editingSheets by mutableIntStateOf(0)
 
@@ -556,7 +570,12 @@ private fun RedigitarButton(score: Score) {
         title = { androidx.compose.material3.Text("Redigitar") },
         text = { androidx.compose.material3.Text("¿Borrar tus cambios de dedos en esta obra y volver a digitarla? " +
             if (count == 1) "Has cambiado 1 dedo." else "Has cambiado $count dedos.") },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { ask = false; FingerOverrides.clear(score) }) { androidx.compose.material3.Text("Redigitar") } },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = {
+            ask = false
+            val shown = FingeringCache.get(score)
+            for (n in FingerOverrides.mine(score)) com.pianopro.app.data.FingerLog.record(score, n, shown, com.pianopro.core.fingering.FingerSource.TUYO, null)
+            FingerOverrides.clear(score)
+        }) { androidx.compose.material3.Text("Redigitar") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { ask = false }) { androidx.compose.material3.Text("Cancelar") } },
     )
 }
@@ -569,7 +588,7 @@ fun FingeringToggle(score: Score? = null) {
     androidx.compose.material3.FilterChip(selected = lv != com.pianopro.core.fingering.FingeringLevel.NONE, onClick = { UiPrefs.nextFingeringLevel() },
         label = { androidx.compose.material3.Text("Digitación: ${lv.etiqueta}") })
     if (lv != com.pianopro.core.fingering.FingeringLevel.NONE)
-        androidx.compose.material3.FilterChip(selected = UiPrefs.editFingers, onClick = { UiPrefs.editFingers = !UiPrefs.editFingers },
+        androidx.compose.material3.FilterChip(selected = UiPrefs.editFingers, onClick = { if (UiPrefs.editFingers) UiPrefs.endEditing() else UiPrefs.editFingers = true },
             label = { androidx.compose.material3.Text(if (UiPrefs.editFingers) "Toca una nota para cambiar su dedo" else "Corregir dedos") })
     if (score != null && lv != com.pianopro.core.fingering.FingeringLevel.NONE && UiPrefs.editFingers) RedigitarButton(score)
 }

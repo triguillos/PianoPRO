@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,9 +47,10 @@ private fun line(c: FingerChange) = c.where.replaceFirstChar(Char::uppercase) + 
 @Composable
 fun FingerReasonDialog() {
     val list = FingerLog.asking ?: return
-    var checked by remember(list) { mutableStateOf(list.map { it.id }.toSet()) }
+    // Se conservan al girar la tablet
+    var checked by rememberSaveable(list) { mutableStateOf(list.map { it.id }.toSet()) }
     // Al corregir un motivo ya escrito, sale el que tenía
-    var text by remember(list) { mutableStateOf(list.first().reason.orEmpty()) }
+    var text by rememberSaveable(list) { mutableStateOf(list.first().reason.orEmpty()) }
     val close = { FingerLog.closeAsking(forget = !UiPrefs.editFingers) }
     val severalPieces = list.any { it.piece != list.first().piece }
     AlertDialog(

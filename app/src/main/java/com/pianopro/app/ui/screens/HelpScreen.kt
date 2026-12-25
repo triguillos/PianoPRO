@@ -127,6 +127,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.26.1" to "Registro de digitación: si giras la tablet mientras escribes el motivo, ya no se borra lo escrito.",
     "0.26.0" to "Registro de digitación: cuando corriges dedos en una partitura, la app apunta cada cambio (obra, compás, nota, dedo anterior y nuevo) y al terminar te pregunta el motivo, que puede valer para varias notas a la vez. Se ve, se comparte y se borra en Configuración > Partitura > «Registro de digitación». Las actualizaciones no lo borran.",
     "0.25.1" to "Ensayo guiado: las obras rápidas o difíciles empiezan más despacio, para afianzar bien las notas, y suben de poco en poco mientras van lentas. Las sencillas siguen empezando casi a su tempo. Lo que hayas ajustado a mano se conserva, y se sigue pudiendo cambiar.",
     "0.25.0" to "Recorrido de bienvenida: al crear un usuario, la app enseña en un minuto dónde está cada cosa y pregunta por dónde empezar (desde cero, con acordes o si ya sabes tocar). Se puede saltar y volver a ver desde Ayuda. A los usuarios que ya existen no les sale solo.",

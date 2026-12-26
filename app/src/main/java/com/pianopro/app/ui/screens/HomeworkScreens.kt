@@ -79,7 +79,7 @@ fun HomeworkPracticeCard(vm: MainViewModel, piece: Piece, score: Score, playing:
     // Recién hechos: la tarjeta ya no los tiene entre los pendientes, pero hay que decirlo
     if (outcome?.attempt?.passed == true && pending.none { it.id == outcome.homework.id }) SectionCard {
         Label("Deberes hechos", OkGreen)
-        Text("Has tocado ${passageText(outcome.homework.task).let { if (it.startsWith("compases")) "los $it" else if (it.startsWith("compás")) "el $it" else it }} a ${outcome.attempt.tempo} negras/min, ${mistakes(outcome.attempt.errors)}.", fontWeight = FontWeight.Bold)
+        Text("Has tocado ${passageText(outcome.homework.task).let(::withArticle)} a ${outcome.attempt.tempo} negras/min, ${mistakes(outcome.attempt.errors)}.", fontWeight = FontWeight.Bold)
     }
     for (h in pending) {
         val t = h.task
@@ -129,6 +129,7 @@ fun HomeworkResultCard(vm: MainViewModel, pieceId: String) {
 }
 
 private fun passageText(t: HomeworkTask) = barsOf(t) ?: "la obra entera"
+private fun withArticle(bars: String) = when { bars.startsWith("compases") -> "los $bars"; bars.startsWith("compás") -> "el $bars"; else -> bars }
 
 // ------------------------------------------------------------------ el profesor
 /** Los intentos de unos deberes en la ficha del alumno: la mejor toma y la última, o una sola si son la misma. */
@@ -153,7 +154,7 @@ fun HomeworkAttempts(vm: MainViewModel, student: String, t: HomeworkTask, log: H
 }
 
 private fun summary(a: HomeworkAttempt) = "a ${a.tempo} negras/min (la obra va a ${a.target}), ${mistakes(a.errors)}" +
-    (if (a.bars.isEmpty()) "" else " en ${Bars.text(a.bars)}") + if (a.passed) ". Vale." else ". No vale: ${a.why.joinToString("; ")}."
+    (if (a.bars.isEmpty()) "" else " en ${withArticle(Bars.text(a.bars))}") + if (a.passed) ". Vale." else ". No vale: ${a.why.joinToString("; ")}."
 
 private class Marked(val passage: Score, val result: EvaluationResult)
 

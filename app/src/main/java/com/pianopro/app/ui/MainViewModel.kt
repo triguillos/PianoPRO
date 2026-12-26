@@ -605,7 +605,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             com.pianopro.app.debug.DebugLog.log("deberes", "compases $bars: " + (a?.let { "tempo=${it.tempo}/${it.target} fallos=${it.errors}/${it.notes} vale=${it.passed} ${it.why}" } ?: "no es un intento entero"))
             if (a != null) pp.classroom.attempt(h, a)
             homeworkOutcome = HomeworkOutcome(p.id, h, a)
+            // Ensayando, la tarjeta queda arriba, fuera de la vista: el motivo se dice también en un aviso
             if (a?.passed == true) toast = "¡Deberes hechos! Tu profesor lo verá."
+            else if (current is Screen.PracticeS) toast = if (a == null) "Esa vuelta no cuenta para los deberes: hay que tocarlos del principio al final."
+                else "Deberes, todavía no: ${a.why.joinToString("; ")}."
         }
     }
 

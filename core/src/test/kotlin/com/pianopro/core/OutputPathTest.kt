@@ -45,4 +45,12 @@ class OutputPathTest {
         // Y un golpe suelto fuera de sitio sigue contando
         assertFalse(RhythmTap.grade(e, listOf(300.0, 1050.0, 2050.0, 2550.0), 750.0, outputMs = 300.0).ok)
     }
+
+    @Test fun recuerdaLaRapidaHastaQueCambiaElSistema() {
+        val n = OutputPath.note(setOf(OutputPath.RAPIDA, OutputPath.NORMAL), "honor/eln2:16/a")
+        assertEquals(setOf(OutputPath.RAPIDA), OutputPath.recall(n, "honor/eln2:16/a"))
+        assertEquals(emptySet(), OutputPath.recall(n, "honor/eln2:17/b"))
+        assertEquals(emptySet(), OutputPath.recall(null, "honor/eln2:16/a"))
+        assertEquals(emptySet(), OutputPath.recall(OutputPath.note(setOf(OutputPath.NORMAL), "x"), "x"))
+    }
 }

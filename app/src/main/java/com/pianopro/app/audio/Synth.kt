@@ -1,6 +1,7 @@
 package com.pianopro.app.audio
 
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioTrack
 import com.pianopro.app.debug.DebugLog
@@ -24,7 +25,11 @@ import kotlin.math.tanh
  * Sale en estéreo: cada nota se coloca según su tecla, graves a la izquierda y agudos a la derecha, como en el piano.
  * Funciona en un hilo propio con AudioTrack; se detiene solo tras un rato de silencio (salvo en el modo orquesta).
  */
-class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
+class Synth(
+    nativeRate: Int = 48000, nativeBurst: Int = 192,
+    /** Vías que en otro arranque fueron atascadas en este aparato, y cómo recordar las que se descubran ahora. */
+    knownSlow: Set<OutputPath> = emptySet(), private val onSlow: (Set<OutputPath>) -> Unit = {},
+) {
     /** Frecuencia nativa de la salida: si coincide, Android no remuestrea y permite la vía rápida (menos retraso, ver [OutputPath]). */
     private val rate = if (nativeRate in 22050..96000) nativeRate else 48000
     /** Tamaño de bloque = ráfaga nativa del dispositivo (unos 2-5 ms). */
@@ -78,8 +83,8 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
     /** Lo que tarda de verdad en oírse lo que se escribe, en ms (0 = aún no se ha medido). */
     @Volatile var outputDelayMs = 0
         private set
-    /** Vías que en este arranque han ido atascadas: no se vuelve a ellas. Solo las toca el hilo de audio. */
-    @Volatile private var slowPaths: Set<OutputPath> = emptySet()
+    /** Vías que han ido atascadas: no se vuelve a ellas. Solo las toca el hilo de audio. */
+    @Volatile private var slowPaths: Set<OutputPath> = knownSlow
     /** Pide cerrar y volver a abrir la salida de audio (por si el USB se ha quedado colgado). */
     @Volatile private var restartRequested = false
     private var crashes = 0
@@ -313,7 +318,9 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
                     // Dos medidas seguidas: un cambio de altavoz a USB también para la salida un momento
                     if (slowTimes == 2 && path !in slowPaths) {
                         slowPaths = slowPaths + path; stalled = true
-                        DebugLog.log("audio", "La vía ${path.label} va atascada: ${head - paceHead} muestras en $ms ms (${track.routedDevice?.productName}); no se vuelve a usar hasta reiniciar la app")
+                        DebugLog.log("audio", "La vía ${path.label} va atascada: ${head - paceHead} muestras en $ms ms (${track.routedDevice?.productName}); no se vuelve a usar")
+                        // Solo se recuerda si es el altavoz del aparato: el audio USB del piano a veces se queda parado sin que la vía tenga la culpa
+                        if (track.routedDevice?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) runCatching { onSlow(slowPaths) }
                     }
                     if (track.getTimestamp(stamp)) outputDelayMs = ((total - stamp.framePosition) * 1000 / rate - (now - stamp.nanoTime) / 1_000_000).toInt().coerceIn(0, 2000)
                     paceAt = now; paceHead = head; warm = true

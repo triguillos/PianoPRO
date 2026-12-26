@@ -21,6 +21,15 @@ enum class OutputPath(val label: String) {
             entries.filter { live || it != RAPIDA }.let { l -> l.firstOrNull { it !in slow } ?: l.last() }
 
         /**
+         * Texto para recordar entre arranques las vías atascadas de este sistema ([build]). Solo se guarda la rápida: si un día
+         * fallaran las demás por algo pasajero, recordarlo dejaría al aparato sin su mejor salida para siempre.
+         */
+        fun note(slow: Set<OutputPath>, build: String): String = if (RAPIDA in slow) "$build|${RAPIDA.name}" else ""
+
+        /** Lo guardado con [note], o nada si es de otra versión del sistema: tras una actualización se vuelve a probar. */
+        fun recall(saved: String?, build: String): Set<OutputPath> = if (saved == "$build|${RAPIDA.name}") setOf(RAPIDA) else emptySet()
+
+        /**
          * ¿Ha ido atascada la salida en esta medida? [played] = muestras leídas en [elapsedMs] de reloj; [pending] = las que
          * tenía esperando, de un búfer de [buffer]: si le faltaban, la que no llega es la app, y cambiar de vía no arregla nada.
          */

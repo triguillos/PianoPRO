@@ -16,6 +16,7 @@ import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 import com.google.firebase.database.ValueEventListener
+import com.pianopro.core.teaching.ClassNotices
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.tasks.await
@@ -97,6 +98,9 @@ class Social(private val ctx: Context) {
     val me: StateFlow<Me?> = _me
     private val _friends = MutableStateFlow<List<Friend>>(emptyList())
     val friends: StateFlow<List<Friend>> = _friends
+    private val _friendStates = MutableStateFlow<ClassNotices.Read<Map<String, String>>?>(null)
+    /** Estado de cada amistad tal como llegó del servidor; null mientras no ha llegado ([friends] vacío no distingue «aún no» de «ninguno»). */
+    val friendStates: StateFlow<ClassNotices.Read<Map<String, String>>?> = _friendStates
     private val _inbox = MutableStateFlow<List<SharedSong>>(emptyList())
     val inbox: StateFlow<List<SharedSong>> = _inbox
     private val _invites = MutableStateFlow<List<LiveInvite>>(emptyList())
@@ -106,7 +110,7 @@ class Social(private val ctx: Context) {
     private val friendRaw = LinkedHashMap<String, Friend>()
     private val watching = ArrayList<Pair<DatabaseReference, Any>>()
 
-    init { auth.currentUser?.let { onSignedIn(it.uid, it.displayName, it.email) } }
+    init { Notifier.oldAccount(ctx); auth.currentUser?.let { onSignedIn(it.uid, it.displayName, it.email) } }
 
     // ------------------------------------------------------------------ cuenta
     /** Abre el selector de cuentas de Google del móvil. [activity] debe ser la actividad (Credential Manager lo necesita). */
@@ -125,11 +129,12 @@ class Social(private val ctx: Context) {
         _me.value?.let { db.child("users").child(it.uid).child("online").setValue(false) }
         stopWatching(); auth.signOut(); _me.value = null
         Notifier.unschedule(ctx)
-        _friends.value = emptyList(); _inbox.value = emptyList(); _invites.value = emptyList()
+        _friends.value = emptyList(); _friendStates.value = null; _inbox.value = emptyList(); _invites.value = emptyList()
     }
 
     private fun onSignedIn(uid: String, name: String?, email: String?) {
         val mail = (email ?: "").lowercase()
+        _friendStates.value = null
         val me = Me(uid, name?.takeIf { it.isNotBlank() } ?: mail.substringBefore('@'), mail)
         _me.value = me
         db.child("users").child(uid).updateChildren(mapOf("name" to me.name, "email" to null, "seen" to ServerValue.TIMESTAMP))
@@ -150,6 +155,7 @@ class Social(private val ctx: Context) {
             }
             friendRaw.keys.retainAll(seen)
             publishFriends()
+            _friendStates.value = ClassNotices.Read(System.currentTimeMillis(), friendRaw.mapValues { it.value.state })
             val list = friendRaw.values.toList()
             Notifier.sent(ctx, list); Notifier.requests(ctx, list); Notifier.accepted(ctx, list)
         })

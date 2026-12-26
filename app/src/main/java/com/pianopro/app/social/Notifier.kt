@@ -13,6 +13,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -25,6 +26,7 @@ import com.google.firebase.database.ValueEventListener
 import com.pianopro.app.MainActivity
 import com.pianopro.app.PianoProApp
 import com.pianopro.app.R
+import com.pianopro.core.teaching.ClassNotices
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,10 +44,14 @@ import java.util.concurrent.TimeUnit
  * Notificaciones de Amigos: canción recibida, solicitud de amistad e invitación a tocar.
  * Con la app abierta llegan al momento (escucha de Firebase). En segundo plano Android le corta internet, así que ahí,
  * y con la app cerrada, avisa una comprobación periódica (cada ~15 minutos) que sí tiene conexión.
+ * Los de clase se retiran solos por los mismos dos caminos cuando ya no tienen sentido (ver [ClassNotices]).
  */
 object Notifier {
     private const val CHANNEL = "amigos"
     private const val PREFS = "notificaciones-amigos"
+    /** Dentro del aviso: de qué cuenta es. */
+    private const val ACCOUNT = "cuenta"
+    private const val OLD_ACCOUNT = "cuenta-avisos-antiguos"
     const val EXTRA_OPEN = "abrir"
     const val OPEN_FRIENDS = "amigos"
     const val OPEN_CLASS = "clase"
@@ -99,16 +105,31 @@ object Notifier {
 
     // ---------------- modo profesor
     fun teacherRequests(ctx: Context, list: List<ClassLink>) = list.filter { !it.active }.forEach {
-        once(ctx, "clase-pide:${it.uid}:${it.at}") { notify(ctx, "clase-pide:${it.uid}", "${it.name} quiere ser tu profesor", "Podría ver tu progreso y mandarte deberes. Tú decides.", OPEN_CLASS) }
+        once(ctx, "clase-pide:${it.uid}:${it.at}") { notify(ctx, "${ClassNotices.ASK}${it.uid}", "${it.name} quiere ser tu profesor", "Podría ver tu progreso y mandarte deberes. Tú decides.", OPEN_CLASS) }
     }
 
     fun studentsAccepted(ctx: Context, list: List<ClassLink>) = list.filter { it.active }.forEach {
-        once(ctx, "clase-permite:${it.uid}:${it.at}") { notify(ctx, "clase-permite:${it.uid}", "${it.name} ya es tu alumno o alumna", "Ya puedes ver su progreso y mandarle deberes.", OPEN_CLASS) }
+        once(ctx, "clase-permite:${it.uid}:${it.at}") { notify(ctx, "${ClassNotices.ACCEPTED}${it.uid}", "${it.name} ya es tu alumno o alumna", "Ya puedes ver su progreso y mandarle deberes.", OPEN_CLASS) }
     }
 
     fun homework(ctx: Context, list: List<com.pianopro.core.teaching.Homework>, names: Map<String, String>) = list.filter { !it.done }.forEach {
-        once(ctx, "deberes:${it.id}") { notify(ctx, "deberes:${it.id}", "Deberes de ${names[it.teacher] ?: "tu profesor"}", it.task.title, OPEN_CLASS) }
+        once(ctx, "deberes:${it.id}") { notify(ctx, "${ClassNotices.HOMEWORK}${it.id}", "Deberes de ${names[it.teacher] ?: "tu profesor"}", it.task.title, OPEN_CLASS) }
     }
+
+    /** Quita los avisos de clase de la cuenta [uid] que ya no tienen sentido. Los demás ni se tocan ni vuelven a sonar. */
+    fun retireClass(ctx: Context, uid: String, state: ClassNotices.State) {
+        val old = oldAccount(ctx)
+        val shown = runCatching { ctx.getSystemService(NotificationManager::class.java).activeNotifications }.getOrNull().orEmpty()
+            .mapNotNull { n -> n.tag?.let { ClassNotices.Shown(it, n.postTime, n.notification.extras.getString(ACCOUNT) ?: old) } }
+        for (tag in ClassNotices.stale(uid, shown, state)) NotificationManagerCompat.from(ctx).cancel(tag, 1)
+    }
+
+    /**
+     * Los avisos de antes de la 0.27.2 no dicen de qué cuenta son: se dan por hechos de la que había al actualizar
+     * (vacío = ninguna). Se llama al arrancar, antes de que se pueda entrar con otra.
+     */
+    fun oldAccount(ctx: Context): String = prefs(ctx).getString(OLD_ACCOUNT, null)
+        ?: (FirebaseAuth.getInstance().currentUser?.uid ?: "").also { prefs(ctx).edit().putString(OLD_ACCOUNT, it).apply() }
 
     fun cancelInvite(ctx: Context, session: String) = NotificationManagerCompat.from(ctx).cancel("invitacion:$session", 1)
 
@@ -134,6 +155,7 @@ object Notifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(if (tag.startsWith("invitacion")) NotificationCompat.CATEGORY_CALL else NotificationCompat.CATEGORY_SOCIAL)
             .setContentIntent(pi).setAutoCancel(true)
+            .addExtras(Bundle().apply { putString(ACCOUNT, FirebaseAuth.getInstance().currentUser?.uid ?: "") })
             .build()
         runCatching { NotificationManagerCompat.from(ctx).notify(tag, 1, n) }
     }
@@ -155,7 +177,7 @@ object Notifier {
     fun unschedule(ctx: Context) { ctx.getSystemService(JobScheduler::class.java).cancel(JOB) }
 }
 
-/** Comprobación en segundo plano: canciones nuevas, solicitudes, solicitudes aceptadas y deberes. */
+/** Comprobación en segundo plano: canciones nuevas, solicitudes, solicitudes aceptadas y deberes; y los avisos de clase que sobran. */
 class FriendsCheckService : JobService() {
     private var work: Job? = null
 
@@ -175,6 +197,8 @@ class FriendsCheckService : JobService() {
         if (!refresh()) return false
         val db = FirebaseDatabase.getInstance(Social.DB_URL).reference
         val inbox = db.child("inbox").child(uid).get().await().children.mapNotNull { c -> SharedSong.from(c) }
+        // Hora de antes de preguntar: lo que se lea no sirve para juzgar un aviso que salga mientras tanto
+        val friendsAt = System.currentTimeMillis()
         val friends = db.child("friends").child(uid).get().await().children.mapNotNull { c ->
             Friend(c.key ?: return@mapNotNull null, c.child("name").getValue(String::class.java) ?: "",
                 c.child("email").getValue(String::class.java) ?: "", c.child("state").getValue(String::class.java) ?: "")
@@ -183,15 +207,29 @@ class FriendsCheckService : JobService() {
         Notifier.requests(applicationContext, friends)
         Notifier.accepted(applicationContext, friends)
         // Clase: aparte, para que un fallo aquí no quite los demás avisos
+        val students = HashMap<String, ClassNotices.Read<String?>>()
+        var state = ClassNotices.State(ClassNotices.Read(friendsAt, friends.associate { it.uid to it.state }))
         runCatching {
             val names = friends.filter { it.isFriend }.associate { it.uid to it.name }
             fun link(c: com.google.firebase.database.DataSnapshot, id: String) = names[id]?.let {
                 ClassLink(id, it, c.child("state").getValue(String::class.java) == Classroom.ACTIVE, c.child("at").getValue(Long::class.java) ?: 0L) }
-            Notifier.teacherRequests(applicationContext, db.child("teaching").child(uid).get().await().children.mapNotNull { c -> c.key?.let { link(c, it) } })
-            Notifier.homework(applicationContext, Classroom.homeworkOf(db.child("homework").child(uid).get().await()).filter { it.teacher in names }, names)
+            val teachersAt = System.currentTimeMillis()
+            val teachers = db.child("teaching").child(uid).get().await()
+            state = state.copy(teachers = ClassNotices.Read(teachersAt, Classroom.statesOf(teachers)))
+            Notifier.teacherRequests(applicationContext, teachers.children.mapNotNull { c -> c.key?.let { link(c, it) } })
+            val homeworkAt = System.currentTimeMillis()
+            val homework = db.child("homework").child(uid).get().await()
+            state = state.copy(homework = ClassNotices.Read(homeworkAt, Classroom.tasksOf(homework)))
+            Notifier.homework(applicationContext, Classroom.homeworkOf(homework).filter { it.teacher in names }, names)
             Notifier.studentsAccepted(applicationContext, names.keys.mapNotNull { f ->
-                db.child("teaching").child(f).child(uid).get().await().takeIf { it.exists() }?.let { link(it, f) } })
+                val at = System.currentTimeMillis()
+                val s = db.child("teaching").child(f).child(uid).get().await()
+                students[f] = ClassNotices.Read(at, Classroom.stateOf(s))
+                s.takeIf { it.exists() }?.let { link(it, f) } })
         }
+        // Lo que no se haya podido leer queda sin saberse, y sus avisos se quedan. Sin conexión, Firebase contesta de memoria: tampoco vale
+        if (FirebaseAuth.getInstance().currentUser?.uid == uid && connected(5_000))
+            Notifier.retireClass(applicationContext, uid, state.copy(students = students))
         return true
     }
 
@@ -204,7 +242,15 @@ class FriendsCheckService : JobService() {
         if (Notifier.appVisible || app.playingLive) return true
         val db = FirebaseDatabase.getInstance(Social.DB_URL)
         db.goOffline(); db.goOnline()
-        val connected = withTimeoutOrNull(45_000) {
+        if (!connected(45_000)) return false
+        delay(4_000)   // lo que tardan en llegar las escuchas ya abiertas
+        return true
+    }
+
+    /** Espera a estar conectado con el servidor, como mucho [ms]. */
+    private suspend fun connected(ms: Long): Boolean {
+        val db = FirebaseDatabase.getInstance(Social.DB_URL)
+        return withTimeoutOrNull(ms) {
             callbackFlow {
                 val ref = db.getReference(".info/connected")
                 val l = object : ValueEventListener {
@@ -214,8 +260,6 @@ class FriendsCheckService : JobService() {
                 ref.addValueEventListener(l)
                 awaitClose { ref.removeEventListener(l) }
             }.first { it }
-        } ?: return false
-        delay(4_000)   // lo que tardan en llegar las escuchas ya abiertas
-        return connected
+        } ?: false
     }
 }

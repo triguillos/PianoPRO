@@ -20,6 +20,7 @@ import com.pianopro.core.curriculum.stageBase
 import com.pianopro.core.model.Score
 import com.pianopro.core.progress.EvalRecord
 import com.pianopro.core.progress.UserProfile
+import com.pianopro.core.teaching.ClassNotices
 import com.pianopro.core.teaching.Homework
 import com.pianopro.core.teaching.HomeworkAttempt
 import com.pianopro.core.teaching.HomeworkCheck
@@ -87,11 +88,14 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
     /** Mis profesores pueden oír mis grabaciones (permiso aparte; de entrada, no). */
     val sharesTakes: StateFlow<Boolean> = _sharesTakes
 
+    /** En qué quedó la clase con cada amigo al que enseño, según se va leyendo (solo para retirar avisos). */
+    private val studentStates = MutableStateFlow<Map<String, ClassNotices.Read<String?>>>(emptyMap())
+
     init {
         // Lo mío como alumno
         scope.launch {
             social.me.map { it?.uid }.distinctUntilChanged().collectLatest { uid -> coroutineScope {
-                _teachers.value = emptyList(); _homework.value = emptyList(); _students.value = emptyList(); _logs.value = emptyMap(); _blocked.value = false
+                _teachers.value = emptyList(); _homework.value = emptyList(); _students.value = emptyList(); _logs.value = emptyMap(); studentStates.value = emptyMap(); _blocked.value = false
                 _shared.value = uid?.let { ClassSync.sharedUser(app, it) }
                 _sharesTakes.value = uid != null && ClassSync.sharesTakes(app, uid)
                 if (uid == null) return@coroutineScope
@@ -115,6 +119,12 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
                         Notifier.homework(app, l, names)
                     }
                 }
+                // Avisos que ya están en pantalla y han dejado de tener sentido
+                launch {
+                    combine(social.friendStates, listenAt(db.child("teaching").child(uid)), listenAt(db.child("homework").child(uid)), studentStates) { f, t, h, s ->
+                        ClassNotices.State(f, t.value?.let { ClassNotices.Read(t.at, statesOf(it)) }, h.value?.let { ClassNotices.Read(h.at, tasksOf(it)) }, s)
+                    }.collect { Notifier.retireClass(app, uid, it) }
+                }
                 // Y como profesor: con cada amigo se mira si hay clase
                 launch {
                     friends.collectLatest { names -> coroutineScope {
@@ -122,7 +132,8 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
                         _students.value = _students.value.filter { it.uid in names }
                         val now = HashMap(_students.value.associateBy { it.uid })
                         for ((fid, name) in names) launch {
-                            listen(db.child("teaching").child(fid).child(uid)).collect { s ->
+                            listenAt(db.child("teaching").child(fid).child(uid)).collect { (at, s) ->
+                                studentStates.value = if (s == null) studentStates.value - fid else studentStates.value + (fid to ClassNotices.Read(at, stateOf(s)))
                                 if (s != null && s.exists()) now[fid] = ClassLink(fid, name, s.str("state") == ACTIVE, s.long("at")) else now.remove(fid)
                                 _students.value = now.values.sortedBy { it.name.lowercase() }
                                 Notifier.studentsAccepted(app, now.values.toList())
@@ -238,10 +249,14 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
     }
 
     /** Escucha un sitio de la base de datos; null si el servidor no deja leerlo (falta el permiso o las reglas). */
-    private fun listen(ref: Query): Flow<DataSnapshot?> = callbackFlow {
+    private fun listen(ref: Query): Flow<DataSnapshot?> = listenAt(ref).map { it.value }
+
+    /** Lo mismo, con la hora a la que llegó cada dato. */
+    private fun listenAt(ref: Query): Flow<ClassNotices.Read<DataSnapshot?>> = callbackFlow {
+        fun send(s: DataSnapshot?) { trySend(ClassNotices.Read(System.currentTimeMillis(), s)) }
         val l = object : ValueEventListener {
-            override fun onDataChange(s: DataSnapshot) { trySend(s) }
-            override fun onCancelled(e: DatabaseError) { trySend(null) }
+            override fun onDataChange(s: DataSnapshot) { send(s) }
+            override fun onCancelled(e: DatabaseError) { send(null) }
         }
         ref.addValueEventListener(l)
         awaitClose { ref.removeEventListener(l) }
@@ -255,6 +270,13 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
             Homework(c.key ?: return@mapNotNull null, teacher, HomeworkTask.decode(c.child("data").getValue(String::class.java)) ?: return@mapNotNull null,
                 c.long("at"), c.child("done").getValue(Long::class.java))
         }
+        /** Estado de una relación de clase; null si no la hay. */
+        fun stateOf(s: DataSnapshot): String? = if (s.exists()) s.str("state") else null
+        /** Estado de cada relación de `teaching/{alumno}`. */
+        fun statesOf(s: DataSnapshot): Map<String, String> = s.children.mapNotNull { c -> c.key?.let { it to c.str("state") } }.toMap()
+        /** Todos los encargos que existen, también los que esta versión no sepa leer. */
+        fun tasksOf(s: DataSnapshot): Map<String, ClassNotices.Task> = s.children.flatMap { t ->
+            t.children.mapNotNull { h -> h.key?.let { it to ClassNotices.Task(t.key ?: "", h.child("done").exists()) } } }.toMap()
         /** Todos los deberes de un alumno: primero lo pendiente, por fecha; después lo hecho. */
         fun homeworkOf(s: DataSnapshot): List<Homework> = s.children.flatMap { t -> t.key?.let { list(it, t) }.orEmpty() }
             .sortedWith(compareBy<Homework>({ it.done }, { it.task.due ?: Long.MAX_VALUE }, { -it.at }))

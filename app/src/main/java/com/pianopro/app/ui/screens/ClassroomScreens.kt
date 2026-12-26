@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.pianopro.app.PianoProApp
@@ -201,26 +203,27 @@ fun ClassroomScreen(vm: MainViewModel) {
             }
         }
 
-        // Añadir: solo entre amigos
+        // Añadir: solo entre amigos, y un solo papel con cada uno (también cuenta la petición sin contestar)
         val free = friends.filter { it.isFriend }
-        val canTeach = free.filter { f -> students.none { it.uid == f.uid } }
-        val canLearn = free.filter { f -> teachers.none { it.uid == f.uid } }
+        val linked = (students + teachers).map { it.uid }.toSet()
+        val addable = free.filter { it.uid !in linked }
         SectionCard {
             Label("Añadir")
             if (free.isEmpty()) {
                 Text("Primero añade en Amigos a tu alumno o a tu profesor.")
                 OutlinedButton(onClick = { vm.go(Screen.Friends) }) { Text("Ir a Amigos") }
             } else {
-                for (f in (canTeach + canLearn).distinctBy { it.uid }) {
+                if (addable.isEmpty()) Text("Ya tienes puestos a todos tus amigos.")
+                for (f in addable) {
                     Text(f.name, fontWeight = FontWeight.Bold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (f in canTeach) OutlinedButton(enabled = !blocked, onClick = {
+                        OutlinedButton(enabled = !blocked, onClick = {
                             online(vm, "Petición enviada. ${f.name} tiene que darte permiso.") { room.ask(f.uid) }
                         }) { Text("Es mi alumno") }
-                        if (f in canLearn) OutlinedButton(enabled = !blocked, onClick = { allow = f.uid to f.name }) { Text("Es mi profesor") }
+                        OutlinedButton(enabled = !blocked, onClick = { allow = f.uid to f.name }) { Text("Es mi profesor") }
                     }
                 }
-                Text("El alumno siempre decide si da permiso y puede quitarlo cuando quiera. El profesor ve el progreso del alumno, y el alumno no ve el del profesor.",
+                Text("El alumno siempre decide si da permiso y puede quitarlo cuando quiera. El profesor ve el progreso del alumno, y el alumno no ve el del profesor. Para cambiar los papeles con alguien, primero hay que terminar la relación que ya tenéis.",
                     style = MaterialTheme.typography.bodySmall, color = Soft)
             }
         }
@@ -548,7 +551,9 @@ private fun HomeworkDialog(vm: MainViewModel, name: String, r: StudentReport?, s
     val barsOk = !withPiece || !onlyBars || (f != null && f >= 1 && (to.isBlank() || t != null && t >= f))
     val ready = barsOk && (preset || when (source) { Source.STUDYING -> piece != null; Source.MINE -> song != null; Source.TEXT -> text.isNotBlank() })
 
+    // El diálogo se encoge con el teclado: así «Enviar» no queda debajo, tampoco en horizontal
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Deberes para $name") },
+        modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         text = {
             Column(Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (preset) Text(start.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

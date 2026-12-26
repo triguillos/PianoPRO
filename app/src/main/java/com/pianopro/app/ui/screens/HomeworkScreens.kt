@@ -155,7 +155,10 @@ fun HomeworkAttempts(vm: MainViewModel, student: String, t: HomeworkTask, log: H
 }
 
 private fun summary(a: HomeworkAttempt) = "a ${a.tempo} negras/min (la obra va a ${a.target}), ${mistakes(a.errors)}" +
-    (if (a.bars.isEmpty()) "" else " en ${withArticle(Bars.text(a.bars))}") + if (a.passed) ". Vale." else ". No vale: ${a.why.joinToString("; ")}."
+    (if (a.bars.isEmpty()) "" else " en ${withArticle(Bars.text(a.bars))}") + if (a.passed) ". Vale." else ". No vale: ${a.why.joinToString("; ", transform = ::ofStudent)}."
+
+/** El motivo está escrito para el alumno («te has parado»): dicho al profesor. */
+private fun ofStudent(why: String) = why.replace("te has parado", "se ha parado").replace("vas a ", "va a ")
 
 private class Marked(val passage: Score, val result: EvaluationResult)
 

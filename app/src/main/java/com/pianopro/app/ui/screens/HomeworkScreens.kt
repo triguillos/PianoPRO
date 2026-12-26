@@ -45,6 +45,7 @@ import com.pianopro.core.compose.MidiWriter
 import com.pianopro.core.curriculum.Piece
 import com.pianopro.core.eval.EvalMarks
 import com.pianopro.core.eval.EvaluationResult
+import com.pianopro.core.eval.NoteStatus
 import com.pianopro.core.eval.Performance
 import com.pianopro.core.eval.PlayedStatus
 import com.pianopro.core.model.Score
@@ -226,6 +227,9 @@ fun HomeworkTakeScreen(vm: MainViewModel) {
                 val colors = remember(m) { EvalMarks.expectedColors(m.passage, m.result) }
                 val played = remember(m) { EvalMarks.playedScore(m.passage, m.result) }
                 Label("Sus fallos sobre la partitura")
+                // Sin nada en color arriba, parecería que no ha fallado
+                if (m.result.tocadas.any { it.estado == PlayedStatus.DE_MAS } && m.result.estadoNotas.none { it == NoteStatus.EQUIVOCADA || it == NoteStatus.OMITIDA })
+                    Text("Ha tocado todas las notas; sus fallos son teclas de más, que salen abajo en «Lo que ha tocado».", style = MaterialTheme.typography.bodySmall, color = Soft)
                 SheetMusic(m.passage, colors = colors, cursorBeat = now?.let { it.beat - it.desfase }, cursorWrong = now?.estado == PlayedStatus.EQUIVOCADA)
                 MarksLegend(withExtra = false)
                 Label("Lo que ha tocado")

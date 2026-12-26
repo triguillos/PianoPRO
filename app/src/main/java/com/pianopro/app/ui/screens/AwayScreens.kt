@@ -124,7 +124,7 @@ private fun profileOf(vm: MainViewModel): AwayProfile {
     return runCatching { AwayProfiles.of(user, owner) }.getOrDefault(AwayProfiles.beginner)
 }
 
-/** Lo que se escucha (oído y piezas) va al piano si está conectado y elegido; el teclado en pantalla suena siempre por la app. */
+/** Lo que se escucha (oído y piezas) y el teclado de la pantalla van al piano si está conectado y elegido. */
 @Composable
 private fun soundsOnPiano(vm: MainViewModel): Boolean {
     val canSend by vm.midi.canSend.collectAsStateWithLifecycle()
@@ -395,8 +395,10 @@ private fun NoteTask(vm: MainViewModel, t: AwayTask.Note, from: Int, to: Int, pa
             delay(33)
         }
     }
+    val onPiano = soundsOnPiano(vm)
     fun press(p: Int, sound: Boolean) {
-        if (sound) scope.launch { vm.player.noteOnTo(Output.ALTAVOZ, p, 90); try { delay(600) } finally { vm.player.noteOffTo(Output.ALTAVOZ, p) } }
+        val out = if (onPiano) Output.PIANO else Output.ALTAVOZ
+        if (sound) scope.launch { vm.player.noteOnTo(out, p, 90); try { delay(600) } finally { vm.player.noteOffTo(out, p) } }
         if (pressed != null) return
         pressed = p
         val right = p == t.pitch
@@ -410,7 +412,7 @@ private fun NoteTask(vm: MainViewModel, t: AwayTask.Note, from: Int, to: Int, pa
         vm.midi.addListener(l); onDispose { vm.midi.removeListener(l) }
     }
     val p = pressed
-    VolumeNoticeBar(toPiano = false, hold = p == null)
+    VolumeNoticeBar(toPiano = onPiano, hold = p == null)
     LinearProgressIndicator(progress = { left }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)), color = if (left > 0.3f) OkGreen else Late, trackColor = Color(0xFFE6E0D4))
     // En pantallas anchas el dibujo de la clave va dentro de la corrección, para que quepa todo sin deslizar
     val wide = isWide()

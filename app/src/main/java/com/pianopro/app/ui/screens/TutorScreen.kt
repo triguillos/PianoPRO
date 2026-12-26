@@ -256,9 +256,11 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
         vm.midi.addListener(l)
         onDispose { vm.midi.removeListener(l) }
     }
+    val screenKeys = remember { com.pianopro.core.midi.ScreenKeys(Output.ALTAVOZ, Output.PIANO) }
+    DisposableEffect(Unit) { onDispose { screenKeys.clear().forEach { (p, out) -> vm.player.noteOffTo(out, p) } } }
     fun touch(p: Int, down: Boolean) {
-        if (down) { vm.player.noteOnTo(Output.ALTAVOZ, p, 96); vm.midi.inject(MidiIn.NoteOn(p, 80, System.nanoTime())) }
-        else { vm.player.noteOffTo(Output.ALTAVOZ, p); vm.midi.inject(MidiIn.NoteOff(p, System.nanoTime())) }
+        if (down) { vm.player.noteOnTo(screenKeys.down(p, output() == Output.PIANO), p, 96); vm.midi.inject(MidiIn.NoteOn(p, 80, System.nanoTime())) }
+        else { screenKeys.up(p)?.let { vm.player.noteOffTo(it, p) }; vm.midi.inject(MidiIn.NoteOff(p, System.nanoTime())) }
     }
 
     if (outline) OutlineDialog(lesson, step.id, done, onOpen = { outline = false; open(it) }) { outline = false }

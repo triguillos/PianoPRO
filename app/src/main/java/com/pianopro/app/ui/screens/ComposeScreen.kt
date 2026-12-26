@@ -227,11 +227,13 @@ private fun IdeaTab(vm: MainViewModel, lab: ComposeLab, scope: CoroutineScope, s
         }
         Label(if (lab.ideaNotes.isEmpty()) "Esperando la primera nota…" else "${lab.ideaNotes.size} notas apuntadas", Gold)
         IdeaStrip(lab.ideaNotes)
+        val screenKeys = remember { com.pianopro.core.midi.ScreenKeys(Output.ALTAVOZ, Output.PIANO) }
+        DisposableEffect(Unit) { onDispose { screenKeys.clear().forEach { (p, out) -> vm.player.noteOffTo(out, p) } } }
         ScreenKeyboard(held) { p, on ->
             val t = System.nanoTime() / 1e6
-            if (on) { vm.player.noteOnTo(Output.ALTAVOZ, p, 90); lab.ideaNotes += PlayedNote(p, t, t + 300, 80); held = held + p }
+            if (on) { vm.player.noteOnTo(screenKeys.down(p, outputOf(vm) == Output.PIANO), p, 90); lab.ideaNotes += PlayedNote(p, t, t + 300, 80); held = held + p }
             else {
-                vm.player.noteOffTo(Output.ALTAVOZ, p); held = held - p
+                screenKeys.up(p)?.let { vm.player.noteOffTo(it, p) }; held = held - p
                 val i = lab.ideaNotes.indexOfLast { it.pitch == p }
                 if (i >= 0) lab.ideaNotes[i] = lab.ideaNotes[i].copy(offMs = maxOf(lab.ideaNotes[i].onMs + 60, t))
             }

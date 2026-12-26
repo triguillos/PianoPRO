@@ -4,6 +4,11 @@ import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,22 +16,32 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.WorkerParameters
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ValueEventListener
 import com.pianopro.app.MainActivity
+import com.pianopro.app.PianoProApp
 import com.pianopro.app.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
 /**
  * Notificaciones de Amigos: canción recibida, solicitud de amistad e invitación a tocar.
- * Con la app abierta o en segundo plano llegan al momento (escucha de Firebase); con la app cerrada,
- * una comprobación periódica de Android (cada ~15 minutos) avisa de canciones y solicitudes.
+ * Con la app abierta llegan al momento (escucha de Firebase). En segundo plano Android le corta internet, así que ahí,
+ * y con la app cerrada, avisa una comprobación periódica (cada ~15 minutos) que sí tiene conexión.
  */
 object Notifier {
     private const val CHANNEL = "amigos"
@@ -123,40 +138,84 @@ object Notifier {
         runCatching { NotificationManagerCompat.from(ctx).notify(tag, 1, n) }
     }
 
-    /** Programa la comprobación periódica (para cuando la app está cerrada). */
+    private const val JOB = 2_000_000_001   // lejos de los números que reparte WorkManager
+
+    /**
+     * Programa la comprobación periódica (en segundo plano o con la app cerrada). Es una tarea del sistema y no de WorkManager:
+     * con el proceso vivo, WorkManager la hace por su cuenta, y Android solo da internet en segundo plano a las tareas del sistema.
+     */
     fun schedule(ctx: Context) {
-        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("amigos",
-            ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<FriendsCheckWorker>(15, TimeUnit.MINUTES).build())
+        WorkManager.getInstance(ctx).cancelUniqueWork("amigos")   // la de versiones anteriores
+        val jobs = ctx.getSystemService(JobScheduler::class.java)
+        if (jobs.getPendingJob(JOB) != null) return
+        jobs.schedule(JobInfo.Builder(JOB, ComponentName(ctx, FriendsCheckService::class.java))
+            .setPeriodic(TimeUnit.MINUTES.toMillis(15)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build())
     }
 
-    fun unschedule(ctx: Context) { WorkManager.getInstance(ctx).cancelUniqueWork("amigos") }
+    fun unschedule(ctx: Context) { ctx.getSystemService(JobScheduler::class.java).cancel(JOB) }
 }
 
 /** Comprobación en segundo plano: canciones nuevas, solicitudes, solicitudes aceptadas y deberes. */
-class FriendsCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
-    override suspend fun doWork(): Result {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return Result.success()
-        return runCatching {
-            val db = FirebaseDatabase.getInstance(Social.DB_URL).reference
-            val inbox = db.child("inbox").child(uid).get().await().children.mapNotNull { c -> SharedSong.from(c) }
-            val friends = db.child("friends").child(uid).get().await().children.mapNotNull { c ->
-                Friend(c.key ?: return@mapNotNull null, c.child("name").getValue(String::class.java) ?: "",
-                    c.child("email").getValue(String::class.java) ?: "", c.child("state").getValue(String::class.java) ?: "")
-            }
-            Notifier.songs(applicationContext, inbox)
-            Notifier.requests(applicationContext, friends)
-            Notifier.accepted(applicationContext, friends)
-            // Clase: aparte, para que un fallo aquí no quite los demás avisos
-            runCatching {
-                val names = friends.filter { it.isFriend }.associate { it.uid to it.name }
-                fun link(c: com.google.firebase.database.DataSnapshot, id: String) = names[id]?.let {
-                    ClassLink(id, it, c.child("state").getValue(String::class.java) == Classroom.ACTIVE, c.child("at").getValue(Long::class.java) ?: 0L) }
-                Notifier.teacherRequests(applicationContext, db.child("teaching").child(uid).get().await().children.mapNotNull { c -> c.key?.let { link(c, it) } })
-                Notifier.homework(applicationContext, Classroom.homeworkOf(db.child("homework").child(uid).get().await()).filter { it.teacher in names }, names)
-                Notifier.studentsAccepted(applicationContext, names.keys.mapNotNull { f ->
-                    db.child("teaching").child(f).child(uid).get().await().takeIf { it.exists() }?.let { link(it, f) } })
-            }
-            Result.success()
-        }.getOrElse { Result.retry() }
+class FriendsCheckService : JobService() {
+    private var work: Job? = null
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        work = CoroutineScope(Dispatchers.Default).launch {
+            val ok = try { withTimeoutOrNull(120_000) { check() } == true } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+            android.util.Log.i("PianoPRO", "comprobación de avisos: ${if (ok) "hecha" else "sin conexión"}")
+            jobFinished(params, false)   // si falla, la siguiente vuelta lo intenta otra vez
+        }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean { work?.cancel(); return false }
+
+    private suspend fun check(): Boolean {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return true
+        if (!refresh()) return false
+        val db = FirebaseDatabase.getInstance(Social.DB_URL).reference
+        val inbox = db.child("inbox").child(uid).get().await().children.mapNotNull { c -> SharedSong.from(c) }
+        val friends = db.child("friends").child(uid).get().await().children.mapNotNull { c ->
+            Friend(c.key ?: return@mapNotNull null, c.child("name").getValue(String::class.java) ?: "",
+                c.child("email").getValue(String::class.java) ?: "", c.child("state").getValue(String::class.java) ?: "")
+        }
+        Notifier.songs(applicationContext, inbox)
+        Notifier.requests(applicationContext, friends)
+        Notifier.accepted(applicationContext, friends)
+        // Clase: aparte, para que un fallo aquí no quite los demás avisos
+        runCatching {
+            val names = friends.filter { it.isFriend }.associate { it.uid to it.name }
+            fun link(c: com.google.firebase.database.DataSnapshot, id: String) = names[id]?.let {
+                ClassLink(id, it, c.child("state").getValue(String::class.java) == Classroom.ACTIVE, c.child("at").getValue(Long::class.java) ?: 0L) }
+            Notifier.teacherRequests(applicationContext, db.child("teaching").child(uid).get().await().children.mapNotNull { c -> c.key?.let { link(c, it) } })
+            Notifier.homework(applicationContext, Classroom.homeworkOf(db.child("homework").child(uid).get().await()).filter { it.teacher in names }, names)
+            Notifier.studentsAccepted(applicationContext, names.keys.mapNotNull { f ->
+                db.child("teaching").child(f).child(uid).get().await().takeIf { it.exists() }?.let { link(it, f) } })
+        }
+        return true
+    }
+
+    /**
+     * Con el proceso vivo en segundo plano, Firebase contesta con lo que tenía en memoria y no con lo del servidor.
+     * Se abre otra conexión: al volver, sus escuchas traen lo nuevo. Con la app delante o tocando con alguien no se toca.
+     */
+    private suspend fun refresh(): Boolean {
+        val app = applicationContext as PianoProApp
+        if (Notifier.appVisible || app.playingLive) return true
+        val db = FirebaseDatabase.getInstance(Social.DB_URL)
+        db.goOffline(); db.goOnline()
+        val connected = withTimeoutOrNull(45_000) {
+            callbackFlow {
+                val ref = db.getReference(".info/connected")
+                val l = object : ValueEventListener {
+                    override fun onDataChange(s: DataSnapshot) { trySend(s.getValue(Boolean::class.java) == true) }
+                    override fun onCancelled(e: DatabaseError) { close(e.toException()) }
+                }
+                ref.addValueEventListener(l)
+                awaitClose { ref.removeEventListener(l) }
+            }.first { it }
+        } ?: return false
+        delay(4_000)   // lo que tardan en llegar las escuchas ya abiertas
+        return connected
     }
 }

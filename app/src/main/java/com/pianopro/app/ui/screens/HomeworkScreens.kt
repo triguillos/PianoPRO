@@ -79,7 +79,7 @@ fun HomeworkPracticeCard(vm: MainViewModel, piece: Piece, score: Score, playing:
     // Recién hechos: la tarjeta ya no los tiene entre los pendientes, pero hay que decirlo
     if (outcome?.attempt?.passed == true && pending.none { it.id == outcome.homework.id }) SectionCard {
         Label("Deberes hechos", OkGreen)
-        Text("Has tocado ${passageText(outcome.homework.task)} a ${outcome.attempt.tempo} negras/min, ${mistakes(outcome.attempt.errors)}.", fontWeight = FontWeight.Bold)
+        Text("Has tocado ${passageText(outcome.homework.task).let { if (it.startsWith("compases")) "los $it" else if (it.startsWith("compás")) "el $it" else it }} a ${outcome.attempt.tempo} negras/min, ${mistakes(outcome.attempt.errors)}.", fontWeight = FontWeight.Bold)
     }
     for (h in pending) {
         val t = h.task

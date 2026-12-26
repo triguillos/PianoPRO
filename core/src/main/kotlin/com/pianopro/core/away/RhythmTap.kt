@@ -35,8 +35,8 @@ object RhythmTap {
     private const val LAG_MIN = -50.0
     private const val LAG_MAX = 170.0
 
-    /** [expected] y [taps] en ms desde el mismo origen (el primer pulso del ritmo). */
-    fun grade(expected: List<Double>, taps: List<Double>, beatMs: Double): TapResult {
+    /** [expected] y [taps] en ms desde el mismo origen (el primer pulso del ritmo). [outputMs] = retraso medido del altavoz, si se sabe. */
+    fun grade(expected: List<Double>, taps: List<Double>, beatMs: Double, outputMs: Double = 0.0): TapResult {
         if (taps.isEmpty()) return TapResult(expected.map { TapNote(TapStatus.FALTA, 0.0) }, 0, false, "No he oído ningún golpe. Espera la entrada y toca una vez por cada nota.")
         val sorted = taps.sorted()
         // Mismos golpes que notas y con las proporciones del ritmo: es ese ritmo, aunque se haya ido corriendo o frenando
@@ -44,7 +44,7 @@ object RhythmTap {
             val e = expected[i] - expected[i - 1]; abs(sorted[i] - sorted[i - 1] - e) <= 0.25 * e }
         val match = if (sameShape) Array<Int?>(expected.size) { it } else align(expected, sorted, beatMs)
         val devs = expected.indices.mapNotNull { i -> match[i]?.let { sorted[it] - expected[i] } }
-        val lag = if (devs.isEmpty()) 0.0 else devs.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }.coerceIn(LAG_MIN, LAG_MAX)
+        val lag = if (devs.isEmpty()) 0.0 else devs.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }.coerceIn(LAG_MIN, maxOf(LAG_MAX, minOf(outputMs, 370.0) + 30))
         val minGap = expected.zipWithNext { a, b -> b - a }.minOrNull() ?: beatMs
         val tol = minOf(maxOf(0.17 * beatMs, 80.0), 0.42 * minGap)
         val notes = expected.indices.map { i ->

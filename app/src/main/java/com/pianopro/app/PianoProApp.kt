@@ -6,6 +6,7 @@ import com.pianopro.app.audio.Synth
 import com.pianopro.app.data.AppStore
 import com.pianopro.app.data.ScoreRepository
 import com.pianopro.app.midi.MidiController
+import com.pianopro.core.audio.OutputPath
 
 /** Objetos compartidos por toda la app. */
 class PianoProApp : Application() {
@@ -43,11 +44,15 @@ class PianoProApp : Application() {
         takes = com.pianopro.app.data.TakeStore(this, store).also { it.clean() }
         scores = ScoreRepository(this)
         midi = MidiController(this)
-        // Frecuencia y ráfaga nativas de la salida de audio: con ellas el sonido va por la vía rápida (menos retraso en el modo orquesta)
+        // Frecuencia y ráfaga nativas de la salida de audio: con ellas el modo orquesta puede ir por la vía rápida (menos retraso)
         val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+        // Si una salida va atascada en este aparato, se recuerda hasta la próxima actualización de Android (que puede arreglarlo)
+        val audio = getSharedPreferences("audio", MODE_PRIVATE)
         synth = Synth(
             am.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() ?: 48000,
             am.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull() ?: 192,
+            OutputPath.recall(audio.getString("vias_lentas", null), android.os.Build.FINGERPRINT),
+            { audio.edit().putString("vias_lentas", OutputPath.note(it, android.os.Build.FINGERPRINT)).apply() },
         )
         com.pianopro.app.audio.PianoSamples.prepare(this, synth)
         player = Player(synth, midi)

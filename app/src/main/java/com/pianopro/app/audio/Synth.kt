@@ -1,11 +1,13 @@
 package com.pianopro.app.audio
 
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioTrack
 import com.pianopro.app.debug.DebugLog
 import com.pianopro.core.audio.LoadedInstrument
 import com.pianopro.core.audio.Orchestra
+import com.pianopro.core.audio.OutputPath
 import com.pianopro.core.audio.PianoBank
 import com.pianopro.core.audio.PianoSampler
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -23,8 +25,12 @@ import kotlin.math.tanh
  * Sale en estéreo: cada nota se coloca según su tecla, graves a la izquierda y agudos a la derecha, como en el piano.
  * Funciona en un hilo propio con AudioTrack; se detiene solo tras un rato de silencio (salvo en el modo orquesta).
  */
-class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
-    /** Frecuencia nativa de la salida: si coincide, Android usa la vía rápida de audio (sin remuestrear, menos retraso). */
+class Synth(
+    nativeRate: Int = 48000, nativeBurst: Int = 192,
+    /** Vías que en otro arranque fueron atascadas en este aparato, y cómo recordar las que se descubran ahora. */
+    knownSlow: Set<OutputPath> = emptySet(), private val onSlow: (Set<OutputPath>) -> Unit = {},
+) {
+    /** Frecuencia nativa de la salida: si coincide, Android no remuestrea y permite la vía rápida (menos retraso, ver [OutputPath]). */
     private val rate = if (nativeRate in 22050..96000) nativeRate else 48000
     /** Tamaño de bloque = ráfaga nativa del dispositivo (unos 2-5 ms). */
     private val burst = if (nativeBurst in 32..1024) nativeBurst else 192
@@ -66,7 +72,7 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
     /** Volumen del acompañador cuando suena por la app (0-1). */
     @Volatile var accompVolume = 0.7f
 
-    /** Modo orquesta activo: búfer de audio corto (menos retraso al tocar) y el hilo no se para. */
+    /** Modo orquesta activo: vía rápida y búfer de audio corto (menos retraso al tocar), y el hilo no se para. */
     @Volatile var liveMode = false
         set(v) { field = v; if (v) ensureRunning() }
     /** Volumen del modo orquesta (0-1). */
@@ -74,6 +80,11 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
     /** Retraso aproximado del búfer de audio en ms (para mostrarlo en el modo orquesta). */
     @Volatile var latencyMs = 0
         private set
+    /** Lo que tarda de verdad en oírse lo que se escribe, en ms (0 = aún no se ha medido). */
+    @Volatile var outputDelayMs = 0
+        private set
+    /** Vías que han ido atascadas: no se vuelve a ellas. Solo las toca el hilo de audio. */
+    @Volatile private var slowPaths: Set<OutputPath> = knownSlow
     /** Pide cerrar y volver a abrir la salida de audio (por si el USB se ha quedado colgado). */
     @Volatile private var restartRequested = false
     private var crashes = 0
@@ -166,19 +177,27 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
         if (delay > 0) { openDelayMs = 0; runCatching { Thread.sleep(delay) }; lastWriteNanos = System.nanoTime() }
         if (gen != generation) return
         val minBuf = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
+        val path = OutputPath.choose(liveMode, slowPaths)
+        val fast = path == OutputPath.RAPIDA
         val track = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
             .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
             .setBufferSizeInBytes(maxOf(minBuf * 2, 4096 * 4))   // capacidad con margen; en el modo orquesta solo se usa una parte
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .setPerformanceMode(when (path) {
+                OutputPath.RAPIDA -> AudioTrack.PERFORMANCE_MODE_LOW_LATENCY
+                OutputPath.NORMAL -> AudioTrack.PERFORMANCE_MODE_NONE
+                OutputPath.PROFUNDA -> AudioTrack.PERFORMANCE_MODE_POWER_SAVING
+            })
             .build()
         // Bloques pequeños (un cuarto de ráfaga): las notas que llegan se empiezan a oír antes
-        val block = (burst / 4).coerceIn(48, 256)
+        val block = if (fast) (burst / 4).coerceIn(48, 256) else burst.coerceIn(48, 256)
         val capacity = track.bufferCapacityInFrames
         // Búfer adaptativo en el modo orquesta: empieza corto y crece solo si hay cortes (como el ajuste de latencia de Oboe)
         // En el modo orquesta el búfer empieza en una sola ráfaga del dispositivo (lo mínimo posible) y crece solo si hay cortes
         var liveFrames = maxOf(burst * 2, block * 4)
+        // En las otras vías, el mínimo que pide Android (unos 80 ms), que también crece si hay cortes: así el retraso no pasa del de antes
+        var easyFrames = maxOf(minBuf / 4, rate * 80 / 1000).coerceAtMost(capacity)
         var applied = -1
         var lastWant = -1
         var underruns = track.underrunCount
@@ -190,13 +209,21 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
         var idle = 0
         val attackStep = 1f / (0.004f * rate)
         var crashed = false
+        var reopen = false; var stalled = false        // cambio de vía: se abre otra salida y el sonido sigue
+        var fadeIn = true
+        // Medida de la velocidad real de la salida (ver OutputPath.slow)
+        var total = 0L; var paceAt = System.nanoTime() + (OutputPath.WARMUP_MS - OutputPath.WINDOW_MS) * 1_000_000; var paceHead = 0L; var slowTimes = 0; var warm = false
+        val stamp = android.media.AudioTimestamp(); var statAt = System.nanoTime()
         // Estadísticas para el registro: cada 5 s con notas, cuántas y el pico de salida (para saber si la app suena)
         var statNotes = 0; var statPeak = 0f; var statFrames = 0; var lastFaults = 0
-        DebugLog.log("audio", "Salida abierta: $rate Hz, bloque $block, capacidad $capacity, ruta ${runCatching { track.routedDevice?.productName }.getOrNull()}")
+        DebugLog.log("audio", "Salida abierta: vía ${path.label}, $rate Hz, bloque $block, capacidad $capacity, ruta ${runCatching { track.routedDevice?.productName }.getOrNull()}")
         try {
             while (true) {
                 if (gen != generation) { DebugLog.log("audio", "Hilo de audio antiguo ($gen) cerrado"); break }
                 if (restartRequested) { restartRequested = false; DebugLog.log("audio", "Reinicio de la salida pedido"); break }
+                // Al entrar o salir del modo orquesta, o si esta vía va atascada, se cambia de salida
+                reopen = OutputPath.choose(liveMode, slowPaths) != path
+                if (reopen && stalled) break
                 renderLock.lock()
                 try {
                 if (gen != generation) break
@@ -229,11 +256,13 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
                     }
                 }
                 // Tamaño del búfer según el modo
-                val want = if (liveMode) liveFrames.coerceAtMost(capacity) else capacity
+                val want = if (liveMode && fast) liveFrames.coerceAtMost(capacity) else easyFrames
                 if (want != lastWant) { runCatching { track.bufferSizeInFrames = want }; applied = track.bufferSizeInFrames; lastWant = want }
-                if (liveMode) {
-                    val u = track.underrunCount
-                    if (u > underruns) { liveFrames = (liveFrames + block).coerceAtMost(capacity); underruns = u; com.pianopro.app.debug.DebugLog.log("audio", "Cortes de audio: búfer a $liveFrames muestras") }
+                val u = track.underrunCount
+                if (u > underruns) {
+                    underruns = u
+                    if (liveMode && fast) liveFrames = (liveFrames + block).coerceAtMost(capacity) else easyFrames = (easyFrames + rate / 50).coerceAtMost(capacity)
+                    DebugLog.log("audio", "Cortes de audio: búfer a ${if (liveMode && fast) liveFrames else easyFrames} muestras")
                 }
                 latencyMs = applied.coerceAtLeast(block) * 1000 / rate
 
@@ -264,9 +293,12 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
                     // Volumen general más bajo y limitador suave: varias notas a la vez ya no saturan (no «petan»).
                     val a = bl[i]; val b = br[i]
                     if (a > statPeak) statPeak = a; if (-a > statPeak) statPeak = -a
-                    out[2 * i] = (tanh(a * 0.55) * 30000).toInt().toShort()
-                    out[2 * i + 1] = (tanh(b * 0.55) * 30000).toInt().toShort()
+                    // Al cambiar de salida, el último bloque se apaga y el primero de la nueva entra poco a poco (sin «pet»)
+                    val g = if (reopen) 1f - (i + 1f) / block else if (fadeIn) (i + 1f) / block else 1f
+                    out[2 * i] = (tanh(a * 0.55) * 30000 * g).toInt().toShort()
+                    out[2 * i + 1] = (tanh(b * 0.55) * 30000 * g).toInt().toShort()
                 }
+                fadeIn = false
                 } finally { renderLock.unlock() }
                 if (gen != generation) break      // por si se ha sustituido este hilo mientras calculaba
                 inWrite = true
@@ -276,11 +308,28 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
                 lastWriteNanos = System.nanoTime()
                 if (written < 0) { DebugLog.log("audio", "La salida de audio ha fallado ($written): se vuelve a abrir"); break }
                 if (orchestra.faults != lastFaults) { lastFaults = orchestra.faults; DebugLog.log("audio", "Orquesta: valor no válido en el sonido, reiniciado (${orchestra.faults})") }
+                total += block
+                if (reopen) break
+                val now = System.nanoTime(); val ms = (now - paceAt) / 1_000_000
+                if (ms >= OutputPath.WINDOW_MS) {
+                    val head = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+                    val slow = warm && OutputPath.slow(head - paceHead, ms, rate, total - head, applied)
+                    slowTimes = if (slow) slowTimes + 1 else 0
+                    // Dos medidas seguidas: un cambio de altavoz a USB también para la salida un momento
+                    if (slowTimes == 2 && path !in slowPaths) {
+                        slowPaths = slowPaths + path; stalled = true
+                        DebugLog.log("audio", "La vía ${path.label} va atascada: ${head - paceHead} muestras en $ms ms (${track.routedDevice?.productName}); no se vuelve a usar")
+                        // Solo se recuerda si es el altavoz del aparato: el audio USB del piano a veces se queda parado sin que la vía tenga la culpa
+                        if (track.routedDevice?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) runCatching { onSlow(slowPaths) }
+                    }
+                    if (track.getTimestamp(stamp)) outputDelayMs = ((total - stamp.framePosition) * 1000 / rate - (now - stamp.nanoTime) / 1_000_000).toInt().coerceIn(0, 2000)
+                    paceAt = now; paceHead = head; warm = true
+                }
                 statFrames += block
                 if (statFrames >= rate * 5) {
                     val head = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
-                    if (statNotes > 0) DebugLog.log("audio", "Sonido: $statNotes notas, pico ${"%.2f".format(statPeak)}, búfer ${latencyMs} ms, cortes ${track.underrunCount}, reproducido ${(head - lastHead) * 1000 / rate} ms de 5000, ruta ${runCatching { track.routedDevice?.productName }.getOrNull()}")
-                    lastHead = head
+                    if (statNotes > 0) DebugLog.log("audio", "Sonido: $statNotes notas, pico ${"%.2f".format(statPeak)}, búfer ${latencyMs} ms, cortes ${track.underrunCount}, reproducido ${(head - lastHead) * 1000 / rate} ms de 5000 en ${(now - statAt) / 1_000_000} ms de reloj, retraso $outputDelayMs ms, ruta ${runCatching { track.routedDevice?.productName }.getOrNull()}")
+                    lastHead = head; statAt = now
                     statNotes = 0; statPeak = 0f; statFrames = 0
                 }
                 if (voices.isEmpty() && queue.isEmpty() && !piano.active && !orchestra.active && !accomp.active && !liveMode) {
@@ -294,14 +343,20 @@ class Synth(nativeRate: Int = 48000, nativeBurst: Int = 192) {
             DebugLog.log("audio", "Sintetizador: $t")
             crashed = true
         } finally {
+            // Al cambiar de vía se deja sonar lo que queda en la salida vieja, salvo que esté atascada
+            if (reopen && !stalled && gen == generation) runCatching {
+                track.stop()
+                val end = System.nanoTime() + 300_000_000L
+                while (System.nanoTime() < end && (track.playbackHeadPosition.toLong() and 0xFFFFFFFFL) < total) Thread.sleep(5)
+            }
             runCatching { track.pause(); track.flush() }; runCatching { track.stop() }; runCatching { track.release() }
             if (currentTrack === track) currentTrack = null
             if (gen != generation) return      // hilo abandonado: no toca nada más (ya hay otro hilo con su propia salida)
-            voices.clear()
+            if (!reopen) voices.clear()
             synchronized(this) { if (thread === Thread.currentThread()) thread = null }
             // Tras un fallo se reintenta unas pocas veces (para no quedarse mudo), sin entrar en un bucle sin fin
             if (crashed) crashes++
-            if ((!crashed || crashes <= 3) && (queue.isNotEmpty() || liveMode)) ensureRunning()
+            if ((!crashed || crashes <= 3) && (queue.isNotEmpty() || liveMode || reopen)) ensureRunning()
         }
     }
 }

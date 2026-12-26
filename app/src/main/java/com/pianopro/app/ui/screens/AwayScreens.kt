@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pianopro.app.audio.MetroSound
 import com.pianopro.app.audio.Output
 import com.pianopro.app.midi.MidiIn
 import com.pianopro.app.ui.AwayStore
@@ -79,6 +80,8 @@ import com.pianopro.app.ui.SheetMusic
 import com.pianopro.app.ui.StaffView
 import com.pianopro.app.ui.Tile
 import com.pianopro.app.ui.TileGrid
+import com.pianopro.app.ui.UiPrefs
+import com.pianopro.app.ui.VolumeNoticeBar
 import com.pianopro.core.away.AwayBlock
 import com.pianopro.core.away.AwayEar
 import com.pianopro.core.away.AwayPlanner
@@ -121,6 +124,13 @@ private fun profileOf(vm: MainViewModel): AwayProfile {
     return runCatching { AwayProfiles.of(user, owner) }.getOrDefault(AwayProfiles.beginner)
 }
 
+/** Lo que se escucha (oído y piezas) va al piano si está conectado y elegido; el teclado en pantalla suena siempre por la app. */
+@Composable
+private fun soundsOnPiano(vm: MainViewModel): Boolean {
+    val canSend by vm.midi.canSend.collectAsStateWithLifecycle()
+    return vm.output == Output.PIANO && canSend
+}
+
 /** Tarjeta de Inicio: sin el piano delante es lo primero que se ofrece. */
 @Composable
 fun AwayHomeCard(vm: MainViewModel, uid: String, pianoOff: Boolean, modifier: Modifier = Modifier) {
@@ -150,6 +160,8 @@ fun AwayScreen(vm: MainViewModel) {
     val readsNotes = profile.treble.isNotEmpty() || profile.bass.isNotEmpty()
     PScaffold(vm, "Sin piano") {
         Text("Para practicar cuando no tienes el piano: leer, medir y escuchar. Funciona sin internet. No sustituye al piano para los dedos.", style = MaterialTheme.typography.bodyMedium)
+        // Aunque haya piano, el teclado en pantalla suena por la app
+        VolumeNoticeBar(toPiano = false)
         SectionCard(container = Navy) {
             Label(profile.unitLabel?.let { "Según tu curso · $it" } ?: "Desde el principio", Gold)
             Text("Repaso sin piano", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
@@ -398,6 +410,7 @@ private fun NoteTask(vm: MainViewModel, t: AwayTask.Note, from: Int, to: Int, pa
         vm.midi.addListener(l); onDispose { vm.midi.removeListener(l) }
     }
     val p = pressed
+    VolumeNoticeBar(toPiano = false, hold = p == null)
     LinearProgressIndicator(progress = { left }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)), color = if (left > 0.3f) OkGreen else Late, trackColor = Color(0xFFE6E0D4))
     // En pantallas anchas el dibujo de la clave va dentro de la corrección, para que quepa todo sin deslizar
     val wide = isWide()
@@ -433,6 +446,8 @@ private fun RhythmTask(vm: MainViewModel, t: AwayTask.Rhythm, onAnswer: (Boolean
     var result by remember { mutableStateOf<TapResult?>(null) }
     var graded by remember { mutableStateOf(false) }
     val taps = remember { mutableStateListOf<Long>() }
+    // Con piano, los clics de la cuenta pueden sonar en él (ver Clicker)
+    val clicksOnPiano = soundsOnPiano(vm) && MetroSound.byId(UiPrefs.metroSound) != MetroSound.APP
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
 
     fun start() {
@@ -450,7 +465,7 @@ private fun RhythmTask(vm: MainViewModel, t: AwayTask.Rhythm, onAnswer: (Boolean
             // Se espera un poco a los golpes que lleguen tarde
             delay((beatMs * 1.45).toLong())
             count = null
-            val r = RhythmTap.grade(expected.map { it * beatMs }, taps.map { it - origin }.filter { it > -0.5 * beatMs }, beatMs)
+            val r = RhythmTap.grade(expected.map { it * beatMs }, taps.map { it - origin }.filter { it > -0.5 * beatMs }, beatMs, if (clicksOnPiano) 0.0 else vm.player.outputDelayMs.toDouble())
             result = r
             if (!graded) { graded = true; onAnswer(r.ok) }
             offer()
@@ -462,6 +477,8 @@ private fun RhythmTask(vm: MainViewModel, t: AwayTask.Rhythm, onAnswer: (Boolean
         vm.player.play(scope, "sin-piano", Score("Ritmo", notes + EarTraining.clicks(length.toInt()).map { ScoreNote(it.pitch, it.beat, it.beats, 45) }, listOf(TempoChange(0.0, t.tempo))), Output.ALTAVOZ, 1.0)
     }
     val r = result
+    // «Escuchar cómo es» suena siempre por la app
+    VolumeNoticeBar(toPiano = r == null && clicksOnPiano, hold = job != null)
     SectionCard {
         val colors = r?.notes.orEmpty().mapIndexed { i, n -> i to when (n.status) { TapStatus.BIEN -> OkGreen; TapStatus.ANTES -> Early; TapStatus.TARDE -> Late; TapStatus.FALTA -> BadRed } }.toMap()
         StaffView(fig, space = 15.dp, noteColors = colors)
@@ -571,6 +588,7 @@ private fun EarTask(vm: MainViewModel, t: AwayTask.Ear, onAnswer: (Boolean) -> U
         vm.player.play(scope, "sin-piano", s, if (vm.output == Output.PIANO && vm.midi.canSend.value) Output.PIANO else Output.ALTAVOZ, 1.0)
     }
     LaunchedEffect(Unit) { delay(350); play() }
+    VolumeNoticeBar(toPiano = soundsOnPiano(vm))
     SectionCard {
         Text(t.kind.question, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         OutlinedButton(onClick = { play() }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(if (playing.playing) "Escucha…" else "▶ Oírlo otra vez", fontSize = 17.sp) }
@@ -631,6 +649,7 @@ fun AwayPieceScreen(vm: MainViewModel, pieceId: String) {
         SectionCard {
             Label((if (study.rhythms.isNotEmpty()) "3" else "2") + ". Escucharla leyendo")
             Text("Sigue la partitura con la vista mientras suena. Primero una mano, luego las dos.")
+            VolumeNoticeBar(toPiano = soundsOnPiano(vm))
             if (s.hasLeftHand && s.hasRightHand) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (h in listOf(HandSelection.RIGHT, HandSelection.LEFT, HandSelection.BOTH)) FilterChip(selected = hands == h, onClick = { hands = h; vm.player.stop() }, label = { Text(h.etiqueta) })
             }

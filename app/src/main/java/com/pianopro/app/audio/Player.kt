@@ -29,6 +29,8 @@ class Player(private val synth: Synth, private val midi: MidiController) {
     private var output = Output.ALTAVOZ
     /** Volumen de lo que toca la app (0.1-1): escala la fuerza (velocity) de cada nota, también en el piano. */
     @Volatile var volume: Float = 0.7f
+    /** Lo que tarda en oírse por el altavoz lo que toca la app, en ms (0 = aún no se ha medido). */
+    val outputDelayMs: Int get() = synth.outputDelayMs
     /** Pausa (de la playlist): congela la reproducción en el punto en que está y suelta las notas que suenan. */
     @Volatile var paused: Boolean = false
 

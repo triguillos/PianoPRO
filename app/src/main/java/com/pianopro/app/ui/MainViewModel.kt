@@ -576,26 +576,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------------- deberes que se comprueban solos
-    /** Cómo ha ido la última vuelta de unos deberes; [attempt] null = no los ha recorrido enteros. */
-    class HomeworkOutcome(val pieceId: String, val homework: com.pianopro.core.teaching.Homework, val attempt: com.pianopro.core.teaching.HomeworkAttempt?)
+    /** Cómo ha ido la última vuelta de unos deberes; [attempt] null = no los ha recorrido enteros; [again] = ya estaban hechos. */
+    class HomeworkOutcome(val pieceId: String, val homework: com.pianopro.core.teaching.Homework, val attempt: com.pianopro.core.teaching.HomeworkAttempt?, val again: Boolean = false)
     var homeworkOutcome by mutableStateOf<HomeworkOutcome?>(null)
     /** Lo que mira el profesor en [Screen.HomeworkTakeS]. */
     class HomeworkTake(val student: String, val label: String, val task: com.pianopro.core.teaching.HomeworkTask, val attempt: com.pianopro.core.teaching.HomeworkAttempt)
     var homeworkTake by mutableStateOf<HomeworkTake?>(null)
 
-    /** Deberes pendientes de esta pieza que la app puede comprobar. Con un arreglo no: no es lo que mandó el profesor. */
+    /** Deberes de esta pieza que la app puede comprobar, pendientes o hechos hace poco. Con un arreglo no: no es lo que mandó el profesor. */
     fun homeworkOf(p: Piece): List<com.pianopro.core.teaching.Homework> {
         if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null || Arrangements.isArranged(p)) return emptyList()
         val user = store.currentUser ?: return emptyList()
         return pp.classroom.toCheck(user.id, p.id, user.funPieces.firstOrNull { "fun-${it.id}" == p.id }?.hash)
     }
 
+    private fun isPending(h: com.pianopro.core.teaching.Homework) = com.pianopro.core.teaching.HomeworkCheck.pending(h, pp.classroom.logs.value[h.id])
+
+    /** Una vuelta de los deberes que no cuenta: con «Pausa» ([paused]) o parada a medias. Se dice, pero no es un intento. */
+    fun homeworkLost(p: Piece, score: Score, bars: IntRange, paused: Boolean) = viewModelScope.launch {
+        if (homeworkOf(p).any { isPending(it) && com.pianopro.core.teaching.HomeworkCheck.bars(score, it.task) == bars })
+            toast = if (paused) "Esa vuelta no cuenta para los deberes: has usado «Pausa»." else "Esa vuelta no cuenta para los deberes: la has parado a medias."
+    }
+
     /** Comprueba si lo tocado ([bars] enteros, con todas las manos de la obra) son los deberes de esa pieza. */
     fun checkHomework(p: Piece, score: Score, bars: IntRange, perf: Performance) = viewModelScope.launch {
-        for (h in homeworkOf(p)) {
+        // Los pendientes, al final: si el mismo pasaje está también hecho, lo que se dice es lo de los pendientes
+        for (h in homeworkOf(p).sortedBy { isPending(it) }) {
             if (com.pianopro.core.teaching.HomeworkCheck.bars(score, h.task) != bars) continue
             val target = scores.targetTempo(h.task.pieceId?.let { piece(it) } ?: p, score)
             val at = System.currentTimeMillis()
+            val again = !isPending(h)
             val a = withContext(Dispatchers.Default) {
                 runCatching {
                     val passage = com.pianopro.core.teaching.HomeworkCheck.passage(score, bars)
@@ -604,7 +614,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             com.pianopro.app.debug.DebugLog.log("deberes", "compases $bars: " + (a?.let { "tempo=${it.tempo}/${it.target} fallos=${it.errors}/${it.notes} vale=${it.passed} ${it.why}" } ?: "no es un intento entero"))
             if (a != null) pp.classroom.attempt(h, a)
-            homeworkOutcome = HomeworkOutcome(p.id, h, a)
+            homeworkOutcome = HomeworkOutcome(p.id, h, a, again)
+            if (again) continue   // ya se celebró: la tarjeta lo cuenta sin más avisos
             // Ensayando, la tarjeta queda arriba, fuera de la vista: el motivo se dice también en un aviso
             if (a?.passed == true) toast = "¡Deberes hechos! Tu profesor lo verá."
             else if (current is Screen.PracticeS) toast = if (a == null) "Esa vuelta no cuenta para los deberes: hay que tocarlos del principio al final."

@@ -12,6 +12,7 @@ import com.pianopro.core.model.Score
 import com.pianopro.core.model.ScoreNote
 import com.pianopro.core.model.TempoChange
 import com.pianopro.core.musicxml.MusicXmlWriter
+import com.pianopro.core.teaching.Homework
 import com.pianopro.core.teaching.HomeworkAttempt
 import com.pianopro.core.teaching.HomeworkCheck
 import com.pianopro.core.teaching.HomeworkLog
@@ -125,6 +126,32 @@ class HomeworkCheckTest {
         log = log.plus(att(3, 4.5, true)).plus(att(4, 6.0, false))
         assertEquals(listOf(3L, 4L), log.shown.map { it.at }); assertEquals(3L, log.passedAt); assertEquals(4, log.tries)
         assertEquals(listOf(5L), log.plus(att(5, 9.0, true)).shown.map { it.at })
+    }
+
+    @Test fun losHechosSiguenRecogiendoTomasDosSemanas() {
+        val day = 24 * 3_600_000L; val done = 100 * day
+        val h = Homework("h", "p", task, 0); val hand = h.copy(doneAt = done)
+        assertTrue(HomeworkCheck.pending(h, null)); assertTrue(HomeworkCheck.follows(h, null, 999 * day))
+        assertFalse(HomeworkCheck.pending(hand, null))
+        assertTrue(HomeworkCheck.follows(hand, null, done + 14 * day)); assertFalse(HomeworkCheck.follows(hand, null, done + 14 * day + 1))
+        // Comprobado por la app sin haber llegado al servidor: ya no está pendiente
+        val passed = HomeworkLog("h").plus(att(done, 9.0, true))
+        assertFalse(HomeworkCheck.pending(h, passed)); assertTrue(HomeworkCheck.follows(h, passed, done + day)); assertFalse(HomeworkCheck.follows(h, passed, done + 15 * day))
+        // Los que no comprueba la app, nunca
+        assertFalse(HomeworkCheck.follows(h.copy(task = task.copy(check = false)), null, 0))
+        // Después de hechos, la última y la mejor cambian y la fecha en que se hicieron no
+        val later = passed.plus(att(done + day, 9.5, true)).plus(att(done + 2 * day, 4.0, false))
+        assertEquals(done, later.passedAt); assertEquals(listOf(done + day, done + 2 * day), later.shown.map { it.at })
+        // Al deshacer, solo otra vuelta buena los da por hechos
+        val undone = later.copy(passedAt = null)
+        assertTrue(HomeworkCheck.pending(h, undone)); assertNull(undone.plus(att(done + 3 * day, 4.0, false)).passedAt)
+        assertEquals(done + 4 * day, undone.plus(att(done + 4 * day, 8.0, true)).passedAt)
+    }
+
+    @Test fun aManoYDespuesComprobado() {
+        val log = HomeworkLog("h").plus(att(3_600_000, 9.0, true))
+        assertTrue(log.checkedLater(0)); assertFalse(log.checkedLater(3_600_000 - 60_000)); assertFalse(log.checkedLater(9_000_000))
+        assertFalse(HomeworkLog("h").plus(att(3_600_000, 3.0, false)).checkedLater(0))
     }
 
     @Test fun elResumenLlevaLosIntentosSoloConPermisoYSinPasarse() {

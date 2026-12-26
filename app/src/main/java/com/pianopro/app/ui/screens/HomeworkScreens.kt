@@ -63,7 +63,10 @@ private val Soft = Color(0xFF5A6270)
 private fun mistakes(n: Int) = when (n) { 0 -> "sin fallos"; 1 -> "1 fallo"; else -> "$n fallos" }
 
 // ------------------------------------------------------------------ el alumno, en Ensayar
-/** Deberes pendientes de la obra que se ensaya: qué hay que tocar para que cuenten, un botón para hacerlo y cómo ha ido el último intento. */
+/**
+ * Deberes de la obra que se ensaya: qué hay que tocar para que cuenten, un botón para hacerlo y cómo ha ido el último intento.
+ * Los hechos hace poco salen debajo, más discretos: lo que se toque sigue llegando al profesor, y el alumno tiene que saberlo.
+ */
 @Composable
 fun HomeworkPracticeCard(vm: MainViewModel, piece: Piece, score: Score, playing: Boolean, connected: Boolean, onStart: (IntRange) -> Unit) {
     if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) return
@@ -74,14 +77,9 @@ fun HomeworkPracticeCard(vm: MainViewModel, piece: Piece, score: Score, playing:
     val shared by room.shared.collectAsStateWithLifecycle()
     val teachers by room.teachers.collectAsStateWithLifecycle()
     val hears by room.sharesTakes.collectAsStateWithLifecycle()
-    val pending = remember(homework, logs, shared, piece.id) { vm.homeworkOf(piece) }
+    val (pending, done) = remember(homework, logs, shared, piece.id) { vm.homeworkOf(piece).partition { HomeworkCheck.pending(it, logs[it.id]) } }
     val outcome = vm.homeworkOutcome?.takeIf { it.pieceId == piece.id }
     DisposableEffect(piece.id) { onDispose { vm.homeworkOutcome = null } }
-    // Recién hechos: la tarjeta ya no los tiene entre los pendientes, pero hay que decirlo
-    if (outcome?.attempt?.passed == true && pending.none { it.id == outcome.homework.id }) SectionCard {
-        Label("Deberes hechos", OkGreen)
-        Text("Has tocado ${passageText(outcome.homework.task).let(::withArticle)} a ${outcome.attempt.tempo} negras/min, ${mistakes(outcome.attempt.errors)}.", fontWeight = FontWeight.Bold)
-    }
     for (h in pending) {
         val t = h.task
         val teacher = teachers.firstOrNull { it.uid == h.teacher }?.name ?: "Tu profesor"
@@ -113,6 +111,21 @@ fun HomeworkPracticeCard(vm: MainViewModel, piece: Piece, score: Score, playing:
             }
         }
     }
+    for (h in done) SectionCard {
+        val teacher = teachers.firstOrNull { it.uid == h.teacher }?.name ?: "tu profesor"
+        val bars = remember(score, h.task) { HomeworkCheck.bars(score, h.task) }
+        Label("Deberes hechos", OkGreen)
+        Text(passageText(h.task).replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.Bold)
+        outcome?.takeIf { it.homework.id == h.id }?.let { o ->
+            Text(o.attempt?.let { "Has tocado ${withArticle(passageText(h.task))} a ${it.tempo} negras/min, ${mistakes(it.errors)}." }
+                ?: "Esa vuelta no se guarda: hay que tocarlo del principio al final.")
+        }
+        if (!playing) {
+            Text(if (hears) "Si vuelves a tocarlos enteros, $teacher recibe la mejor toma y la última."
+                else "Si vuelves a tocarlos enteros, $teacher verá cómo te ha ido, pero no puede oírte.", style = MaterialTheme.typography.bodySmall, color = Soft)
+            OutlinedButton(onClick = { vm.homeworkOutcome = null; onStart(bars) }, enabled = connected) { Text("▶ Tocar los deberes") }
+        }
+    }
 }
 
 /** Tras una evaluación: si la obra entera eran unos deberes, cómo han quedado. */
@@ -120,8 +133,9 @@ fun HomeworkPracticeCard(vm: MainViewModel, piece: Piece, score: Score, playing:
 fun HomeworkResultCard(vm: MainViewModel, pieceId: String) {
     val o = vm.homeworkOutcome?.takeIf { it.pieceId == pieceId } ?: return
     SectionCard {
-        Label("Tus deberes", if (o.attempt?.passed == true) OkGreen else BadRed)
+        Label("Tus deberes", if (o.again || o.attempt?.passed == true) OkGreen else BadRed)
         Text(when {
+            o.again -> if (o.attempt != null) "Ya estaban hechos. Tu profesor verá también cómo te ha ido esta vez." else "Ya estaban hechos. Esta vez no la has tocado entera y no se guarda."
             o.attempt == null -> "No cuenta para los deberes: hay que tocar la obra del principio al final."
             o.attempt.passed -> "¡Hechos! Tu profesor lo verá."
             else -> "Todavía no están hechos. Falta esto: ${o.attempt.why.joinToString("; ")}."

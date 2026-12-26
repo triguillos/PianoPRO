@@ -46,6 +46,9 @@ data class HomeworkLog(val id: String, val tries: Int = 0, val passedAt: Long? =
         return copy(tries = tries + 1, passedAt = passedAt ?: a.at.takeIf { a.passed }, best = if (better) a else b, last = a)
     }
 
+    /** Marcados a mano ([doneAt]) y comprobados por la app más tarde. La holgura cubre la diferencia entre la hora de la tablet y la del servidor. */
+    fun checkedLater(doneAt: Long): Boolean = passedAt != null && passedAt > doneAt + 5 * 60_000L
+
     fun silent() = copy(best = best?.copy(data = null), last = last?.copy(data = null))
     internal val chars get() = (best?.data?.length ?: 0) + (last?.data?.length ?: 0)
 }
@@ -63,6 +66,16 @@ object HomeworkCheck {
     private const val MIN_CORRECT = 0.6
     /** Lo tocado antes de la primera nota buena (probar una tecla) no es parte del intento. */
     private const val LEAD_MS = 1000.0
+
+    /** Tiempo que se siguen recogiendo tomas de unos deberes ya hechos. */
+    const val KEEP_MS = 14L * 24 * 60 * 60_000
+
+    /** Aún por hacer: ni marcados ni comprobados por la app (que puede no haber llegado al servidor). */
+    fun pending(h: Homework, log: HomeworkLog?): Boolean = !h.done && log?.passedAt == null
+
+    /** Si lo que se toque cuenta para estos deberes: los pendientes y, durante [KEEP_MS], también los hechos. */
+    fun follows(h: Homework, log: HomeworkLog?, now: Long): Boolean =
+        h.task.check && (pending(h, log) || now - (h.doneAt ?: log?.passedAt ?: now) <= KEEP_MS)
 
     /** Notas que se pueden fallar: una de cada diez, como en una vuelta buena del ensayo. */
     fun allowed(notes: Int): Int = Evaluator.fallosPrimeraVista(notes)

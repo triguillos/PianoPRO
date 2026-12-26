@@ -78,7 +78,8 @@ class PracticeController(
     fun start(plan: PracticePlan, mode: PracticeMode, accompany: Boolean, loop: Boolean, ramp: Boolean, clicks: Boolean, output: Output, targetTempo: Double, continueOnError: Boolean = true,
               following: Boolean = com.pianopro.app.ui.UiPrefs.followMode > 0,
               onPasses: ((PracticePlan, List<BarPass>) -> Unit)? = null,
-              onTake: ((PracticePlan, com.pianopro.core.eval.Performance) -> Unit)? = null) {
+              onTake: ((PracticePlan, com.pianopro.core.eval.Performance) -> Unit)? = null,
+              onLost: ((PracticePlan, Boolean) -> Unit)? = null) {
         stop()
         PauseClock.reset()
         this.continueOnError = continueOnError
@@ -106,7 +107,7 @@ class PracticeController(
         listener = l
         midi.addListener(l)
         passes.clear(); openPass = BarPass.NONE
-        tape = onTake?.let { f -> RoundTape { f(plan, it) } }
+        tape = onTake?.let { f -> RoundTape({ f(plan, it) }, { paused -> onLost?.invoke(plan, paused) }) }
         report = onPasses?.let { f -> { ps: List<BarPass> -> f(plan, ps) } }
         running = true
         // «Al ritmo» el ensayo lleva su metrónomo: mientras dure, no suena ningún otro
@@ -150,12 +151,13 @@ class PracticeController(
     /** «Al ritmo» con cuenta de entrada y un reloj que marca cuándo toca cada nota (seguimiento). */
     private var following = false
 
-    fun stop() {
+    /** [byButton] = lo para el alumno con «Parar ensayo»; si no, es por salir de la pantalla o por empezar otra cosa. */
+    fun stop(byButton: Boolean = false) {
         synchronized(lock) {
             if (running) D("stop", "parado (botón o salida de pantalla)")
             generation++
             job?.cancel(); job = null
-            if (running) finish()
+            if (running) finish(byButton)
         }
         PauseClock.reset()
     }
@@ -176,7 +178,7 @@ class PracticeController(
     private fun D(area: String, msg: String) = com.pianopro.app.debug.DebugLog.log(area, msg)
     private fun fmtB(b: Double?) = b?.let { String.format(java.util.Locale.ROOT, "%.2f", it) } ?: "-"
 
-    private fun finish() {
+    private fun finish(byButton: Boolean = false) {
         D("fin", "fin del ensayo: cursor oculto")
         accompJobs.forEach { it.cancel() }; accompJobs.clear()
         for (p in sounding) player.noteOffTo(out, p)
@@ -188,7 +190,7 @@ class PracticeController(
         follow.clock = null
         waitPlan = null
         prompt = ""
-        tape?.let { t -> tape = null; t.deliver() }
+        tape?.let { t -> tape = null; t.deliver(byButton) }
         val all = (passes.toList() + openPass).filterNot { it.isEmpty }
         passes.clear(); openPass = BarPass.NONE
         report?.let { r -> report = null; if (all.isNotEmpty()) r(all) }

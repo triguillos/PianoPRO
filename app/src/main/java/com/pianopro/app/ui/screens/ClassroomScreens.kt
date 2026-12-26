@@ -520,6 +520,7 @@ private fun SentHomework(vm: MainViewModel, student: String, list: List<Homework
                 Text(listOfNotNull(h.task.title, barsOf(h.task)).joinToString(" · "), fontWeight = FontWeight.Bold)
                 val state = h.doneAt?.let { at -> "Hecho: ${LastActivity.whenLabel(at)}" + when {
                     !h.task.check -> ""
+                    log?.checkedLater(at) == true -> ", marcado a mano, y después comprobado por la app"
                     log?.passedAt != null -> ", comprobado por la app"
                     r?.homework != null && r.at >= at -> ", marcado a mano"
                     else -> ""

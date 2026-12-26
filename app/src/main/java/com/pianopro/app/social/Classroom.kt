@@ -22,6 +22,7 @@ import com.pianopro.core.progress.EvalRecord
 import com.pianopro.core.progress.UserProfile
 import com.pianopro.core.teaching.Homework
 import com.pianopro.core.teaching.HomeworkAttempt
+import com.pianopro.core.teaching.HomeworkCheck
 import com.pianopro.core.teaching.HomeworkLog
 import com.pianopro.core.teaching.HomeworkTask
 import com.pianopro.core.teaching.StudentReport
@@ -176,24 +177,28 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
         _sharesTakes.value = ClassSync.sharesTakes(app, me.uid)
     }
 
-    /** Deberes sin hacer de esta pieza que comprueba la app. [hash] = huella de la canción, si es del Modo diversión. */
+    /** Deberes de esta pieza que comprueba la app: los pendientes y los hechos hace poco. [hash] = huella de la canción, si es del Modo diversión. */
     fun toCheck(localUser: String?, pieceId: String, hash: String?): List<Homework> =
         if (localUser == null || localUser != _shared.value) emptyList()
         else _homework.value.filter { h ->
             val t = h.task
-            t.check && !h.done && _logs.value[h.id]?.passedAt == null &&
+            HomeworkCheck.follows(h, _logs.value[h.id], System.currentTimeMillis()) &&
                 (t.pieceId?.let { stageBase(it) == stageBase(pieceId) } == true || t.hash != null && t.hash == hash)
         }
 
     private var sending: Job? = null
-    /** Apunta un intento. Si vale, los deberes quedan hechos y el profesor lo sabe enseguida; si no, le llega al dejar de tocar un momento. */
+    /**
+     * Apunta un intento. Si vale y estaban pendientes, quedan hechos y el profesor lo sabe enseguida; si no, le llega al dejar de tocar
+     * un momento. Los que ya estaban hechos no se vuelven a marcar: conservan su fecha.
+     */
     fun attempt(h: Homework, a: HomeworkAttempt) {
         val uid = social.me.value?.uid ?: return
         scope.launch {
+            val first = a.passed && HomeworkCheck.pending(_homework.value.firstOrNull { it.id == h.id } ?: h, _logs.value[h.id])
             _logs.value = withContext(Dispatchers.IO) { HomeworkStore.add(app, uid, h.id, a); HomeworkStore.all(app, uid) }
             sending?.cancel()
-            sending = scope.launch { if (!a.passed) delay(20_000); runCatching { ClassSync.publish(app) } }
-            if (a.passed) runCatching { markDone(h, true) }
+            sending = scope.launch { if (!first) delay(20_000); runCatching { ClassSync.publish(app) } }
+            if (first) runCatching { markDone(h, true) }
         }
     }
 

@@ -83,6 +83,8 @@ data class Score(
     val marks: List<ScoreMark> = emptyList(),
     /** Cambios de armadura posteriores a la inicial, los que trae escritos la partitura (ver KeyPlan para los deducidos). */
     val keys: List<KeyChange> = emptyList(),
+    /** Número que se escribe en el primer compás: en un trozo de una obra, el que tiene en ella. */
+    val firstBar: Int = 1,
 ) {
     /** Longitud de un compás en negras. */
     val measureLengthBeats: Double get() = beatsPerMeasureNum * 4.0 / beatUnit

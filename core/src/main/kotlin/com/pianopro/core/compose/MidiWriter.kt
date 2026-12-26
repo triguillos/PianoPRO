@@ -1,5 +1,6 @@
 package com.pianopro.core.compose
 
+import com.pianopro.core.eval.Performance
 import com.pianopro.core.model.Hand
 import com.pianopro.core.model.Score
 import java.io.ByteArrayOutputStream
@@ -15,7 +16,6 @@ object MidiWriter {
     private class Ev(val tick: Long, val order: Int, val bytes: ByteArray)
 
     fun write(score: Score): ByteArray {
-        val out = ByteArrayOutputStream()
         val tracks = ArrayList<ByteArray>()
 
         // Pista 0: título, compás, armadura, tempos y cifrado
@@ -52,10 +52,40 @@ object MidiWriter {
             tracks += track(evs)
         }
 
+        return file(tracks)
+    }
+
+    private fun file(tracks: List<ByteArray>): ByteArray {
+        val out = ByteArrayOutputStream()
         out.write("MThd".toByteArray(Charsets.ISO_8859_1))
         out.write(int32(6)); out.write(int16(1)); out.write(int16(tracks.size)); out.write(int16(PPQ))
         for (t in tracks) { out.write("MTrk".toByteArray(Charsets.ISO_8859_1)); out.write(int32(t.size)); out.write(t) }
         return out.toByteArray()
+    }
+
+    /**
+     * Lo que ha tocado un alumno, tal cual: un tic del fichero es un milisegundo, así que conserva su velocidad, sus pausas, su fuerza y
+     * su pedal. Las notas falladas ([wrong] = tecla y momento en que se pulsó) van en una pista aparte, «Fallos». Empieza en la primera nota.
+     */
+    fun performance(title: String, p: Performance, wrong: Set<Pair<Int, Double>>): ByteArray {
+        val t0 = p.notes.minOfOrNull { it.onsetMs } ?: 0.0
+        fun ms(t: Double) = Math.round(t - t0).coerceAtLeast(0)
+        val us = PPQ * 1000   // una negra son PPQ milisegundos
+        val tracks = arrayListOf(track(listOf(Ev(0, 0, metaEv(0x03, title.toByteArray(Charsets.UTF_8))),
+            Ev(0, 3, metaEv(0x51, byteArrayOf((us shr 16).toByte(), (us shr 8).toByte(), us.toByte()))))))
+        val (bad, good) = p.notes.partition { (it.pitch to it.onsetMs) in wrong }
+        for ((name, ns, ch) in listOf(Triple("Interpretación", good, 0), Triple("Fallos", bad, 1))) {
+            if (ns.isEmpty()) continue
+            val evs = arrayListOf(Ev(0, 0, metaEv(0x03, name.toByteArray(Charsets.UTF_8))), Ev(0, 1, byteArrayOf((0xC0 or ch).toByte(), 0)))
+            for (n in ns) {
+                val on = ms(n.onsetMs)
+                evs += Ev(on, 3, byteArrayOf((0x90 or ch).toByte(), n.pitch.coerceIn(0, 127).toByte(), n.velocity.coerceIn(1, 127).toByte()))
+                evs += Ev(maxOf(on + 1, ms(n.offsetMs)), 2, byteArrayOf((0x80 or ch).toByte(), n.pitch.coerceIn(0, 127).toByte(), 0))
+            }
+            for (e in p.pedal) evs += Ev(ms(e.timeMs), 4, byteArrayOf((0xB0 or ch).toByte(), 64, if (e.down) 127 else 0))
+            tracks += track(evs)
+        }
+        return file(tracks)
     }
 
     private fun tick(beat: Double): Long = Math.round(beat * PPQ).coerceAtLeast(0)

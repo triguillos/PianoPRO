@@ -146,7 +146,7 @@ object MusicXmlWriter {
             val newKey = mi == 0 || keyAt(bars[mi - 1].start).fifths != key.fifths
             // Cifrado de este compás (posición dentro del compás -> acordes); se escribe delante de la nota que empieza ahí
             val harm = harmonyAt.filterKeys { it >= bar.start && it < bar.end }.mapKeys { it.key - bar.start }.toMutableMap()
-            sb.append("<measure number=\"${bar.number}\"${if (bar.implicit) " implicit=\"yes\"" else ""}>")
+            sb.append("<measure number=\"${bar.number + score.firstBar - 1}\"${if (bar.implicit) " implicit=\"yes\"" else ""}>")
             if (mi > 0 && bar.number in newSystemAt) sb.append("<print new-system=\"yes\"/>")
             val clefChanges = staffNotes.indices.filter { si -> mi == 0 || clefsPerStaff[si][mi] != clefsPerStaff[si][mi - 1] }
             if (newKey || bar.showTime || clefChanges.isNotEmpty()) {

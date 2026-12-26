@@ -16,15 +16,19 @@ import com.pianopro.app.ui.TeacherErrors
 import com.pianopro.core.curriculum.CurriculumData
 import com.pianopro.core.curriculum.Piece
 import com.pianopro.core.curriculum.PieceSource
+import com.pianopro.core.curriculum.stageBase
 import com.pianopro.core.model.Score
 import com.pianopro.core.progress.EvalRecord
 import com.pianopro.core.progress.UserProfile
 import com.pianopro.core.teaching.Homework
+import com.pianopro.core.teaching.HomeworkAttempt
+import com.pianopro.core.teaching.HomeworkLog
 import com.pianopro.core.teaching.HomeworkTask
 import com.pianopro.core.teaching.StudentReport
 import com.pianopro.core.teaching.StudentReports
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
@@ -68,6 +72,9 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
     private val _homework = MutableStateFlow<List<Homework>>(emptyList())
     /** Deberes que me han mandado, de todos mis profesores. */
     val homework: StateFlow<List<Homework>> = _homework
+    private val _logs = MutableStateFlow<Map<String, HomeworkLog>>(emptyMap())
+    /** Mis intentos de los deberes que comprueba la app, por encargo. */
+    val logs: StateFlow<Map<String, HomeworkLog>> = _logs
     private val _blocked = MutableStateFlow(false)
     /** El servidor no deja leer: faltan por poner las reglas nuevas. */
     val blocked: StateFlow<Boolean> = _blocked
@@ -83,7 +90,7 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
         // Lo mío como alumno
         scope.launch {
             social.me.map { it?.uid }.distinctUntilChanged().collectLatest { uid -> coroutineScope {
-                _teachers.value = emptyList(); _homework.value = emptyList(); _students.value = emptyList(); _blocked.value = false
+                _teachers.value = emptyList(); _homework.value = emptyList(); _students.value = emptyList(); _logs.value = emptyMap(); _blocked.value = false
                 _shared.value = uid?.let { ClassSync.sharedUser(app, it) }
                 _sharesTakes.value = uid != null && ClassSync.sharesTakes(app, uid)
                 if (uid == null) return@coroutineScope
@@ -101,6 +108,9 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
                     combine(listen(db.child("homework").child(uid)), friends) { s, names -> s?.let { homeworkOf(it).filter { h -> h.teacher in names } to names } }.collect { r ->
                         val (l, names) = r ?: return@collect
                         _homework.value = l
+                        _logs.value = withContext(Dispatchers.IO) { HomeworkStore.all(app, uid) }
+                        // Comprobado por la app pero sin llegar al servidor (no había internet y se cerró): se marca ahora
+                        for (h in l) if (!h.done && _logs.value[h.id]?.passedAt != null) launch { runCatching { markDone(h, true) } }
                         Notifier.homework(app, l, names)
                     }
                 }
@@ -166,7 +176,29 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
         _sharesTakes.value = ClassSync.sharesTakes(app, me.uid)
     }
 
+    /** Deberes sin hacer de esta pieza que comprueba la app. [hash] = huella de la canción, si es del Modo diversión. */
+    fun toCheck(localUser: String?, pieceId: String, hash: String?): List<Homework> =
+        if (localUser == null || localUser != _shared.value) emptyList()
+        else _homework.value.filter { h ->
+            val t = h.task
+            t.check && !h.done && _logs.value[h.id]?.passedAt == null &&
+                (t.pieceId?.let { stageBase(it) == stageBase(pieceId) } == true || t.hash != null && t.hash == hash)
+        }
+
+    private var sending: Job? = null
+    /** Apunta un intento. Si vale, los deberes quedan hechos y el profesor lo sabe enseguida; si no, le llega al dejar de tocar un momento. */
+    fun attempt(h: Homework, a: HomeworkAttempt) {
+        val uid = social.me.value?.uid ?: return
+        scope.launch {
+            _logs.value = withContext(Dispatchers.IO) { HomeworkStore.add(app, uid, h.id, a); HomeworkStore.all(app, uid) }
+            sending?.cancel()
+            sending = scope.launch { if (!a.passed) delay(20_000); runCatching { ClassSync.publish(app) } }
+            if (a.passed) runCatching { markDone(h, true) }
+        }
+    }
+
     suspend fun markDone(h: Homework, done: Boolean) {
+        if (!done) { HomeworkStore.reopen(app, me().uid, h.id); _logs.value = HomeworkStore.all(app, me().uid) }
         db.child("homework").child(me().uid).child(h.teacher).child(h.id).child("done").setValue(if (done) ServerValue.TIMESTAMP else null).await()
     }
 
@@ -257,7 +289,7 @@ object ClassSync {
         }
         val localId = sharedUser(app, uid) ?: return@withLock
         val user = app.store.data.value.users.firstOrNull { it.id == localId } ?: return@withLock
-        val base = build(app, user)
+        val base = build(app, user).withHomework(withContext(Dispatchers.IO) { HomeworkStore.all(app, uid) }.values, sound = sharesTakes(app, uid))
         val report = if (!sharesTakes(app, uid)) base else withContext(Dispatchers.IO) {
             base.withTakes(com.pianopro.core.progress.Takes.share(app.takes.of(user), TAKES) { app.takes.read(it.file) })
         }

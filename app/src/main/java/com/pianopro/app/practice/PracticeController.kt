@@ -77,7 +77,8 @@ class PracticeController(
 
     fun start(plan: PracticePlan, mode: PracticeMode, accompany: Boolean, loop: Boolean, ramp: Boolean, clicks: Boolean, output: Output, targetTempo: Double, continueOnError: Boolean = true,
               following: Boolean = com.pianopro.app.ui.UiPrefs.followMode > 0,
-              onPasses: ((PracticePlan, List<BarPass>) -> Unit)? = null) {
+              onPasses: ((PracticePlan, List<BarPass>) -> Unit)? = null,
+              onTake: ((PracticePlan, com.pianopro.core.eval.Performance) -> Unit)? = null) {
         stop()
         PauseClock.reset()
         this.continueOnError = continueOnError
@@ -91,6 +92,7 @@ class PracticeController(
         D("start", "modo=$mode mano=${plan.practiced} compases=${plan.fromBar}-${plan.toBar} pasos=${plan.steps.size} acomp=$accompany bucle=$loop seguir=$continueOnError tempo=${Math.round(speed * 100)}% salida=$output")
         val ch = Channel<TimedNote>(Channel.UNLIMITED)
         val l: (MidiIn) -> Unit = { ev ->
+            tape?.add(ev)
             // En pausa no se analiza nada de lo que tocas.
             if (ev is MidiIn.NoteOn && ev.velocity > 0 && !PauseClock.isPausedNow) {
                 // El eco de las notas que la app manda al piano ya lo descarta MidiController (misma fuerza exacta):
@@ -104,6 +106,7 @@ class PracticeController(
         listener = l
         midi.addListener(l)
         passes.clear(); openPass = BarPass.NONE
+        tape = onTake?.let { f -> RoundTape { f(plan, it) } }
         report = onPasses?.let { f -> { ps: List<BarPass> -> f(plan, ps) } }
         running = true
         // «Al ritmo» el ensayo lleva su metrónomo: mientras dure, no suena ningún otro
@@ -135,6 +138,9 @@ class PracticeController(
      */
     private var report: ((List<BarPass>) -> Unit)? = null
 
+    /** Lo tocado en la vuelta en marcha, con sus tiempos reales, para quien lo haya pedido (los deberes). */
+    @Volatile private var tape: RoundTape? = null
+
     /** Cada vuelta lanzada lleva su número; parar o empezar otra lo cambia (ver el final de [start]). */
     private val lock = Any()
     private var generation = 0
@@ -159,6 +165,7 @@ class PracticeController(
         if (PauseClock.isPausedNow) {
             PauseClock.resume(); D("pausa", "continuar")
         } else {
+            tape?.spoil()
             PauseClock.pause(); D("pausa", "en pausa")
             for (p in sounding) player.noteOffTo(out, p)
             sounding.clear()
@@ -181,6 +188,7 @@ class PracticeController(
         follow.clock = null
         waitPlan = null
         prompt = ""
+        tape?.let { t -> tape = null; t.deliver() }
         val all = (passes.toList() + openPass).filterNot { it.isEmpty }
         passes.clear(); openPass = BarPass.NONE
         report?.let { r -> report = null; if (all.isNotEmpty()) r(all) }
@@ -261,6 +269,7 @@ class PracticeController(
         while (true) {
             val fol = WaitFollower(plan.steps, continueOnError)
             while (ch.tryReceive().isSuccess) { /* descarta lo tocado antes */ }
+            tape?.restart()
             // Lo que toca la otra mano antes de tu primera nota
             if (accompany) playAccomp(plan, plan.startBeat, plan.steps.first().beat, wf())
             // Hasta tu primera nota, el cursor marca atenuado dónde empiezas; luego, lo último que has tocado.
@@ -325,6 +334,7 @@ class PracticeController(
                     prompt = if (next != null) "Toca: " + names(next) else "¡Fragmento completado!"
                 }
             }
+            tape?.complete()
             passes += fol.barPass(); openPass = BarPass.NONE
             loops++
             lastPercent = if (correct + wrong == 0) null else 100 * correct / (correct + wrong)
@@ -332,6 +342,7 @@ class PracticeController(
             message = advice()
             // Deja sonar el final del acompañamiento
             PauseClock.delayMs((msOf(plan, plan.endBeat, wf()) - msOf(plan, plan.steps.last().beat, wf())).coerceIn(300.0, 4000.0))
+            tape?.deliver()
             if (!loop) break
             PauseClock.delayMs(700.0)
         }
@@ -383,6 +394,7 @@ class PracticeController(
                 else "Entra cuando quieras… (${Math.round(speed * 100)} % del tempo)"
             cursorBeat = plan.steps.first().beat; cursorHint = true; cursorWrong = false
             while (ch.tryReceive().isSuccess) { }
+            tape?.restart()
             follow.clear()
             var clickN = 0
             var first: TimedNote? = null
@@ -469,6 +481,7 @@ class PracticeController(
                 }
                 delay(10)
             }
+            tape?.complete(); tape?.deliver()
             val tol = maxOf(150.0, clickMs * 0.35)
             val r = TimedScorer.score(plan.steps, stepMs, played, tol)
             correct += r.hits; wrong += r.expected - r.hits + r.extra

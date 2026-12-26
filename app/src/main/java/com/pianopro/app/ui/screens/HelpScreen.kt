@@ -112,13 +112,13 @@ private val HELP = listOf(
         "Conecta el piano (USB TO HOST) con un cable OTG. La app lo detecta sola, puede sonar por él y evaluarte. Con el piano conectado la pantalla no se apaga.",
         "Configuración > Piano (MIDI por USB): Buscar, Conectar y «Probar sonido en el piano»."),
     HelpTopic("Escuchar tu evolución",
-        "Lo que tocas al evaluarte y en los recitales queda grabado: las teclas, la fuerza y el pedal, no el sonido, así que ocupa muy poco. En cada obra ves sus tomas por fecha, con su nota, y «Antes y ahora» toca seguidas la primera y la última. Se guardan siempre la primera, la mejor, la última y una de cada mes; las demás se borran a los 3 meses, salvo las que marques con ☆. Los ensayos no se graban. Tu profesor solo las oye si lo activas en Profesor y alumnos.",
+        "Lo que tocas al evaluarte y en los recitales queda grabado: las teclas, la fuerza y el pedal, no el sonido, así que ocupa muy poco. En cada obra ves sus tomas por fecha, con su nota, y «Antes y ahora» toca seguidas la primera y la última. Se guardan siempre la primera, la mejor, la última y una de cada mes; las demás se borran a los 3 meses, salvo las que marques con ☆. Los ensayos no se graban, salvo las vueltas enteras de unos deberes. Tu profesor solo las oye si lo activas en Profesor y alumnos.",
         "Ficha de la pieza o resultado de una evaluación > «Escuchar mi evolución». Todas las obras: Inicio > Historial."),
     HelpTopic("Resumen semanal",
         "De lunes a domingo: el tiempo que has tocado cada día en los cursos y en Diversión, lo que has superado, lo que ha quedado asentado, lo que sale mejor que antes y hasta tres cosas en las que centrarte. Con las flechas miras semanas anteriores. No manda avisos.",
         "Inicio > Tu progreso > «Tu semana»."),
     HelpTopic("Profesor y alumnos",
-        "El profesor ve lo que estudia su alumno (días, tiempo, obras, notas y compases donde tropieza) y le manda deberes: una pieza, unos compases, una canción suya o un texto. El alumno decide si da permiso y puede quitarlo cuando quiera. Solo va en ese sentido: el alumno no ve el progreso del profesor. Puedes tener varios alumnos y, a la vez, tu propio profesor.",
+        "El profesor ve lo que estudia su alumno (días, tiempo, obras, notas y compases donde tropieza) y le manda deberes: una pieza, unos compases, una canción suya o un texto. El alumno decide si da permiso y puede quitarlo cuando quiera. Los deberes de una pieza o de unos compases se marcan solos cuando el alumno los toca enteros y seguidos, con pocos fallos y a la velocidad que pide el profesor; también se pueden marcar a mano. Con permiso, el profesor oye la mejor toma y la última tal como se tocaron y ve los fallos en la partitura. Solo va en ese sentido: el alumno no ve el progreso del profesor. Puedes tener varios alumnos y, a la vez, tu propio profesor.",
         "Inicio > Profesor y alumnos. Antes tenéis que ser amigos en Amigos. Los deberes pendientes salen arriba en Inicio."),
     HelpTopic("Actualizaciones",
         "La app puede buscar si hay una versión nueva publicada en GitHub y ofrecerte instalarla.",
@@ -127,6 +127,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.27.0" to "Deberes que se comprueban solos (Inicio > Profesor y alumnos). Al mandar una pieza o unos compases, el profesor elige la velocidad mínima, y la app los marca como hechos cuando el alumno los toca enteros y seguidos, sin pararse y con pocos fallos. En Ensayar hay un botón para tocarlos que explica qué falta en cada intento. El profesor ve cuántos intentos lleva y, si el alumno le deja oír sus grabaciones, recibe la mejor toma y la última: suenan a su velocidad real, con sus pausas y errores, se ven los fallos en la partitura y se pueden guardar en MIDI. Las dos tablets necesitan esta versión.",
     "0.26.1" to "Registro de digitación: si giras la tablet mientras escribes el motivo, ya no se borra lo escrito.",
     "0.26.0" to "Registro de digitación: cuando corriges dedos en una partitura, la app apunta cada cambio (obra, compás, nota, dedo anterior y nuevo) y al terminar te pregunta el motivo, que puede valer para varias notas a la vez. Se ve, se comparte y se borra en Configuración > Partitura > «Registro de digitación». Las actualizaciones no lo borran.",
     "0.25.1" to "Ensayo guiado: las obras rápidas o difíciles empiezan más despacio, para afianzar bien las notas, y suben de poco en poco mientras van lentas. Las sencillas siguen empezando casi a su tempo. Lo que hayas ajustado a mano se conserva, y se sigue pudiendo cambiar.",

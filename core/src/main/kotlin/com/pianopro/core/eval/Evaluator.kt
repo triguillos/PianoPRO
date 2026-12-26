@@ -49,6 +49,8 @@ data class PlayedMark(
     val estado: PlayedStatus,
     val esperada: Int = -1,
     val desfase: Double = 0.0,
+    /** Cuándo se pulsó la tecla en la grabación (ms). */
+    val ms: Double = 0.0,
 )
 
 @Serializable
@@ -162,15 +164,16 @@ object Evaluator {
 
     /**
      * [ease] = lo que se admite en los acordes que la mano del alumno no abarca (ver [HandEase]).
-     * [fallosAnteriores] = sitios (pulsos) donde se falló en el intento anterior de esta misma pieza. */
+     * [fallosAnteriores] = sitios (pulsos) donde se falló en el intento anterior de esta misma pieza.
+     * [finalLibre] = compases del final en los que pararse no cuenta (retener el final es normal); en un trozo de una obra, 0. */
     fun evaluate(score: Score, perf: Performance, kind: EvalKind = EvalKind.PIEZA, targetTempo: Double = score.baseTempo,
-                 fallosAnteriores: List<Double> = emptyList(), ease: HandEase = HandEase.NONE): EvaluationResult {
+                 fallosAnteriores: List<Double> = emptyList(), ease: HandEase = HandEase.NONE, finalLibre: Int = 2): EvaluationResult {
         // Un unísono (las dos manos en la misma tecla a la vez) es una sola tecla: se evalúa una vez y vale para las dos notas
         val exp = score.notes.sortedWith(compareBy({ it.startBeat }, { it.pitch }))
         val key = exp.map { it.pitch to Math.round(it.startBeat * 96) }
         val keep = exp.indices.groupBy { key[it] }.values.map { g -> g.maxBy { exp[it].durationBeats } }.sorted()
-        if (keep.size == exp.size) return evaluateKeys(score, perf, kind, targetTempo, fallosAnteriores, ease)
-        val r = evaluateKeys(score.copy(notes = keep.map { exp[it] }), perf, kind, targetTempo, fallosAnteriores, ease)
+        if (keep.size == exp.size) return evaluateKeys(score, perf, kind, targetTempo, fallosAnteriores, ease, finalLibre)
+        val r = evaluateKeys(score.copy(notes = keep.map { exp[it] }), perf, kind, targetTempo, fallosAnteriores, ease, finalLibre)
         if (r.estadoNotas.size != keep.size) return r
         val at = HashMap<Pair<Int, Long>, Int>(); keep.forEachIndexed { k, i -> at[key[i]] = k }
         val forgiven = r.perdonadas.toSet()
@@ -179,7 +182,7 @@ object Evaluator {
             tocadas = r.tocadas.map { if (it.esperada < 0) it else it.copy(esperada = keep[it.esperada]) })
     }
 
-    private fun evaluateKeys(score: Score, perf: Performance, kind: EvalKind, targetTempo: Double, fallosAnteriores: List<Double>, ease: HandEase): EvaluationResult {
+    private fun evaluateKeys(score: Score, perf: Performance, kind: EvalKind, targetTempo: Double, fallosAnteriores: List<Double>, ease: HandEase, finalLibre: Int): EvaluationResult {
         val exp = score.notes.sortedWith(compareBy({ it.startBeat }, { it.pitch }))
         val played = clusterSort(perf.notes)
         if (exp.isEmpty()) error("Partitura vacía")
@@ -475,7 +478,7 @@ object Evaluator {
         }
         // Un final cortado cuenta como un fallo más de los que admite la pieza
         if (finalCortado && fallos + 1 > admitidos) motivos += "Has soltado la última nota antes de tiempo: mantenla todo su valor."
-        val parones = pauses(score, exp, played, correct, msPerBeatGlobal, ::ax)
+        val parones = pauses(score, exp, played, correct, msPerBeatGlobal, finalLibre, ::ax)
         parones.takeIf { it.isNotEmpty() }?.let { bars ->
             motivos += "Te has parado en ${if (bars.size == 1) "el compás ${bars[0]}" else "los compases ${bars.take(4).joinToString(", ")}"}: si fallas una nota, sigue adelante sin detenerte."
         }
@@ -555,15 +558,15 @@ object Evaluator {
         val tocadas = mutableListOf<PlayedMark>()
         for (m in correct) {
             val d = desfases[m.e] ?: 0.0
-            tocadas += PlayedMark(played[m.p].pitch, exp[m.e].startBeat + d, exp[m.e].durationBeats, exp[m.e].hand, PlayedStatus.CORRECTA, m.e, d)
+            tocadas += PlayedMark(played[m.p].pitch, exp[m.e].startBeat + d, exp[m.e].durationBeats, exp[m.e].hand, PlayedStatus.CORRECTA, m.e, d, played[m.p].onsetMs)
         }
-        for (m in wrong) tocadas += PlayedMark(played[m.p].pitch, exp[m.e].startBeat, exp[m.e].durationBeats, exp[m.e].hand, PlayedStatus.EQUIVOCADA, m.e)
+        for (m in wrong) tocadas += PlayedMark(played[m.p].pitch, exp[m.e].startBeat, exp[m.e].durationBeats, exp[m.e].hand, PlayedStatus.EQUIVOCADA, m.e, ms = played[m.p].onsetMs)
         val splitPitch = splitPitchOf(exp)
         for (i in extraIdx) {
             val pl = played[i]
             val b = map.timeToBeat(pl.onsetMs)
             val d = (map.timeToBeat(pl.offsetMs) - b).coerceAtLeast(0.25)
-            tocadas += PlayedMark(pl.pitch, b, d, if (pl.pitch >= splitPitch) Hand.RIGHT else Hand.LEFT, PlayedStatus.DE_MAS)
+            tocadas += PlayedMark(pl.pitch, b, d, if (pl.pitch >= splitPitch) Hand.RIGHT else Hand.LEFT, PlayedStatus.DE_MAS, ms = pl.onsetMs)
         }
         tocadas.sortWith(compareBy({ it.beat }, { it.pitch }))
 
@@ -599,14 +602,14 @@ object Evaluator {
             .values.filter { it.size >= 2 }.flatMap { l -> l.map { it.startBeat } }.distinct().sorted()
     }
 
-    /** Compases en los que el alumno se para (sin contar los dos últimos, donde es normal retener el final). */
-    private fun pauses(score: Score, exp: List<ScoreNote>, pl: List<PlayedNote>, correct: List<Match>, msPerBeat: Double, ax: (Double) -> Double): List<Int> {
+    /** Compases en los que el alumno se para (sin contar los [tail] últimos, donde es normal retener el final). */
+    private fun pauses(score: Score, exp: List<ScoreNote>, pl: List<PlayedNote>, correct: List<Match>, msPerBeat: Double, tail: Int, ax: (Double) -> Double): List<Int> {
         val lastBar = score.measureOf(exp.last().startBeat)
         val at = correct.groupBy { exp[it.e].startBeat }.toSortedMap().map { (b, l) -> b to l.minOf { pl[it.p].onsetMs } }
         return at.zipWithNext().mapNotNull { (a, b) ->
             val over = (b.second - a.second) - (ax(b.first) - ax(a.first)) * msPerBeat
             val bar = maxOf(1, score.measureOf(b.first))
-            bar.takeIf { over > PARON_MS && over > PARON_PULSOS * msPerBeat && bar < lastBar - 1 }
+            bar.takeIf { over > PARON_MS && over > PARON_PULSOS * msPerBeat && bar <= lastBar - tail }
         }.distinct()
     }
 

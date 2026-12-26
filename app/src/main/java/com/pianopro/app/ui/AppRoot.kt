@@ -135,6 +135,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         Screen.Friends -> com.pianopro.app.ui.screens.FriendsScreen(vm)
         Screen.Classroom -> com.pianopro.app.ui.screens.ClassroomScreen(vm)
         is Screen.StudentS -> com.pianopro.app.ui.screens.StudentScreen(vm, s.uid)
+        Screen.HomeworkTakeS -> com.pianopro.app.ui.screens.HomeworkTakeScreen(vm)
         is Screen.MethodDetail -> com.pianopro.app.ui.screens.MethodScreen(vm, s.methodId)
         is Screen.UnitCourseS -> com.pianopro.app.ui.screens.UnitCourseScreen(vm, s.courseId)
         is Screen.UnitS -> com.pianopro.app.ui.screens.UnitScreen(vm, s.stepId)

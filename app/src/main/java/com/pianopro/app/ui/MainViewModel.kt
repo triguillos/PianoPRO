@@ -74,6 +74,8 @@ sealed class Screen {
     /** Modo profesor: mis alumnos, mis profesores y los deberes; y el progreso de un alumno (su cuenta). */
     object Classroom : Screen()
     data class StudentS(val uid: String) : Screen()
+    /** Una toma de unos deberes, para el profesor: se oye y se ven los fallos sobre la partitura (la que dice [MainViewModel.homeworkTake]). */
+    object HomeworkTakeS : Screen()
     /** Mi mano: cuánto abarca cada mano. */
     object MyHands : Screen()
     /** Registro de digitación: los dedos cambiados a mano y por qué. */
@@ -413,6 +415,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         stopRecording(cancel = true)
         player.stop()
         evalPiece = p; evalItemId = itemId; evalScore = score
+        homeworkOutcome = null
         val r = PerformanceRecorder()
         recorder = r
         val fol = ScoreFollower(score.filterHands(hands))
@@ -564,10 +567,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // Ejercicios a medida: aprender qué notas le cuestan al alumno
                 before?.id?.let { uid -> composeLab.recordEvaluation(uid, s.filterHands(sel), finalResult) }
             }
+            if (handsOk) checkHomework(p, s, 1..maxOf(1, s.totalMeasures()), perf)
             rec = RecState.Idle
             sayResult = true
             stack.removeAt(stack.lastIndex)
             stack += Screen.ResultS(p.id, itemId)
+        }
+    }
+
+    // ---------------- deberes que se comprueban solos
+    /** Cómo ha ido la última vuelta de unos deberes; [attempt] null = no los ha recorrido enteros. */
+    class HomeworkOutcome(val pieceId: String, val homework: com.pianopro.core.teaching.Homework, val attempt: com.pianopro.core.teaching.HomeworkAttempt?)
+    var homeworkOutcome by mutableStateOf<HomeworkOutcome?>(null)
+    /** Lo que mira el profesor en [Screen.HomeworkTakeS]. */
+    class HomeworkTake(val student: String, val label: String, val task: com.pianopro.core.teaching.HomeworkTask, val attempt: com.pianopro.core.teaching.HomeworkAttempt)
+    var homeworkTake by mutableStateOf<HomeworkTake?>(null)
+
+    /** Deberes pendientes de esta pieza que la app puede comprobar. Con un arreglo no: no es lo que mandó el profesor. */
+    fun homeworkOf(p: Piece): List<com.pianopro.core.teaching.Homework> {
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null || Arrangements.isArranged(p)) return emptyList()
+        val user = store.currentUser ?: return emptyList()
+        return pp.classroom.toCheck(user.id, p.id, user.funPieces.firstOrNull { "fun-${it.id}" == p.id }?.hash)
+    }
+
+    /** Comprueba si lo tocado ([bars] enteros, con todas las manos de la obra) son los deberes de esa pieza. */
+    fun checkHomework(p: Piece, score: Score, bars: IntRange, perf: Performance) = viewModelScope.launch {
+        for (h in homeworkOf(p)) {
+            if (com.pianopro.core.teaching.HomeworkCheck.bars(score, h.task) != bars) continue
+            val target = scores.targetTempo(h.task.pieceId?.let { piece(it) } ?: p, score)
+            val at = System.currentTimeMillis()
+            val a = withContext(Dispatchers.Default) {
+                runCatching {
+                    val passage = com.pianopro.core.teaching.HomeworkCheck.passage(score, bars)
+                    com.pianopro.core.teaching.HomeworkCheck.judge(h.task, passage, perf, target, at, com.pianopro.core.fingering.HandEase.of(passage, store.currentUser?.hands))
+                }.onFailure { com.pianopro.app.debug.DebugLog.log("deberes", "no se pudo comprobar: $it") }.getOrNull()
+            }
+            com.pianopro.app.debug.DebugLog.log("deberes", "compases $bars: " + (a?.let { "tempo=${it.tempo}/${it.target} fallos=${it.errors}/${it.notes} vale=${it.passed} ${it.why}" } ?: "no es un intento entero"))
+            if (a != null) pp.classroom.attempt(h, a)
+            homeworkOutcome = HomeworkOutcome(p.id, h, a)
+            if (a?.passed == true) toast = "¡Deberes hechos! Tu profesor lo verá."
         }
     }
 
@@ -598,6 +636,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 lastEvalHands = sel; lastEvalScore = s.filterHands(sel); lastPerformance = perf
                 sayResult = false
+                homeworkOutcome = null
                 go(Screen.ResultS(p.id, r.itemId))
             }.onFailure { toast = "No se pudo abrir la grabación: ${it.message}" }
         }

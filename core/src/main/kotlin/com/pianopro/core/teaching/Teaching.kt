@@ -32,6 +32,8 @@ data class StudentReport(
     val evals: List<EvalLine> = emptyList(),
     /** Grabaciones, solo si el alumno ha dado permiso para oírlas. */
     val takes: List<com.pianopro.core.progress.SharedTake> = emptyList(),
+    /** Lo que ha comprobado la app de cada encargo; null si su versión todavía no lo hace. */
+    val homework: List<HomeworkLog>? = null,
 ) {
     fun minutes(from: Long, to: Long): Int = days.filter { it.day in from..to }.sumOf { it.minutes }
     fun daysStudied(from: Long, to: Long): Int = days.count { it.day in from..to && it.minutes > 0 }
@@ -51,7 +53,23 @@ data class StudentReport(
         return copy(takes = emptyList())
     }
 
+    /**
+     * El mismo resumen con los intentos de los deberes, los más recientes primero. Sin permiso para oírlos ([sound] false), o si no
+     * caben, van sin lo tocado: quedan la velocidad, los fallos y si está hecho.
+     */
+    fun withHomework(logs: Collection<HomeworkLog>, sound: Boolean): StudentReport {
+        var left = if (sound) HOMEWORK_CHARS else 0
+        return copy(homework = logs.sortedByDescending { it.last?.at ?: it.passedAt ?: 0 }.take(HOMEWORK_LINES).map { log ->
+            val one = if (log.best?.at == log.last?.at) log.copy(best = null) else log
+            left -= one.chars
+            if (left >= 0) one else { left += one.chars; one.silent() }
+        })
+    }
+
     companion object {
+        /** Sitio para lo tocado en los deberes (caracteres) y cuántos encargos se mandan. */
+        const val HOMEWORK_CHARS = 150_000
+        private const val HOMEWORK_LINES = 40
         /** Con margen sobre el límite de las reglas (500 000). */
         const val MAX_CHARS = 480_000
         private val json = Json { ignoreUnknownKeys = true }
@@ -180,6 +198,10 @@ data class HomeworkTask(
     val toBar: Int? = null,
     /** Último día para hacerlo (días desde 1970), o null. */
     val due: Long? = null,
+    /** La app lo marca como hecho cuando el alumno lo toca bien (ver [HomeworkCheck]). Los de antes de la 0.27.0, no. */
+    val check: Boolean = false,
+    /** Velocidad mínima para darlo por hecho, en % del tempo de la obra; null = cualquiera. */
+    val minTempo: Int? = null,
 ) {
     fun encode(): String = json.encodeToString(serializer(), this)
     companion object {

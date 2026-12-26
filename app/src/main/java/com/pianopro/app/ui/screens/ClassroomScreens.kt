@@ -194,7 +194,7 @@ fun ClassroomScreen(vm: MainViewModel) {
                 if (user != null) Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Pueden oír mis grabaciones", fontWeight = FontWeight.Bold)
-                        Text(if (sharesTakes) "Oyen, de cada obra, la primera toma, la mejor y la última. Al apagarlo dejan de tenerlas." else "Ahora no oyen lo que tocas.", style = MaterialTheme.typography.bodySmall)
+                        Text(if (sharesTakes) "Oyen, de cada obra, la primera toma, la mejor y la última; y de los deberes, la mejor y la última. Al apagarlo dejan de tenerlas." else "Ahora no oyen lo que tocas.", style = MaterialTheme.typography.bodySmall)
                     }
                     androidx.compose.material3.Switch(sharesTakes, { on -> online(vm) { room.shareTakes(on) } })
                 }
@@ -296,6 +296,11 @@ private fun HomeworkCard(vm: MainViewModel, h: Homework, teacher: String?) {
         Text(t.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
         barsOf(t)?.let { Text(it.replaceFirstChar { c -> c.uppercase() }) }
         if (t.note.isNotBlank()) Text(t.note)
+        if (t.check) {
+            val log = app.classroom.logs.collectAsStateWithLifecycle().value[h.id]
+            Text("Se marca como hecho al tocarlo bien" + (t.minTempo?.let { ", al $it % de su velocidad o más" } ?: "") + "." +
+                (log?.let { " Llevas ${tries(it.tries)}." } ?: ""), style = MaterialTheme.typography.bodySmall)
+        }
         t.due?.let { Text("Para ${forDay(it)}", color = if (h.late(today())) BadRed else Soft, fontWeight = FontWeight.SemiBold) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (t.pieceId != null || t.hash != null) Button(enabled = !busy, onClick = {
@@ -309,7 +314,9 @@ private fun HomeworkCard(vm: MainViewModel, h: Homework, teacher: String?) {
     }
 }
 
-private fun barsOf(t: HomeworkTask): String? {
+internal fun tries(n: Int) = if (n == 1) "1 intento" else "$n intentos"
+
+internal fun barsOf(t: HomeworkTask): String? {
     val from = t.fromBar ?: return null
     return Bars.text((from..maxOf(from, t.toBar ?: from)).toList())
 }
@@ -351,7 +358,7 @@ fun StudentScreen(vm: MainViewModel, uid: String) {
         val homework by remember(uid) { room.sentHomework(uid) }.collectAsState(emptyList())
         Button(onClick = { sending = HomeworkTask("") }, modifier = Modifier.fillMaxWidth()) { Text("Mandar deberes") }
         val r = report
-        if (homework.isNotEmpty()) SentHomework(homework, r) { h -> online(vm) { room.removeHomework(uid, h.id) } }
+        if (homework.isNotEmpty()) SentHomework(vm, link.name, homework, r) { h -> online(vm) { room.removeHomework(uid, h.id) } }
         if (r == null) {
             SectionCard { Text("Todavía no ha llegado su progreso. Llega solo cuando ${link.name} abre PianoPRO con internet.") }
         } else {
@@ -502,23 +509,32 @@ private fun EvalsCard(r: StudentReport) {
 }
 
 @Composable
-private fun SentHomework(list: List<Homework>, r: StudentReport?, onRemove: (Homework) -> Unit) {
+private fun SentHomework(vm: MainViewModel, student: String, list: List<Homework>, r: StudentReport?, onRemove: (Homework) -> Unit) {
     SectionCard {
         Label("Deberes que le has mandado")
-        for (h in list.take(12)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (h in list.take(12)) {
+            val log = r?.homework?.firstOrNull { it.id == h.id }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Dot(if (h.done) OkGreen else if (h.late(today())) BadRed else Gold)
             Column(Modifier.weight(1f)) {
                 Text(listOfNotNull(h.task.title, barsOf(h.task)).joinToString(" · "), fontWeight = FontWeight.Bold)
-                val state = h.doneAt?.let { "Hecho: ${LastActivity.whenLabel(it)}" } ?: h.task.due?.let { (if (h.late(today())) "Sin hacer, era para " else "Para ") + forDay(it) } ?: "Pendiente"
+                val state = h.doneAt?.let { at -> "Hecho: ${LastActivity.whenLabel(at)}" + when {
+                    !h.task.check -> ""
+                    log?.passedAt != null -> ", comprobado por la app"
+                    r?.homework != null && r.at >= at -> ", marcado a mano"
+                    else -> ""
+                } } ?: h.task.due?.let { (if (h.late(today())) "Sin hacer, era para " else "Para ") + forDay(it) } ?: "Pendiente"
                 // Lo que consta en su progreso, lo marque o no
                 val trace = r?.let { HomeworkTrace.of(h, it, ZoneId.systemDefault()) }?.let { x ->
                     if (x.minutes == 0 && x.tries == 0) "aún no la ha tocado desde entonces"
                     else listOfNotNull(if (x.minutes > 0) "${minutesText(x.minutes)} desde entonces" else null,
-                        x.best?.let { "mejor nota ${com.pianopro.app.ui.fmtGrade(it)}" }).joinToString(", ")
+                        x.best?.takeIf { h.task.fromBar == null }?.let { "mejor nota ${com.pianopro.app.ui.fmtGrade(it)}" }).joinToString(", ")
                 }
                 Text(listOfNotNull(state, trace).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
             }
             TextButton(onClick = { onRemove(h) }) { Text("Quitar") }
+        }
+            if (log != null && log.tries > 0) HomeworkAttempts(vm, student, h.task, log)
         }
     }
 }
@@ -542,6 +558,7 @@ private fun HomeworkDialog(vm: MainViewModel, name: String, r: StudentReport?, s
     var from by remember { mutableStateOf(start.fromBar?.toString() ?: "") }
     var to by remember { mutableStateOf(start.toBar?.toString() ?: "") }
     var due by remember { mutableStateOf<Int?>(null) }
+    var speed by remember { mutableStateOf<Int?>(70) }
     val song = songs.firstOrNull { it.id == songId }
     val withPiece = preset || source != Source.TEXT
     val f = from.toIntOrNull(); val t = to.toIntOrNull()
@@ -571,6 +588,14 @@ private fun HomeworkDialog(vm: MainViewModel, name: String, r: StudentReport?, s
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(110.dp))
                     }
                 }
+                if (withPiece) {
+                    Text("Velocidad mínima para darlo por hecho:", style = MaterialTheme.typography.bodyMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (n in listOf(50, 60, 70, 80, 100, null)) FilterChip(selected = speed == n, onClick = { speed = n }, label = { Text(n?.let { "$it %" } ?: "Cualquiera") })
+                    }
+                    Text("Se marca solo cuando lo toca entero y seguido, sin pararse y con pocos fallos, a esa parte del tempo de la obra o más. Verás sus intentos.",
+                        style = MaterialTheme.typography.bodySmall, color = Soft)
+                }
                 OutlinedTextField(note, { note = it.take(1000) }, label = { Text("Indicaciones (si hacen falta)") }, modifier = Modifier.fillMaxWidth())
                 Text("Para cuándo:", style = MaterialTheme.typography.bodyMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -588,7 +613,8 @@ private fun HomeworkDialog(vm: MainViewModel, name: String, r: StudentReport?, s
                     else -> HomeworkTask(text.trim())
                 }
                 val bars = withPiece && onlyBars
-                onSend(base.copy(note = note.trim(), fromBar = if (bars) f else null, toBar = if (bars) t ?: f else null, due = due?.let { today() + it }),
+                onSend(base.copy(note = note.trim(), fromBar = if (bars) f else null, toBar = if (bars) t ?: f else null, due = due?.let { today() + it },
+                    check = withPiece, minTempo = speed.takeIf { withPiece }),
                     song.takeIf { !preset && source == Source.MINE })
             }) { Text("Enviar") }
         },

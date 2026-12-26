@@ -491,6 +491,7 @@ fun ResultScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             }, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
         com.pianopro.app.ui.ResultVoice(vm, r)
+        HomeworkResultCard(vm, pieceId)
         if (!r.superado && r.motivosNoSuperado.isNotEmpty()) SectionCard {
             Label(if (today == Retention.Today.NEW) "Para superarla te falta" else "Qué ha fallado hoy", BadRed)
             r.motivosNoSuperado.forEach { Text("• $it") }
@@ -552,7 +553,7 @@ fun ResultScreen(vm: MainViewModel, pieceId: String, itemId: String) {
 }
 
 @Composable
-private fun MarksLegend(withExtra: Boolean) {
+internal fun MarksLegend(withExtra: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         LegendDot(Color(0xFF000000), "bien")
         LegendDot(Color(0xFFD32F2F), "equivocada")
@@ -848,6 +849,10 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             val keepPasses: (com.pianopro.core.practice.PracticePlan, List<com.pianopro.core.practice.BarPass>) -> Unit = { p, l ->
                 com.pianopro.app.ui.TeacherErrors.add(appCtx, progKey, l, cleanCounts = !twoHands || p.practiced == HandSelection.BOTH)
             }
+            // Las vueltas que recorren justo lo que mandó el profesor, con todas las manos, cuentan para los deberes
+            val keepTake: (com.pianopro.core.practice.PracticePlan, com.pianopro.core.eval.Performance) -> Unit = { p, perf ->
+                if (!twoHands || p.practiced == HandSelection.BOTH) vm.checkHomework(piece, score, p.fromBar..p.toBar, perf)
+            }
             fun startGuidedRound() {
                 if (!guideOn) guidedLoops = 0
                 // Primera vuelta del día: se comprueba si recuerdas lo que aprendiste otro día
@@ -860,7 +865,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
                 guideRound = true; guideOn = true; stageChanged = false
                 pr.start(plan, if (t.atTempo) com.pianopro.app.practice.PracticeMode.TEMPO else com.pianopro.app.practice.PracticeMode.WAIT,
-                    (score.backing.isNotEmpty() || (guideWithAccomp && twoHands && t.hand != HandSelection.BOTH)), false, false, true, out, target, true, onPasses = keepPasses)
+                    (score.backing.isNotEmpty() || (guideWithAccomp && twoHands && t.hand != HandSelection.BOTH)), false, false, true, out, target, true, onPasses = keepPasses, onTake = keepTake)
                 if (!pr.running) { guideRound = false; guideOn = false }
             }
             // Al acabar cada vuelta: el profesor la evalúa, decide el siguiente paso y, si sigue en el mismo, lanza otra vuelta.
@@ -929,6 +934,14 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             if (connected == null) SectionCard {
                 Text("Conecta el piano por USB: el ensayo necesita oír lo que tocas.", color = BadRed)
                 NoPianoButtons(vm, piece.id, itemId)
+            }
+            HomeworkPracticeCard(vm, piece, score, session, connected != null) { bars ->
+                guideOn = false; guideRound = false; guided = false
+                hand = HandSelection.BOTH; fromBar = bars.first; toBar = bars.last; loop = true
+                mode = com.pianopro.app.practice.PracticeMode.WAIT; keepGoing = true
+                val plan = com.pianopro.core.practice.PracticePlan(score, hand, fromBar, toBar, com.pianopro.core.fingering.HandEase.of(score, vm.store.currentUser?.hands))
+                val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
+                pr.start(plan, mode, accompany && score.backing.isNotEmpty(), loop, ramp, clicks, out, target, keepGoing, onPasses = keepPasses, onTake = keepTake)
             }
             // Metrónomo libre (como en el resto de la app) para «Esperar mis notas»; en «Al ritmo» el ensayo lleva
             // su propio metrónomo, que sigue al tempo del ensayo cuando sube.
@@ -1149,12 +1162,12 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                     fromBar = minBar; toBar = total
                     val plan = com.pianopro.core.practice.PracticePlan(score, hand, minBar, total, com.pianopro.core.fingering.HandEase.of(score, vm.store.currentUser?.hands))
                     val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
-                    pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing, onPasses = keepPasses)
+                    pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing, onPasses = keepPasses, onTake = keepTake)
                 }, enabled = connected != null, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("▶ Ensayar la obra completa", fontSize = 16.sp) }
                 Button(onClick = {
                     val plan = com.pianopro.core.practice.PracticePlan(score, hand, fromBar, toBar, com.pianopro.core.fingering.HandEase.of(score, vm.store.currentUser?.hands))
                     val out = if (vm.output == Output.PIANO && canSend) Output.PIANO else Output.ALTAVOZ
-                    pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing, onPasses = keepPasses)
+                    pr.start(plan, mode, accompany && (score.backing.isNotEmpty() || (twoHands && hand != HandSelection.BOTH)), loop, ramp, clicks, out, target, keepGoing, onPasses = keepPasses, onTake = keepTake)
                 }, enabled = connected != null, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("▶ Ensayar compases $fromBar–$toBar", fontSize = 17.sp) }
             }
             if (session) {

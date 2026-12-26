@@ -127,7 +127,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
-    "0.26.2" to "Profesor y alumnos: con quien ya es tu alumno o tu profesor, o tiene una petición pendiente, ya no se ofrece otro papel; para cambiarlo, primero se termina la relación que hay. Al mandar deberes con la tablet en horizontal, el teclado ya no tapa «Enviar».",
+    "0.26.2" to "Profesor y alumnos: con quien ya es tu alumno o tu profesor, o tiene una petición pendiente, ya no se ofrece otro papel; para cambiarlo, primero se termina la relación que hay. Al mandar deberes con la tablet en horizontal, el teclado ya no tapa «Enviar». Los avisos de deberes, canciones y solicitudes llegan también con la app en segundo plano (en unos 15 minutos o más, según la tablet).",
     "0.26.1" to "Registro de digitación: si giras la tablet mientras escribes el motivo, ya no se borra lo escrito.",
     "0.26.0" to "Registro de digitación: cuando corriges dedos en una partitura, la app apunta cada cambio (obra, compás, nota, dedo anterior y nuevo) y al terminar te pregunta el motivo, que puede valer para varias notas a la vez. Se ve, se comparte y se borra en Configuración > Partitura > «Registro de digitación». Las actualizaciones no lo borran.",
     "0.25.1" to "Ensayo guiado: las obras rápidas o difíciles empiezan más despacio, para afianzar bien las notas, y suben de poco en poco mientras van lentas. Las sencillas siguen empezando casi a su tempo. Lo que hayas ajustado a mano se conserva, y se sigue pudiendo cambiar.",

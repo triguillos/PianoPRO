@@ -22,7 +22,10 @@ class PianoProApp : Application() {
     /** Modo profesor: alumnos, profesores y deberes. */
     val classroom by lazy { com.pianopro.app.social.Classroom(this, social) }
     /** Tocar a distancia con un amigo (modo escucha y 4 manos). */
-    val live by lazy { com.pianopro.app.social.LiveSessions(this, social, midi, synth, player) }
+    private val liveLazy = lazy { com.pianopro.app.social.LiveSessions(this, social, midi, synth, player) }
+    val live by liveLazy
+    /** Tocando con un amigo ahora mismo (sin crear nada si aún no se ha usado). */
+    val playingLive get() = liveLazy.isInitialized() && live.state.value != null
 
     override fun onCreate() {
         super.onCreate()

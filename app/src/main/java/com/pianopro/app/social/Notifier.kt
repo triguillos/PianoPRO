@@ -11,22 +11,33 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ValueEventListener
 import com.pianopro.app.MainActivity
+import com.pianopro.app.PianoProApp
 import com.pianopro.app.R
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
 /**
  * Notificaciones de Amigos: canción recibida, solicitud de amistad e invitación a tocar.
- * Con la app abierta o en segundo plano llegan al momento (escucha de Firebase); con la app cerrada,
- * una comprobación periódica de Android (cada ~15 minutos) avisa de canciones y solicitudes.
+ * Con la app abierta llegan al momento (escucha de Firebase). En segundo plano Android le corta internet, así que ahí,
+ * y con la app cerrada, avisa una comprobación periódica (cada ~15 minutos) que sí tiene conexión.
  */
 object Notifier {
     private const val CHANNEL = "amigos"
@@ -126,7 +137,9 @@ object Notifier {
     /** Programa la comprobación periódica (para cuando la app está cerrada). */
     fun schedule(ctx: Context) {
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("amigos",
-            ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<FriendsCheckWorker>(15, TimeUnit.MINUTES).build())
+            // UPDATE: que quien ya la tenía programada reciba también la condición de red (sin reiniciar la cuenta)
+            ExistingPeriodicWorkPolicy.UPDATE, PeriodicWorkRequestBuilder<FriendsCheckWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
     }
 
     fun unschedule(ctx: Context) { WorkManager.getInstance(ctx).cancelUniqueWork("amigos") }
@@ -136,6 +149,7 @@ object Notifier {
 class FriendsCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return Result.success()
+        if (!refresh()) return Result.retry()
         return runCatching {
             val db = FirebaseDatabase.getInstance(Social.DB_URL).reference
             val inbox = db.child("inbox").child(uid).get().await().children.mapNotNull { c -> SharedSong.from(c) }
@@ -158,5 +172,29 @@ class FriendsCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
             }
             Result.success()
         }.getOrElse { Result.retry() }
+    }
+
+    /**
+     * Con el proceso vivo en segundo plano, Firebase contesta con lo que tenía en memoria y no con lo del servidor.
+     * Se abre otra conexión: al volver, sus escuchas traen lo nuevo. Con la app delante o tocando con alguien no se toca.
+     */
+    private suspend fun refresh(): Boolean {
+        val app = applicationContext as PianoProApp
+        if (Notifier.appVisible || app.playingLive) return true
+        val db = FirebaseDatabase.getInstance(Social.DB_URL)
+        db.goOffline(); db.goOnline()
+        val connected = withTimeoutOrNull(30_000) {
+            callbackFlow {
+                val ref = db.getReference(".info/connected")
+                val l = object : ValueEventListener {
+                    override fun onDataChange(s: DataSnapshot) { trySend(s.getValue(Boolean::class.java) == true) }
+                    override fun onCancelled(e: DatabaseError) { close(e.toException()) }
+                }
+                ref.addValueEventListener(l)
+                awaitClose { ref.removeEventListener(l) }
+            }.first { it }
+        } ?: return false
+        delay(4_000)   // lo que tardan en llegar las escuchas ya abiertas
+        return connected
     }
 }

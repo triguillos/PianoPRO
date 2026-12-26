@@ -43,7 +43,7 @@ class PianoProApp : Application() {
         takes = com.pianopro.app.data.TakeStore(this, store).also { it.clean() }
         scores = ScoreRepository(this)
         midi = MidiController(this)
-        // Frecuencia y ráfaga nativas de la salida de audio: con ellas el sonido va por la vía rápida (menos retraso en el modo orquesta)
+        // Frecuencia y ráfaga nativas de la salida de audio: con ellas el modo orquesta puede ir por la vía rápida (menos retraso)
         val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
         synth = Synth(
             am.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() ?: 48000,

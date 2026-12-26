@@ -446,6 +446,8 @@ private fun RhythmTask(vm: MainViewModel, t: AwayTask.Rhythm, onAnswer: (Boolean
     var result by remember { mutableStateOf<TapResult?>(null) }
     var graded by remember { mutableStateOf(false) }
     val taps = remember { mutableStateListOf<Long>() }
+    // Con piano, los clics de la cuenta pueden sonar en él (ver Clicker)
+    val clicksOnPiano = soundsOnPiano(vm) && MetroSound.byId(UiPrefs.metroSound) != MetroSound.APP
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
 
     fun start() {
@@ -463,7 +465,7 @@ private fun RhythmTask(vm: MainViewModel, t: AwayTask.Rhythm, onAnswer: (Boolean
             // Se espera un poco a los golpes que lleguen tarde
             delay((beatMs * 1.45).toLong())
             count = null
-            val r = RhythmTap.grade(expected.map { it * beatMs }, taps.map { it - origin }.filter { it > -0.5 * beatMs }, beatMs)
+            val r = RhythmTap.grade(expected.map { it * beatMs }, taps.map { it - origin }.filter { it > -0.5 * beatMs }, beatMs, if (clicksOnPiano) 0.0 else vm.player.outputDelayMs.toDouble())
             result = r
             if (!graded) { graded = true; onAnswer(r.ok) }
             offer()
@@ -475,8 +477,8 @@ private fun RhythmTask(vm: MainViewModel, t: AwayTask.Rhythm, onAnswer: (Boolean
         vm.player.play(scope, "sin-piano", Score("Ritmo", notes + EarTraining.clicks(length.toInt()).map { ScoreNote(it.pitch, it.beat, it.beats, 45) }, listOf(TempoChange(0.0, t.tempo))), Output.ALTAVOZ, 1.0)
     }
     val r = result
-    // Con piano, los clics de la cuenta pueden sonar en él (ver Clicker); «Escuchar cómo es» suena siempre por la app
-    VolumeNoticeBar(toPiano = r == null && soundsOnPiano(vm) && MetroSound.byId(UiPrefs.metroSound) != MetroSound.APP, hold = job != null)
+    // «Escuchar cómo es» suena siempre por la app
+    VolumeNoticeBar(toPiano = r == null && clicksOnPiano, hold = job != null)
     SectionCard {
         val colors = r?.notes.orEmpty().mapIndexed { i, n -> i to when (n.status) { TapStatus.BIEN -> OkGreen; TapStatus.ANTES -> Early; TapStatus.TARDE -> Late; TapStatus.FALTA -> BadRed } }.toMap()
         StaffView(fig, space = 15.dp, noteColors = colors)

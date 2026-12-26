@@ -527,7 +527,7 @@ private fun SentHomework(vm: MainViewModel, student: String, list: List<Homework
                 } } ?: h.task.due?.let { (if (h.late(today())) "Sin hacer, era para " else "Para ") + forDay(it) } ?: "Pendiente"
                 // Lo que consta en su progreso, lo marque o no
                 val trace = r?.let { HomeworkTrace.of(h, it, ZoneId.systemDefault()) }?.let { x ->
-                    if (x.minutes == 0 && x.tries == 0) "aún no la ha tocado desde entonces"
+                    if (x.minutes == 0 && x.tries == 0) "aún no la ha tocado desde entonces".takeIf { (log?.tries ?: 0) == 0 }
                     else listOfNotNull(if (x.minutes > 0) "${minutesText(x.minutes)} desde entonces" else null,
                         x.best?.takeIf { h.task.fromBar == null }?.let { "mejor nota ${com.pianopro.app.ui.fmtGrade(it)}" }).joinToString(", ")
                 }

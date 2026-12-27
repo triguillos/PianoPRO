@@ -349,6 +349,6 @@ private fun ItemDetail(vm: MainViewModel, item: ConcertItem) {
         }
     }
     Label("Tus fallos sobre la partitura")
-    SheetMusic(item.score, colors = remember(item) { EvalMarks.expectedColors(item.score, r) }, fingering = false)
+    SheetMusic(item.score, colors = remember(item) { EvalMarks.expectedColors(item.score, r) }, fingering = false, bars = com.pianopro.app.ui.rememberBarMenu(vm, item.pieceId))
     Text("Rojo: equivocada · gris: sin tocar · naranja: a destiempo.", style = MaterialTheme.typography.bodySmall)
 }

@@ -663,6 +663,6 @@ fun AwayPieceScreen(vm: MainViewModel, pieceId: String) {
                 }, modifier = Modifier.weight(1f)) { Text(if (play.playing) "■ Parar" else "▶ Escuchar") }
             }
         }
-        SheetMusic(s, cursorBeat = if (play.playing && play.pieceKey == pieceId) play.beat else null, fingering = false)
+        SheetMusic(s, cursorBeat = if (play.playing && play.pieceKey == pieceId) play.beat else null, fingering = false, bars = com.pianopro.app.ui.rememberBarMenu(vm, pieceId))
     }
 }

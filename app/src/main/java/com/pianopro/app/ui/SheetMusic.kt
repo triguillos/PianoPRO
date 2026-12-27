@@ -39,6 +39,8 @@ import org.json.JSONObject
  * @param colors color (#RRGGBB) de algunas notas, para marcar fallos.
  * @param fingering si es true y el interruptor «Digitación» está activado, escribe el dedo de cada nota (el de la
  *   partitura si lo trae y, si no, el calculado por [AutoFingering]).
+ * @param bars el menú que sale al dejar pulsado un compás (ver [rememberBarMenu]); null = esta partitura no lo tiene.
+ * @param edit edición rápida: se escriben solo los dedos que traen las notas y tocar una avisa.
  * @param cursorBeat si no es null, muestra el cursor de reproducción en ese pulso (en negras) y desplaza
  *   la pantalla para que se vea.
  */
@@ -50,7 +52,8 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
                fingering: Boolean = true, follow: com.pianopro.app.practice.FollowFeed? = null, followIdleBeat: Double = 0.0,
                recenter: Any? = null, /** false = la partitura sin ayudas (modo concierto): sin dedos, colores ni cursor; sigue pasando sola. */ aids: Boolean = true, /** Desplazamiento de la ventana en la que va la partitura (tutor): sigue al cursor dentro de ella, sin mover la pantalla. */ window: androidx.compose.foundation.ScrollState? = null,
                /** Alto (dp) que puede ocupar esa ventana: si algún sistema no cabe, la partitura se dibuja más pequeña. */ windowRoom: Int = 0,
-               /** Lo que ocupa cada sistema, para dar a la ventana el alto que necesita. */ onSystems: (List<com.pianopro.core.notation.SystemBox>) -> Unit = {}) {
+               /** Lo que ocupa cada sistema, para dar a la ventana el alto que necesita. */ onSystems: (List<com.pianopro.core.notation.SystemBox>) -> Unit = {},
+               bars: BarMenuState? = null, edit: FingerEdit? = null) {
     // Seguimiento (solo donde hay un reloj que lo mueva, p. ej. el ensayo): 1 = el cursor avanza, 2 = la partitura se mueve
     val followMode = if (follow != null) UiPrefs.followMode else 0
     val sentFollow = remember { arrayOf<Int?>(null) }
@@ -58,21 +61,23 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
     val sentFColors = remember { arrayOf<String?>(null) }
     val webRef = remember { arrayOf<WebView?>(null) }
     val idleNow by androidx.compose.runtime.rememberUpdatedState(followIdleBeat)
-    val fingerLevel = if (fingering && aids) UiPrefs.fingeringLevel else com.pianopro.core.fingering.FingeringLevel.NONE
+    val fingerLevel = if (edit != null) com.pianopro.core.fingering.FingeringLevel.FULL else if (fingering && aids) UiPrefs.fingeringLevel else com.pianopro.core.fingering.FingeringLevel.NONE
     val showFingers = fingerLevel != com.pianopro.core.fingering.FingeringLevel.NONE
     // Dedos corregidos a mano: al cambiar uno se vuelve a calcular y dibujar la digitación
     val overridesVersion = FingerOverrides.version
-    val editing = showFingers && UiPrefs.editFingers
+    // En un trozo de la obra no se corrige aquí: los dedos se guardan por obra, y para eso está el menú del compás
+    val editAll = showFingers && UiPrefs.editFingers && edit == null && bars?.whole != false
+    val editing = editAll || edit != null
     // Mientras haya una partitura editándose a la vista, la pantalla muestra el botón flotante «Terminar edición»
-    androidx.compose.runtime.DisposableEffect(editing) {
-        if (editing) UiPrefs.editingSheets++
-        onDispose { if (editing) UiPrefs.editingSheets-- }
+    androidx.compose.runtime.DisposableEffect(editAll) {
+        if (editAll) UiPrefs.editingSheets++
+        onDispose { if (editAll) UiPrefs.editingSheets-- }
     }
     // Dedos cambiados por ti: destellan solo mientras se editan
-    val mineJson = remember(score, overridesVersion, editing) {
+    val mineJson = remember(score, overridesVersion, editing, edit?.mine) {
         if (!editing) "null" else {
             val two = score.hasLeftHand && score.hasRightHand
-            JSONObject.quote(FingerOverrides.mine(score).joinToString(",", "[", "]") { n ->
+            JSONObject.quote((edit?.mine ?: FingerOverrides.mine(score)).joinToString(",", "[", "]") { n ->
                 "\"${if (two && n.hand == com.pianopro.core.model.Hand.LEFT) 1 else 0}:${n.pitch}:${Math.round(n.startBeat * 48)}\""
             })
         }
@@ -80,12 +85,13 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
     val sentMine = remember { arrayOf<String?>(null) }
     var tapped by remember { mutableStateOf<ScoreNote?>(null) }
     val scoreNow by androidx.compose.runtime.rememberUpdatedState(score)
+    val barsNow by androidx.compose.runtime.rememberUpdatedState(bars)
+    val editNow by androidx.compose.runtime.rememberUpdatedState(edit)
     val sentTap = remember { arrayOf<Boolean?>(null) }
     // Compases a sombrear: índices de compás en la partitura dibujada (la anacrusa, si la hay, es el 0 y va con el compás 1)
     val shadeJson = remember(score, shadeBars, shadeHand) {
         if (shadeBars == null) "null" else {
-            val pick = score.pickupBeats > 0
-            val idx = shadeBars.flatMap { b -> if (pick) (if (b == 1) listOf(0, 1) else listOf(b)) else listOf(b - 1) }
+            val idx = com.pianopro.core.practice.BarMenu.drawn(shadeBars, score.pickupBeats > 0)
             val two = score.hasLeftHand && score.hasRightHand
             val staves = when {
                 !two -> listOf(0)
@@ -96,6 +102,11 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
             JSONObject.quote("{\"m\":[${idx.joinToString(",")}],\"s\":[${staves.joinToString(",")}]}")
         }
     }
+    // Compases elegidos en el menú del compás
+    val picked = bars?.marked(maxOf(1, score.totalMeasures()))
+    val pickJson = if (picked == null) "null" else JSONObject.quote("{\"m\":[${com.pianopro.core.practice.BarMenu.drawn(picked, score.pickupBeats > 0).joinToString(",")}],\"s\":[0,1]}")
+    val sentPick = remember { arrayOf<String?>(null) }
+    val sentPress = remember { arrayOf<Boolean?>(null) }
     // Pentagramas cuyas notas tocas tú (se iluminan al llegar a la línea)
     val stavesJson = remember(score, shadeHand) {
         val two = score.hasLeftHand && score.hasRightHand
@@ -142,7 +153,7 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
                 val breaks = runCatching { com.pianopro.core.notation.SystemBreaks.compute(score, barsPerLine, smartLines) }.getOrDefault(emptySet())
                 // Digitación: la escrita en la partitura manda; el resto lo calcula AutoFingering
                 // Todos los modos usan la misma digitación; solo cambia cuántos dedos se escriben
-                val fingers = if (showFingers) FingeringCache.get(score, fingerLevel) else emptyMap()
+                val fingers = if (edit != null) score.notes.mapNotNull { n -> n.finger?.let { n to it } }.toMap() else if (showFingers) FingeringCache.get(score, fingerLevel) else emptyMap()
                 MusicXmlWriter.write(score, colors, fingers, newSystemAt = breaks, letterColors = letterColors,
                     arpeggiated = com.pianopro.core.fingering.HandEase.of(score, FingeringCache.hands).arpeggiated)
             }.getOrNull()
@@ -217,6 +228,7 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
         }
     }
     val hDp = if (heightPx > 0) (heightPx + 8).dp else 220.dp
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth()) {
     AndroidView(
         modifier = Modifier.fillMaxWidth().height(hDp).bringIntoViewRequester(requester),
         factory = { ctx ->
@@ -226,12 +238,23 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
                 settings.allowFileAccess = true
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
+                // La pulsación larga es del menú del compás: que no salga la de la WebView (seleccionar texto)
+                setOnLongClickListener { true }; isHapticFeedbackEnabled = false
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onHeight(h: Int) { post { heightPx = h; rendered++ } }
                     @JavascriptInterface fun onSystems(s: String) { val b = com.pianopro.core.notation.ScoreWindow.parse(s); post { systems = b } }
                     @JavascriptInterface fun onCursor(top: Int, h: Int) { post { cursorH = h; cursorTop = top } }
                     @JavascriptInterface fun log(m: String) { com.pianopro.app.debug.DebugLog.log("partitura", m) }
-                    @JavascriptInterface fun onNoteTap(midi: Int, beat: Double, staff: Int) { post { tapped = findTappedNote(scoreNow, midi, beat, staff) } }
+                    @JavascriptInterface fun onNoteTap(midi: Int, beat: Double, staff: Int) { post {
+                        val n = findTappedNote(scoreNow, midi, beat, staff)
+                        val e = editNow
+                        if (e == null) tapped = n else if (n != null) e.onNote(n)
+                    } }
+                    @JavascriptInterface fun onBarPress(index: Int, x: Int, top: Int, bottom: Int) { post {
+                        val b = barsNow ?: return@post
+                        isHapticFeedbackEnabled = true; performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); isHapticFeedbackEnabled = false
+                        b.open(index, scoreNow.pickupBeats > 0, x, top, bottom)
+                    } }
                 }, "Android")
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url: String?) { ready = true }
@@ -252,6 +275,8 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
                 wv.evaluateJavascript("render(${JSONObject.quote(x)}, $fitZoom);", null)
                 sentShade[0] = null
             }
+            if (ready && sentPick[0] != pickJson) { sentPick[0] = pickJson; wv.evaluateJavascript("pickBars($pickJson);", null) }
+            if (ready && sentPress[0] != (bars != null)) { sentPress[0] = bars != null; wv.evaluateJavascript("setPressEnabled(${bars != null});", null) }
             if (ready && sentShade[0] != shadeJson) { sentShade[0] = shadeJson; wv.evaluateJavascript("shade($shadeJson);", null) }
             if (ready && sentMine[0] != mineJson) { sentMine[0] = mineJson; wv.evaluateJavascript("setMine($mineJson);", null) }
             if (ready && sentWrong[0] != cursorWrong) { sentWrong[0] = cursorWrong; wv.evaluateJavascript("setCursorWrong($cursorWrong);", null) }
@@ -274,8 +299,13 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
             }
         },
     )
+    bars?.Content()
+    }
     tapped?.let { n -> FingerDialog(score, n) { tapped = null } }
 }
+
+/** Edición rápida de unos compases: [mine] son las notas cuyo dedo ha puesto el alumno y [onNote], qué hacer al tocar una. */
+class FingerEdit(val mine: Set<ScoreNote>, val onNote: (ScoreNote) -> Unit)
 
 /** Nota de la partitura que corresponde a un toque en el pentagrama (altura, pulso y pentagrama). */
 private fun findTappedNote(score: Score, midi: Int, beat: Double, staff: Int): ScoreNote? {
@@ -290,7 +320,7 @@ private fun findTappedNote(score: Score, midi: Int, beat: Double, staff: Int): S
 
 /** Elegir el dedo de una nota (o volver al automático). La digitación de alrededor se recalcula sola. */
 @Composable
-private fun FingerDialog(score: Score, note: ScoreNote, onDone: () -> Unit) {
+internal fun FingerDialog(score: Score, note: ScoreNote, hint: String? = null, onDone: () -> Unit) {
     val shown = FingeringCache.get(score)
     val current = shown[note]
     val mine = FingerOverrides.get(score, note)
@@ -319,6 +349,7 @@ private fun FingerDialog(score: Score, note: ScoreNote, onDone: () -> Unit) {
                 }
                 androidx.compose.material3.Text("El resto de dedos se recalcula para que encajen con el que elijas, y los compases iguales llevarán el mismo.",
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                if (hint != null) androidx.compose.material3.Text(hint, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { androidx.compose.material3.TextButton(onClick = onDone) { androidx.compose.material3.Text("Cancelar") } },

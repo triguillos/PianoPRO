@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<style>html,body{margin:0;padding:0;background:#fff;overflow-x:hidden;overflow-x:clip;} #score{width:100%;box-sizing:border-box;position:relative;} #msg{font-family:sans-serif;color:#888;padding:12px;font-size:14px}
+<style>html,body{margin:0;padding:0;background:#fff;overflow-x:hidden;overflow-x:clip;} html{-webkit-user-select:none;user-select:none} #score{width:100%;box-sizing:border-box;position:relative;} #msg{font-family:sans-serif;color:#888;padding:12px;font-size:14px}
 body.moving{overflow:hidden} body.moving #score{will-change:transform}
 .fol{position:absolute;pointer-events:none}
 /* Lo que se anima (halos que se encienden, destellos de la rejilla) se dibuja en un lienzo propio que cubre solo el sistema
@@ -88,20 +88,24 @@ function render(xml, zoom){
 }
 /** Sombrea compases (índices en la partitura) de algunos pentagramas (0 = arriba). */
 function shade(json){ shadeSpec = json ? JSON.parse(json) : null; drawShade(); }
-function drawShade(){
+/** Compases elegidos en el menú que sale al dejar pulsado uno (misma forma que el sombreado, en azul). */
+var pickSpec = null;
+function pickBars(json){ pickSpec = json ? JSON.parse(json) : null; drawShade(); }
+function drawShade(){ drawBars('shade', shadeSpec, 'rgba(255,183,0,0.22)'); drawBars('pick', pickSpec, 'rgba(30,136,229,0.25)'); }
+function drawBars(cls, spec, color){
   try {
-    var old = document.querySelectorAll('.shade'); for (var i = 0; i < old.length; i++) old[i].remove();
-    if (!shadeSpec || !osmd || !window.__done || !osmd.GraphicSheet) return;
+    var old = document.querySelectorAll('.' + cls); for (var i = 0; i < old.length; i++) old[i].remove();
+    if (!spec || !osmd || !window.__done || !osmd.GraphicSheet) return;
     var root = document.getElementById('score');
     var u = 10 * osmd.zoom;
     var ml = osmd.GraphicSheet.MeasureList;
-    shadeSpec.m.forEach(function(mi){
+    spec.m.forEach(function(mi){
       var row = ml[mi]; if (!row) return;
-      shadeSpec.s.forEach(function(si){
+      spec.s.forEach(function(si){
         var gm = row[si]; if (!gm || !gm.PositionAndShape) return;
         var ps = gm.PositionAndShape, a = ps.AbsolutePosition;
-        var d = document.createElement('div'); d.className = 'shade';
-        d.style.cssText = 'position:absolute;pointer-events:none;background:rgba(255,183,0,0.22);border-radius:3px;' +
+        var d = document.createElement('div'); d.className = cls;
+        d.style.cssText = 'position:absolute;pointer-events:none;background:' + color + ';border-radius:3px;' +
           'left:' + ((a.x + ps.BorderLeft) * u) + 'px;top:' + ((a.y - 1.5) * u) + 'px;' +
           'width:' + ((ps.BorderRight - ps.BorderLeft) * u) + 'px;height:' + (7 * u) + 'px;';
         root.appendChild(d);
@@ -731,6 +735,47 @@ document.getElementById('score').addEventListener('click', function(ev){
     if (best && bd < 9 && window.Android && Android.onNoteTap) Android.onNoteTap(best.n.halfTone + 12, best.n.getAbsoluteTimestamp().RealValue * 4, best.s);
   } catch(e) { if (window.Android && Android.log) Android.log('error al tocar una nota: ' + e); }
 });
+/** Dejar pulsado un compás: avisa a la app de cuál es (índice en lo dibujado) y dónde está. No estorba a tocar, desplazar ni a dos dedos. */
+var pressEnabled = false, pressTimer = null, pressAt = null, pressed = false;
+var PRESS_MS = 550, PRESS_MOVE = 12;
+function setPressEnabled(v){ pressEnabled = !!v; if (!v) pressStop(); }
+function pressStop(){ if (pressTimer) clearTimeout(pressTimer); pressTimer = null; }
+/** El compás que hay en un punto de la pantalla: {i, top, bottom} en píxeles de la ventana, o null si está lejos de los pentagramas. */
+function barAt(cx, cy){
+  if (!osmd || !window.__done || !osmd.GraphicSheet) return null;
+  var r = document.getElementById('score').getBoundingClientRect(), u = 10 * osmd.zoom, px = (cx - r.left) / u, py = (cy - r.top) / u;
+  var best = null, bd = 6;
+  osmd.GraphicSheet.MeasureList.forEach(function(row, i){
+    var g = (row || []).filter(function(m){ return m && m.PositionAndShape; }); if (!g.length) return;
+    var ps = g[0].PositionAndShape, x0 = ps.AbsolutePosition.x + ps.BorderLeft, x1 = ps.AbsolutePosition.x + ps.BorderRight;
+    var y0 = ps.AbsolutePosition.y, y1 = g[g.length - 1].PositionAndShape.AbsolutePosition.y + 4;
+    var dx = Math.max(x0 - px, 0, px - x1), dy = Math.max(y0 - py, 0, py - y1), d = Math.max(dx * 2, dy);
+    if (d < bd) { bd = d; best = { i: i, top: r.top + (y0 - 1.5) * u, bottom: r.top + (y1 + 1.5) * u }; }
+  });
+  return best;
+}
+(function(){
+  var root = document.getElementById('score');
+  root.addEventListener('touchstart', function(ev){
+    pressStop(); pressed = false;
+    if (!pressEnabled || ev.touches.length !== 1) return;
+    var t = ev.touches[0], b = null;
+    try { b = barAt(t.clientX, t.clientY); } catch(e) { if (window.Android && Android.log) Android.log('error al pulsar un compás: ' + e); }
+    if (!b) return;
+    pressAt = { x: t.clientX, y: t.clientY };
+    pressTimer = setTimeout(function(){
+      pressTimer = null; pressed = true;
+      if (window.Android && Android.onBarPress) Android.onBarPress(b.i, Math.round(pressAt.x), Math.round(b.top), Math.round(b.bottom));
+    }, PRESS_MS);
+  }, {passive: true});
+  root.addEventListener('touchmove', function(ev){
+    var t = ev.touches[0];
+    if (pressTimer && (ev.touches.length > 1 || Math.abs(t.clientX - pressAt.x) > PRESS_MOVE || Math.abs(t.clientY - pressAt.y) > PRESS_MOVE)) pressStop();
+  }, {passive: true});
+  // Si ha salido el menú, soltar el dedo no cuenta además como un toque en la nota
+  root.addEventListener('touchend', function(ev){ pressStop(); if (pressed) { ev.preventDefault(); pressed = false; } });
+  root.addEventListener('touchcancel', function(){ pressStop(); pressed = false; });
+})();
 /* Solo si cambia el ancho: la WebView recibe «resize» sin cambiar de tamaño cada vez que la app recoloca la página
    (p. ej. al bajar al siguiente sistema), y rehacer todo lo de encima de la partitura obligaba a volver a pintarla entera */
 var lastW = window.innerWidth;

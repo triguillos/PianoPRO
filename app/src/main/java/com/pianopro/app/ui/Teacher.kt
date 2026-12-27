@@ -62,6 +62,10 @@ object TeacherLink {
     var pending: Passage? = null
     fun take(pieceId: String): Passage? = pending?.takeIf { it.pieceId == pieceId }.also { if (it != null) pending = null }
 
+    /** Compases que hay que abrir en el tutor: los recoge él al abrirse. */
+    var pendingTutor: Pair<String, IntRange>? = null
+    fun takeTutor(pieceId: String): IntRange? = pendingTutor?.takeIf { it.first == pieceId }?.second.also { pendingTutor = null }
+
     /** Ejercicios técnicos que propone el profesor (escala, arpegio, acordes), abiertos como una pieza más. */
     private val techPieces = HashMap<String, com.pianopro.core.curriculum.Piece>()
     fun techPiece(id: String) = techPieces[id]

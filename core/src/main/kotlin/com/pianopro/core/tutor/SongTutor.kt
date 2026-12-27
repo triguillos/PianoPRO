@@ -36,11 +36,13 @@ object SongTutor {
         fingers: Map<ScoreNote, Int>? = null,
         /** Las manos del alumno, para los dedos que haya que calcular aquí. */
         hands: HandProfile = HandProfile(),
+        /** De esos dedos, los que ha puesto el alumno: mandan sobre los de la partitura y los de la lección escrita a mano. */
+        own: Map<ScoreNote, Int> = emptyMap(),
     ): Lesson {
         if (original.notes.isEmpty()) return Lesson(emptyList())
         val a = analysis ?: PieceAnalyzer.analyze(original, targetBpm, title = title, composer = composer)
         val edition = WrittenLessons.find(original)
-        val b = LessonBuilder(original, targetBpm, reach, errors, a, fingers, title, composer, edition, hands)
+        val b = LessonBuilder(original, targetBpm, reach, errors, a, fingers, title, composer, edition, hands, own)
         if (edition == null) return b.build().withGoals()
         val l = edition.build(b)
         return l.copy(chapters = l.chapters.take(1) + listOfNotNull(b.errorsChapter()) + l.chapters.drop(1)).withGoals()
@@ -55,7 +57,7 @@ private class Found(val ob: Ob, val hand: Hand?, val weight: Double, val make: (
 internal class LessonBuilder(
     original: Score, private val bpm: Double, private val reach: Reach, private val errors: Map<Int, Int>,
     private val a: PieceAnalysis, fingers: Map<ScoreNote, Int>?, title: String?, composer: String?, edition: Edition? = null,
-    private val hands: HandProfile = HandProfile(),
+    private val hands: HandProfile = HandProfile(), own: Map<ScoreNote, Int> = emptyMap(),
 ) {
     private val factor = (bpm / original.baseTempo).takeIf { it.isFinite() && it > 0 } ?: 1.0
     private val key = a.key ?: PieceAnalyzer.Key(0, false, 0)
@@ -67,8 +69,9 @@ internal class LessonBuilder(
 
     init {
         // La misma tecla escrita dos veces a la vez (dos voces en unísono) es una sola pulsación
-        val source = if (edition == null) original.notes else original.notes.mapNotNull { n -> val e = edition.hands[n]
-            if (e == null) n else if (e.second == 0) null else n.copy(hand = e.first, finger = e.second) }
+        // (el dedo que puso el alumno es para la mano que tenía la nota: si pasa a la otra, no vale)
+        val source = if (edition == null) original.notes.map { n -> own[n]?.let { n.copy(finger = it) } ?: n } else original.notes.mapNotNull { n -> val e = edition.hands[n]
+            if (e == null) own[n]?.let { n.copy(finger = it) } ?: n else if (e.second == 0) null else n.copy(hand = e.first, finger = own[n]?.takeIf { e.first == n.hand } ?: e.second) }
         val clean = source.filter { it.durationBeats > 1e-3 && it.pitch in 21..108 }.groupBy { (it.startBeat * 24).roundToInt() to it.pitch }.values.map { g -> g.maxBy { it.durationBeats } }
         val timed = original.copy(notes = clean, tempos = original.tempos.sortedBy { it.beat }.map { it.copy(bpm = (it.bpm * factor).coerceIn(20.0, 400.0)) }, backing = emptyList())
         val share = if (edition != null) HandShare.Result(timed, emptyMap()) else HandShare.improve(timed, reach) { spb(timed, it) }
@@ -121,9 +124,9 @@ internal class LessonBuilder(
             pedal = pedalFor(from, to), backing = emptyList(), chords = emptyList())
     }
 
-    fun drill(label: String, sc: Score, pedal: Boolean = false, listen: Boolean = false, bar: Int? = null, goal: Boolean = false, timing: Boolean = false): Drill? =
+    fun drill(label: String, sc: Score, pedal: Boolean = false, listen: Boolean = false, bar: Int? = null, source: Int? = bar, goal: Boolean = false, timing: Boolean = false): Drill? =
         if (sc.notes.isEmpty()) null else Drill(label, sc, pedal && sc.pedal.isNotEmpty(), listen, bar,
-            partial = bar != null && s.notes.count { it.durationBeats > 1e-3 && it.startBeat >= start(bar) - 1e-6 && it.startBeat < start(bar + sc.totalMeasures()) - 1e-6 } > sc.notes.size, goal = goal, timing = timing)
+            partial = bar != null && s.notes.count { it.durationBeats > 1e-3 && it.startBeat >= start(bar) - 1e-6 && it.startBeat < start(bar + sc.totalMeasures()) - 1e-6 } > sc.notes.size, sourceBar = source, goal = goal, timing = timing)
 
     /** Ejercicio nuevo a partir de sucesos: a cada uno se le da la duración que diga [dur]. */
     private fun rebuild(evs: List<Ev>, tempo: Double, gap: Double = 0.97, dur: (Int) -> Double): Score {
@@ -322,7 +325,7 @@ internal class LessonBuilder(
             if (!first) null else TutorStep(id, "El pedal sostiene lo que la mano suelta",
                 "En el compás $b, ${chord(x.pitches)} dura más de lo que la mano puede quedarse. Lo sostiene el pedal derecho: toca la nota, pisa justo después y no sueltes hasta el siguiente cambio de armonía. Compara las dos versiones.",
                 "Si oyes dos armonías mezcladas, has cambiado tarde.",
-                listOfNotNull(drill("Con pedal", crop(b, e, speed = 0.8), true, bar = b), drill("Sin pedal", shorten(crop(b, e, speed = 0.8)), listen = true)), listOf(Technique.PEDAL), b, e)
+                listOfNotNull(drill("Con pedal", crop(b, e, speed = 0.8), true, bar = b), drill("Sin pedal", shorten(crop(b, e, speed = 0.8)), listen = true, source = b)), listOf(Technique.PEDAL), b, e)
         }
         return out.sortedByDescending { it.weight }
     }
@@ -661,13 +664,13 @@ internal class LessonBuilder(
                 val diff = (p.fromBar..p.toBar).filter { b -> val k = model.fromBar + b - p.fromBar; k > model.toBar || sig(b) != sig(k) }
                 if (diff.isNotEmpty() && diff.size < p.toBar - p.fromBar + 1) {
                     st += TutorStep("$idx-cambia", "Qué cambia", "Se parece a los ${bars(model.fromBar, model.toBar)}. Lo nuevo está en ${barList(diff)}; el resto ya lo sabes. Escucha las dos versiones y busca la diferencia.", "Sabes decir dónde se separan las dos versiones.",
-                        listOfNotNull(drill("Esta vez", crop(p.fromBar, p.toBar), wantsPedal(p.fromBar, p.toBar), listen = true), drill("La anterior", crop(model.fromBar, model.toBar), wantsPedal(p.fromBar, p.toBar), listen = true)) + newBars(diff, 0.55),
+                        listOfNotNull(drill("Esta vez", crop(p.fromBar, p.toBar), wantsPedal(p.fromBar, p.toBar), listen = true, source = p.fromBar), drill("La anterior", crop(model.fromBar, model.toBar), wantsPedal(p.fromBar, p.toBar), listen = true, source = model.fromBar)) + newBars(diff, 0.55),
                         listOf(Technique.ESCUCHAR, Technique.MUY_LENTO), diff.first(), diff.last())
                     st += obstacles(p, idx, diff.first()..diff.last(), 2)
                 } else { st += situate(p, idx); st += obstacles(p, idx) }
             } else {
                 if (p.kind == "transportada" && model != null) st += TutorStep("$idx-mueve", "El mismo dibujo en otro sitio", "Es la frase de los ${bars(model.fromBar, model.toBar)}, con el mismo dibujo pero empezando en otra nota. El ritmo y los saltos son los mismos; vigila qué teclas pasan a ser negras.", "Compara los dedos: a veces cambian al cambiar las teclas negras.",
-                    listOfNotNull(drill("Ver y escuchar", crop(p.fromBar, p.toBar), wantsPedal(p.fromBar, p.toBar), listen = true), drill("Muy lento", crop(p.fromBar, p.toBar, speed = 0.45), bar = p.fromBar)), listOf(Technique.MUY_LENTO), p.fromBar, p.toBar)
+                    listOfNotNull(drill("Ver y escuchar", crop(p.fromBar, p.toBar), wantsPedal(p.fromBar, p.toBar), listen = true, source = p.fromBar), drill("Muy lento", crop(p.fromBar, p.toBar, speed = 0.45), bar = p.fromBar)), listOf(Technique.MUY_LENTO), p.fromBar, p.toBar)
                 else st += situate(p, idx)
                 st += obstacles(p, idx, max = if (p.kind == "nueva") 4 else 2)
             }
@@ -675,7 +678,7 @@ internal class LessonBuilder(
             chapters += Chapter(idx, name, sub, st)
         }
         chapters += finish(ph)
-        return Lesson(chapters)
+        return Lesson(chapters, repeats = ph.mapNotNull { p -> p.model?.takeIf { p.kind == "igual" }?.let { ph.getOrNull(it) }?.let { Repeated(p.fromBar..p.toBar, it.fromBar) } })
     }
 
     /** Qué hace cada mano en la frase y de dónde sale. */
@@ -690,7 +693,7 @@ internal class LessonBuilder(
             if (odd.isNotEmpty()) "Cuidado con ${list(odd.take(4))}, que no ${if (odd.size == 1) "es" else "son"} de la tonalidad." else null).joinToString(" ")
         val both = R.isNotEmpty() && L.isNotEmpty()
         return listOf(TutorStep("$idx-manos", if (both) "Qué hace cada mano" else "Cómo es la frase", say, if (both) "Si una mano cuesta más, dale el doble de vueltas." else "Usa siempre los mismos dedos.",
-            listOfNotNull(drill("Ver y escuchar", crop(f, t), ped, listen = true), if (both) drill("Derecha, despacio", crop(f, t, Hand.RIGHT, 0.55), bar = f, goal = true) else null, if (both) drill("Izquierda, despacio", crop(f, t, Hand.LEFT, 0.55), bar = f, goal = true) else null,
+            listOfNotNull(drill("Ver y escuchar", crop(f, t), ped, listen = true, source = f), if (both) drill("Derecha, despacio", crop(f, t, Hand.RIGHT, 0.55), bar = f, goal = true) else null, if (both) drill("Izquierda, despacio", crop(f, t, Hand.LEFT, 0.55), bar = f, goal = true) else null,
                 if (!both) drill("Muy lento", crop(f, t, speed = 0.5), bar = f) else null),
             listOfNotNull(Technique.ESCUCHAR, if (both) Technique.MANOS_SEPARADAS else Technique.MUY_LENTO), f, t))
     }
@@ -706,11 +709,11 @@ internal class LessonBuilder(
         val st = ArrayList<TutorStep>()
         st += TutorStep("ini-escucha", "Qué vas a tocar", "Escúchala antes de tocar nada y mira las manos. $keyTxt El compás es de ${s.beatsPerMeasureNum}/${s.beatUnit}." +
             (if (s.pickupBeats > 0) " Empieza un poco antes del primer tiempo fuerte: cuenta el compás entero y entra en su sitio." else ""), "Cuando puedas tararear la melodía, sigue.",
-            listOfNotNull(drill("La primera frase", crop(first.fromBar, first.toBar), wantsPedal(first.fromBar, first.toBar), listen = true), if (ph.size > 1) drill("La obra entera", crop(1, total), wantsPedal(1, total), listen = true) else null), listOf(Technique.ESCUCHAR))
+            listOfNotNull(drill("La primera frase", crop(first.fromBar, first.toBar), wantsPedal(first.fromBar, first.toBar), listen = true, source = first.fromBar), if (ph.size > 1) drill("La obra entera", crop(1, total), wantsPedal(1, total), listen = true, source = 1) else null), listOf(Technique.ESCUCHAR))
         if (ph.size > 1) st += TutorStep("ini-mapa", "El mapa", "Tiene ${ph.size} frases" + (if (ph.size <= 16) ", con esta forma: ${letters.joinToString(" ")}. Las letras iguales son música que se repite" else "") + ". " +
             (if (known > 0) "De sus $total compases, $known son repetición: te quedan ${total - known} por aprender. " else "") +
             (if (hard != null && find(hard).isNotEmpty()) "Lo más difícil está en los ${bars(hard.fromBar, hard.toBar)}: empieza por ahí si tienes poco tiempo, porque es lo que más días necesita." else "No tiene pasajes especialmente difíciles: el reto es el pulso y el sonido."),
-            "Escucha el pasaje difícil para saber a dónde vas.", listOfNotNull(hard?.let { drill("El pasaje difícil", crop(it.fromBar, it.toBar), wantsPedal(it.fromBar, it.toBar), listen = true) }), listOf(Technique.ESCUCHAR), hard?.fromBar, hard?.toBar)
+            "Escucha el pasaje difícil para saber a dónde vas.", listOfNotNull(hard?.let { drill("El pasaje difícil", crop(it.fromBar, it.toBar), wantsPedal(it.fromBar, it.toBar), listen = true, source = it.fromBar) }), listOf(Technique.ESCUCHAR), hard?.fromBar, hard?.toBar)
         return Chapter("ini", "Antes de tocar", "Escuchar y conocer la obra", st.filter { it.drills.isNotEmpty() })
     }
 
@@ -740,7 +743,7 @@ internal class LessonBuilder(
         val who = ctx.take(2).filter { " · " in it.text && "(" in it.text }.map { it.text } ; val character = ctx.firstOrNull { it.text.startsWith("Carácter") }?.text
         st += TutorStep("fin-musica", "Que suene a música", listOfNotNull(who.firstOrNull(), character, "Haz que la melodía mande y que el acompañamiento vaya por debajo. Termina cada frase un poco más suave, como quien acaba de hablar.",
             "El fichero no dice cómo quería los matices el compositor: si tienes la partitura impresa, manda lo que ponga allí.").joinToString(" "), "Grábate y escúchate al día siguiente.",
-            listOfNotNull(drill("Escuchar con equilibrio", balanced(crop(1, minOf(total, ph[minOf(1, ph.lastIndex)].toBar))), ped, listen = true)), listOf(Technique.VOZ_ARRIBA))
+            listOfNotNull(drill("Escuchar con equilibrio", balanced(crop(1, minOf(total, ph[minOf(1, ph.lastIndex)].toBar))), ped, listen = true, source = 1)), listOf(Technique.VOZ_ARRIBA))
         if (ph.size >= 2) st += TutorStep("fin-memoria", "De memoria", "Lejos del piano, imagina la primera nota de cada mano en cada frase, con su dedo. Después toca solo el primer compás de cada frase, saltando de una a otra. Si puedes empezar desde cualquiera, un fallo no te hará parar.", "Puedes empezar desde cualquier frase.",
             ph.filter { it.kind != "igual" }.take(6).mapNotNull { drill("Inicio en el compás ${it.fromBar}", crop(it.fromBar, it.fromBar, speed = 0.7), wantsPedal(it.fromBar, it.fromBar), bar = it.fromBar) }, listOf(Technique.MENTAL), rotate = true, memory = true)
         return Chapter("fin", "La obra completa", "Encadenar, tempo, música y memoria", st.filter { it.drills.isNotEmpty() })

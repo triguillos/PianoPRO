@@ -85,7 +85,7 @@ internal object WrittenLessons {
         fun bass(n: ScoreNote) = n.hand == L && abs(n.startBeat / 3.0 - (n.startBeat / 3.0).roundToInt()) < 0.02
         fun step(id: String, title: String, say: String, check: String, from: Int, to: Int, hand: Hand?, tech: List<Technique>, vararg d: Drill?) =
             TutorStep("gym-$id", title, say, check, d.filterNotNull(), tech, from, to, hand)
-        fun listen(label: String, from: Int, to: Int) = b.drill(label, b.crop(from, to), true, listen = true)
+        fun listen(label: String, from: Int, to: Int) = b.drill(label, b.crop(from, to), true, listen = true, source = from)
         fun play(label: String, from: Int, to: Int, hand: Hand? = null, speed: Double = 1.0, goal: Boolean = false, timing: Boolean = false, filter: ((ScoreNote) -> Boolean)? = null) =
             b.drill(label, b.crop(from, to, hand, speed, filter), hand != R, bar = from, goal = goal, timing = timing)
 
@@ -102,7 +102,7 @@ internal object WrittenLessons {
                 "Llega con la mano ya colocada, un instante antes de tocar.", 1, 4, L, listOf(Technique.SALTO), play("Solo los bajos", 1, 4, L, 0.8) { bass(it) }, play("El salto, despacio", 1, 4, L, 0.5), play("El salto, a tempo", 1, 4, L, timing = true)),
             step("pedal", "El pedal sostiene el bajo", "El bajo dura tres tiempos, pero la mano ya se ha ido: lo sostiene el pedal. Toca el bajo, pisa justo después y no sueltes hasta el bajo siguiente. Compara las dos versiones.",
                 "Si oyes mezclados dos bajos, has cambiado tarde.", 1, 4, L, listOf(Technique.PEDAL), play("Con pedal", 1, 4),
-                b.drill("Sin pedal", b.crop(1, 4).let { c -> c.copy(notes = c.notes.map { if (bass(it)) it.copy(durationBeats = 0.7) else it }) }, listen = true)),
+                b.drill("Sin pedal", b.crop(1, 4).let { c -> c.copy(notes = c.notes.map { if (bass(it)) it.copy(durationBeats = 0.7) else it }) }, listen = true, source = 1)),
             step("melodia", "La melodía sola", "Entra después de un silencio, en el segundo tiempo. Sube de Fa# a La, baja por Sol y Fa#, y salta a Do#. Luego sube de Si a Re y descansa en La y en Fa#. Une cada nota con la siguiente, sin levantar el dedo antes de tiempo.",
                 "Cántala mientras la tocas. Los dedos son una propuesta: cámbialos si tu mano pide otros.", 5, 12, R, listOf(Technique.MANOS_SEPARADAS), play("Despacio", 5, 12, R, 0.65), play("A tempo", 5, 12, R, timing = true)),
             step("comparten", "El Fa# que comparten las manos", "La melodía termina en un Fa# que dura cuatro compases, y el acorde de la izquierda usa esa misma tecla. Mantén el Fa# con la derecha. La izquierda toca solo las otras dos notas del acorde.",
@@ -111,7 +111,7 @@ internal object WrittenLessons {
                 "Pasa de capa cuando la anterior salga limpia.", 5, 12, null, listOf(Technique.CAPAS, Technique.ESCALERA), play("Melodía y bajo", 5, 12, speed = 0.7) { it.hand == R || bass(it) }, play("Todo, a la mitad", 5, 12, speed = 0.5), play("Todo, a tempo", 5, 12, timing = true)),
             step("equilibrio", "Que la melodía se oiga", "Toca la melodía con peso y los acordes casi sin sonido. Los acordes son una nube; si se oyen tanto como la melodía, la pieza se vuelve pesada. Compara.",
                 "Grábate: deberías poder cantar la melodía sin esfuerzo.", 5, 12, null, listOf(Technique.VOZ_ARRIBA), b.drill("Con equilibrio", b.balanced(b.crop(5, 12)), true, bar = 5),
-                b.drill("Todo igual de fuerte", b.crop(5, 12).let { c -> c.copy(notes = c.notes.map { it.copy(velocity = 80) }) }, true, listen = true))))
+                b.drill("Todo igual de fuerte", b.crop(5, 12).let { c -> c.copy(notes = c.notes.map { it.copy(velocity = 80) }) }, true, listen = true, source = 5))))
 
         val second = Chapter("gym-b", "La melodía se desvía", "Compases 13 a 21", listOf(
             step("cambia", "Qué cambia", "La melodía se repite y en el compás 17 se desvía. El bajo deja de alternar Sol y Re: pasa por Fa#, Si, Mi, Mi y Re. En el 20, la derecha ayuda con el Sol, porque ya tiene la mano allí.",

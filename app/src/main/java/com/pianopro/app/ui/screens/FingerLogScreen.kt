@@ -92,7 +92,7 @@ fun FingerLogScreen(vm: MainViewModel) {
     val data = FingerLog.data
     var askClear by remember { mutableStateOf(false) }
     PScaffold(vm, "Registro de digitación") {
-        Text("Cada dedo que cambias con «Corregir dedos» se apunta aquí, con el motivo si lo escribes. No se borra al actualizar la app.", style = MaterialTheme.typography.bodyMedium)
+        Text("Cada dedo que cambias, con «Corregir dedos» o dejando pulsado un compás, se apunta aquí, con el motivo si lo escribes. No se borra al actualizar la app.", style = MaterialTheme.typography.bodyMedium)
         if (data.changes.isEmpty()) { Text("Todavía no hay ningún cambio apuntado.", color = Color.Gray); return@PScaffold }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { FingerLog.share(ctx) }) { Text("Compartir") }

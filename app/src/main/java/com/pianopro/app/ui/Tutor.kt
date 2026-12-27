@@ -71,10 +71,13 @@ object TutorLessons {
     }
     fun get(score: Score, bpm: Double, errors: Map<Int, Int>, title: String, composer: String, reach: com.pianopro.core.tutor.Reach): Lesson {
         val hands = FingeringCache.hands ?: com.pianopro.core.fingering.HandProfile()
-        val k = listOf(score, Math.round(bpm).toInt(), errors, reach, hands)
+        // Los dedos que has puesto tú: son los que enseña el tutor
+        val applied = FingerOverrides.apply(score)
+        val own = if (applied === score) emptyMap() else score.notes.withIndex().mapNotNull { (i, n) -> applied.notes[i].finger?.takeIf { it != n.finger }?.let { n to it } }.toMap()
+        val k = listOf(applied, Math.round(bpm).toInt(), errors, reach, hands)
         synchronized(cache) { cache[k] }?.let { return it }
         val l = SongTutor.lesson(score, bpm, reach, errors, title = title, composer = composer,
-            fingers = runCatching { FingeringCache.get(score) }.getOrNull(), hands = hands)
+            fingers = runCatching { FingeringCache.get(score) }.getOrNull(), hands = hands, own = own)
         synchronized(cache) { cache[k] = l }
         return l
     }
@@ -146,12 +149,17 @@ class TutorVoice private constructor(private val ctx: Context) {
     }
 
     fun stop() {
-        pending = null; turn++; speaking = false
+        pending = null; turn++; speaking = false; held = false
         total = 0; next = 0; ready.clear(); failed.clear()
         runCatching { tts?.stop() }
         player?.let { p -> runCatching { p.stop() }; p.release() }; player = null
         dir.listFiles()?.forEach { it.delete() }
     }
+
+    /** Se calla un momento y luego sigue por donde iba. */
+    private var held = false
+    fun hold() { held = true; runCatching { player?.pause() } }
+    fun release() { if (!held) return; held = false; if (player != null) runCatching { player?.start() } else playNext() }
 
     /** Al salir de la pantalla; [rotating] = solo se está girando la tablet y vuelve enseguida. */
     fun leave(rotating: Boolean) { if (rotating) { kept?.close(); kept = this } else close() }
@@ -173,7 +181,7 @@ class TutorVoice private constructor(private val ctx: Context) {
     }
 
     private fun playNext() {
-        if (player != null || !speaking) return
+        if (player != null || !speaking || held) return
         while (next in failed) next++
         if (next >= total) { speaking = false; return }
         if (next !in ready) return

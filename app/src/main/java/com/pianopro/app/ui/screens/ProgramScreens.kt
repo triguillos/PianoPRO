@@ -12,7 +12,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -244,14 +243,14 @@ fun ItemScreen(vm: MainViewModel, itemId: String) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(p.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(p.composer, style = MaterialTheme.typography.bodySmall)
+                        com.pianopro.app.ui.StarLine(vm, p, p.composer)
                         p.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.Gray) }
                     }
                     // La nota se enseña también en lo superado, para que se vea que la evaluación está guardada
                     if (lock == null) GradeBadge(st.bestGrades[p.id], Modifier.padding(end = 6.dp))
                     if (passed) Icon(Icons.Filled.CheckCircle, "Superada", tint = OkGreen)
                     else if (lock != null) Icon(Icons.Filled.Lock, "Bloqueada", tint = Color.Gray)
-                    if (isChosen) Icon(Icons.Filled.Star, "Elegida", tint = Gold)
+                    if (isChosen) Text("Elegida", style = MaterialTheme.typography.labelLarge, color = Navy, fontWeight = FontWeight.Bold)
                 }
                 if (lock != null) Text("🔒 " + lock.reason, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -311,8 +310,7 @@ fun ReviewScreen(vm: MainViewModel) {
                         Column(Modifier.weight(1f)) {
                             Label(item.kind.etiqueta)
                             Text(p.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text("${p.composer} · ${recs.size} intento${if (recs.size == 1) "" else "s"} · último: ${fmt.format(java.util.Date(last))}",
-                                style = MaterialTheme.typography.bodySmall)
+                            com.pianopro.app.ui.StarLine(vm, p, "${p.composer} · ${recs.size} intento${if (recs.size == 1) "" else "s"} · último: ${fmt.format(java.util.Date(last))}")
                         }
                         GradeBadge(best)
                     }

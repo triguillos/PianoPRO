@@ -142,7 +142,7 @@ fun RecitalScreen(vm: MainViewModel, id: String) {
                     Text("${i + 1}.", fontWeight = FontWeight.Bold, modifier = Modifier.width(32.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        seconds[p.id]?.let { Text(clock(it), style = MaterialTheme.typography.bodySmall) }
+                        com.pianopro.app.ui.StarLine(vm, p, seconds[p.id]?.let { clock(it) } ?: "")
                     }
                     IconButton(onClick = { Recitals.edit(uid, id) { it.move(p.id, -1, hidden) } }, enabled = i > 0) { Icon(Icons.Filled.KeyboardArrowUp, "Subir") }
                     IconButton(onClick = { Recitals.edit(uid, id) { it.move(p.id, 1, hidden) } }, enabled = i < pieces.lastIndex) { Icon(Icons.Filled.KeyboardArrowDown, "Bajar") }

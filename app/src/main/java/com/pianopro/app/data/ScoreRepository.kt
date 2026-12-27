@@ -19,7 +19,8 @@ class ScoreRepository(private val ctx: Context) {
     private val cacheDir = File(ctx.filesDir, "mutopia").apply { mkdirs() }
     private val memo = java.util.concurrent.ConcurrentHashMap<String, Score>()
 
-    suspend fun load(piece: Piece): Score = withContext(Dispatchers.IO) {
+    /** [keep] = false: no la guarda en memoria (para mirar muchas seguidas). */
+    suspend fun load(piece: Piece, keep: Boolean = true): Score = withContext(Dispatchers.IO) {
         memo[piece.id]?.let { return@withContext it }
         val s = when (val src = piece.source) {
             is PieceSource.Cancion -> SongBook.build(src.songId, src.arrangement, src.transpose)
@@ -47,7 +48,7 @@ class ScoreRepository(private val ctx: Context) {
                 parseFile(f.readBytes(), src.fileName, piece.title)
             }
         }.copy(title = piece.title)
-        memo[piece.id] = s
+        if (keep) memo[piece.id] = s
         s
     }
 

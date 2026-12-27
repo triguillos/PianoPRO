@@ -67,7 +67,7 @@ fun ConfigSections(vm: MainViewModel) {
     PracticeSection()
     Fold("🎉", "Diversión y playlists", "Orden de tus canciones, aleatoria y continua") {
         Text("Orden de las canciones")
-        Chips(listOf(false to "Fecha de agregado", true to "Alfabético"), FunPrefs.alphabetical) { FunPrefs.chooseAlphabetical(it) }
+        Chips(FunPrefs.Order.entries.map { it to it.label }, FunPrefs.order) { FunPrefs.chooseOrder(it) }
         SwitchRow("Playlist aleatoria", "Toca las canciones en orden al azar", FunPrefs.shuffle) { FunPrefs.changeShuffle(it) }
         SwitchRow("Playlist continua", "Al terminar la playlist vuelve a empezar", FunPrefs.loop) { FunPrefs.changeLoop(it) }
     }

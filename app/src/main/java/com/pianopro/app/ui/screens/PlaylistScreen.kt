@@ -53,8 +53,9 @@ data class FunPlaylist(val id: String, val name: String, val songs: List<String>
 /** Ajustes del modo diversión: orden de la lista y playlists (de cada usuario). */
 object FunPrefs {
     private var prefs: android.content.SharedPreferences? = null
-    /** Orden de la lista: false = fecha de agregado (lo más nuevo primero), true = alfabético. */
-    var alphabetical by mutableStateOf(false); private set
+    /** Orden de la lista de canciones. */
+    enum class Order(val code: String, val label: String) { DATE("fecha", "Fecha de agregado"), ALPHABETICAL("alfabetico", "Alfabético"), DIFFICULTY("dificultad", "Dificultad") }
+    var order by mutableStateOf(Order.DATE); private set
     /** Descanso por defecto (el de antes de haber varias playlists); se usa para las playlists nuevas. */
     var restSeconds by mutableIntStateOf(5); private set
     /** Reproducción aleatoria: baraja el orden de la playlist (en cada vuelta). */
@@ -74,7 +75,7 @@ object FunPrefs {
         if (prefs != null) return
         val pr = ctx.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
         prefs = pr
-        alphabetical = pr.getString("diversion_orden", "fecha") == "alfabetico"
+        order = pr.getString("diversion_orden", null).let { c -> Order.entries.firstOrNull { it.code == c } } ?: Order.DATE
         restSeconds = pr.getInt("playlist_descanso", 5)
         shuffle = pr.getBoolean("lista_aleatoria", false)
         loop = pr.getBoolean("lista_continua", false)
@@ -114,7 +115,7 @@ object FunPrefs {
         prefs?.edit()?.putString("playlists_$uid", a.toString())?.apply()
     }
 
-    fun chooseAlphabetical(v: Boolean) { alphabetical = v; prefs?.edit()?.putString("diversion_orden", if (v) "alfabetico" else "fecha")?.apply() }
+    fun chooseOrder(v: Order) { order = v; prefs?.edit()?.putString("diversion_orden", v.code)?.apply() }
     fun changeShuffle(v: Boolean) { shuffle = v; prefs?.edit()?.putBoolean("lista_aleatoria", v)?.apply() }
     fun changeLoop(v: Boolean) { loop = v; prefs?.edit()?.putBoolean("lista_continua", v)?.apply() }
 
@@ -319,7 +320,7 @@ fun PlaylistScreen(vm: MainViewModel) {
                     Text("${i + 1}.", fontWeight = FontWeight.Bold, modifier = Modifier.width(32.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(p.format.uppercase(), style = MaterialTheme.typography.bodySmall)
+                        com.pianopro.app.ui.StarLine(vm, vm.piece("fun-${p.id}"), p.format.uppercase())
                     }
                     IconButton(onClick = { move(i, -1) }, enabled = !st.running && i > 0) { Icon(Icons.Filled.KeyboardArrowUp, "Subir") }
                     IconButton(onClick = { move(i, 1) }, enabled = !st.running && i < ids.lastIndex) { Icon(Icons.Filled.KeyboardArrowDown, "Bajar") }

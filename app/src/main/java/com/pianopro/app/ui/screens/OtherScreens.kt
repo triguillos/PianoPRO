@@ -101,6 +101,7 @@ fun FunScreen(vm: MainViewModel) {
             Label("📌 Fijadas")
             for (p in pinned) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(p.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).clickable { vm.go(Screen.PieceS("fun-${p.id}", MainViewModel.FUN_ITEM)) }.padding(vertical = 12.dp))
+                com.pianopro.app.ui.StarLine(vm, vm.piece("fun-${p.id}"))
                 TextButton(onClick = { vm.go(Screen.PracticeS("fun-${p.id}", MainViewModel.FUN_ITEM)) }) { Text("Ensayar") }
                 PinButton(uid, p.id)
             }
@@ -120,8 +121,7 @@ fun FunScreen(vm: MainViewModel) {
         if (pieces.isEmpty()) Text("Aún no has importado ninguna canción.")
         else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Ordenar:", style = MaterialTheme.typography.bodyMedium)
-            FilterChip(selected = !FunPrefs.alphabetical, onClick = { FunPrefs.chooseAlphabetical(false) }, label = { Text("Fecha de agregado") })
-            FilterChip(selected = FunPrefs.alphabetical, onClick = { FunPrefs.chooseAlphabetical(true) }, label = { Text("Alfabético") })
+            for (o in FunPrefs.Order.entries) FilterChip(selected = FunPrefs.order == o, onClick = { FunPrefs.chooseOrder(o) }, label = { Text(o.label) })
         }
         if (pieces.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = selecting, onClick = { selecting = !selecting; chosen.clear() }, label = { Text("Seleccionar varias") })
@@ -165,8 +165,14 @@ fun FunScreen(vm: MainViewModel) {
             if (newRecital) PlaylistNameDialog("Nuevo ${rc.ONE.lowercase()}", "", { newRecital = false }) { name -> newRecital = false; addTo(rc.create(uid, name)) }
         }
         val collator = remember { java.text.Collator.getInstance(Locale("es", "ES")).apply { strength = java.text.Collator.PRIMARY } }
-        val sorted = if (FunPrefs.alphabetical) pieces.sortedWith { a, b -> collator.compare(a.title.trim(), b.title.trim()) }
-            else pieces.sortedByDescending { it.addedAt }
+        val byTitle = Comparator<com.pianopro.core.progress.FunPiece> { a, b -> collator.compare(a.title.trim(), b.title.trim()) }
+        val sorted = when (FunPrefs.order) {
+            FunPrefs.Order.DATE -> pieces.sortedByDescending { it.addedAt }
+            FunPrefs.Order.ALPHABETICAL -> pieces.sortedWith(byTitle)
+            // De la más fácil a la más difícil; las que aún no se han calculado, al final
+            FunPrefs.Order.DIFFICULTY -> pieces.associateWith { p -> vm.piece("fun-${p.id}")?.let { com.pianopro.app.ui.Stars.of(it) } ?: 99 }
+                .let { stars -> pieces.sortedWith(compareBy<com.pianopro.core.progress.FunPiece> { stars.getValue(it) }.then(byTitle)) }
+        }
         for (p in sorted) {
             val best = data.currentUser?.history?.filter { it.pieceId == "fun-${p.id}" }?.maxOfOrNull { it.nota }
             SectionCard(onClick = {
@@ -177,7 +183,7 @@ fun FunScreen(vm: MainViewModel) {
                     if (selecting) androidx.compose.material3.Checkbox(checked = p.id in chosen, onCheckedChange = { on -> if (on) chosen += p.id else chosen -= p.id })
                     Column(Modifier.weight(1f)) {
                         Text(p.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(p.format.uppercase(), style = MaterialTheme.typography.bodySmall)
+                        com.pianopro.app.ui.StarLine(vm, vm.piece("fun-${p.id}"), p.format.uppercase())
                     }
                     GradeBadge(best)
                     if (uid != null) PinButton(uid, p.id)
@@ -228,6 +234,7 @@ private fun LastSongCard(vm: MainViewModel, uid: String, p: com.pianopro.core.pr
             Column(Modifier.weight(1f)) {
                 Label("Última canción · " + com.pianopro.app.ui.LastActivity.whenLabel(time), com.pianopro.app.ui.Gold)
                 Text(p.title, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                com.pianopro.app.ui.StarLine(vm, vm.piece("fun-${p.id}"), onDark = true)
             }
             PinButton(uid, p.id, onDark = true)
         }

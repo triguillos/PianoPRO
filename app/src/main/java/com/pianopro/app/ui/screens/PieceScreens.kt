@@ -127,6 +127,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
         WithScore(vm, piece, arranger = false) { score ->
             val target = vm.scores.targetTempo(piece, score)
             val playing = playState.playing && playState.pieceKey == piece.id
+            com.pianopro.app.ui.StarRating(vm, piece, score)
             if (pdf) com.pianopro.app.ui.PdfExportDialog(score, piece.title, piece.composer) { pdf = false }
             if (teacher) com.pianopro.app.ui.TeacherDialog(score, target, piece.title, piece.composer,
                 errorsKey = com.pianopro.app.ui.Arrangements.progressKey(piece),

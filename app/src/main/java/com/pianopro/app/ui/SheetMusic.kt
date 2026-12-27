@@ -48,7 +48,9 @@ import org.json.JSONObject
 fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String> = emptyMap(), cursorBeat: Double? = null,
                cursorWrong: Boolean = false, cursorHint: Boolean = false, shadeBars: IntRange? = null, shadeHand: com.pianopro.core.model.HandSelection = com.pianopro.core.model.HandSelection.BOTH,
                fingering: Boolean = true, follow: com.pianopro.app.practice.FollowFeed? = null, followIdleBeat: Double = 0.0,
-               recenter: Any? = null, /** false = la partitura sin ayudas (modo concierto): sin dedos, colores ni cursor; sigue pasando sola. */ aids: Boolean = true, /** Desplazamiento de la ventana en la que va la partitura (tutor): sigue al cursor dentro de ella, sin mover la pantalla. */ window: androidx.compose.foundation.ScrollState? = null) {
+               recenter: Any? = null, /** false = la partitura sin ayudas (modo concierto): sin dedos, colores ni cursor; sigue pasando sola. */ aids: Boolean = true, /** Desplazamiento de la ventana en la que va la partitura (tutor): sigue al cursor dentro de ella, sin mover la pantalla. */ window: androidx.compose.foundation.ScrollState? = null,
+               /** Alto (dp) que puede ocupar esa ventana: si algún sistema no cabe, la partitura se dibuja más pequeña. */ windowRoom: Int = 0,
+               /** Lo que ocupa cada sistema, para dar a la ventana el alto que necesita. */ onSystems: (List<com.pianopro.core.notation.SystemBox>) -> Unit = {}) {
     // Seguimiento (solo donde hay un reloj que lo mueva, p. ej. el ensayo): 1 = el cursor avanza, 2 = la partitura se mueve
     val followMode = if (follow != null) UiPrefs.followMode else 0
     val sentFollow = remember { arrayOf<Int?>(null) }
@@ -124,6 +126,9 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
     var rendered by remember { mutableIntStateOf(0) }
     var cursorTop by remember { mutableIntStateOf(-1) }
     var cursorH by remember { mutableIntStateOf(0) }
+    var systems by remember { mutableStateOf(emptyList<com.pianopro.core.notation.SystemBox>()) }
+    // En una ventana, el tamaño al que cabe entero el sistema más alto (solo baja; con otra partitura u otro hueco se empieza de nuevo)
+    var fitZoom by remember(score, windowRoom) { mutableStateOf(zoom) }
     val requester = remember { BringIntoViewRequester() }
     val sent = remember { DoubleArray(1) { Double.NaN } }
     val density = LocalDensity.current
@@ -193,10 +198,15 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
     // Sigue al cursor: desplaza la pantalla cuando cambia de sistema
     // (también al empezar cada vuelta del seguimiento: al empezar el ensayo cambia lo de encima y la partitura se descoloca,
     // y cuando cambia [recenter], p. ej. con la primera nota al evaluar). Si ya se ve, no se mueve.
-    LaunchedEffect(cursorTop, follow?.round, recenter) {
+    LaunchedEffect(systems, windowRoom) {
+        if (window == null || systems.isEmpty()) return@LaunchedEffect
+        if (windowRoom > 0) com.pianopro.core.notation.ScoreWindow.smallerZoom(systems, fitZoom, windowRoom)?.let { fitZoom = it }
+        onSystems(systems)
+    }
+    LaunchedEffect(cursorTop, follow?.round, recenter, if (window != null) systems else null) {
         if (followMode == 1) kotlinx.coroutines.delay(300)
         if (window != null) {
-            if (cursorTop >= 0) window.animateScrollTo(with(density) { maxOf(0, cursorTop - 8).dp.roundToPx() })
+            if (cursorTop >= 0) window.animateScrollTo(with(density) { com.pianopro.core.notation.ScoreWindow.scroll(systems, cursorTop, cursorH).dp.roundToPx() })
             return@LaunchedEffect
         }
         if (cursorTop >= 0 && (cursorBeat != null || followMode == 1)) with(density) {
@@ -218,6 +228,7 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
                 isHorizontalScrollBarEnabled = false
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onHeight(h: Int) { post { heightPx = h; rendered++ } }
+                    @JavascriptInterface fun onSystems(s: String) { val b = com.pianopro.core.notation.ScoreWindow.parse(s); post { systems = b } }
                     @JavascriptInterface fun onCursor(top: Int, h: Int) { post { cursorH = h; cursorTop = top } }
                     @JavascriptInterface fun log(m: String) { com.pianopro.app.debug.DebugLog.log("partitura", m) }
                     @JavascriptInterface fun onNoteTap(midi: Int, beat: Double, staff: Int) { post { tapped = findTappedNote(scoreNow, midi, beat, staff) } }
@@ -234,10 +245,11 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
             if (ready && sentFollow[0] != followMode) { sentFollow[0] = followMode; wv.evaluateJavascript("setFollow($followMode);", null); if (followMode == 0) cursorTop = -1 }
             if (ready && sentStaves[0] != stavesJson) { sentStaves[0] = stavesJson; wv.evaluateJavascript("followStaves($stavesJson);", null) }
             if (ready && sentFColors[0] != fColors) { sentFColors[0] = fColors; wv.evaluateJavascript("followColors($fColors);", null) }
-            if (ready && x != null && wv.tag != x.hashCode()) {
-                wv.tag = x.hashCode()
+            if (ready && x != null && wv.tag != x.hashCode() to fitZoom) {
+                wv.tag = x.hashCode() to fitZoom
                 sent[0] = Double.NaN
-                wv.evaluateJavascript("render(${JSONObject.quote(x)}, $zoom);", null)
+                if (window != null) systems = emptyList()   // las medidas de antes ya no valen
+                wv.evaluateJavascript("render(${JSONObject.quote(x)}, $fitZoom);", null)
                 sentShade[0] = null
             }
             if (ready && sentShade[0] != shadeJson) { sentShade[0] = shadeJson; wv.evaluateJavascript("shade($shadeJson);", null) }

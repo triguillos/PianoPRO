@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -53,6 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,6 +84,7 @@ import com.pianopro.app.ui.TutorLessons
 import com.pianopro.app.ui.TutorProgress
 import com.pianopro.app.ui.TutorVoice
 import com.pianopro.core.model.HandSelection
+import com.pianopro.core.notation.ScoreWindow
 import com.pianopro.core.practice.PracticePlan
 import com.pianopro.core.tutor.Lesson
 import com.pianopro.core.tutor.Technique
@@ -182,6 +187,7 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
         onDispose { listenJob?.cancel(); vm.player.stop(); pr.stop(); voice.leave((ctx as? android.app.Activity)?.isChangingConfigurations == true); pr.speed = s0; pr.waitSpeed = w0 }
     }
     val head = remember { BringIntoViewRequester() }
+    val stage = remember { BringIntoViewRequester() }   // partitura y teclado
     var spoken by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(step.id) {
         TutorProgress.setLast(ctx, uid, progKey, step.id)
@@ -270,7 +276,9 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
             confirmButton = { TextButton(onClick = { technique = null }) { Text("Entendido") } })
     }
 
-    Row(Modifier.bringIntoViewRequester(head), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val headTop = remember(screenH) { floatArrayOf(0f, 0f) }   // cabecera ahora y sin desplazar la pantalla
+    Row(Modifier.bringIntoViewRequester(head).onGloballyPositioned { headTop[0] = it.positionInRoot().y; headTop[1] = maxOf(headTop[1], headTop[0]) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
             Text(chapter.title + " · " + chapter.subtitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
             val bars = step.fromBar?.let { f -> if (step.toBar == null || step.toBar == f) " · compás $f de la obra" else " · compases $f a ${step.toBar} de la obra" } ?: ""
@@ -314,7 +322,12 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
     // La partitura va pegada al teclado, en una ventana que sigue sola al compás que suena
     val sheetScroll = rememberScrollState()
     LaunchedEffect(score) { sheetScroll.scrollTo(0) }
-    val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    // Alto de esa ventana: el que necesita el sistema más alto, sin que el teclado de debajo se salga de la pantalla
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val pageEnd = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height - WindowInsets.systemBars.getBottom(density)
+    val usualSheet = (screenH * 0.27f).coerceIn(150f, 270f).toInt()
+    var sheetTop by remember(screenH) { mutableIntStateOf(-1) }   // dónde empieza la ventana con la pantalla sin desplazar (px)
+    var systems by remember(score) { mutableStateOf(emptyList<com.pianopro.core.notation.SystemBox>()) }
     val actions: @Composable () -> Unit = {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Button(onClick = { if (listening) silence() else listen() }, modifier = Modifier.height(50.dp)) { Text(if (listening) "■ Parar" else "▶ Ver y escuchar", maxLines = 1) }
@@ -372,12 +385,22 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
             }
             // En horizontal hay poca altura: los botones y lo que toca ahora van arriba, a la vista con la partitura y el teclado
             if (wide) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { actions(); status() }
-            if (sheetOn) Column(Modifier.fillMaxWidth().heightIn(max = (screenH * 0.27f).coerceIn(150f, 270f).dp).verticalScroll(sheetScroll)) {
+            val fall = if (!wide) (if (sheetOn) 100.dp else 130.dp) else if (sheetOn) 48.dp else 88.dp
+            val keyHeight = if (wide) 100.dp else 118.dp; val handRoom = if (wide) 50.dp else 62.dp
+            val room = if (sheetTop < 0) usualSheet else maxOf(usualSheet, with(density) { (pageEnd - sheetTop).toDp() - (fall + keyHeight + handRoom) - 12.dp }.value.toInt())
+            val sheetH = ScoreWindow.height(systems, room, usualSheet)
+            // Obras de notas muy separadas: ni con la partitura pequeña cabe todo. Al sonar se baja lo justo para ver partitura y teclado enteros
+            LaunchedEffect(playing, pr.running, sheetH > room, drillIdx) { if (sheetOn && sheetH > room && (playing || pr.running)) { withFrameNanos { }; stage.bringIntoView() } }
+            Column(Modifier.bringIntoViewRequester(stage), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Mientras suena no se vuelve a medir: un aviso de otra línea no debe redibujar la partitura
+            if (sheetOn) Column(Modifier.fillMaxWidth().onGloballyPositioned { if (!playing && !pr.running) sheetTop = (it.positionInRoot().y - headTop[0] + headTop[1]).roundToInt() }
+                .heightIn(max = sheetH.dp).verticalScroll(sheetScroll)) {
                 SheetMusic(score, cursorBeat = if (playing) playState.beat else if (pr.running) pr.cursorBeat else null,
-                    cursorWrong = pr.running && pr.cursorWrong, cursorHint = pr.running && pr.cursorHint, window = sheetScroll)
+                    cursorWrong = pr.running && pr.cursorWrong, cursorHint = pr.running && pr.cursorHint, window = sheetScroll, windowRoom = room, onSystems = { systems = it })
             }
-            TutorKeyboard(score, keys, beat = { beat.doubleValue }, showPedal = drill.pedal, pressed = pressed, fall = if (!wide) (if (sheetOn) 100.dp else 130.dp) else if (sheetOn) 48.dp else 88.dp,
-                keyHeight = if (wide) 100.dp else 118.dp, handRoom = if (wide) 50.dp else 62.dp, onKey = { p, d -> touch(p, d) })
+            TutorKeyboard(score, keys, beat = { beat.doubleValue }, showPedal = drill.pedal, pressed = pressed, fall = fall,
+                keyHeight = keyHeight, handRoom = handRoom, onKey = { p, d -> touch(p, d) })
+            }
             if (!wide) { actions(); status(); options() }
         }
     }

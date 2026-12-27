@@ -34,7 +34,24 @@ var cursorVisible = true;
 var cursorWrong = false;
 var cursorHint = false;    // cursor atenuado: dónde empiezas, antes de tocar   // cursor en rojo: marca una nota fallada
 var shadeSpec = null;   // {m:[índices de compás], s:[pentagramas]}
-function report(){ var h = document.getElementById('score').scrollHeight; if (window.Android && Android.onHeight) Android.onHeight(h); }
+function report(){ var h = document.getElementById('score').scrollHeight; if (window.Android && Android.onHeight) Android.onHeight(h);
+  if (window.Android && Android.onSystems) Android.onSystems(systemBoxes()); }
+/** Lo que ocupa cada sistema (px): borde de arriba, primera línea, última línea y borde de abajo, contando líneas adicionales, dedos y pedal. */
+function systemBoxes(){
+  try {
+    if (!osmd || !window.__done || !osmd.GraphicSheet) return '';
+    var u = 10 * osmd.zoom, out = [];
+    osmd.GraphicSheet.MusicPages.forEach(function(p){ p.MusicSystems.forEach(function(s){
+      var t = 1e9, b = -1e9, st = 1e9, sb = -1e9;
+      s.StaffLines.forEach(function(l){
+        var y = l.PositionAndShape.AbsolutePosition.y; st = Math.min(st, y); sb = Math.max(sb, y + 4);
+        l.SkyLine.forEach(function(v){ if (y + v < t) t = y + v; }); l.BottomLine.forEach(function(v){ if (y + v > b) b = y + v; });
+      });
+      if (sb > st) out.push([Math.floor(Math.max(0, Math.min(t, st) * u)), Math.round(st * u), Math.round(sb * u), Math.ceil(Math.max(b, sb) * u)].join(','));
+    }); });
+    return out.join(';');
+  } catch(e) { if (window.Android && Android.log) Android.log('error al medir los sistemas: ' + e); return ''; }
+}
 /** Reparto del espacio: más aire entre notas, ancho según densidad y margen con las barras. */
 function spacing(){
   var r = osmd.EngravingRules;

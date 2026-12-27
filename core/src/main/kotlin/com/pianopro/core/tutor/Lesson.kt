@@ -48,6 +48,8 @@ data class Drill(
     val originalBar: Int? = null,
     /** De esos compases faltan notas (una sola mano, sin adornos…): tocarlo bien no quiere decir que salga el compás entero. */
     val partial: Boolean = false,
+    /** El compás de la obra que es el primero de [score], también en los que son solo para escuchar; null en los ejercicios inventados. */
+    val sourceBar: Int? = originalBar,
 )
 
 /** Un paso: lo que el profesor dice ([say]), cuándo pasar al siguiente ([check]) y sus ejercicios. */
@@ -66,6 +68,10 @@ data class TutorStep(
 /** Un capítulo: una frase de la obra, o la presentación y el final. */
 data class Chapter(val id: String, val title: String, val subtitle: String, val steps: List<TutorStep>)
 
-data class Lesson(val chapters: List<Chapter>, /** Lección escrita a mano para esta obra. */ val written: Boolean = false) {
+/** Unos compases que son iguales que otros de antes, los que empiezan en [model]. */
+data class Repeated(val bars: IntRange, val model: Int)
+
+data class Lesson(val chapters: List<Chapter>, /** Lección escrita a mano para esta obra. */ val written: Boolean = false,
+    /** Frases que se repiten: no se enseñan otra vez. */ val repeats: List<Repeated> = emptyList()) {
     val steps: List<TutorStep> get() = chapters.flatMap { it.steps }
 }

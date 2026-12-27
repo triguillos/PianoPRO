@@ -48,6 +48,10 @@ data class Drill(
     val originalBar: Int? = null,
     /** De esos compases faltan notas (una sola mano, sin adornos…): tocarlo bien no quiere decir que salga el compás entero. */
     val partial: Boolean = false,
+    /** Ejercicio final del paso: completarlo (o completarlos, si hay varios) supera el paso. Los demás lo preparan. */
+    val goal: Boolean = false,
+    /** Trata del ritmo o de la velocidad: solo cuenta tocado «Al ritmo». */
+    val timing: Boolean = false,
 )
 
 /** Un paso: lo que el profesor dice ([say]), cuándo pasar al siguiente ([check]) y sus ejercicios. */
@@ -61,11 +65,29 @@ data class TutorStep(
     val fromBar: Int? = null,
     val toBar: Int? = null,
     val hand: Hand? = null,
-)
+    /** Alternar: se cambia de ejercicio en cada vuelta, sin repetir ninguno. */
+    val rotate: Boolean = false,
+    /** De memoria: la partitura y las notas del teclado van ocultas. */
+    val memory: Boolean = false,
+) {
+    val playable: List<Drill> get() = drills.filter { !it.listenOnly }
+    /** Solo se escucha: no hay nada que superar. */
+    val listenOnly: Boolean get() = drills.all { it.listenOnly }
+
+    /** Si no dice cuáles son sus ejercicios finales, lo es el último que se toca. */
+    internal fun withGoals(): TutorStep {
+        if (rotate && playable.size < 2) return copy(rotate = false).withGoals()
+        if (rotate) return copy(drills = drills.map { it.copy(goal = !it.listenOnly) })
+        if (listenOnly || drills.any { it.goal }) return this
+        val last = drills.indexOfLast { !it.listenOnly }
+        return copy(drills = drills.mapIndexed { i, d -> if (i == last) d.copy(goal = true) else d })
+    }
+}
 
 /** Un capítulo: una frase de la obra, o la presentación y el final. */
 data class Chapter(val id: String, val title: String, val subtitle: String, val steps: List<TutorStep>)
 
 data class Lesson(val chapters: List<Chapter>, /** Lección escrita a mano para esta obra. */ val written: Boolean = false) {
     val steps: List<TutorStep> get() = chapters.flatMap { it.steps }
+    internal fun withGoals() = copy(chapters = chapters.map { c -> c.copy(steps = c.steps.map { it.withGoals() }) })
 }

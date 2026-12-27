@@ -77,6 +77,8 @@ class PracticeController(
 
     fun start(plan: PracticePlan, mode: PracticeMode, accompany: Boolean, loop: Boolean, ramp: Boolean, clicks: Boolean, output: Output, targetTempo: Double, continueOnError: Boolean = true,
               following: Boolean = com.pianopro.app.ui.UiPrefs.followMode > 0,
+              /** «Esperar mis notas»: margen para que las notas de un acorde cuenten como tocadas a la vez (null = no se mira). */
+              togetherMs: Double? = null,
               onPasses: ((PracticePlan, List<BarPass>) -> Unit)? = null,
               onTake: ((PracticePlan, com.pianopro.core.eval.Performance) -> Unit)? = null,
               onLost: ((PracticePlan, Boolean) -> Unit)? = null) {
@@ -116,7 +118,7 @@ class PracticeController(
         job = scope.launch(Dispatchers.Default) {
             try {
                 when (mode) {
-                    PracticeMode.WAIT -> runWait(plan, ch, accompany, loop, targetTempo)
+                    PracticeMode.WAIT -> runWait(plan, ch, accompany, loop, targetTempo, togetherMs)
                     PracticeMode.TEMPO -> runTempo(plan, ch, accompany, loop, ramp, clicks, targetTempo)
                 }
             } finally {
@@ -263,13 +265,13 @@ class PracticeController(
     }
 
     // ---------------- esperar mis notas
-    private suspend fun runWait(plan: PracticePlan, ch: Channel<TimedNote>, accompany: Boolean, loop: Boolean, target: Double) {
+    private suspend fun runWait(plan: PracticePlan, ch: Channel<TimedNote>, accompany: Boolean, loop: Boolean, target: Double, togetherMs: Double?) {
         // Velocidad del modo espera: se puede cambiar en plena vuelta (ver [changeWaitSpeed])
         waitPlan = plan; waitTarget = target
         fun wf() = waitFactor(plan, target)
         fun mpbAt(b: Double) = msOf(plan, b + 1, wf()) - msOf(plan, b, wf())
         while (true) {
-            val fol = WaitFollower(plan.steps, continueOnError)
+            val fol = WaitFollower(plan.steps, continueOnError, togetherMs)
             while (ch.tryReceive().isSuccess) { /* descarta lo tocado antes */ }
             tape?.restart()
             // Lo que toca la otra mano antes de tu primera nota
@@ -301,13 +303,15 @@ class PracticeController(
                 val before = fol.index
                 val okBefore = fol.correct; val wrongBefore = fol.wrong
                 val errsBefore = HashMap(fol.errorsByBar)
-                val res = fol.onNote(n.pitch)
+                val res = fol.onNote(n.pitch, n.ms)
                 openPass = fol.barPass()
                 markWait(plan, before, n.pitch, res, fol.lastBeat, fol.current)
                 cursorBeat = fol.lastBeat ?: plan.steps.first().beat
                 cursorHint = fol.lastBeat == null
                 // Rojo si la nota es falsa o si te has dejado algo atrás (p. ej. notas de un acorde)
-                cursorWrong = res == com.pianopro.core.practice.WaitResult.WRONG || res == com.pianopro.core.practice.WaitResult.MISSED
+                cursorWrong = res == com.pianopro.core.practice.WaitResult.WRONG || res == com.pianopro.core.practice.WaitResult.MISSED ||
+                    res == com.pianopro.core.practice.WaitResult.SPREAD
+                if (res == com.pianopro.core.practice.WaitResult.SPREAD) prompt = "A la vez: " + names(plan.steps[before])
                 D("esperar", "nota ${pitchName(n.pitch)}(${n.pitch}) -> $res paso ${before}->${fol.index}/${plan.steps.size} " +
                     "esperaba=${plan.steps.getOrNull(before)?.pitches?.joinToString("+") { pitchName(it) } ?: "-"} cursor=${fmtB(cursorBeat)}${if (cursorWrong) " (rojo)" else ""} aciertos=${fol.correct} fallos=${fol.wrong}")
                 correct += fol.correct - okBefore
@@ -373,7 +377,7 @@ class PracticeController(
             com.pianopro.core.practice.WaitResult.PARTIAL, com.pianopro.core.practice.WaitResult.STEP_DONE, com.pianopro.core.practice.WaitResult.FINISHED ->
                 if (pitch in step.pitches) follow.mark(step.beat, pitch, true)
                 else if (lastBeat != null) follow.mark(lastBeat, pitch, true)
-            com.pianopro.core.practice.WaitResult.WRONG -> follow.mark((current ?: step).beat, -1, false)
+            com.pianopro.core.practice.WaitResult.WRONG, com.pianopro.core.practice.WaitResult.SPREAD -> follow.mark((current ?: step).beat, -1, false)
             com.pianopro.core.practice.WaitResult.MISSED -> {
                 follow.mark(step.beat, -1, false)
                 if (lastBeat != null && plan.steps.any { Math.abs(it.beat - lastBeat) < 1e-6 && pitch in it.pitches }) follow.mark(lastBeat, pitch, true)

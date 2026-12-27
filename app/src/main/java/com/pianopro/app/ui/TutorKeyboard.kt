@@ -122,9 +122,11 @@ private class HandMotion(score: Score, private val hand: Hand, private val keys:
  * [onKey], si se da, deja tocar en la pantalla con varios dedos.
  */
 @Composable
-fun TutorKeyboard(score: Score, keys: KeyRange, beat: () -> Double, showPedal: Boolean, pressed: Set<Int>, modifier: Modifier = Modifier,
+fun TutorKeyboard(shown: Score, keys: KeyRange, beat: () -> Double, showPedal: Boolean, pressed: Set<Int>, modifier: Modifier = Modifier,
                   fall: Dp = 130.dp, keyHeight: Dp = 118.dp,
-                  /** Sitio bajo las teclas para la palma. */ handRoom: Dp = 62.dp, onKey: ((Int, Boolean) -> Unit)? = null) {
+                  /** Sitio bajo las teclas para la palma. */ handRoom: Dp = 62.dp,
+                  /** De memoria: ni notas ni manos; las teclas que se aprietan no dicen si están bien. */ hidden: Boolean = false, onKey: ((Int, Boolean) -> Unit)? = null) {
+    val score = remember(shown, hidden) { if (hidden) shown.copy(notes = emptyList(), pedal = emptyList()) else shown }
     val hands = remember(score, keys) { Hand.entries.map { it to HandMotion(score, it, keys) }.filter { !it.second.empty } }
     val measurer = rememberTextMeasurer(cacheSize = 64)
     val key by rememberUpdatedState(onKey)
@@ -159,9 +161,9 @@ fun TutorKeyboard(score: Score, keys: KeyRange, beat: () -> Double, showPedal: B
         val w = size.width / keys.whites.size
         val top = fall.toPx(); val kh = keyHeight.toPx()
         drawFalling(score, keys, t, w, top, measurer)
-        drawKeys(score, keys, t, w, top, kh, pressed, measurer)
+        drawKeys(score, keys, t, w, top, kh, pressed, measurer, hidden)
         for ((h, m) in hands) { m.at(t, x, black); drawHand(h, m.notes, keys, t, x, black, w, top, kh, measurer) }
-        if (showPedal) {
+        if (showPedal && !hidden) {
             val on = score.pedal.any { t >= it.startBeat && t < it.endBeat }
             val l = measurer.measure(if (on) "PEDAL PISADO" else "PEDAL ARRIBA", TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Color(0xFF8A8F98)))
             val pad = 6.dp.toPx(); val sz = Size(l.size.width + pad * 2, l.size.height + pad)
@@ -195,10 +197,11 @@ private fun DrawScope.drawFalling(score: Score, keys: KeyRange, t: Double, w: Fl
     }
 }
 
-private fun DrawScope.drawKeys(score: Score, keys: KeyRange, t: Double, w: Float, top: Float, kh: Float, pressed: Set<Int>, tm: TextMeasurer) {
+private fun DrawScope.drawKeys(score: Score, keys: KeyRange, t: Double, w: Float, top: Float, kh: Float, pressed: Set<Int>, tm: TextMeasurer, hidden: Boolean) {
     val now = HashMap<Int, Hand>()
     for (n in score.notes) if (n.startBeat <= t + 1e-3 && n.startBeat + n.durationBeats > t + 1e-3) now[n.pitch] = n.hand
     fun fill(p: Int, base: Color): Color = when {
+        p in pressed && hidden -> Color(0xFF9DB7D5)
         p in pressed -> if (p in now) Color(0xFF6CC174) else Color(0xFFE57373)
         p in now -> handColor(now.getValue(p))
         else -> base

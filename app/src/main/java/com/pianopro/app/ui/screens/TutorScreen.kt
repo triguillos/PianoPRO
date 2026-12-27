@@ -87,6 +87,8 @@ import com.pianopro.core.model.HandSelection
 import com.pianopro.core.notation.ScoreWindow
 import com.pianopro.core.practice.PracticePlan
 import com.pianopro.core.tutor.Lesson
+import com.pianopro.core.tutor.RoundPlayed
+import com.pianopro.core.tutor.StepRules
 import com.pianopro.core.tutor.Technique
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -97,12 +99,10 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private const val KEY = "tutor"
-/** Vueltas limpias seguidas para dar un paso por superado. */
-private const val CLEAN_ROUNDS = 3
 
 /** El tutor de una obra: la enseña paso a paso, con voz, manos sobre el teclado y ejercicios para tocar. */
 @Composable
-fun TutorScreen(vm: MainViewModel, pieceId: String) {
+fun TutorScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     val piece = vm.piece(pieceId) ?: return
     val ctx = LocalContext.current
     val progKey = Arrangements.progressKey(piece)
@@ -115,6 +115,7 @@ fun TutorScreen(vm: MainViewModel, pieceId: String) {
             val score = vm.loadScore(piece)
             val target = vm.scores.targetTempo(piece, score)
             val errors = TeacherErrors.get(ctx, progKey)
+            TutorProgress.recheck(ctx, vm.store.currentUser?.id, progKey, errors)
             val reach = com.pianopro.core.tutor.Reach.of(vm.store.currentUser?.hands)
             withContext(Dispatchers.Default) { TutorLessons.get(score, target, errors, piece.title, piece.composer, reach) }
         }.onSuccess { lesson = it }.onFailure {
@@ -133,14 +134,14 @@ fun TutorScreen(vm: MainViewModel, pieceId: String) {
                 CircularProgressIndicator(Modifier.size(24.dp)); Text("Preparando la lección de «${piece.title}»…")
             }
             l.steps.isEmpty() -> Text("Esta partitura no tiene notas de piano que enseñar.")
-            else -> LessonView(vm, l, progKey)
+            else -> LessonView(vm, l, progKey) { vm.go(com.pianopro.app.ui.Screen.EvaluateS(pieceId, itemId)) }
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
+private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String, onEvaluate: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val uid = vm.store.currentUser?.id
@@ -150,7 +151,7 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
     val canSend by vm.midi.canSend.collectAsStateWithLifecycle()
     val pianoName by vm.midi.connected.collectAsStateWithLifecycle()
 
-    var stepId by rememberSaveable(progKey) { mutableStateOf(TutorProgress.last(ctx, uid, progKey) ?: steps.first().id) }
+    var stepId by rememberSaveable(progKey) { mutableStateOf(StepRules.resume(lesson, TutorProgress.last(ctx, uid, progKey), TutorProgress.done(ctx, uid, progKey))) }
     val index = steps.indexOfFirst { it.id == stepId }.coerceAtLeast(0)
     val step = steps[index]
     val chapter = lesson.chapters.first { c -> c.steps.any { it.id == step.id } }
@@ -172,15 +173,25 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
     var hand by remember(step.id, drillIdx) { mutableStateOf(HandSelection.BOTH) }
     var outline by remember { mutableStateOf(false) }
     var technique by remember { mutableStateOf<Technique?>(null) }
-    var clean by remember(step.id, drillIdx) { mutableIntStateOf(0) }
+    // Al alternar pasajes, la cuenta sigue de uno a otro
+    val counting = if (step.rotate) -1 else drillIdx
+    var clean by remember(step.id, counting) { mutableIntStateOf(0) }
+    /** Con qué se está tocando (modo, velocidad y manos): si cambia, las vueltas seguidas empiezan de cero. */
+    var playedWith by remember(step.id, counting) { mutableStateOf<Any?>(null) }
+    var mode by remember { mutableStateOf(PracticeMode.WAIT) }
+    /** Ensayo que arranca en cuanto se ponga el ejercicio siguiente. */
+    var startNext by remember { mutableStateOf<PracticeMode?>(null) }
+    var peek by remember(step.id, drillIdx) { mutableStateOf(false) }
+    var peeked by remember(step.id, drillIdx) { mutableStateOf(false) }
+    var finish by remember { mutableStateOf(false) }
     var seenOk by remember { mutableIntStateOf(0) }
     var seenWrong by remember { mutableIntStateOf(0) }
-    var result by remember(step.id, drillIdx) { mutableStateOf<String?>(null) }
+    var result by remember(step.id, counting) { mutableStateOf<String?>(null) }
 
     val voice = remember { TutorVoice.open(ctx) }
     var listenJob by remember { mutableStateOf<Job?>(null) }
     val listening = listenJob != null
-    fun silence() { listenJob?.cancel(); listenJob = null; vm.player.stop(); pr.stop(); voice.stop() }
+    fun silence() { startNext = null; listenJob?.cancel(); listenJob = null; vm.player.stop(); pr.stop(); voice.stop() }
     // El ensayo es el mismo de toda la app: al salir se le devuelve la velocidad que tenía
     DisposableEffect(Unit) {
         val s0 = pr.speed; val w0 = pr.waitSpeed
@@ -204,7 +215,11 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
         lateinit var me: Job
         me = scope.launch {
             try { do {
+                val t0 = System.nanoTime()
                 vm.player.play(scope, KEY, heard, output(), speed, writtenPedal = drill.pedal).join()
+                // Escuchado hasta el final (si otra cosa corta la reproducción, no)
+                val whole = heard.beatToMs(heard.notes.maxOf { it.startBeat }) / speed
+                if (step.listenOnly && (System.nanoTime() - t0) / 1e6 >= whole * 0.9) TutorProgress.setDone(ctx, uid, progKey, setOf(step.id), true)
                 delay(500)
             } while (isActive && repeat) } finally { if (listenJob === me) listenJob = null }
         }
@@ -216,13 +231,19 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
         val whole = !drill.partial && (!twoHands || hand == HandSelection.BOTH)
         return { _, l -> TeacherErrors.add(app, progKey, l.map { it.shift(shift) }, cleanCounts = whole) }
     }
-    fun practice(mode: PracticeMode) {
-        silence(); result = null; seenOk = 0; seenWrong = 0
+    fun practice(how: PracticeMode) {
+        silence(); mode = how; peeked = peek
+        val with = listOf(how, speed, hand)
+        if (with != playedWith) { clean = 0; playedWith = with }
+        if (!step.rotate) result = null
+        seenOk = 0; seenWrong = 0
         pr.speed = speed; pr.waitSpeed = speed
         val plan = PracticePlan(score, hand, 1, score.totalMeasures(), ease)
-        pr.start(plan, mode, accompany = hand != HandSelection.BOTH, loop = true, ramp = false, clicks = true, output = output(),
-            targetTempo = score.baseTempo, continueOnError = false, following = true, onPasses = keepPasses())
+        pr.start(plan, how, accompany = hand != HandSelection.BOTH, loop = true, ramp = false, clicks = true, output = output(),
+            targetTempo = score.baseTempo, continueOnError = false, following = true,
+            togetherMs = if (pianoName != null) StepRules.TOGETHER_MS else StepRules.TOGETHER_SCREEN_MS, onPasses = keepPasses())
     }
+    LaunchedEffect(step.id, drillIdx, startNext) { startNext?.let { practice(it) } }
     fun open(id: String) { silence(); stepId = id }
 
     // ---- Pulso que se ve en el teclado: el de la reproducción, el del ensayo o el principio del ejercicio
@@ -236,19 +257,35 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
         while (pr.running) { withFrameNanos { }; pr.follow.clock?.let { beat.doubleValue = it.beatAt(PauseClock.nanos()) } }
     }
 
-    // ---- Vueltas del ensayo: tres seguidas limpias superan el paso
+    // ---- Vueltas del ensayo: cada ejercicio lleva su cuenta (ver StepRules)
     LaunchedEffect(pr.loops) {
         if (!pr.running || pr.loops == 0) return@LaunchedEffect
         val ok = pr.correct - seenOk; val bad = pr.wrong - seenWrong
         seenOk = pr.correct; seenWrong = pr.wrong
         val pct = if (ok + bad <= 0) 0 else 100 * ok / (ok + bad)
-        clean = if (pct >= 90) clean + 1 else 0
-        result = when {
-            clean >= CLEAN_ROUNDS -> "Vuelta con un $pct %. ¡Paso superado!"
-            pct >= 90 -> "Vuelta con un $pct %. Van $clean de $CLEAN_ROUNDS seguidas."
-            else -> "Vuelta con un $pct %. " + if (speed > 0.55) "Baja la velocidad y ve más tranquilo." else "Tócala con cada mano por separado antes de seguir."
+        val both = twoHands && hand == HandSelection.BOTH
+        val why = StepRules.notCounted(step, drill, RoundPlayed(pct, speed, mode == PracticeMode.TEMPO, !twoHands || both, peeked))
+        peeked = peek
+        val needed = StepRules.roundsFor(step); val ok90 = pct >= StepRules.CLEAN
+        if (!ok90) clean = 0 else if (why == null) clean++
+        val made = clean >= needed && ok90 && why == null
+        val marks = if (made) StepRules.marks(step, drill, done) else emptySet()
+        if (made) TutorProgress.setDone(ctx, uid, progKey, marks, true)
+        val now = done + marks
+        result = "Vuelta con un $pct %. " + when {
+            !ok90 -> StepRules.advice(mode == PracticeMode.TEMPO, speed, both)
+            why != null -> why
+            made && step.id in marks -> "¡Paso superado!"
+            made -> "¡Ejercicio hecho!" + (StepRules.next(step, drillIdx, now)?.takeIf { step.id !in now }?.let { " Sigue con «${step.drills[it].label}»." } ?: "")
+            step.rotate -> "Van $clean de $needed pasajes limpios seguidos."
+            else -> "Van $clean de $needed seguidas."
         }
-        if (clean >= CLEAN_ROUNDS && step.id !in done) TutorProgress.setDone(ctx, uid, progKey, step.id, true)
+        if (step.rotate) {
+            val how = mode
+            delay(900)   // que se apague la última nota y se lea el resultado
+            if (!pr.running) return@LaunchedEffect
+            if (made) silence() else { silence(); drillIdx = StepRules.rotation(step, drillIdx); startNext = how }
+        }
     }
     // ---- Teclas que aprieta el alumno (en el piano o en la pantalla)
     var pressed by remember { mutableStateOf(emptySet<Int>()) }
@@ -270,32 +307,36 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
     }
 
     if (outline) OutlineDialog(lesson, step.id, done, onOpen = { outline = false; open(it) }) { outline = false }
+    if (finish) FinishDialog(lesson, done, pianoName != null, onOpen = { finish = false; open(it) }, onEvaluate = { finish = false; silence(); onEvaluate() }) { finish = false }
     technique?.let { t ->
         AlertDialog(onDismissRequest = { technique = null }, title = { Text(t.title) },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(t.how); Text("Cuándo se usa: " + t.whenToUse, color = Color(0xFF5A6270)) } },
             confirmButton = { TextButton(onClick = { technique = null }) { Text("Entendido") } })
     }
 
+    val counted = remember(lesson) { StepRules.counted(lesson) }
+    val passed = counted.count { it.id in done }
     val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
     val headTop = remember(screenH) { floatArrayOf(0f, 0f) }   // cabecera ahora y sin desplazar la pantalla
     Row(Modifier.bringIntoViewRequester(head).onGloballyPositioned { headTop[0] = it.positionInRoot().y; headTop[1] = maxOf(headTop[1], headTop[0]) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
             Text(chapter.title + " · " + chapter.subtitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
             val bars = step.fromBar?.let { f -> if (step.toBar == null || step.toBar == f) " · compás $f de la obra" else " · compases $f a ${step.toBar} de la obra" } ?: ""
-            Text("Paso ${index + 1} de ${steps.size}" + bars + if (done.isNotEmpty()) " · ${steps.count { it.id in done }} superados" else "", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            Text("Paso ${index + 1} de ${steps.size}" + bars + if (passed > 0) " · $passed de ${counted.size} superados" else "", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         }
         OutlinedButton(onClick = { outline = true }) { Text("Índice") }
     }
-    Progress(steps.count { it.id in done }.toDouble() / steps.size)
+    Progress(passed.toDouble() / maxOf(1, counted.size))
 
     val explain: @Composable () -> Unit = {
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(step.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Navy, modifier = Modifier.weight(1f))
-                if (step.id in done) Icon(Icons.Filled.CheckCircle, "Paso superado", tint = OkGreen)
+                if (step.id in done) Icon(Icons.Filled.CheckCircle, if (step.listenOnly) "Escuchado" else "Paso superado", tint = OkGreen)
             }
             Text(step.say, fontSize = 17.sp, lineHeight = 24.sp)
-            Text("✓ " + step.check, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF2E6B34))
+            Text("💡 " + step.check, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
+            Text(StepRules.condition(step), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF2E6B34))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = voiceOn, onClick = {
                     voiceOn = !voiceOn; TutorProgress.setVoice(ctx, voiceOn)
@@ -334,22 +375,30 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
             if (!drill.listenOnly) {
                 if (pr.running) Button(onClick = { silence() }, modifier = Modifier.height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = BadRed)) { Text("■ Parar") }
                 else {
-                    Button(onClick = { practice(PracticeMode.WAIT) }, modifier = Modifier.height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { Text("🎹 Ahora tú", maxLines = 1, fontWeight = FontWeight.Bold) }
-                    OutlinedButton(onClick = { practice(PracticeMode.TEMPO) }, modifier = Modifier.height(50.dp)) { Text("Al ritmo", maxLines = 1) }
+                    // En dorado, lo que cuenta para este ejercicio
+                    val gold = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)
+                    val modes = listOf(PracticeMode.WAIT to "🎹 Ahora tú", PracticeMode.TEMPO to if (drill.timing) "🎹 Al ritmo" else "Al ritmo")
+                    for ((m, label) in modes) if ((m == PracticeMode.TEMPO) == drill.timing) Button(onClick = { practice(m) }, modifier = Modifier.height(50.dp), colors = gold) { Text(label, maxLines = 1, fontWeight = FontWeight.Bold) }
+                    else OutlinedButton(onClick = { practice(m) }, modifier = Modifier.height(50.dp)) { Text(label, maxLines = 1) }
                 }
             }
         }
     }
     // Qué toca ahora y cómo ha ido la última vuelta.
+    val hidden = step.memory && !peek && !playing
+    val ahead = if (step.listenOnly || step.rotate || pr.running) null else StepRules.next(step, drillIdx, done)?.takeIf { drill.listenOnly || (StepRules.key(step, drill) in done && step.id !in done) }
     val status: @Composable () -> Unit = {
         Column {
             when {
+                pr.running && hidden -> Text(if (pr.cursorWrong) "Esa no es. Prueba otra vez." else "Toca de memoria: ${drill.label.replaceFirstChar { it.lowercase() }}", fontWeight = FontWeight.SemiBold, color = if (pr.cursorWrong) BadRed else Navy)
                 pr.running -> Text(pr.prompt, fontWeight = FontWeight.SemiBold, color = if (pr.cursorWrong) BadRed else Navy)
+                drill.listenOnly && ahead != null -> Text("Primero escúchalo. Después lo tocas tú.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 drill.listenOnly -> Text("Este ejercicio es solo para escuchar.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 else -> Text("«Ahora tú» espera a que aciertes cada nota; «Al ritmo» no se para. " + if (pianoName != null) "Toca en tu piano." else "Toca en tu piano conectado o en las teclas de la pantalla.",
                     style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             }
             result?.let { Text(it, fontWeight = FontWeight.SemiBold, color = if (clean > 0) OkGreen else Color(0xFF8A5A00)) }
+            ahead?.let { i -> OutlinedButton(onClick = { silence(); drillIdx = i }) { Text("Ahora te toca: ${step.drills[i].label}") } }
         }
     }
     val options: @Composable () -> Unit = {
@@ -363,7 +412,7 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
                 FilterChip(selected = sheetOn, onClick = { sheetOn = !sheetOn; TutorProgress.setSheet(ctx, sheetOn) }, label = { Text("Partitura") })
                 if (canSend) FilterChip(selected = vm.output == Output.PIANO, onClick = { silence(); vm.output = if (vm.output == Output.PIANO) Output.ALTAVOZ else Output.PIANO }, label = { Text("Sonar en mi piano") })
             }
-            if (twoHands && !drill.listenOnly) FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (twoHands && !drill.listenOnly && !step.rotate) FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Tú tocas", style = MaterialTheme.typography.bodySmall)
                 for (h in HandSelection.values()) FilterChip(selected = hand == h, onClick = { if (pr.running) silence(); hand = h }, label = { Text(h.etiqueta) })
             }
@@ -372,34 +421,43 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
     val stepButtons: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { open(steps[index - 1].id) }, enabled = index > 0, modifier = Modifier.weight(1f).height(50.dp)) { Text("Anterior", maxLines = 1) }
-            OutlinedButton(onClick = { TutorProgress.setDone(ctx, uid, progKey, step.id, step.id !in done) }, modifier = Modifier.weight(1f).height(50.dp)) {
+            if (step.listenOnly) Text(if (step.id in done) "✓ Escuchado" else "", Modifier.weight(1f), color = OkGreen, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+            else OutlinedButton(onClick = {
+                // Al quitar la marca del paso se quitan también las de sus ejercicios
+                if (step.id in done) { clean = 0; TutorProgress.setDone(ctx, uid, progKey, step.drills.map { StepRules.key(step, it) }.toSet() + step.id, false) }
+                else TutorProgress.setDone(ctx, uid, progKey, setOf(step.id), true)
+            }, modifier = Modifier.weight(1f).height(50.dp)) {
                 Text(if (step.id in done) "✓ Superado" else "Ya me sale", maxLines = 1)
             }
-            Button(onClick = { open(steps[index + 1].id) }, enabled = index < steps.lastIndex, modifier = Modifier.weight(1f).height(50.dp)) { Text("Siguiente", maxLines = 1) }
+            Button(onClick = { if (index < steps.lastIndex) open(steps[index + 1].id) else { silence(); finish = true } }, modifier = Modifier.weight(1f).height(50.dp)) { Text(if (index < steps.lastIndex) "Siguiente" else "Terminar", maxLines = 1) }
         }
     }
     val play: @Composable (Boolean) -> Unit = { wide ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (step.drills.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                step.drills.forEachIndexed { i, d -> FilterChip(selected = i == drillIdx, onClick = { silence(); drillIdx = i }, label = { Text(d.label) }) }
+                step.drills.forEachIndexed { i, d -> FilterChip(selected = i == drillIdx, onClick = { silence(); drillIdx = i }, label = { Text((if (StepRules.key(step, d) in done) "✓ " else "") + d.label) }) }
             }
             // En horizontal hay poca altura: los botones y lo que toca ahora van arriba, a la vista con la partitura y el teclado
             if (wide) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { actions(); status() }
+            if (step.memory && !drill.listenOnly) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (peek) "Con la partitura a la vista, la vuelta no cuenta." else "Tócalo de memoria: la partitura está oculta.", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick = { peek = !peek; if (peek) peeked = true }) { Text(if (peek) "Ocultar" else "Ver la partitura") }
+            }
             val fall = if (!wide) (if (sheetOn) 100.dp else 130.dp) else if (sheetOn) 48.dp else 88.dp
             val keyHeight = if (wide) 100.dp else 118.dp; val handRoom = if (wide) 50.dp else 62.dp
             val room = if (sheetTop < 0) usualSheet else maxOf(usualSheet, with(density) { (pageEnd - sheetTop).toDp() - (fall + keyHeight + handRoom) - 12.dp }.value.toInt())
             val sheetH = ScoreWindow.height(systems, room, usualSheet)
             // Obras de notas muy separadas: ni con la partitura pequeña cabe todo. Al sonar se baja lo justo para ver partitura y teclado enteros
-            LaunchedEffect(playing, pr.running, sheetH > room, drillIdx) { if (sheetOn && sheetH > room && (playing || pr.running)) { withFrameNanos { }; stage.bringIntoView() } }
+            LaunchedEffect(playing, pr.running, sheetH > room, drillIdx) { if (sheetOn && !hidden && sheetH > room && (playing || pr.running)) { withFrameNanos { }; stage.bringIntoView() } }
             Column(Modifier.bringIntoViewRequester(stage), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // Mientras suena no se vuelve a medir: un aviso de otra línea no debe redibujar la partitura
-            if (sheetOn) Column(Modifier.fillMaxWidth().onGloballyPositioned { if (!playing && !pr.running) sheetTop = (it.positionInRoot().y - headTop[0] + headTop[1]).roundToInt() }
+            if (sheetOn && !hidden) Column(Modifier.fillMaxWidth().onGloballyPositioned { if (!playing && !pr.running) sheetTop = (it.positionInRoot().y - headTop[0] + headTop[1]).roundToInt() }
                 .heightIn(max = sheetH.dp).verticalScroll(sheetScroll)) {
                 SheetMusic(score, cursorBeat = if (playing) playState.beat else if (pr.running) pr.cursorBeat else null,
                     cursorWrong = pr.running && pr.cursorWrong, cursorHint = pr.running && pr.cursorHint, window = sheetScroll, windowRoom = room, onSystems = { systems = it })
             }
             TutorKeyboard(score, keys, beat = { beat.doubleValue }, showPedal = drill.pedal, pressed = pressed, fall = fall,
-                keyHeight = keyHeight, handRoom = handRoom, onKey = { p, d -> touch(p, d) })
+                keyHeight = keyHeight, handRoom = handRoom, hidden = hidden, onKey = { p, d -> touch(p, d) })
             }
             if (!wide) { actions(); status(); options() }
         }
@@ -429,9 +487,33 @@ private fun OutlineDialog(lesson: Lesson, current: String, done: Set<String>, on
                 else if (r is com.pianopro.core.tutor.TutorStep) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (r.id == current) Color(0xFFFFF1D6) else Color.Transparent)
                     .clickable { onOpen(r.id) }.heightIn(min = 44.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(r.title, modifier = Modifier.weight(1f), fontWeight = if (r.id == current) FontWeight.Bold else FontWeight.Normal)
-                    if (r.id in done) Icon(Icons.Filled.CheckCircle, "Superado", tint = OkGreen, modifier = Modifier.size(20.dp))
+                    if (r.listenOnly) Text(if (r.id in done) "Escuchado" else "Escuchar", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                    else if (r.id in done) Icon(Icons.Filled.CheckCircle, "Superado", tint = OkGreen, modifier = Modifier.size(20.dp))
                 }
             }
         }
     })
+}
+
+/** Al terminar el último paso: lo que queda por superar y el salto a evaluar la obra. */
+@Composable
+private fun FinishDialog(lesson: Lesson, done: Set<String>, piano: Boolean, onOpen: (String) -> Unit, onEvaluate: () -> Unit, onDismiss: () -> Unit) {
+    val left = remember(lesson, done) { StepRules.pending(lesson, done) }
+    val total = remember(lesson) { StepRules.counted(lesson).size }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (left.isEmpty()) "¡Lección completa!" else "Has llegado al final") },
+        confirmButton = { if (piano) Button(onClick = onEvaluate) { Text("Evaluar la obra") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (left.isEmpty()) "Has superado los $total pasos." else "Has superado ${total - left.size} de $total pasos. " + (if (left.size == 1) "Te queda este:" else "Te quedan estos:"))
+                if (!piano) Text("Para evaluar la obra, conecta el piano.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                if (left.isNotEmpty()) LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    items(left) { s ->
+                        val c = lesson.chapters.first { c -> c.steps.any { it.id == s.id } }
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onOpen(s.id) }.heightIn(min = 44.dp).padding(8.dp)) {
+                            Text(s.title); Text(c.title, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                        }
+                    }
+                }
+            }
+        })
 }

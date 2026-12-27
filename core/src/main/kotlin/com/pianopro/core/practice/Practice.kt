@@ -10,7 +10,9 @@ import kotlin.math.abs
 /** Un "paso" del ensayo: las notas que el alumno debe tocar a la vez en una posición. */
 data class PracticeStep(val beat: Double, val pitches: Set<Int>, val bar: Int,
                         /** Acordes que la mano no abarca y de los que se puede dejar una nota interior. */
-                        val droppable: List<Droppable<Int>> = emptyList()) {
+                        val droppable: List<Droppable<Int>> = emptyList(),
+                        /** Tiene un acorde que la mano no abarca: se puede tocar arpegiado. */
+                        val rolled: Boolean = false) {
     /** Lo que falta por tocar, sin contar la nota que se puede dejar. */
     fun missing(got: Set<Int>): Set<Int> {
         val m = pitches - got
@@ -45,7 +47,7 @@ class PracticePlan(val score: Score, val practiced: HandSelection, fromBar: Int,
         .toSortedMap()
         .map { (k, g) -> PracticeStep(g.first().startBeat, g.map { it.pitch }.toSet(), maxOf(1, score.measureOf(g.first().startBeat)),
             droppable[k].orEmpty().filter { d -> practiced.includes(d.chord.first().hand) }
-                .map { d -> Droppable(d.chord.map { it.pitch }.toSet(), d.inner.map { it.pitch }.toSet()) }) }
+                .map { d -> Droppable(d.chord.map { it.pitch }.toSet(), d.inner.map { it.pitch }.toSet()) }, g.any { it in ease.arpeggiated }) }
 
     /** Notas de la otra mano y de la «banda» de la partitura (las toca la app). Sin banda, vacío si se ensayan las dos manos. */
     val accompaniment: List<ScoreNote> = ((if (practiced == HandSelection.BOTH) emptyList()
@@ -61,7 +63,8 @@ class PracticePlan(val score: Score, val practiced: HandSelection, fromBar: Int,
 }
 
 /** Resultado de una nota tocada en el modo "esperar mis notas". */
-enum class WaitResult { PARTIAL, STEP_DONE, FINISHED, WRONG, IGNORED, MISSED }
+enum class WaitResult { PARTIAL, STEP_DONE, FINISHED, WRONG, IGNORED, MISSED,
+    /** Nota de un acorde que llega tarde: hay que tocarlo a la vez (solo si se pide, ver [WaitFollower]). */ SPREAD }
 
 /**
  * Modo "esperar mis notas": la partitura espera a que el alumno toque las notas del paso actual.
@@ -74,7 +77,11 @@ enum class WaitResult { PARTIAL, STEP_DONE, FINISHED, WRONG, IGNORED, MISSED }
  * Sin [continueOnError], espera hasta que aciertes (para aprender las notas de un pasaje difícil).
  * Cuenta los fallos por compás para saber dónde se atasca.
  */
-class WaitFollower(private val steps: List<PracticeStep>, private val continueOnError: Boolean = false) {
+class WaitFollower(private val steps: List<PracticeStep>, private val continueOnError: Boolean = false,
+                   /** Si se da, las notas de un paso tienen que caer dentro de este margen; si no, el acorde se empieza otra vez. */
+                   private val togetherMs: Double? = null) {
+    private var chordAt = 0.0
+    private var spreadAt = -1
     var index = 0; private set
     private val pressed = HashSet<Int>()
     var correct = 0; private set
@@ -114,6 +121,22 @@ class WaitFollower(private val steps: List<PracticeStep>, private val continueOn
     }
 
     private fun inStep(i: Int, pitch: Int) = steps.getOrNull(i)?.pitches?.contains(pitch) == true
+
+    /** [ms] = cuándo se ha tocado; solo hace falta con [togetherMs]. */
+    fun onNote(pitch: Int, ms: Double): WaitResult {
+        val step = current ?: return WaitResult.IGNORED
+        if (togetherMs != null && !step.rolled && pressed.isNotEmpty() && pitch in step.pitches && ms - chordAt > togetherMs) {
+            val again = pitch in pressed && pressed.size == 1
+            correct -= pressed.size; pressed.clear(); pressed += pitch; correct++
+            chordAt = ms; lastBeat = step.beat
+            // Un acorde suelto es un fallo, no uno por nota; y repetir la misma tecla para volver a empezar no es otro
+            if (again || spreadAt == index) return if (again) WaitResult.PARTIAL else WaitResult.SPREAD
+            spreadAt = index; miss(step)
+            return WaitResult.SPREAD
+        }
+        if (pressed.isEmpty()) chordAt = ms
+        return onNote(pitch)
+    }
 
     fun onNote(pitch: Int): WaitResult {
         val step = current ?: return WaitResult.IGNORED

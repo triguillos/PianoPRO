@@ -28,9 +28,22 @@ object TutorProgress {
     var version by mutableIntStateOf(0); private set
 
     fun done(ctx: Context, uid: String?, piece: String): Set<String> = prefs(ctx).getStringSet(key(uid, piece) + "|hechos", null).orEmpty().toSet()
-    fun setDone(ctx: Context, uid: String?, piece: String, step: String, on: Boolean) {
-        val s = done(ctx, uid, piece)
-        prefs(ctx).edit().putStringSet(key(uid, piece) + "|hechos", if (on) s + step else s - step).apply()
+    /** [marks]: pasos y ejercicios (ver [com.pianopro.core.tutor.StepRules.key]). */
+    fun setDone(ctx: Context, uid: String?, piece: String, marks: Set<String>, on: Boolean) {
+        val s = done(ctx, uid, piece); val now = if (on) s + marks else s - marks
+        if (now == s) return
+        save(ctx, uid, piece, now, trouble(ctx, uid, piece) + if (on) TeacherErrors.get(ctx, piece).filterKeys { b -> marks.any { it.substringBefore('#') == "fallo-$b" } } else emptyMap())
+    }
+    /** Al abrir la lección: los compases de «Donde tropiezas» en los que se ha vuelto a fallar dejan de estar superados. */
+    fun recheck(ctx: Context, uid: String?, piece: String, errors: Map<Int, Int>) {
+        val s = done(ctx, uid, piece); val before = trouble(ctx, uid, piece)
+        val (now, bars) = com.pianopro.core.tutor.StepRules.recheck(s, errors, before)
+        if (now != s || bars != before) save(ctx, uid, piece, now, bars)
+    }
+    private fun trouble(ctx: Context, uid: String?, piece: String): Map<Int, Int> = prefs(ctx).getString(key(uid, piece) + "|fallos", null).orEmpty().split(",")
+        .mapNotNull { e -> val p = e.split(":"); (p[0].toIntOrNull() ?: return@mapNotNull null) to (p.getOrNull(1)?.toIntOrNull() ?: return@mapNotNull null) }.toMap()
+    private fun save(ctx: Context, uid: String?, piece: String, marks: Set<String>, bars: Map<Int, Int>) {
+        prefs(ctx).edit().putStringSet(key(uid, piece) + "|hechos", marks).putString(key(uid, piece) + "|fallos", bars.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
         version++
     }
     fun last(ctx: Context, uid: String?, piece: String): String? = prefs(ctx).getString(key(uid, piece) + "|paso", null)

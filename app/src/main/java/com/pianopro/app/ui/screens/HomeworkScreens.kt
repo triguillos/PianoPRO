@@ -174,7 +174,7 @@ private fun summary(a: HomeworkAttempt) = "a ${a.tempo} negras/min (la obra va a
 /** El motivo está escrito para el alumno («te has parado»): dicho al profesor. */
 private fun ofStudent(why: String) = why.replace("te has parado", "se ha parado").replace("vas a ", "va a ")
 
-private class Marked(val passage: Score, val result: EvaluationResult)
+private class Marked(val pieceId: String, val passage: Score, val result: EvaluationResult)
 
 /** Una toma de unos deberes: suena tal como se tocó y los fallos salen sobre la partitura. */
 @Composable
@@ -196,7 +196,7 @@ fun HomeworkTakeScreen(vm: MainViewModel) {
             withContext(Dispatchers.Default) {
                 val passage = HomeworkCheck.passage(score, HomeworkCheck.bars(score, t))
                 // Lo que su mano no alcanza se corrigió en su tablet: aquí no se sabe
-                Result.success(Marked(passage, HomeworkCheck.evaluate(passage, p, a.target.toDouble()).copy(perdonadas = a.forgiven)))
+                Result.success(Marked(piece.id, passage, HomeworkCheck.evaluate(passage, p, a.target.toDouble()).copy(perdonadas = a.forgiven)))
             }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
@@ -247,7 +247,8 @@ fun HomeworkTakeScreen(vm: MainViewModel) {
                 // Sin nada en color arriba, parecería que no ha fallado
                 if (m.result.tocadas.any { it.estado == PlayedStatus.DE_MAS } && m.result.estadoNotas.none { it == NoteStatus.EQUIVOCADA || it == NoteStatus.OMITIDA })
                     Text("Ha tocado todas las notas; sus fallos son teclas de más, que salen abajo en «Lo que ha tocado».", style = MaterialTheme.typography.bodySmall, color = Soft)
-                SheetMusic(m.passage, colors = colors, cursorBeat = now?.let { it.beat - it.desfase }, cursorWrong = now?.estado == PlayedStatus.EQUIVOCADA)
+                SheetMusic(m.passage, colors = colors, cursorBeat = now?.let { it.beat - it.desfase }, cursorWrong = now?.estado == PlayedStatus.EQUIVOCADA,
+                    bars = com.pianopro.app.ui.rememberBarMenu(vm, m.pieceId, first = m.passage.firstBar, whole = false))
                 MarksLegend(withExtra = false)
                 Label("Lo que ha tocado")
                 SheetMusic(played.first, colors = played.second, fingering = false)

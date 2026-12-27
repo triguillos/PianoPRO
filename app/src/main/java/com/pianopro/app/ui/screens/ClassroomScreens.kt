@@ -399,14 +399,7 @@ fun StudentScreen(vm: MainViewModel, uid: String) {
         sending?.let { start ->
             HomeworkDialog(vm, link.name, r, start, { sending = null }) { task, song ->
                 sending = null
-                online(vm, "Deberes enviados a ${link.name}.") {
-                    // Una canción mía viaja por la bandeja de Amigos y los deberes dicen cuál es
-                    if (song == null) room.send(uid, task)
-                    else {
-                        val (bytes, hash) = withContext(Dispatchers.IO) { java.io.File(vm.store.funDir, song.fileName).readBytes().let { it to com.pianopro.app.data.AppStore.hashOf(it) } }
-                        room.send(uid, task.copy(hash = hash, sharedId = app.social.sendSong(uid, song.title, song.fileName, bytes)))
-                    }
-                }
+                sendHomework(vm, app, link, task, song)
             }
         }
     }
@@ -545,12 +538,47 @@ private fun SentHomework(vm: MainViewModel, student: String, list: List<Homework
 
 private enum class Source(val label: String) { STUDYING("Lo que estudia"), MINE("Una canción mía"), TEXT("Otra cosa") }
 
+private fun sendHomework(vm: MainViewModel, app: PianoProApp, to: ClassLink, task: HomeworkTask, song: com.pianopro.core.progress.FunPiece?) =
+    online(vm, "Deberes enviados a ${to.name}.") {
+        // Una canción mía viaja por la bandeja de Amigos y los deberes dicen cuál es
+        if (song == null) app.classroom.send(to.uid, task)
+        else {
+            val (bytes, hash) = withContext(Dispatchers.IO) { java.io.File(vm.store.funDir, song.fileName).readBytes().let { it to com.pianopro.app.data.AppStore.hashOf(it) } }
+            app.classroom.send(to.uid, task.copy(hash = hash, sharedId = app.social.sendSong(to.uid, song.title, song.fileName, bytes)))
+        }
+    }
+
+/** Mandar como deberes los compases [bars] de una partitura abierta: primero a quién, luego lo de siempre, y nada sale hasta pulsar «Enviar». */
+@Composable
+internal fun SendPassage(vm: MainViewModel, pieceId: String, itemId: String, bars: IntRange, onDone: () -> Unit) {
+    val app = LocalContext.current.applicationContext as PianoProApp
+    val all by app.classroom.students.collectAsStateWithLifecycle()
+    val students = all.filter { it.active }
+    val piece = vm.piece(pieceId) ?: return
+    val song = vm.store.currentUser?.funPieces?.firstOrNull { "fun-${it.id}" == pieceId }
+    var chosen by remember { mutableStateOf(students.singleOrNull()?.uid) }
+    var ready by remember { mutableStateOf(false) }
+    val to = students.firstOrNull { it.uid == chosen }
+    if (!ready || to == null) AlertDialog(onDismissRequest = onDone, title = { Text("¿A quién se los mandas?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${piece.title}, ${Bars.text(bars.toList())}")
+                PickList(students.map { it.uid to it.name }, chosen) { chosen = it }
+                if (com.pianopro.app.ui.Arrangements.isArranged(piece)) Text("Se manda la obra original, sin tu arreglo.", style = MaterialTheme.typography.bodySmall, color = Soft)
+            }
+        },
+        confirmButton = { Button(enabled = to != null, onClick = { ready = true }) { Text("Siguiente") } },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancelar") } })
+    else HomeworkDialog(vm, to.name, null, HomeworkTask(piece.title, pieceId = pieceId.takeIf { song == null }, itemId = itemId.takeIf { song == null && it != MainViewModel.FUN_ITEM },
+        fromBar = bars.first, toBar = bars.last), onDone, song) { task, mine -> sendHomework(vm, app, to, task, mine); onDone() }
+}
+
 /** Mandar deberes: una pieza suya o de su unidad, una canción mía o un texto, con compases, nota y fecha si hacen falta. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HomeworkDialog(vm: MainViewModel, name: String, r: StudentReport?, start: HomeworkTask, onDismiss: () -> Unit,
+private fun HomeworkDialog(vm: MainViewModel, name: String, r: StudentReport?, start: HomeworkTask, onDismiss: () -> Unit, /** Son compases de esta canción mía. */ mine: com.pianopro.core.progress.FunPiece? = null,
                            onSend: (HomeworkTask, com.pianopro.core.progress.FunPiece?) -> Unit) {
-    val preset = start.pieceId != null
+    val preset = start.pieceId != null || mine != null
     val refs = remember(r) { (r?.courses.orEmpty().flatMap { it.next } + r?.pieces.orEmpty().map { it.ref }).distinctBy { it.pieceId } }
     val songs = vm.store.currentUser?.funPieces.orEmpty().sortedBy { it.title.trim().lowercase() }
     var source by remember { mutableStateOf(if (refs.isNotEmpty()) Source.STUDYING else Source.TEXT) }
@@ -574,7 +602,10 @@ private fun HomeworkDialog(vm: MainViewModel, name: String, r: StudentReport?, s
         modifier = Modifier.safeDrawingPadding(), properties = DialogProperties(decorFitsSystemWindows = false),
         text = {
             Column(Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (preset) Text(start.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (preset) {
+                    Text(start.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    if (mine != null) Text("Se le envía la canción junto con los deberes.", style = MaterialTheme.typography.bodySmall)
+                }
                 else {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (s in Source.entries) FilterChip(selected = source == s, onClick = { source = s }, label = { Text(s.label) }) }
                     when (source) {
@@ -621,7 +652,7 @@ private fun HomeworkDialog(vm: MainViewModel, name: String, r: StudentReport?, s
                 val bars = withPiece && onlyBars
                 onSend(base.copy(note = note.trim(), fromBar = if (bars) f else null, toBar = if (bars) t ?: f else null, due = due?.let { today() + it },
                     check = withPiece, minTempo = speed.takeIf { withPiece }),
-                    song.takeIf { !preset && source == Source.MINE })
+                    mine ?: song.takeIf { !preset && source == Source.MINE })
             }) { Text("Enviar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })

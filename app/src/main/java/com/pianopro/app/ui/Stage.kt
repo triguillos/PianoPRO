@@ -43,7 +43,7 @@ data class StageState(
 }
 
 /** Una obra del último concierto; [result] null = no se tocó. */
-class ConcertItem(val title: String, val score: Score, val performance: Performance?, val result: EvaluationResult?)
+class ConcertItem(val pieceId: String, val title: String, val score: Score, val performance: Performance?, val result: EvaluationResult?)
 class ConcertOutcome(val recitalId: String, val name: String, val items: List<ConcertItem>, val review: ConcertReview)
 
 /**
@@ -215,7 +215,7 @@ class Stage(private val vm: MainViewModel, private val scope: CoroutineScope) {
         val uid = vm.store.currentUser?.id
         val list = done
         job = scope.launch {
-            val items = s.pieces.mapIndexed { i, p -> ConcertItem(p.title, p.score, list[i]?.performance, list[i]?.result?.await()) }
+            val items = s.pieces.mapIndexed { i, p -> ConcertItem(p.piece.id, p.title, p.score, list[i]?.performance, list[i]?.result?.await()) }
             val review = withContext(Dispatchers.Default) { ConcertReview.of(items.map { ConcertPiece(it.title, it.result, it.score) }) }
             outcome = ConcertOutcome(id, Recitals.get(uid, id)?.name.orEmpty(), items, review)
             if (uid != null && review.tocadas > 0) Recitals.edit(uid, id) {

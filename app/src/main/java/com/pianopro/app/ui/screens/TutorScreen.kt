@@ -102,14 +102,16 @@ private const val CLEAN_ROUNDS = 3
 
 /** El tutor de una obra: la enseña paso a paso, con voz, manos sobre el teclado y ejercicios para tocar. */
 @Composable
-fun TutorScreen(vm: MainViewModel, pieceId: String) {
+fun TutorScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     val piece = vm.piece(pieceId) ?: return
     val ctx = LocalContext.current
     val progKey = Arrangements.progressKey(piece)
     var lesson by remember(progKey) { mutableStateOf<Lesson?>(null) }
     var error by remember(progKey) { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(progKey, attempt) {
+    // Al cambiar dedos desde la partitura, la lección se rehace con ellos sin dejar de verse la de antes
+    var fingers by remember { mutableIntStateOf(com.pianopro.app.ui.FingerOverrides.version) }
+    LaunchedEffect(progKey, attempt, fingers) {
         error = null
         runCatching {
             val score = vm.loadScore(piece)
@@ -133,14 +135,14 @@ fun TutorScreen(vm: MainViewModel, pieceId: String) {
                 CircularProgressIndicator(Modifier.size(24.dp)); Text("Preparando la lección de «${piece.title}»…")
             }
             l.steps.isEmpty() -> Text("Esta partitura no tiene notas de piano que enseñar.")
-            else -> LessonView(vm, l, progKey)
+            else -> LessonView(vm, l, progKey, pieceId, itemId) { fingers = com.pianopro.app.ui.FingerOverrides.version }
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
+private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String, pieceId: String, itemId: String, onFingers: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val uid = vm.store.currentUser?.id
@@ -150,7 +152,12 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
     val canSend by vm.midi.canSend.collectAsStateWithLifecycle()
     val pianoName by vm.midi.connected.collectAsStateWithLifecycle()
 
-    var stepId by rememberSaveable(progKey) { mutableStateOf(TutorProgress.last(ctx, uid, progKey) ?: steps.first().id) }
+    // Unos compases pedidos desde el menú de una partitura: se empieza por el paso que los enseña
+    val asked = remember(progKey) { com.pianopro.app.ui.TeacherLink.takeTutor(pieceId) }
+    var stepId by rememberSaveable(progKey) { mutableStateOf(asked?.let { com.pianopro.core.tutor.LessonPlace.of(lesson, it)?.step?.id } ?: TutorProgress.last(ctx, uid, progKey) ?: steps.first().id) }
+    // La lección se ha rehecho con otros dedos: se sigue en el mismo sitio
+    var before by remember(progKey) { mutableStateOf(lesson) }
+    if (before !== lesson) { com.pianopro.core.tutor.LessonPlace.same(before, lesson, stepId)?.let { stepId = it }; before = lesson }
     val index = steps.indexOfFirst { it.id == stepId }.coerceAtLeast(0)
     val step = steps[index]
     val chapter = lesson.chapters.first { c -> c.steps.any { it.id == step.id } }
@@ -179,6 +186,9 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
 
     val voice = remember { TutorVoice.open(ctx) }
     var listenJob by remember { mutableStateOf<Job?>(null) }
+    val goToBars = remember { arrayOf<(IntRange) -> Boolean>({ false }) }
+    val menu = com.pianopro.app.ui.rememberBarMenu(vm, pieceId, itemId, first = drill.sourceBar, around = step.fromBar?.let { it..(step.toBar ?: it) }, whole = false, voice = voice,
+        onTutor = { goToBars[0](it) }, onFingers = onFingers, fingerHint = "El Tutor puede pasar alguna nota a la otra mano: esas llevan el dedo que él propone.")
     val listening = listenJob != null
     fun silence() { listenJob?.cancel(); listenJob = null; vm.player.stop(); pr.stop(); voice.stop() }
     // El ensayo es el mismo de toda la app: al salir se le devuelve la velocidad que tenía
@@ -204,6 +214,7 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
         lateinit var me: Job
         me = scope.launch {
             try { do {
+                while (menu.isOpen) delay(50)
                 vm.player.play(scope, KEY, heard, output(), speed, writtenPedal = drill.pedal).join()
                 delay(500)
             } while (isActive && repeat) } finally { if (listenJob === me) listenJob = null }
@@ -224,6 +235,16 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
             targetTempo = score.baseTempo, continueOnError = false, following = true, onPasses = keepPasses())
     }
     fun open(id: String) { silence(); stepId = id }
+    goToBars[0] = go@{ bars ->
+        val name = com.pianopro.core.teaching.Bars.text(bars.toList())
+        val p = com.pianopro.core.tutor.LessonPlace.of(lesson, bars)
+        if (p == null) { vm.toast = "El Tutor no tiene un paso para ${if (bars.count() == 1) "el" else "los"} $name."; return@go false }
+        val moves = p.step.id != stepId
+        if (moves) open(p.step.id)
+        vm.toast = if (p.repeated) "${name.replaceFirstChar { it.uppercase() }}: igual que ${com.pianopro.core.teaching.Bars.text(p.bars.toList())}, que se aprende aquí." else "Tutor, $name: «${p.step.title}»."
+        moves
+    }
+    LaunchedEffect(Unit) { asked?.let { goToBars[0](it) } }
 
     // ---- Pulso que se ve en el teclado: el de la reproducción, el del ensayo o el principio del ejercicio
     val firstBeat = remember(score) { score.notes.minOfOrNull { it.startBeat } ?: 0.0 }
@@ -321,7 +342,7 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
     }
     // La partitura va pegada al teclado, en una ventana que sigue sola al compás que suena
     val sheetScroll = rememberScrollState()
-    LaunchedEffect(score) { sheetScroll.scrollTo(0) }
+    LaunchedEffect(step.id, drillIdx) { sheetScroll.scrollTo(0) }
     // Alto de esa ventana: el que necesita el sistema más alto, sin que el teclado de debajo se salga de la pantalla
     val density = androidx.compose.ui.platform.LocalDensity.current
     val pageEnd = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height - WindowInsets.systemBars.getBottom(density)
@@ -396,7 +417,7 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String) {
             if (sheetOn) Column(Modifier.fillMaxWidth().onGloballyPositioned { if (!playing && !pr.running) sheetTop = (it.positionInRoot().y - headTop[0] + headTop[1]).roundToInt() }
                 .heightIn(max = sheetH.dp).verticalScroll(sheetScroll)) {
                 SheetMusic(score, cursorBeat = if (playing) playState.beat else if (pr.running) pr.cursorBeat else null,
-                    cursorWrong = pr.running && pr.cursorWrong, cursorHint = pr.running && pr.cursorHint, window = sheetScroll, windowRoom = room, onSystems = { systems = it })
+                    cursorWrong = pr.running && pr.cursorWrong, cursorHint = pr.running && pr.cursorHint, window = sheetScroll, windowRoom = room, onSystems = { systems = it }, bars = menu)
             }
             TutorKeyboard(score, keys, beat = { beat.doubleValue }, showPedal = drill.pedal, pressed = pressed, fall = fall,
                 keyHeight = keyHeight, handRoom = handRoom, onKey = { p, d -> touch(p, d) })

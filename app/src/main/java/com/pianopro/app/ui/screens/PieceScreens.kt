@@ -204,7 +204,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 com.pianopro.app.ui.NextStepButton(vm, piece.id, itemId, primary = passed)
             }
             AppScore(score) {
-                SheetMusic(score, cursorBeat = if (playing) playState.beat else null)
+                SheetMusic(score, cursorBeat = if (playing) playState.beat else null, bars = com.pianopro.app.ui.rememberBarMenu(vm, piece.id, itemId))
             }
             Text("Compás ${score.beatsPerMeasureNum}/${score.beatUnit} · ${score.totalMeasures()} compases · tempo objetivo ${target.roundToInt()} negras/min",
                 style = MaterialTheme.typography.bodySmall)
@@ -523,7 +523,7 @@ fun ResultScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             val expColors = remember(r, evalScore) { EvalMarks.expectedColors(evalScore, r) }
             val played = remember(r, evalScore) { EvalMarks.playedScore(evalScore, r) }
             Label("Tus fallos sobre la partitura")
-            SheetMusic(evalScore, colors = expColors)
+            SheetMusic(evalScore, colors = expColors, bars = com.pianopro.app.ui.rememberBarMenu(vm, pieceId, itemId, whole = false))
             MarksLegend(withExtra = false)
             if (r.tocadas.isNotEmpty()) {
                 Label("Lo que has tocado")
@@ -1228,7 +1228,8 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 SheetMusic(score, cursorBeat = pr.cursorBeat, cursorWrong = pr.cursorWrong, cursorHint = pr.cursorHint,
                     shadeBars = if (guided) task.fromBar..task.toBar else fromBar..toBar,
                     shadeHand = shownHand, follow = pr.follow,
-                    followIdleBeat = if (shownFrom <= 1) 0.0 else score.measureStart(shownFrom))
+                    followIdleBeat = if (shownFrom <= 1) 0.0 else score.measureStart(shownFrom),
+                    bars = com.pianopro.app.ui.rememberBarMenu(vm, piece.id, itemId, rehearsing = { pr.running || guideOn }, onRehearse = { practicePassage(it.first, it.last, null); true }))
             }
             Label("Rollo de piano")
             PianoRoll(remember(score, shownHand) { score.filterHands(shownHand) }, playheadBeat = pr.cursorBeat)

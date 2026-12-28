@@ -81,6 +81,7 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
     val holds = remember { mutableStateListOf<Long>() }     // nanos que se ha mantenido cada uno (0 = sigue pulsado)
     val notes = remember { mutableStateListOf<Int>() }
     var lastMsg by remember { mutableStateOf("") }
+    val misses = remember { mutableStateListOf<Pair<String, String>>() }   // en los de elegir: la buena y la que ha dicho
     val beatNs = 60e9 / spec.tempo
 
     fun toScore(list: List<EarNote>, offset: Double): List<ScoreNote> = list.map { ScoreNote(it.pitch, it.beat + offset, it.beats, if (it.pitch >= 90) 70 else 80) }
@@ -121,7 +122,7 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
             val nota = 10.0 * correct / spec.rounds
             val passed = correct >= spec.pass
             vm.addRecord(EvalRecord(itemId, piece.id, piece.title, System.currentTimeMillis(), nota, passed, 0.0, 0.0, "—",
-                "Oído: $correct de ${spec.rounds} aciertos"))
+                listOf("Oído: $correct de ${spec.rounds} aciertos", EarTraining.confusions(spec.kind, misses)).filter { it.isNotEmpty() }.joinToString(" · ")))
             return
         }
         round++
@@ -202,7 +203,7 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
                 if (!passed) Text("El oído mejora con unos minutos cada día: vuelve a intentarlo mañana, o ahora si te apetece.", style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { round = 0; correct = 0; finished = false; question = EarTraining.question(spec, rnd); ask(question) }, modifier = Modifier.weight(1f)) { Text("Otra vez") }
+                Button(onClick = { round = 0; correct = 0; misses.clear(); finished = false; question = EarTraining.question(spec, rnd); ask(question) }, modifier = Modifier.weight(1f)) { Text("Otra vez") }
                 OutlinedButton(onClick = { vm.back() }, modifier = Modifier.weight(1f)) { Text("Volver") }
             }
             com.pianopro.app.ui.NextStepButton(vm, piece.id, itemId)
@@ -228,8 +229,11 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
                 for (o in spec.options) {
                     val isAnswer = answered != null && o == question.answer
                     Button(onClick = {
-                        if (answered == null && !playing) grade(o == question.answer,
-                            if (o == question.answer) "¡Bien!" else "Era ${EarTraining.label(spec.kind, question.answer)}. Pulsa «Repetir» para volver a oírlo.")
+                        if (answered == null && !playing) {
+                            if (o != question.answer) misses += question.answer to o
+                            grade(o == question.answer,
+                                if (o == question.answer) "¡Bien!" else "Era ${EarTraining.label(spec.kind, question.answer)}. Pulsa «Repetir» para volver a oírlo.")
+                        }
                     }, colors = if (isAnswer) ButtonDefaults.buttonColors(containerColor = OkGreen) else ButtonDefaults.buttonColors()) {
                         Text(EarTraining.label(spec.kind, o))
                     }

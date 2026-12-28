@@ -55,6 +55,10 @@ object Notifier {
     const val EXTRA_OPEN = "abrir"
     const val OPEN_FRIENDS = "amigos"
     const val OPEN_CLASS = "clase"
+    /** Con [OPEN_CLASS]: el ejercicio de un alumno que se abre (su cuenta, el ejercicio y la pieza, si la había elegido). */
+    const val EXTRA_STUDENT = "alumno"
+    const val EXTRA_ITEM = "ejercicio"
+    const val EXTRA_PIECE = "pieza"
 
     /** true mientras se ve la app (MainActivity en primer plano). */
     @Volatile var appVisible = false
@@ -120,7 +124,8 @@ object Notifier {
     fun postponed(ctx: Context, student: String, name: String, list: List<com.pianopro.core.teaching.ExerciseNotice>) =
         list.filter { it.resolvedAt == null && it.at > System.currentTimeMillis() - 7L * 24 * 3600 * 1000 }.forEach {
             once(ctx, "aplazado:$student:${it.id}") { notify(ctx, "${ClassNotices.POSTPONED}$student:${it.id}", "$name ha aplazado un ejercicio",
-                "${it.label}: ${it.title}" + (if (it.where.isBlank()) "" else " (${it.where})") + if (it.comment.isBlank()) "" else ". «${it.comment}»", OPEN_CLASS) }
+                "${it.label}: ${it.title}" + (if (it.where.isBlank()) "" else " (${it.where})") + if (it.comment.isBlank()) "" else ". «${it.comment}»", OPEN_CLASS) {
+                putExtra(EXTRA_STUDENT, student).putExtra(EXTRA_ITEM, it.itemId).putExtra(EXTRA_PIECE, it.pieceId) } }
         }
 
     /** Quita los avisos de clase de la cuenta [uid] que ya no tienen sentido. Los demás ni se tocan ni vuelven a sonar. */
@@ -149,10 +154,10 @@ object Notifier {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun notify(ctx: Context, tag: String, title: String, text: String, open: String = OPEN_FRIENDS) {
+    private fun notify(ctx: Context, tag: String, title: String, text: String, open: String = OPEN_FRIENDS, extras: Intent.() -> Unit = {}) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         ensureChannel(ctx)
-        val intent = Intent(ctx, MainActivity::class.java).putExtra(EXTRA_OPEN, open)
+        val intent = Intent(ctx, MainActivity::class.java).putExtra(EXTRA_OPEN, open).apply(extras)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pi = PendingIntent.getActivity(ctx, tag.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(ctx, CHANNEL)

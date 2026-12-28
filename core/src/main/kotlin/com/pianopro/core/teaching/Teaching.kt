@@ -37,6 +37,8 @@ data class StudentReport(
     val homework: List<HomeworkLog>? = null,
     /** Ejercicios que ha aplazado, los más recientes primero; null si su versión todavía no lo hace. */
     val notices: List<ExerciseNotice>? = null,
+    /** Versión de la app del alumno (versionCode); null en las anteriores a la 0.34.0. */
+    val app: Int? = null,
 ) {
     fun minutes(from: Long, to: Long): Int = days.filter { it.day in from..to }.sumOf { it.minutes }
     fun daysStudied(from: Long, to: Long): Int = days.count { it.day in from..to && it.minutes > 0 }
@@ -98,7 +100,18 @@ data class ExerciseNotice(
 @Serializable data class DayMinutes(val day: Long, val minutes: Int)
 
 /** Un curso empezado: por dónde va y qué puede tocar ya de su unidad. */
-@Serializable data class CourseLine(val id: String, val title: String, val unit: String, val progress: Double, val next: List<PieceRef> = emptyList())
+@Serializable
+data class CourseLine(
+    val id: String, val title: String, val unit: String, val progress: Double, val next: List<PieceRef> = emptyList(),
+    /** La lección por la que va; null si ha terminado el curso (o en versiones anteriores a la 0.34.0). */
+    val unitId: String? = null,
+    /** Cuántas lecciones, las primeras, dio por superadas la prueba de nivel. */
+    val placed: Int = 0,
+    /** Cuántas lecciones, las primeras, tiene abiertas (con lo aplazado puede haber alguna abierta después de otra sin terminar). */
+    val opened: Int = 0,
+    /** Cómo lleva los ejercicios (ver [StudentLessons]); null en versiones anteriores a la 0.34.0. */
+    val items: List<ItemLine>? = null,
+)
 
 @Serializable data class PieceRef(val pieceId: String, val itemId: String, val title: String)
 
@@ -119,13 +132,17 @@ data class PieceLine(
 
 @Serializable
 data class EvalLine(val at: Long, val pieceId: String, val title: String, val nota: Double, val passed: Boolean, val hands: String,
-                    val summary: String = "", val bars: List<Int> = emptyList())
+                    val summary: String = "", val bars: List<Int> = emptyList(),
+                    /** En qué falló; null si no se sabe (sin grabación, con un arreglo o en versiones anteriores a la 0.34.0). */
+                    val detail: EvalDetail? = null)
 
 /** Prepara el resumen que ve el profesor. */
 object StudentReports {
     const val DAYS = 56L
     private const val PIECES = 40
-    private const val EVALS = 40
+    /** Evaluaciones que se mandan. */
+    const val EVALS = 40
+    private const val DETAIL_CHARS = 60_000
     private const val NEXT = 15
     private const val NOTICES = 30
     const val FUN_ITEM = "fun"
@@ -134,14 +151,17 @@ object StudentReports {
      * [trouble] = compases difíciles de una obra según sus ensayos (por el id de la obra, sin escalón de tempo);
      * [barsOf] = compases fallados en una evaluación (vacío si no se puede saber).
      */
-    fun build(user: UserProfile, now: Long, zone: ZoneId, trouble: (String) -> List<Int>, barsOf: (EvalRecord) -> List<Int>): StudentReport {
+    fun build(user: UserProfile, now: Long, zone: ZoneId, trouble: (String) -> List<Int>, barsOf: (EvalRecord) -> List<Int>, detailOf: (EvalRecord) -> EvalDetail? = { null }): StudentReport {
+        // El detalle, de las más recientes: hasta donde quepa
+        var left = DETAIL_CHARS
+        fun detail(r: EvalRecord) = detailOf(r)?.takeIf { d -> !d.isEmpty && left > 0 && d.chars.let { left -= it; left >= 0 } }
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val first = today.minusDays(DAYS - 1)
         val since = first.atStartOfDay(zone).toInstant().toEpochMilli()
         val perDay = PracticeTime.byDay(user, first.toEpochDay(), today.toEpochDay(), zone)
         val recent = user.history.filter { it.timestamp >= since }
         val evals = recent.sortedByDescending { it.timestamp }.take(EVALS)
-            .map { EvalLine(it.timestamp, it.pieceId, it.pieceTitle, it.nota, it.superado, it.manos, it.resumen, barsOf(it)) }
+            .map { EvalLine(it.timestamp, it.pieceId, it.pieceTitle, it.nota, it.superado, it.manos, it.resumen, barsOf(it), detail(it)) }
 
         // Los pasos del 60 y el 80 % son la misma obra: se juntan
         val lastAt = HashMap<String, Long>()
@@ -183,11 +203,13 @@ object StudentReports {
         val units = UnitCourses.all.filter { calc.unitCourseStarted(it) }.map { c ->
             val u = calc.currentUnit(c)
             CourseLine(c.id, c.title.substringAfter("Escuela PianoPRO · "), u?.let { UnitCourses.heading(it.step) } ?: "Curso terminado",
-                calc.unitCourseProgress(c), u?.let { open(it.step) }.orEmpty())
+                calc.unitCourseProgress(c), u?.let { open(it.step) }.orEmpty(), u?.id, user.placedUnits[c.id] ?: 0, StudentLessons.opened(c.units.map { it.step }, locks),
+                StudentLessons.lines(user, c.units.map { it.step }, u?.step, user.placedUnits[c.id] ?: 0, locks))
         }
         val methods = MethodsData.methods.filter { calc.methodStarted(it) }.map { m ->
             val s = calc.methodNext(m)?.first
-            CourseLine(m.id, m.title, s?.let { "Lección ${it.number} · ${it.title}" } ?: "Terminado", calc.methodProgress(m), s?.let { open(it) }.orEmpty())
+            CourseLine(m.id, m.title, s?.let { "Lección ${it.number} · ${it.title}" } ?: "Terminado", calc.methodProgress(m), s?.let { open(it) }.orEmpty(),
+                s?.id, 0, StudentLessons.opened(m.lessons, locks), StudentLessons.lines(user, m.lessons, s, 0, locks))
         }
         return units + methods
     }

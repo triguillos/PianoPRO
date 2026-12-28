@@ -38,6 +38,8 @@ import kotlinx.coroutines.withContext
 
 /** Pantallas de la app. */
 sealed class Screen {
+    /** Enseña una partitura: usa todo el ancho y lleva sus opciones en la barra. */
+    val hasScore get() = this is PieceS || this is PracticeS || this is EvaluateS || this is ResultS || this is TutorS || this is HomeworkTakeS || this is StudentExerciseS
     object Home : Screen()
     object Users : Screen()
     data class StepS(val stepId: String) : Screen()
@@ -74,6 +76,10 @@ sealed class Screen {
     /** Modo profesor: mis alumnos, mis profesores y los deberes; y el progreso de un alumno (su cuenta). */
     object Classroom : Screen()
     data class StudentS(val uid: String) : Screen()
+    /** Vista de profesor: el curso de un alumno, una lección y un ejercicio, como los lleva él. Nada cuenta en el curso propio. */
+    data class StudentCourseS(val uid: String, val courseId: String) : Screen()
+    data class StudentLessonS(val uid: String, val stepId: String) : Screen()
+    data class StudentExerciseS(val uid: String, val itemId: String, val pieceId: String? = null) : Screen()
     /** Una toma de unos deberes, para el profesor: se oye y se ven los fallos sobre la partitura (la que dice [MainViewModel.homeworkTake]). */
     object HomeworkTakeS : Screen()
     /** Mi mano: cuánto abarca cada mano. */

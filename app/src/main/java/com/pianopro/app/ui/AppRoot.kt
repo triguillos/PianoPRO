@@ -81,7 +81,10 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     LaunchedEffect(openClass, data.currentUser?.id) {
         if (!openClass || data.currentUser == null) return@LaunchedEffect
         com.pianopro.app.IncomingFiles.openClass = false
-        if (vm.current != Screen.Classroom) vm.go(Screen.Classroom)
+        val exercise = com.pianopro.app.IncomingFiles.openExercise.also { com.pianopro.app.IncomingFiles.openExercise = null }
+        // Al ejercicio de un alumno se llega por su ficha, para que «Atrás» lleve a ella
+        if (exercise != null) { vm.go(Screen.StudentS(exercise.uid)); vm.go(exercise) }
+        else if (vm.current != Screen.Classroom) vm.go(Screen.Classroom)
     }
     // Canciones recibidas con «Compartir» / «Abrir con»: entran en el modo diversión del usuario actual
     val incoming = com.pianopro.app.IncomingFiles.pending
@@ -135,6 +138,9 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         Screen.Friends -> com.pianopro.app.ui.screens.FriendsScreen(vm)
         Screen.Classroom -> com.pianopro.app.ui.screens.ClassroomScreen(vm)
         is Screen.StudentS -> com.pianopro.app.ui.screens.StudentScreen(vm, s.uid)
+        is Screen.StudentCourseS -> com.pianopro.app.ui.screens.StudentCourseScreen(vm, s.uid, s.courseId)
+        is Screen.StudentLessonS -> com.pianopro.app.ui.screens.StudentLessonScreen(vm, s.uid, s.stepId)
+        is Screen.StudentExerciseS -> com.pianopro.app.ui.screens.StudentExerciseScreen(vm, s.uid, s.itemId, s.pieceId)
         Screen.HomeworkTakeS -> com.pianopro.app.ui.screens.HomeworkTakeScreen(vm)
         is Screen.MethodDetail -> com.pianopro.app.ui.screens.MethodScreen(vm, s.methodId)
         is Screen.UnitCourseS -> com.pianopro.app.ui.screens.UnitCourseScreen(vm, s.courseId)

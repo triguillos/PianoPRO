@@ -57,6 +57,13 @@ enum class RhythmVerdict { BIEN, ATAQUES, CORTA, LARGA }
 data class RhythmCheck(val verdict: RhythmVerdict, val note: Int = -1) { val ok get() = verdict == RhythmVerdict.BIEN }
 
 object EarTraining {
+    /** En qué se ha fallado, de más a menos veces: «confunde V con I (3 veces) y IV con V». [misses] = la respuesta buena y la dada. */
+    fun confusions(kind: EarKind, misses: List<Pair<String, String>>): String {
+        val list = misses.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(3)
+            .map { (m, n) -> "${label(kind, m.first)} con ${label(kind, m.second)}" + if (n > 1) " ($n veces)" else "" }
+        return if (list.isEmpty()) "" else "confunde " + if (list.size == 1) list[0] else list.dropLast(1).joinToString(", ") + " y " + list.last()
+    }
+
     private val QUALITY = mapOf(
         "" to intArrayOf(0, 4, 7), "m" to intArrayOf(0, 3, 7), "7" to intArrayOf(0, 4, 7, 10), "maj7" to intArrayOf(0, 4, 7, 11),
         "m7" to intArrayOf(0, 3, 7, 10), "sus4" to intArrayOf(0, 5, 7), "sus2" to intArrayOf(0, 2, 7), "dim" to intArrayOf(0, 3, 6), "aug" to intArrayOf(0, 4, 8), "dim7" to intArrayOf(0, 3, 6, 9),

@@ -355,11 +355,15 @@ object ClassSync {
         p.edit().putString("subido_$uid", print).apply()
     }
 
+    /** La versión de la app en esta tablet, para saber si profesor y alumno llevan la misma. */
+    fun appVersion(ctx: Context): Int? = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode.toInt() }.getOrNull()
+
     suspend fun build(app: PianoProApp, user: UserProfile): StudentReport = withContext(Dispatchers.Default) {
         val bars = HashMap<EvalRecord, List<Int>>()
+        val details = EvalDetailStore.of(app, user, user.history.sortedByDescending { it.timestamp }.take(StudentReports.EVALS))
         for (r in user.history.sortedByDescending { it.timestamp }.take(40)) if (r.fallos.isNotEmpty()) bars[r] = barsOf(app, user, r)
         StudentReports.build(user, System.currentTimeMillis(), java.time.ZoneId.systemDefault(),
-            trouble = { id -> TeacherErrors.get(app, id).keys.map { maxOf(1, it) } }, barsOf = { bars[it].orEmpty() })
+            trouble = { id -> TeacherErrors.get(app, id).keys.map { maxOf(1, it) } }, barsOf = { bars[it].orEmpty() }, detailOf = { details[it.timestamp] }).copy(app = appVersion(app))
     }
 
     /** Compases fallados en una evaluación, si la partitura está en la tablet (no se descarga nada para esto). */

@@ -22,6 +22,8 @@ object IncomingFiles {
     var openFriends by androidx.compose.runtime.mutableStateOf(false)
     /** Lo mismo con una notificación de clase (profesor, alumnos o deberes). */
     var openClass by androidx.compose.runtime.mutableStateOf(false)
+    /** Y si el aviso es de un ejercicio aplazado: el de qué alumno, para abrirlo directamente. */
+    var openExercise: com.pianopro.app.ui.Screen.StudentExerciseS? = null
 }
 
 class MainActivity : ComponentActivity() {
@@ -60,7 +62,11 @@ class MainActivity : ComponentActivity() {
     private fun receive(intent: Intent?) {
         intent ?: return
         if (intent.getStringExtra(com.pianopro.app.social.Notifier.EXTRA_OPEN) == com.pianopro.app.social.Notifier.OPEN_FRIENDS) { IncomingFiles.openFriends = true; return }
-        if (intent.getStringExtra(com.pianopro.app.social.Notifier.EXTRA_OPEN) == com.pianopro.app.social.Notifier.OPEN_CLASS) { IncomingFiles.openClass = true; return }
+        if (intent.getStringExtra(com.pianopro.app.social.Notifier.EXTRA_OPEN) == com.pianopro.app.social.Notifier.OPEN_CLASS) {
+            val student = intent.getStringExtra(com.pianopro.app.social.Notifier.EXTRA_STUDENT); val item = intent.getStringExtra(com.pianopro.app.social.Notifier.EXTRA_ITEM)
+            IncomingFiles.openExercise = if (student != null && item != null) com.pianopro.app.ui.Screen.StudentExerciseS(student, item, intent.getStringExtra(com.pianopro.app.social.Notifier.EXTRA_PIECE)) else null
+            IncomingFiles.openClass = true; return
+        }
         val uris: List<Uri> = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             Intent.ACTION_SEND -> listOfNotNull(stream(intent))

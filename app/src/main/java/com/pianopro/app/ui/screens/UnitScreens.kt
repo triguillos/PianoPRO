@@ -155,6 +155,24 @@ fun UnitCourseScreen(vm: MainViewModel, courseId: String) {
     }
 }
 
+/** La clase de una unidad: sus apartados, que se pueden escuchar, los dibujos y cómo estudiarla. */
+@Composable
+internal fun LessonClass(vm: MainViewModel, lesson: com.pianopro.core.curriculum.Lesson) {
+    val voice = com.pianopro.app.ui.rememberVoice()
+    Label("Clase")
+    com.pianopro.app.ui.LessonVoiceBar(vm, voice, lesson)
+    val figures = androidx.compose.runtime.remember(lesson) { com.pianopro.core.curriculum.TheoryFigures.forLesson(lesson) }
+    lesson.sections.forEachIndexed { i, s -> SectionCard {
+        com.pianopro.app.ui.SpokenTitle(vm, voice, s)
+        Text(s.text)
+        for (f in figures[i]) com.pianopro.app.ui.TheoryFigure(f.id)
+    } }
+    SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
+        Label("Cómo estudiarla")
+        Text(lesson.practice)
+    }
+}
+
 /** Una unidad: objetivos, la clase, cómo estudiarla, sus ejercicios y canciones, y la tarea creativa. */
 @Composable
 fun UnitScreen(vm: MainViewModel, stepId: String) {
@@ -175,19 +193,7 @@ fun UnitScreen(vm: MainViewModel, stepId: String) {
             Label("Al terminar sabrás")
             for (g in lesson.goals) Text("• $g")
         }
-        val voice = com.pianopro.app.ui.rememberVoice()
-        Label("Clase")
-        com.pianopro.app.ui.LessonVoiceBar(vm, voice, lesson)
-        val figures = androidx.compose.runtime.remember(lesson) { com.pianopro.core.curriculum.TheoryFigures.forLesson(lesson) }
-        lesson.sections.forEachIndexed { i, s -> SectionCard {
-            com.pianopro.app.ui.SpokenTitle(vm, voice, s)
-            Text(s.text)
-            for (f in figures[i]) com.pianopro.app.ui.TheoryFigure(f.id)
-        } }
-        SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
-            Label("Cómo estudiarla")
-            Text(lesson.practice)
-        }
+        LessonClass(vm, lesson)
         Label("Para tocar")
         Text("Por orden: cada ejercicio se abre al superar el anterior (los opcionales, cuando quieras). Si no puedes seguir con uno, ábrelo y aplázalo.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         val locks = vm.store.currentUser?.let { Locks(it) }

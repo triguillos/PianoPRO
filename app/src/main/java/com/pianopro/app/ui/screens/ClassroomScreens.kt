@@ -254,7 +254,7 @@ private fun AllowDialog(name: String, takes: Boolean, users: List<Pair<String, S
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("$name verá:", fontWeight = FontWeight.Bold)
-                Text("• Los días que estudias y cuánto tiempo.\n• Las obras que tocas, también las de Diversión, y tus cursos.\n• Tus notas y los compases donde tropiezas.")
+                Text("• Los días que estudias y cuánto tiempo.\n• Las obras que tocas, también las de Diversión, y tus cursos.\n• Tus notas, los compases donde tropiezas y cómo llevas cada ejercicio de tu curso.")
                 Text("Y podrá mandarte deberes. No verá las medidas de tu mano, y tú no verás su progreso.")
                 Text(if (takes) "También podrá oír tus grabaciones, porque ya tienes dado ese permiso a tus profesores." else "No podrá oír tus grabaciones, salvo que después se lo permitas.")
                 Text("Puedes quitar el permiso cuando quieras.", color = Soft)
@@ -366,7 +366,7 @@ fun StudentScreen(vm: MainViewModel, uid: String) {
             SectionCard { Text("Todavía no ha llegado su progreso. Llega solo cuando ${link.name} abre PianoPRO con internet.") }
         } else {
             Text("Último dato: ${LastActivity.whenLabel(r.at)}", style = MaterialTheme.typography.bodySmall, color = Soft)
-            NoticesCard(r)
+            NoticesCard(r) { itemId, pieceId -> vm.go(Screen.StudentExerciseS(uid, itemId, pieceId)) }
             TimeCard(r)
             SectionCard {
                 Label("Dónde tropieza")
@@ -390,9 +390,14 @@ fun StudentScreen(vm: MainViewModel, uid: String) {
                     Text(c.title, fontWeight = FontWeight.Bold)
                     Progress(c.progress)
                     Text("${(c.progress * 100).toInt()} % · ${c.unit}", style = MaterialTheme.typography.bodySmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val now = remember(c) { com.pianopro.core.teaching.StudentLessons(c).current }
+                        if (now != null) Button(onClick = { vm.go(Screen.StudentLessonS(uid, now.id)) }) { Text("Ver su lección") }
+                        OutlinedButton(onClick = { vm.go(Screen.StudentCourseS(uid, c.id)) }) { Text("Todas las lecciones") }
+                    }
                 }
             }
-            PiecesCard(r)
+            PiecesCard(r) { p -> vm.go(Screen.StudentExerciseS(uid, p.itemId, p.pieceId)) }
             TakesCard(vm, r)
             EvalsCard(r)
         }
@@ -425,6 +430,7 @@ internal fun NoticesCard(r: StudentReport, onOpen: ((itemId: String, pieceId: St
             Text(n.title, fontWeight = FontWeight.Bold)
             Text(listOf(n.where, LastActivity.whenLabel(n.at), if (n.resolvedAt != null) "ya superado" else "").filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
             Text(n.label + if (n.comment.isBlank()) "" else ": «${n.comment}»")
+            if (onOpen != null) Text("Ver el ejercicio ›", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Navy)
         }
         if (list.size > pending.size) TextButton(onClick = { all = !all }) { Text(if (all) "Ver solo lo pendiente" else "Ver también lo superado") }
     }
@@ -460,19 +466,24 @@ private fun TimeCard(r: StudentReport) {
 }
 
 @Composable
-private fun PiecesCard(r: StudentReport) {
+private fun PiecesCard(r: StudentReport, onOpen: (com.pianopro.core.teaching.PieceLine) -> Unit) {
     if (r.pieces.isEmpty()) return
     var all by remember { mutableStateOf(false) }
     SectionCard {
         Label("Qué ha estudiado")
-        for (p in if (all) r.pieces else r.pieces.take(6)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (p in if (all) r.pieces else r.pieces.take(6)) {
+            // Lo de un curso se abre: ahí está el ejercicio entero, con sus evaluaciones
+            val exercise = remember(p.itemId) { com.pianopro.core.teaching.StudentLessons.stepOf(p.itemId) != null }
+            Row(if (exercise) Modifier.clickable { onOpen(p) } else Modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(p.title, fontWeight = FontWeight.Bold)
+                Text(p.title + if (exercise) " ›" else "", fontWeight = FontWeight.Bold)
                 Text(listOfNotNull(LastActivity.whenLabel(p.lastAt), if (p.minutes > 0) minutesText(p.minutes) else null,
                     when (p.tries) { 0 -> "sin evaluar"; 1 -> "1 evaluación"; else -> "${p.tries} evaluaciones" }, if (p.passed) "superada" else null).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall)
+                r.evals.firstOrNull { com.pianopro.core.curriculum.stageBase(it.pieceId) == com.pianopro.core.curriculum.stageBase(p.pieceId) }?.let { FailsLine(it, "En la última falla en") }
             }
             GradeBadge(p.best)
+            }
         }
         if (r.pieces.size > 6) TextButton(onClick = { all = !all }) { Text(if (all) "Ver menos" else "Ver todas (${r.pieces.size})") }
         Text("El tiempo es de las últimas 8 semanas y la nota es la mejor.", style = MaterialTheme.typography.bodySmall, color = Soft)
@@ -506,21 +517,54 @@ private fun TakesCard(vm: MainViewModel, r: StudentReport) {
     }
 }
 
+/** En qué falló una evaluación, en una línea. */
+@Composable
+private fun FailsLine(e: com.pianopro.core.teaching.EvalLine, label: String) {
+    val fails = e.detail?.fails.orEmpty()
+    if (fails.isNotEmpty()) Text("$label: ${fails.joinToString("; ")}.", style = MaterialTheme.typography.bodySmall)
+}
+
+/** Una evaluación del alumno: la nota, en qué falló y, al tocarla, cada criterio y lo que le dijo la app. */
+@Composable
+internal fun EvalRow(e: com.pianopro.core.teaching.EvalLine, title: Boolean = true) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable(e.at) { mutableStateOf(false) }
+    val d = e.detail
+    Column(if (d == null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clickable { open = !open }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GradeBadge(e.nota)
+            Column(Modifier.weight(1f)) {
+                if (title) Text(e.title, fontWeight = FontWeight.Bold)
+                Text(listOf(LastActivity.whenLabel(e.at), e.hands, e.summary).filter { it.isNotBlank() && it != "—" }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                FailsLine(e, "Falla en")
+                if (e.bars.isNotEmpty()) Text("Dónde: " + Bars.text(e.bars), style = MaterialTheme.typography.bodySmall)
+            }
+            if (e.passed) Text("Superada", color = OkGreen, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+            if (d != null) Text(if (open) "▴" else "▾", color = Navy, modifier = Modifier.semantics { contentDescription = if (open) "Ocultar el detalle" else "Ver el detalle" })
+        }
+        if (open && d != null) {
+            for (c in d.criteria) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(c.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    if (c.nota != null) GradeBadge(Math.round(c.nota!! * 4) / 4.0) else Text("—", color = Soft)
+                }
+                if (c.text.isNotBlank()) Text(c.text, style = MaterialTheme.typography.bodySmall, color = Soft)
+            }
+            val said = (d.why + d.problems).distinct()
+            if (said.isNotEmpty()) {
+                Text("Lo que le dijo la app:", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                for (t in said) Text("• $t", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
 @Composable
 private fun EvalsCard(r: StudentReport) {
     if (r.evals.isEmpty()) return
     var all by remember { mutableStateOf(false) }
     SectionCard {
         Label("Últimas evaluaciones")
-        for (e in if (all) r.evals else r.evals.take(5)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GradeBadge(e.nota)
-            Column(Modifier.weight(1f)) {
-                Text(e.title, fontWeight = FontWeight.Bold)
-                Text(listOf(LastActivity.whenLabel(e.at), e.hands, e.summary).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                if (e.bars.isNotEmpty()) Text("Fallos: " + Bars.text(e.bars), style = MaterialTheme.typography.bodySmall)
-            }
-            if (e.passed) Text("Superada", color = OkGreen, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-        }
+        for (e in if (all) r.evals else r.evals.take(5)) EvalRow(e)
         if (r.evals.size > 5) TextButton(onClick = { all = !all }) { Text(if (all) "Ver menos" else "Ver más") }
     }
 }
@@ -559,7 +603,7 @@ private fun SentHomework(vm: MainViewModel, student: String, list: List<Homework
 
 private enum class Source(val label: String) { STUDYING("Lo que estudia"), MINE("Una canción mía"), TEXT("Otra cosa") }
 
-private fun sendHomework(vm: MainViewModel, app: PianoProApp, to: ClassLink, task: HomeworkTask, song: com.pianopro.core.progress.FunPiece?) =
+internal fun sendHomework(vm: MainViewModel, app: PianoProApp, to: ClassLink, task: HomeworkTask, song: com.pianopro.core.progress.FunPiece?) =
     online(vm, "Deberes enviados a ${to.name}.") {
         // Una canción mía viaja por la bandeja de Amigos y los deberes dicen cuál es
         if (song == null) app.classroom.send(to.uid, task)
@@ -597,7 +641,8 @@ internal fun SendPassage(vm: MainViewModel, pieceId: String, itemId: String, bar
 /** Mandar deberes: una pieza suya o de su unidad, una canción mía o un texto, con compases, nota y fecha si hacen falta. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HomeworkDialog(vm: MainViewModel, name: String, r: StudentReport?, start: HomeworkTask, onDismiss: () -> Unit, /** Son compases de esta canción mía. */ mine: com.pianopro.core.progress.FunPiece? = null,
+internal fun HomeworkDialog(vm: MainViewModel, name: String, r: StudentReport?, start: HomeworkTask, onDismiss: () -> Unit, /** Son compases de esta canción mía. */ mine: com.pianopro.core.progress.FunPiece? = null,
+                           /** false = la app no puede comprobarlo (oído, su canción): lo marca el alumno. */ checks: Boolean = true,
                            onSend: (HomeworkTask, com.pianopro.core.progress.FunPiece?) -> Unit) {
     val preset = start.pieceId != null || mine != null
     val refs = remember(r) { (r?.courses.orEmpty().flatMap { it.next } + r?.pieces.orEmpty().map { it.ref }).distinctBy { it.pieceId } }
@@ -613,7 +658,7 @@ private fun HomeworkDialog(vm: MainViewModel, name: String, r: StudentReport?, s
     var due by remember { mutableStateOf<Int?>(null) }
     var speed by remember { mutableStateOf<Int?>(70) }
     val song = songs.firstOrNull { it.id == songId }
-    val withPiece = preset || source != Source.TEXT
+    val withPiece = checks && (preset || source != Source.TEXT)
     val f = from.toIntOrNull(); val t = to.toIntOrNull()
     val barsOk = !withPiece || !onlyBars || (f != null && f >= 1 && (to.isBlank() || t != null && t >= f))
     val ready = barsOk && (preset || when (source) { Source.STUDYING -> piece != null; Source.MINE -> song != null; Source.TEXT -> text.isNotBlank() })

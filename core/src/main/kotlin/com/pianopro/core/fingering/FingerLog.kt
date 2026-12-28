@@ -9,7 +9,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /** De dónde salía el dedo que había antes de cambiarlo. */
-enum class FingerSource(val etiqueta: String) { AUTOMATICO("automático"), COPIADO("copiado de un compás igual"), PARTITURA("escrito en la partitura"), TUYO("puesto por ti") }
+enum class FingerSource(val etiqueta: String) { AUTOMATICO("automático"), COPIADO("copiado de un pasaje igual"), PARTITURA("escrito en la partitura"), TUYO("puesto por ti") }
 
 /** Un dedo cambiado a mano. [after] = null si se ha vuelto al automático. */
 @Serializable

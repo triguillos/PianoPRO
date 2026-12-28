@@ -54,6 +54,72 @@ class FingerRepeatsTest {
         assertEquals(mapOf(9 to 4, 12 to 4), FingerRepeats.extend(s, mapOf(6 to 4)))
     }
 
+    /** Corcheas seguidas desde el principio. */
+    private fun quavers(vararg p: Int, hand: Hand = Hand.RIGHT) = Score("p", p.mapIndexed { i, x -> ScoreNote(x, i * 0.5, 0.5, hand = hand) })
+
+    @Test fun mismoPatronAMitadDeCompas() {
+        // Do-Mi-Sol-Mi-Re, y otra vez empezando en la segunda mitad del compás 2
+        val s = quavers(60, 64, 67, 64, 62, 71, 72, 74, 76, 77, 79, 77, 60, 64, 67, 64, 62, 59)
+        assertEquals(mapOf(14 to 4), FingerRepeats.extend(s, mapOf(2 to 4)))
+        // Y hacia atrás: corregir la segunda vez cambia la primera
+        assertEquals(mapOf(2 to 4), FingerRepeats.extend(s, mapOf(14 to 4)))
+        // Una nota que no es del patrón no se copia
+        assertEquals(emptyMap(), FingerRepeats.extend(s, mapOf(6 to 2)))
+        // Lo que viene detrás se digita respetando el dedo copiado
+        val fixed = s.copy(notes = s.notes.mapIndexed { i, n -> if (i == 2 || i == 14) n.copy(finger = 4) else n })
+        val f = AutoFingering.compute(fixed)
+        assertEquals(4, f[fixed.notes[14]]); assertTrue(fixed.notes.all { it in f })
+    }
+
+    @Test fun secuenciaTransportada() {
+        // Do-Mi-Re-Fa, Re-Fa-Mi-Sol, Mi-Sol-Fa-La: el mismo dibujo un grado más arriba cada vez
+        val s = quavers(60, 64, 62, 65, 62, 65, 64, 67, 64, 67, 65, 69)
+        assertEquals(mapOf(5 to 3, 9 to 3), FingerRepeats.extend(s, mapOf(1 to 3)))
+        // En la izquierda también
+        val left = quavers(48, 52, 50, 53, 50, 53, 52, 55, 52, 55, 53, 57, hand = Hand.LEFT)
+        assertEquals(mapOf(5 to 3, 9 to 3), FingerRepeats.extend(left, mapOf(1 to 3)))
+    }
+
+    @Test fun elPulgarNoSeCopiaAUnaNegra() {
+        // La-Do#-Si-Re, Si-Re-Do#-Mi, Do#-Mi-Re-Fa#: la tercera vez empieza en negra
+        val s = quavers(69, 73, 71, 74, 71, 74, 73, 76, 73, 76, 74, 78)
+        assertEquals(mapOf(4 to 1), FingerRepeats.extend(s, mapOf(0 to 1)))
+        assertEquals(mapOf(4 to 2, 8 to 2), FingerRepeats.extend(s, mapOf(0 to 2)))
+    }
+
+    @Test fun unaEscalaNoEsUnPatronDeSiMisma() {
+        assertEquals(emptyMap(), FingerRepeats.extend(quavers(60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84), mapOf(2 to 3)))
+        // Ni una nota repetida: ahí se puede cambiar de dedo aposta
+        assertEquals(emptyMap(), FingerRepeats.extend(quavers(60, 60, 60, 60, 60, 60), mapOf(0 to 3)))
+    }
+
+    @Test fun enUnAcordeLosDedosSiguenEnOrden() {
+        // Do-Mi-Sol dos veces a mitad de compás; la segunda ya tiene un 3 puesto a mano en el Sol
+        val chords = listOf(listOf(60, 64, 67), listOf(72), listOf(71), listOf(69), listOf(67), listOf(60, 64, 67), listOf(72), listOf(71), listOf(69), listOf(74))
+        val notes = chords.flatMapIndexed { i, c -> c.map { ScoreNote(it, i * 0.5, 0.5) } }
+        val s = Score("a", notes)
+        assertEquals(mapOf(8 to 3), FingerRepeats.extend(s, mapOf(1 to 3)))
+        assertEquals(emptyMap(), FingerRepeats.extend(s, mapOf(1 to 3, 9 to 3)))
+    }
+
+    @Test fun sinCorreccionNoQuedanCopias() {
+        // Las copias se calculan cada vez a partir de lo puesto a mano: al quitarlo (deshacer, «Redigitar») desaparecen
+        val s = quavers(60, 64, 62, 65, 62, 65, 64, 67, 64, 67, 65, 69)
+        assertEquals(emptyMap(), FingerRepeats.extend(s, emptyMap()))
+        assertEquals(mapOf(5 to 4, 9 to 4), FingerRepeats.extend(s, mapOf(1 to 4)))
+        assertEquals(mapOf(5 to 3, 9 to 3), FingerRepeats.extend(s, mapOf(1 to 3)))
+    }
+
+    @Test fun obraLargaYRepetitivaSinEsperas() {
+        // 8000 notas del mismo dibujo a distintas alturas y 60 correcciones: la app lo recalcula al pintar la partitura
+        val m = listOf(0, 4, 2, 5, 4, 7, 5, 9)
+        val s = quavers(*IntArray(8000) { 60 + m[it % 8] + 2 * (it / 8 % 5) })
+        val mine = (0 until 60).associate { (it * 131) % 8000 to 2 + it % 3 }
+        val t = System.nanoTime()
+        assertTrue(FingerRepeats.extend(s, mine).size > 5000)
+        assertTrue((System.nanoTime() - t) / 1e9 < 5.0)
+    }
+
     @Test fun tamanoDeMano() {
         // Do–Sol–Do–Re–Do…: con la mano de serie nada cambia; una mano grande no pasa a cruzar o saltar más que una pequeña
         val s = Score("h", listOf(60, 67, 74, 67, 60, 67, 75, 67).mapIndexed { i, p -> ScoreNote(p, i * 0.5, 0.5) })

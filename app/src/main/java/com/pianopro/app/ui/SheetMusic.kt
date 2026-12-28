@@ -338,7 +338,7 @@ internal fun FingerDialog(score: Score, note: ScoreNote, hint: String? = null, o
             androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.Text(when {
                     mine != null -> "Ahora: $mine (puesto por ti)"
-                    FingerOverrides.isCopied(score, note) -> "Ahora: ${current ?: "-"} (copiado de otro compás igual que corregiste)"
+                    FingerOverrides.isCopied(score, note) -> "Ahora: ${current ?: "-"} (copiado de otra vez que sale este pasaje, que corregiste)"
                     else -> "Ahora: ${current ?: "-"} (automático)"
                 })
                 androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
@@ -347,7 +347,7 @@ internal fun FingerDialog(score: Score, note: ScoreNote, hint: String? = null, o
                         androidx.compose.material3.Text("$f")
                     }
                 }
-                androidx.compose.material3.Text("El resto de dedos se recalcula para que encajen con el que elijas, y los compases iguales llevarán el mismo.",
+                androidx.compose.material3.Text("El resto de dedos se recalcula para que encajen con el que elijas, y las demás veces que salga el mismo pasaje llevarán el mismo.",
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                 if (hint != null) androidx.compose.material3.Text(hint, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
             }
@@ -415,7 +415,7 @@ object FingerOverrides {
         return score.notes.withIndex().mapNotNull { (i, n) -> byHand[n.hand]?.get(noteKey(n))?.let { i to it } }.toMap()
     }
 
-    /** true si el dedo de esta nota viene de haber corregido otro compás igual. */
+    /** true si el dedo de esta nota viene de haber corregido otra vez que sale el mismo pasaje. */
     fun isCopied(score: Score, note: ScoreNote): Boolean =
         score.notes.indexOf(note) in com.pianopro.core.fingering.FingerRepeats.extend(score, byIndex(score))
 
@@ -429,7 +429,7 @@ object FingerOverrides {
 
     /**
      * La partitura con tus dedos puestos como digitación escrita (mismas notas, en el mismo orden). Lo que corriges en un
-     * compás vale también en los compases iguales donde no hayas puesto nada.
+     * pasaje vale también las demás veces que sale ([com.pianopro.core.fingering.FingerRepeats]) donde no hayas puesto nada.
      */
     fun apply(score: Score): Score {
         val mine = byIndex(score)

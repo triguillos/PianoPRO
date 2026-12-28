@@ -188,12 +188,14 @@ object Estrellas {
      * que la pone; si no coinciden, vale el del medio, y el menor de los dos del medio si son pares: así nunca sale un curso en que no
      * la pone nadie. El Vals en La menor de Chopin va en 3.º: lo pide la prueba de acceso a 4.º
      * de Cazalla de la Sierra y se estudia en ese curso. No están las que solo salen dentro de una suite o un álbum enteros.
+     * «Para niños» de Bartók (Montoro, La Rioja, Cazalla, Elda, Santander, Altea, Cáceres, Cullera, Salamanca y Burgos) sigue la misma regla, menos el
+     * n.º 2, que se queda en 1.º como en Cazalla, y los minuetos KV 1 y KV 2 van en 2.º (Cullera, Salamanca y Almería).
      */
     private val programa: Map<String, Int> = mapOf(
-        1 to "lemoine-37-01 lemoine-37-02",
-        2 to "bach-anh132 clementi-36-1 clementi-36-1-vivace czerny-599-63 czerny-599-69 mozart-kv3 tchaikovsky-39-06 " +
+        1 to "bartok-pn-02 berens-70-01 czerny-139-1 czerny-139-2 lemoine-37-01 lemoine-37-02",
+        2 to "bach-anh132 bartok-pn-01 bartok-pn-04 bartok-pn-09 bartok-pn-11 bartok-pn-15 bartok-pn-17 bartok-pn-18 bartok-pn-22 clementi-36-1 clementi-36-1-vivace czerny-599-63 czerny-599-69 mozart-kv1 mozart-kv3 tchaikovsky-39-06 " +
             "tchaikovsky-39-09",
-        3 to "bach-anh122 bertini-29-03 chopin-vals-la-menor czerny-849-26 grieg-arietta haydn-sonata-sol-xvi8 lemoine-37-04 " +
+        3 to "bach-anh122 bartok-pn-08 bartok-pn-10 bartok-pn-19 bartok-pn-23 bartok-pn-26 bartok-pn-27 bertini-29-03 chopin-vals-la-menor czerny-849-26 grieg-arietta haydn-sonata-sol-xvi8 lemoine-37-04 " +
             "lemoine-37-05 lemoine-37-07 lemoine-37-12 lemoine-37-14 lemoine-37-17 lemoine-37-39 lemoine-37-50 " +
             "tchaikovsky-39-10",
         4 to "bach-bwv933 bach-bwv935 bach-bwv936 bertini-29-01 bertini-29-04 czerny-299-01 czerny-299-02 czerny-299-04 " +
@@ -212,17 +214,33 @@ object Estrellas {
             "chopin-vals-18 mozart-k310-1 ravel-sonatina",
     ).flatMap { (n, files) -> files.split(' ').map { "$it.mid" to n } }.toMap()
 
-    /** Curso de la obra en los programas de los conservatorios, en estrellas, o null si no está en ellos o se toca con una sola mano. */
-    fun delPrograma(p: Piece): Int? = (p.source as? PieceSource.Repertorio)?.takeIf { it.hand == null }?.let { programa[it.file] }
-
     /**
-     * Obras que no están en los programas y llevan a propósito las estrellas del curso de la Escuela en que se estudian, porque el cálculo
-     * les da uno más. El minueto KV 1, con el que se empieza Sol mayor en 1.º: pocas notas a la vez y manos quietas.
+     * Las de Mutopia, por su número de ficha: el curso de la Escuela en que se estudian, si algún conservatorio las pone en ese curso. Las que
+     * aquí van antes que en todos los programas no están, y se calculan.
      */
-    private val comoSuCurso = setOf("mozart-kv1.mid")
+    private val programaMutopia: Map<Int, Int> = mapOf(
+        1 to "79 202 647 651 653",
+        2 to "74 75 76 77 203 214 215 216 218 219 221 650 782 1014 1016 1612 1613 1615 1770 2060 2068 2073 2077 2078 " +
+            "2079 2083 2085",
+        3 to "37 38 39 217 220 222 223 224 225 227 228 229 230 232 233 234 493 655 659 663 675 676 687 691 " +
+            "783 786 1028 1806 2032 2080 2194",
+        4 to "40 61 67 72 354 468 470 472 662 692 776 777 784 787 794 2035 2130",
+        5 to "58 59 62 63 68 140 142 173 355 365 366 372 374 469 912 913 998 1007 1023 1027",
+        6 to "141 143 144 172 175 200 210 211 212 504 509 511 2034 2162 2171 2172",
+        7 to "23 145 176 185 186 187 204 205 206 213 463 471 482 538 550 582 955 956 957 988 1171 1398 1590 1647 " +
+            "1777 1778 1896 1941 1994 2214",
+        8 to "108 535 545 546 604 613 614 963 964 1045 1193 1211 1276 1277 1379 1496 1551 1552 1650 1654 1895 2014 2070 2159 " +
+            "2233",
+        9 to "9 316 484 561 569 778 779 805 806 992 993 994 1192 1194 1689 1693 1958 2001 2221",
+        10 to "295 296 299 356 357 358 486 489 670 743 914 926 974 1509 1510 1990 2049",
+    ).flatMap { (n, ids) -> ids.split(' ').map { it.toInt() to n } }.toMap()
 
-    /** El curso de la Escuela, si las estrellas de la obra se han fijado en él ([comoSuCurso]), o null si se calculan. */
-    fun fijadas(p: Piece): Int? = (p.source as? PieceSource.Repertorio)?.takeIf { it.hand == null && it.file in comoSuCurso }?.let { deLaEscuela(p) }
+    /** Un curso en que ponen la obra los conservatorios, en estrellas, o null si no está en sus programas o se toca con una sola mano. */
+    fun delPrograma(p: Piece): Int? = when (val s = p.source) {
+        is PieceSource.Repertorio -> if (s.hand == null) programa[s.file] else null
+        is PieceSource.Mutopia -> programaMutopia[s.id]
+        else -> null
+    }
 
     /** Obras de los programas, por su fichero: con su [Firma] se reconocen también cuando son una canción importada. */
     val conocidas: Map<String, Int> get() = programa
@@ -250,8 +268,11 @@ object Estrellas {
         return Firma(top.take(Firma.LARGO + 1).zipWithNext { a, b -> b - a }, score.notes.size)
     }
 
-    /** Las estrellas de una obra de la Escuela que no está en los programas: entre su [curso] y el cálculo, y nunca menos que su curso. */
-    fun conCurso(curso: Int, valor: Double): Int = redondear(max(curso.toDouble(), (curso + valor) / 2))
+    /** Lo que el cálculo tiene que pasar del curso para sumar una estrella. Se equivoca en un curso a menudo: pasarse por uno justo no dice nada. */
+    private const val MARGEN = 1.3
+
+    /** Las estrellas de una obra de la Escuela que no está en los programas: su [curso], y una más si el cálculo lo pasa claramente ([MARGEN]). */
+    fun conCurso(curso: Int, valor: Double): Int = redondear(max(curso.toDouble(), curso + (valor - curso - MARGEN + 1) / 2))
 
     /** Qué la hace difícil, de lo que más pesa a lo que menos (tres cosas como mucho). */
     fun motivos(score: Score): List<String> {

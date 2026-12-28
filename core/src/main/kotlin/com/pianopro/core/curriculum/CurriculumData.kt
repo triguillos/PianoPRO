@@ -162,6 +162,14 @@ object CurriculumData {
     val duv16 = rep("duvernoy-176-16", "Estudio n.º 16", "J.-B. Duvernoy (Estudios elementales Op. 176)", "Duvernoy Op.176", 108.0)
     val duv18 = rep("duvernoy-176-18", "Estudio n.º 18", "J.-B. Duvernoy (Estudios elementales Op. 176)", "Duvernoy Op.176", 112.0)
     val duv19 = rep("duvernoy-176-19", "Estudio n.º 19", "J.-B. Duvernoy (Estudios elementales Op. 176)", "Duvernoy Op.176", 94.0)
+    val berens = rep("berens-70-01", "Estudio n.º 1", "H. Berens (Estudios Op. 70)", "Berens Op.70", 100.0)
+    val hookMinueto = rep("hook-minueto-do", "Minueto en Do mayor", "J. Hook", "James Hook Minuet", 100.0,
+        "J. Hook, compositor inglés contemporáneo de Mozart: un minueto en Do mayor. Las corcheas, ligadas; las negras, un poco separadas.")
+    val hookGavota = rep("hook-gavota-do", "Gavota en Do mayor", "J. Hook", "James Hook Gavotte", 100.0,
+        "J. Hook: una gavota en Do mayor. Las notas repetidas, cortas y ligeras.")
+    val mozartKV1b = rep("mozart-kv1b", "Allegro en Do mayor, KV 1b", "W. A. Mozart", "Nannerl Notenbuch K.1b", 100.0)
+    val beethovenAire = rep("beethoven-aire-ruso", "Aire ruso, tema de las Variaciones Op. 107 n.º 3", "L. van Beethoven", "Beethoven 10 National Airs Op.107", 88.0)
+    val satieBerceuse = rep("satie-berceuse-infantil", "Berceuse (Enfantillages pittoresques)", "E. Satie", "Satie Enfantillages pittoresques", 92.0)
     val lem1 = rep("lemoine-37-01", "Estudio n.º 1", "H. Lemoine (Estudios infantiles Op. 37)", "Lemoine Op.37", 120.0)
     val lem2 = rep("lemoine-37-02", "Estudio n.º 2", "H. Lemoine (Estudios infantiles Op. 37)", "Lemoine Op.37", 120.0)
     val lem4 = rep("lemoine-37-04", "Estudio n.º 4", "H. Lemoine (Estudios infantiles Op. 37)", "Lemoine Op.37", 112.0)

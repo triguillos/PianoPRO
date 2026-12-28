@@ -26,7 +26,7 @@ import com.pianopro.core.technique.TechniqueType.ESTUDIO
 /**
  * Escuela PianoPRO · 2.º de Enseñanzas Básicas.
  * Escalas con las dos manos hasta tres alteraciones, arpegios, la escala cromática, el pedal, el 6/8, la síncopa y las dos voces;
- * estudios de Duvernoy, Lemoine y Czerny; Bach y Händel, Clementi, Haydn y Beethoven, Burgmüller, Schumann, Tchaikovsky y Bartók.
+ * estudios de Duvernoy y Czerny; Bach y Händel, Clementi, Mozart y Beethoven, Burgmüller, Schumann, Tchaikovsky y Bartók.
  */
 object SchoolEB2 {
     const val ID = "esc2"
@@ -43,8 +43,8 @@ object SchoolEB2 {
             "El segundo curso de las Enseñanzas Básicas. Tres trimestres de cuatro unidades (unas dos semanas cada una, en sesiones de unos 40 minutos) " +
                 "y un examen al final de cada trimestre. Las escalas pasan a tocarse con las dos manos y llegan hasta tres alteraciones (La mayor, Si♭ y Mi♭ mayor, " +
                 "Si y Sol menor); aparecen los arpegios de dos octavas, la escala cromática, el pedal de resonancia, el compás de 6/8, la síncopa y la música a dos voces. " +
-                "Repertorio: estudios de Duvernoy, Lemoine y Czerny; Bach y Händel; la Sonatina Op. 36 n.º 1 de Clementi, Haydn y Beethoven; " +
-                "Burgmüller, Schumann, Tchaikovsky, Gurlitt y Bartók, en el curso en que las ponen los conservatorios.",
+                "Repertorio de los programas de los conservatorios para 2.º: Czerny, el Cuaderno de Ana Magdalena Bach, la Sonatina Op. 36 n.º 1 de Clementi, los primeros minuetos de Mozart, " +
+                "Burgmüller, Schumann, Tchaikovsky y Bartók. Los estudios de Duvernoy y las piezas de Händel y Gurlitt los ha elegido la app por su dificultad.",
             "Para quien ha terminado 1.º de Enseñanzas Básicas.",
             "Lecturas originales de PianoPRO; partituras de Mutopia (dominio público, con PDF) y transcripciones del conjunto PDMX (CC0 / dominio público).",
             dailyMinutes = MIN,
@@ -55,11 +55,8 @@ object SchoolEB2 {
     private fun UnitBuilder.build() = with(k) {
         extrasRequired = 1
         val nordische = rep("gurlitt-nordische", "Sonidos nórdicos (Nordische Klänge)", "C. Gurlitt", "Gurlitt", 100.0)
-        val menuetLa = mut(168, "Minueto en La menor (Colección Aylesford)", "G. F. Händel", 80.0)
         val impertinence = mut(154, "Impertinence, HWV 494", "G. F. Händel", 96.0, "G. F. Händel: una pieza a dos voces llena de humor. Cada voz, con su propia articulación.")
         val menuet161 = mut(161, "Minueto en Re mayor (Colección Aylesford)", "G. F. Händel", 84.0, "G. F. Händel: un minueto con la izquierda en corcheas. El primer tiempo, apoyado.")
-        val gavotte151 = mut(151, "Gavota en Sol mayor (Colección Aylesford)", "G. F. Händel", 92.0)
-        val haydnMin = rep("haydn-minueto-sol", "Minueto en Sol mayor", "J. Haydn", "Haydn Minuet G major", 100.0, "J. Haydn: un minueto clásico. Articulación clara y ornamentos ligeros.")
         val beetSol = rep("beethoven-sonatina-sol", "Sonatina en Sol mayor, Anh. 5 n.º 1 (Moderato)", "L. van Beethoven (atrib.)", "Beethoven Sonatina G major Anh.5 No.1", 100.0,
             "Atribuida a Beethoven: el primer movimiento de una de las sonatinas más tocadas en los conservatorios.")
         val clementi = obra(cd.clementi36, 112.0, "M. Clementi, Sonatina Op. 36 n.º 1: el primer movimiento. Escalas y arpegios claros, bajo Alberti suave.")
@@ -83,7 +80,7 @@ object SchoolEB2 {
                 obra(cd.duv9, 100.0, "J.-B. Duvernoy: un estudio de escalas en las dos manos."),
                 listOf(ItemKind.ROMANTICA to obra(cd.progres, 100.0, "F. Burgmüller: Progrès. Escalas y arpegios repartidos entre las dos manos: que no se note el relevo."),
                     ItemKind.BARROCA to obra(cd.anh115, 100.0, "Cuaderno de Ana Magdalena Bach: minueto en Sol menor. Dos voces independientes.")),
-                listOf(obra(cd.czerny840b[0], 84.0), nordische),
+                listOf(obra(cd.bfc1, 92.0, "B. Bartók, Para niños: la primera pieza. Las dos manos se mueven a la vez: que suenen exactamente juntas."), obra(cd.duv7, 100.0), nordische),
             )
             unidad(12, "El arpegio y la mano abierta",
                 "Arpegios de dos octavas, el paso del pulgar en los saltos y los acordes disminuidos.",
@@ -100,7 +97,7 @@ object SchoolEB2 {
                 obra(cd.cz599n63, 84.0, "C. Czerny, El primer maestro de piano Op. 599: escalas y arpegios en Re mayor. La mano se abre y se vuelve a cerrar, sin quedarse estirada."),
                 listOf(ItemKind.ROMANTICA to obra(cd.innocence, 108.0, "F. Burgmüller: Innocence. Un vals delicado: la melodía, con adornos ligeros."),
                     ItemKind.BARROCA to menuet161),
-                listOf(obra(cd.bfc22, 94.0), obra(cd.czerny821b[2], 84.0)),
+                listOf(obra(cd.bfc22, 94.0), obra(cd.bfc17, 70.0), obra(cd.czerny821b[8], 84.0)),
             )
             unidad(13, "La síncopa y La mayor",
                 "El acento desplazado y la tonalidad de tres sostenidos.",
@@ -118,9 +115,9 @@ object SchoolEB2 {
                 ear(13, "Ritmos con puntillo y silencios", rhythm("q", "e", "q.", "rq", "h", bars = 2)),
                 obra(cd.duv10, 88.0, "J.-B. Duvernoy: melodía en la derecha sobre un bajo quebrado en la izquierda."),
                 listOf(ItemKind.ROMANTICA to obra(cd.sch2, 108.0, "R. Schumann: Marcha militar. Staccato enérgico y acordes en las dos manos."),
-                    ItemKind.MODERNA to obra(cd.bfc27, 112.0, "B. Bartók, Para niños: Broma. Acentos desplazados y mucho carácter.")
+                    ItemKind.MODERNA to obra(cd.bartokEslovaca, 104.0, "B. Bartók, 10 piezas fáciles: Danza de los mozos eslovacos. Acentos y carácter rústico.")
                         .enLugarDeProtegidas("de las piezas Op. 39 n.º 13 y 17 a 20 de Kabalevski")),
-                listOf(obra(cd.candeur, 100.0, "F. Burgmüller, 25 estudios fáciles Op. 100: La candeur. La derecha, en corcheas muy ligadas; la izquierda, acordes tenidos, muy suave."), obra(cd.bfc26, 75.0)),
+                listOf(obra(cd.wolfMinueto, 100.0, "Atribuido a Leopold Mozart: un minueto del cuaderno que preparó para su hijo Wolfgang."), obra(cd.bfc15, 110.0), rep("beethoven-escocesa", "Escocesa en Sol mayor, WoO 23", "L. van Beethoven", "Beethoven Ecossaise WoO 23", 104.0, "L. van Beethoven: una danza viva en 2/4, con semicorcheas en la derecha y acordes en la izquierda. Sol mayor: ¡ojo al fa sostenido!")),
             )
             unidad(14, "La sonatina clásica",
                 "El primer movimiento de sonatina: exposición, desarrollo y reexposición.",
@@ -140,7 +137,7 @@ object SchoolEB2 {
                 obra(cd.duv11, 112.0, "J.-B. Duvernoy: estudio de acordes. Todas las notas a la vez y la mano suelta entre uno y otro."),
                 listOf(ItemKind.CLASICA to clementi,
                     ItemKind.BARROCA to obra(cd.anh121, 100.0, "Cuaderno de Ana Magdalena Bach: minueto en Do menor.")),
-                listOf(obra(cd.czerny840[2], 84.0), gavotte151),
+                listOf(obra(cd.latourRondo, 80.0, "T. Latour: un rondó sencillo con bajo Alberti. Cuenta cuántas veces vuelve el estribillo."), rep("handel-gavota-sol", "Gavota en Sol mayor", "G. F. Händel", "Handel Gavotte G major HWV 491", 96.0), obra(cd.czerny821[0], 76.0)),
             )
             examen(19, "Examen del primer trimestre",
                 "Escalas y arpegios, un estudio, dos obras, primera vista y oído.",
@@ -171,10 +168,10 @@ object SchoolEB2 {
                 listOf(tec(21, 1, ESCALA, "Em", TMJ, 66.0, octaves = 2), tec(21, 2, ESCALA, "Bm", TMD, 63.0, octaves = 2)),
                 rd("Bm", listOf(MD, BORDON, MI), Rh.P4 + Rh.S4, 69.0),
                 ear(21, "Intervalos: añadimos la séptima menor", interval("2m", "2M", "3m", "3M", "4J", "5J", "6M", "7m", "8J")),
-                obra(cd.czerny840b[1], 84.0, "C. Czerny, Op. 840: estudio melódico."),
+                obra(cd.czerny821b[6], 80.0, "C. Czerny: estudio de ocho compases en Sol mayor, la relativa de Mi menor."),
                 listOf(ItemKind.ROMANTICA to obra(cd.arabesque, 112.0, "F. Burgmüller: L'arabesque. Semicorcheas ligeras y acordes cortos."),
                     ItemKind.BARROCA to obra(cd.pol119, 88.0, "Cuaderno de Ana Magdalena Bach: polonesa en Sol menor. El ritmo característico de la polonesa, con el segundo tiempo marcado.")),
-                listOf(menuetLa, obra(cd.bfc4, 120.0)),
+                listOf(obra(cd.bfc4, 120.0), obra(cd.streabbog, 120.0, "L. Streabbog: un vals de salón. El bajo pesa en el primer tiempo y los acordes del segundo y el tercero son ligeros.")),
             )
             unidad(22, "Si♭ mayor",
                 "La tonalidad de dos bemoles y su digitación.",
@@ -191,7 +188,7 @@ object SchoolEB2 {
                 obra(cd.duv13, 112.0, "J.-B. Duvernoy: corcheas en la izquierda y notas dobles en la derecha."),
                 listOf(ItemKind.BARROCA to obra(cd.haendelSonatina, 104.0, "G. F. Händel: Sonatina en Si♭ mayor. Las corcheas, articuladas; las semicorcheas, iguales."),
                     ItemKind.ROMANTICA to obra(cd.gurlittSueno, 88.0, "C. Gurlitt: Ensueño. Melodía muy cantabile.")),
-                listOf(obra(cd.anh118, 100.0), obra(cd.czerny840b[2], 84.0)),
+                listOf(obra(cd.anh118, 100.0), obra(cd.czerny821b[1], 80.0), obra(cd.czerny821b[2], 84.0)),
             )
             unidad(23, "El compás de 6/8",
                 "Los compases compuestos: el pulso con puntillo.",
@@ -205,10 +202,10 @@ object SchoolEB2 {
                 listOf(tec(23, 1, ESCALA, "F", TMJ, 60.0, octaves = 2), tec(23, 2, ARPEGIO, "F", TMD, 63.0, octaves = 2)),
                 rd("F", listOf(MD, BORDON, MELODIA_MI), Rh.P3, 76.0, beats = 3),
                 ear(23, "Ritmos con puntillo (2)", rhythm("q", "q.", "e", "h", "rq", bars = 2)),
-                obra(cd.czerny840b[5], 84.0, "C. Czerny, Op. 840: estudio melódico."),
+                obra(cd.czerny821b[3], 84.0, "C. Czerny: estudio de ocho compases en 3/8, la mitad de un 6/8: un solo grupo de tres por compás."),
                 listOf(ItemKind.ROMANTICA to obra(cd.pastorale, 90.0, "F. Burgmüller: La pastorale. Tranquila, con los adornos muy ligeros."),
-                    ItemKind.CLASICA to haydnMin),
-                listOf(obra(cd.tch9, 110.0, "P. I. Tchaikovsky: La muñeca nueva. Todo el entusiasmo de estrenarla: frases cortas, ligeras y sin respirar."), obra(cd.mozartKV5, 92.0)),
+                    ItemKind.CLASICA to obra(cd.mozartKV1, 104.0, "W. A. Mozart: el minueto que abre el catálogo de sus obras, escrito de niño. Tiene tresillos: tres notas por pulso, como en el 6/8, pero en 3/4.")),
+                listOf(obra(cd.tch9, 110.0, "P. I. Tchaikovsky: La muñeca nueva. Todo el entusiasmo de estrenarla: frases cortas, ligeras y sin respirar."), obra(cd.mozartKV2, 100.0, "W. A. Mozart (a los seis años): Minueto KV 2."), obra(cd.mozartKV5, 92.0)),
             )
             unidad(24, "Las dos voces y Sol menor",
                 "La música polifónica: dos melodías a la vez.",
@@ -225,7 +222,7 @@ object SchoolEB2 {
                 obra(cd.duv15, 94.0, "J.-B. Duvernoy: melodía en la derecha y dos planos en la izquierda: bajo y acompañamiento."),
                 listOf(ItemKind.BARROCA to impertinence,
                     ItemKind.ROMANTICA to obra(cd.sch4, 72.0, "R. Schumann: un coral. Aquí las voces son cuatro y se mueven juntas: que las notas suenen a la vez y la de arriba cante.")),
-                listOf(obra(cd.anh120, 100.0), gavotte151),
+                listOf(obra(cd.anh120, 100.0), obra(cd.pol128, 92.0), obra(cd.bfc11, 66.0, "B. Bartók, Para niños: una canción lenta. Cada ligadura es un gesto.")),
             )
             examen(29, "Examen del segundo trimestre",
                 "Escalas, un estudio, dos obras, primera vista y oído.",
@@ -235,9 +232,9 @@ object SchoolEB2 {
                     "Cómo es el examen" to "Dos escalas, un estudio, dos obras de estilos distintos, una lectura a primera vista y una prueba de oído.",
                 ), MIN,
                 listOf(tec(29, 1, ESCALA, "Bb", TMD, 69.0, octaves = 2), tec(29, 2, ESCALA, "Em", TMJ, 72.0, octaves = 2)),
-                listOf(obra(cd.czerny840b[1], 84.0), obra(cd.duv13, 112.0), obra(cd.czerny840b[5], 84.0), obra(cd.duv15, 94.0)),
+                listOf(obra(cd.czerny821b[6], 80.0), obra(cd.duv13, 112.0), obra(cd.czerny821b[3], 84.0), obra(cd.duv15, 94.0)),
                 listOf(obra(cd.arabesque, 112.0), obra(cd.pol119, 88.0), obra(cd.haendelSonatina, 104.0), obra(cd.gurlittSueno, 88.0), obra(cd.pastorale, 90.0),
-                    haydnMin, impertinence, obra(cd.sch4, 72.0)),
+                    obra(cd.mozartKV1, 104.0), impertinence, obra(cd.sch4, 72.0)),
                 rd("Gm", listOf(BORDON), Rh.P4, 66.0),
                 ear(29, "Oído: intervalos", interval("2m", "2M", "3m", "3M", "4J", "5J", "6M", "7m", "8J")),
             )
@@ -263,7 +260,7 @@ object SchoolEB2 {
                 obra(cd.duv16, 108.0, "J.-B. Duvernoy: estudio de acordes quebrados."),
                 listOf(ItemKind.ROMANTICA to obra(cd.tendre, 100.0, "F. Burgmüller: Tendre fleur. Fraseo delicado y pedal muy limpio."),
                     ItemKind.ROMANTICA to obra(cd.tch6, 50.0, "P. I. Tchaikovsky: La muñeca enferma. Lenta y triste: un pedal por armonía y la melodía por encima de todo.")),
-                listOf(obra(cd.anh113, 100.0), obra(cd.czerny821b[3], 84.0)),
+                listOf(obra(cd.anh113, 100.0), obra(cd.bfc9, 84.0), obra(cd.czerny821[6], 76.0)),
             )
             unidad(32, "La escala cromática",
                 "Todos los semitonos y su digitación.",
@@ -285,7 +282,7 @@ object SchoolEB2 {
                 obra(cd.cz599n69, 76.0, "C. Czerny, El primer maestro de piano Op. 599: un estudio de velocidad en Re mayor."),
                 listOf(ItemKind.ROMANTICA to obra(cd.reunion, 120.0, "F. Burgmüller: La petite réunion. Diálogo entre las manos, staccato y legato."),
                     ItemKind.CLASICA to beetSol),
-                listOf(obra(cd.courant, 120.0), obra(cd.czerny840b[3], 84.0)),
+                listOf(obra(cd.courant, 120.0), obra(cd.czerny821[9], 76.0)),
             )
             unidad(33, "Mi♭ mayor y el final de sonatina",
                 "La tonalidad de tres bemoles y el último movimiento de la sonatina de Clementi.",
@@ -302,7 +299,7 @@ object SchoolEB2 {
                 obra(cd.duv18, 112.0, "J.-B. Duvernoy: corcheas continuas con saltos: la mano se adelanta al salto."),
                 listOf(ItemKind.CLASICA to obra(cd.clementi36iii, 80.0, "M. Clementi, Sonatina Op. 36 n.º 1: el Vivace final. Un pulso por compás y las escalas, ligeras."),
                     ItemKind.BARROCA to obra(cd.march127, 92.0, "Cuaderno de Ana Magdalena Bach: marcha en Mi♭ mayor.")),
-                listOf(obra(cd.czerny840b[4], 84.0), obra(cd.bfc23, 132.0)),
+                listOf(rep("hummel-dialogo", "Diálogo juguetón", "J. N. Hummel", "Hummel", 100.0)),
             )
             unidad(34, "Un programa variado",
                 "Preparar varias obras de estilos distintos y el acorde aumentado.",

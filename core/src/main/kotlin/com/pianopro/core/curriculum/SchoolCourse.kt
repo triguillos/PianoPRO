@@ -560,7 +560,7 @@ object SchoolCourse {
                 vista(35, "escala de Do", ReadingHands.MD, DO_OCT, DO_MI, R4),
                 optional(ItemKind.METODO, "Más obras, si quieres", listOf(cancion("himno-alegria-completo", Arrangement.MJ_ACORDES, 92.0, original = true),
                     obra(cd.duv3, 84.0, "J.-B. Duvernoy: un estudio con la izquierda en corcheas."), cancion("santos", Arrangement.MJ_ACORDES, 96.0),
-                    rep("pop-joshua", "Joshua fought the battle of Jericho", "Espiritual afroamericano", "Joshua fit the battle of Jericho", 88.0), obra(cd.bfc1, 80.0, "B. Bartók, Para niños: las dos manos en movimiento paralelo."))),
+                    rep("pop-joshua", "Joshua fought the battle of Jericho", "Espiritual afroamericano", "Joshua fit the battle of Jericho", 88.0))),
             )
             unit(36, "El modo menor",
                 "La menor: la escala menor, su sonido y su relación con Do mayor.",
@@ -593,7 +593,7 @@ object SchoolCourse {
                 piece(ItemKind.TECNICA, tec(39, 1, TechniqueType.ESCALA, "C", TechniqueHands.MJ, 72.0)),
                 exam("Repertorio final", listOf(obra(czRec3, 100.0), obra(cd.lmBurlesca, 100.0), obra(cd.diabLandler, 112.0), obra(cd.streabbogVals, 120.0),
                     sinPedal(rep("gurlitt-82-b", "Pequeña pieza en 3/4 (Primeros pasos Op. 82)", "C. Gurlitt", "Gurlitt Die ersten Schritte Op.82", 144.0)),
-                    cancion("korobeiniki", Arrangement.MJ_BAJO, 104.0), obra(cd.wolfMinueto, 88.0, "Un reto: el minueto del cuaderno de Wolfgang Mozart.")), 2,
+                    cancion("korobeiniki", Arrangement.MJ_BAJO, 104.0), obra(cd.hookMinueto, 88.0, "Un reto: un minueto de James Hook, contemporáneo de Mozart.")), 2,
                     "Dos obras de estilos distintos, a tempo."),
                 vista(39, "escala de Do", ReadingHands.BLANCAS, DO_OCT, DO_MI, R4),
                 ear(ear(39, "Oído: grados de Do mayor", EarSpec(EarKind.GRADOS, listOf("I", "IV", "V", "vi"), 10, pass = 8), "Diez preguntas.")),

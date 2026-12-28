@@ -26,9 +26,6 @@ object Substitutions {
         "esc-can-paso-gato-mj-bajo-72" to "esc-rep-lmozart-burlesca-84",
         "esc-can-corderito-mj-bajo-tr2-84" to "esc-rep-pop-oh-susana-84",
         "esc-can-greensleeves-mj-acordes-88" to "esc-rep-bartok-pn-02-66",
-        // 1.º de Enseñanzas Básicas
-        "esc1-rep-lmozart-minueto-fa-84" to "esc1-rep-handel-gavota-sol-96",
-        "esc1-rep-gurlitt-sonatina-100" to "esc1-rep-beethoven-escocesa-104",
     )
     private val NEW = OLD.entries.associate { (new, old) -> old to new }
     val all: Map<String, String> get() = OLD

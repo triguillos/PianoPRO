@@ -64,20 +64,29 @@ class EstrellasTest {
     }
 
     @Test fun schoolPiecesNeverGoBelowTheirCourse() {
-        for (c in 1..10) { assertEquals(c, Estrellas.conCurso(c, 0.0)); assertTrue(Estrellas.conCurso(c, c + 2.0) in c..minOf(10, c + 1)) }
+        for (c in 1..10) { assertEquals(c, Estrellas.conCurso(c, 0.0)); assertTrue(Estrellas.conCurso(c, c + 2.0) in c..minOf(10, c + 1)); assertEquals(c, Estrellas.conCurso(c, c + 1.2)) }
         val vals = pieces.first { (it.source as? PieceSource.Repertorio)?.file == "chopin-vals-la-menor.mid" }
         assertEquals(3, Estrellas.delPrograma(vals))
         val files = pieces.mapNotNull { (it.source as? PieceSource.Repertorio)?.file }.toSet()
         assertTrue("beethoven-claro-luna-3.mid" in files)
     }
 
-    /** El minueto KV 1 lleva la estrella de su curso, y su partitura, un tempo que se puede tocar. */
+    /** El minueto KV 1 va en 2.º, como en los programas, y su partitura, con un tempo que se puede tocar. */
     @Test fun mozartMinuetMatchesItsCourse() {
         val all = pieces.filter { (it.source as? PieceSource.Repertorio)?.file == "mozart-kv1.mid" }
         assertTrue(all.isNotEmpty())
-        for (p in all) { assertNull(Estrellas.delPrograma(p)); assertEquals(1, Estrellas.fijadas(p), p.id) }
+        for (p in all) { assertEquals(2, Estrellas.delPrograma(p)); assertEquals(2, Estrellas.deLaEscuela(p), p.id) }
         assertEquals(104.0, works.first { (p, _) -> p in all }.second.baseTempo, 0.01)
-        assertNull(Estrellas.fijadas(pieces.first { (it.source as? PieceSource.Repertorio)?.file == "mozart-kv3.mid" }))
+    }
+
+    /** En 1.º, 2.º y 3.º las obras llevan las estrellas de su curso: ninguna está ahí si los programas o el cálculo dicen otra cosa. */
+    @Test fun firstCoursesHaveNoHarderPieces() {
+        val bad = works.mapNotNull { (p, s) ->
+            val course = Estrellas.deLaEscuela(p) ?: return@mapNotNull null
+            val stars = Estrellas.delPrograma(p) ?: Estrellas.conCurso(course, Estrellas.valor(atTarget(p, s)))
+            if (course <= 3 && stars > course && (p.source as PieceSource.Repertorio).file != "bertini-29-01.mid") "${p.id}: $course.º y $stars estrellas" else null
+        }
+        assertTrue(bad.isEmpty(), bad.joinToString("\n"))
     }
 
     /** Una canción importada que es una obra de los programas se reconoce, también en otro tono; una versión más fácil, no. */

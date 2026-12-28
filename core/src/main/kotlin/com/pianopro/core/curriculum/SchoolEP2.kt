@@ -228,7 +228,7 @@ object SchoolEP2 {
                 ear(22, "Grados con séptimas", degrees("I", "Imaj7", "ii7", "IV", "V7", "vi", "iii", rounds = 16, pass = 12)),
                 e7,
                 listOf(ItemKind.MODERNA to jimbo, ItemKind.BARROCA to s7),
-                listOf(prokofiev, braul),
+                listOf(prokofiev, braul, mut(2021, "Sa taille (Croquis et agaceries)", "E. Satie", 144.0), obra(CurriculumData.danseMaigre, 100.0)),
             )
             unidad(23, "La pieza lírica: Grieg y Tchaikovsky",
                 "Miniaturas románticas y el vals poético de Granados.",

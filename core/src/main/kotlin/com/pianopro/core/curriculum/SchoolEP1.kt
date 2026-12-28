@@ -173,7 +173,7 @@ object SchoolEP1 {
                 ear(13, "Grados con séptimas", degrees("I", "Imaj7", "ii7", "IV", "V7", "vi", rounds = 14, pass = 10)),
                 cz5,
                 listOf(ItemKind.ESPANOLA to k208, ItemKind.CLASICA to k545iii),
-                listOf(k32, gallinaCiega),
+                listOf(k32, gallinaCiega, mut(2088, "Sonata en Re mayor", "D. Scarlatti", 108.0), mut(169, "Sonatina en Sol mayor (Colección Aylesford)", "G. F. Händel", 92.0)),
             )
             examen(19, "Examen del primer trimestre",
                 "Técnica, un estudio, dos obras, primera vista y oído.",
@@ -237,7 +237,7 @@ object SchoolEP1 {
                 ear(23, "Intervalos: todos (2)", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 16, pass = 14)),
                 cramer21,
                 listOf(ItemKind.MODERNA to pastor, ItemKind.MODERNA to negrito, ItemKind.BARROCA to sarabanda),
-                listOf(gnos3, inv10),
+                listOf(gnos3, inv10, mut(2024, "Tyrolienne turque (Croquis et agaceries)", "E. Satie", 120.0)),
             )
             examen(29, "Examen del segundo trimestre",
                 "Técnica, un estudio, dos obras, primera vista y oído.",
@@ -287,7 +287,7 @@ object SchoolEP1 {
                 ear(32, "Acordes de séptima", quality("7", "maj7", "m7", "dim7", rounds = 14, pass = 11)),
                 cz9,
                 listOf(ItemKind.ROMANTICA to lualat, ItemKind.ESPANOLA to gr5),
-                listOf(mut(239, "Giga en Sol mayor, KV 574", "W. A. Mozart", 120.0)),
+                listOf(mut(239, "Giga en Sol mayor, KV 574", "W. A. Mozart", 120.0), obra(CurriculumData.czerny840b[6], 96.0)),
             )
             unidad(33, "El programa de fin de curso",
                 "La Suite francesa y un estudio de Farrenc.",

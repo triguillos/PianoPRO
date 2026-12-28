@@ -119,7 +119,7 @@ object SchoolEB4 {
                 ear(11, "Intervalos: todos", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 16, pass = 12)),
                 cz1,
                 listOf(ItemKind.BARROCA to inv1, ItemKind.ROMANTICA to ensueno),
-                listOf(tchVals, obra(cd.bwv933, 76.0, "J. S. Bach: un pequeño preludio en Do mayor, luminoso y a dos voces.")),
+                listOf(tchVals, obra(cd.bwv933, 76.0, "J. S. Bach: un pequeño preludio en Do mayor, luminoso y a dos voces."), obra(cd.czerny840[0], 84.0)),
             )
             unidad(12, "Si mayor y la sonata de Beethoven",
                 "La tonalidad de cinco sostenidos y el primer movimiento de la Op. 49 n.º 2.",
@@ -137,7 +137,7 @@ object SchoolEB4 {
                 ear(12, "Acordes de tres y cuatro notas", quality("", "m", "7", "maj7", "m7", "dim")),
                 bert3,
                 listOf(ItemKind.CLASICA to op49i, ItemKind.ROMANTICA to albumblatt),
-                listOf(mut(2021, "Sa taille (Croquis et agaceries)", "E. Satie", 144.0), mut(2024, "Tyrolienne turque (Croquis et agaceries)", "E. Satie", 120.0)),
+                listOf(mut(160, "Allegro (Colección Aylesford)", "G. F. Händel", 112.0), obra(cd.czerny840[1], 84.0)),
             )
             unidad(13, "Sol menor y la barcarola",
                 "La escala menor de cuatro octavas y el canto sobre el agua.",
@@ -154,7 +154,7 @@ object SchoolEB4 {
                 ear(13, "Melodías en Sol menor", melody(k.scale("Gm", 4, 8), 7)),
                 cz2,
                 listOf(ItemKind.BARROCA to inv8, ItemKind.ROMANTICA to gondola),
-                listOf(mut(2026, "Le porteur de grosses pierres", "E. Satie", 40.0)),
+                listOf(mut(2026, "Le porteur de grosses pierres", "E. Satie", 40.0), obra(cd.czerny840[2], 84.0)),
             )
             unidad(14, "La sonatina y el estilo clásico",
                 "La transparencia del estilo clásico.",
@@ -171,7 +171,7 @@ object SchoolEB4 {
                 ear(14, "Grados con séptima", degrees("I", "ii", "IV", "V", "V7", "vi")),
                 cz3,
                 listOf(ItemKind.CLASICA to diabelli, ItemKind.MODERNA to gnossienne),
-                listOf(mut(239, "Giga en Sol mayor, KV 574", "W. A. Mozart", 120.0), mut(2130, "Gnossienne n.º 2", "E. Satie", 60.0)),
+                listOf(mut(2130, "Gnossienne n.º 2", "E. Satie", 60.0), obra(cd.czerny840b[0], 84.0)),
             )
             examen(19, "Examen del primer trimestre",
                 "Escalas y arpegios, un estudio, dos obras, primera vista y oído.",
@@ -204,7 +204,7 @@ object SchoolEB4 {
                 ear(21, "Intervalos (2)", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 16, pass = 13)),
                 cz4,
                 listOf(ItemKind.ROMANTICA to pre4, ItemKind.BARROCA to inv4),
-                listOf(pre7),
+                listOf(pre7, obra(cd.czerny840b[1], 84.0)),
             )
             unidad(22, "Escenas de niños: los planos sonoros",
                 "Melodía, acompañamiento y bajo a la vez, y el último movimiento de la Op. 49 n.º 2.",
@@ -220,7 +220,7 @@ object SchoolEB4 {
                 ear(22, "Acordes de séptima", quality("7", "maj7", "m7", "dim7", rounds = 12, pass = 9)),
                 cz26,
                 listOf(ItemKind.ROMANTICA to paisesLejanos, ItemKind.CLASICA to op49ii),
-                listOf(tchVals),
+                listOf(tchVals, obra(cd.czerny840b[2], 84.0)),
             )
             unidad(23, "Grieg y Rameau: la música popular",
                 "La canción noruega y la danza francesa del siglo XVIII.",
@@ -286,7 +286,7 @@ object SchoolEB4 {
                 ear(31, "Grados con séptimas (2)", degrees("I", "Imaj7", "ii7", "IV", "V7", "vi")),
                 lem12,
                 listOf(ItemKind.ROMANTICA to mayo, ItemKind.ROMANTICA to alondra),
-                listOf(mut(1398, "Las estaciones: Febrero (Carnaval), Op. 37a", "P. I. Tchaikovsky", 72.0), mut(1171, "Las estaciones: Enero (Junto al fuego), Op. 37a", "P. I. Tchaikovsky", 72.0)),
+                listOf(obra(cd.czerny840b[3], 84.0)),
             )
             unidad(32, "Bach y Chopin: tres voces y acordes",
                 "El bajo que camina y los acordes del preludio en Do menor.",
@@ -302,7 +302,7 @@ object SchoolEB4 {
                 ear(32, "Intervalos (3)", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 16, pass = 14)),
                 terceras,
                 listOf(ItemKind.BARROCA to preBwv936, ItemKind.ROMANTICA to pre20),
-                listOf(mut(2088, "Sonata en Re mayor", "D. Scarlatti", 108.0), pre7),
+                listOf(pre7, obra(cd.czerny840b[4], 84.0)),
             )
             unidad(33, "Brahms y el vals",
                 "El sonido amplio de Brahms y la «Canción napolitana» de Tchaikovsky.",

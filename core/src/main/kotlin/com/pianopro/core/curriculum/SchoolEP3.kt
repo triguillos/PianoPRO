@@ -237,7 +237,7 @@ object SchoolEP3 {
                 ear(22, "Grados con séptimas", degrees("I", "Imaj7", "ii7", "IV", "V7", "vi", "iii", rounds = 18, pass = 14)),
                 gradus,
                 listOf(ItemKind.ROMANTICA to consol3, ItemKind.ROMANTICA to vals642),
-                listOf(imp935_2, dumka),
+                listOf(imp935_2, dumka, mut(1171, "Las estaciones: Enero (Junto al fuego), Op. 37a", "P. I. Tchaikovsky", 72.0), mut(1398, "Las estaciones: Febrero (Carnaval), Op. 37a", "P. I. Tchaikovsky", 72.0)),
             )
             unidad(23, "Debussy: Claro de luna",
                 "El color impresionista y la última Sinfonía de Bach.",

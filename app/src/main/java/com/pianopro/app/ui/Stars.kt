@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
 /** Estrellas de dificultad de cada obra, con el arreglo que tenga puesto. Lo calculado se guarda para no leer otra vez las partituras. */
 object Stars {
     /** Cambiarlo al tocar el cálculo de [Estrellas]: lo guardado con otro número no vale. */
-    private const val VERSION = "4"
+    private const val VERSION = "5"
     private var prefs: android.content.SharedPreferences? = null
     private val known = mutableStateMapOf<String, Int>()
     /** De una en una: con la biblioteca llena no se cargan todas las partituras a la vez. */
@@ -64,7 +64,7 @@ object Stars {
     /** Las estrellas de la obra, o null si no lleva o aún no se han calculado (ver [compute]). */
     fun of(p: Piece): Int? = when {
         !Estrellas.aplica(p) -> null
-        !Arrangements.isArranged(p) -> Estrellas.delPrograma(p) ?: known[key(p)] ?: Estrellas.deLaEscuela(p)
+        !Arrangements.isArranged(p) -> Estrellas.delPrograma(p) ?: Estrellas.fijadas(p) ?: known[key(p)] ?: Estrellas.deLaEscuela(p)
         else -> known[key(p)]
     }
 
@@ -72,7 +72,7 @@ object Stars {
     fun ofProgram(p: Piece): Int? = Estrellas.delPrograma(p) ?: known["${key(p)}#programa"]
 
     /** Si falta calcularlas. Mientras, las de la Escuela salen con las de su curso. */
-    fun isPending(p: Piece): Boolean = Estrellas.aplica(p) && key(p) !in known && (Arrangements.isArranged(p) || Estrellas.delPrograma(p) == null)
+    fun isPending(p: Piece): Boolean = Estrellas.aplica(p) && key(p) !in known && (Arrangements.isArranged(p) || Estrellas.delPrograma(p) == null && Estrellas.fijadas(p) == null)
 
     /** Las calcula si faltan. Una partitura que aún no se ha descargado no se descarga por esto. */
     suspend fun compute(vm: MainViewModel, p: Piece) {
@@ -90,7 +90,7 @@ object Stars {
                     val v = value(original)
                     val school = Estrellas.deLaEscuela(p)
                     val found = if (school != null) null else Estrellas.firma(original).let { f -> works(vm).firstOrNull { it.first.esLaMisma(f) }?.second }
-                    val whole = Estrellas.delPrograma(p) ?: school?.let { Estrellas.conCurso(it, v) } ?: found ?: Estrellas.redondear(v)
+                    val whole = Estrellas.delPrograma(p) ?: Estrellas.fijadas(p) ?: school?.let { Estrellas.conCurso(it, v) } ?: found ?: Estrellas.redondear(v)
                     val n = if (arr == null) whole else Estrellas.conArreglo(whole, v, value(Arranger.arrange(original, arr)))
                     n to found
                 }.getOrNull()
@@ -149,7 +149,11 @@ fun StarRating(vm: MainViewModel, p: Piece, score: Score) {
         if (program != null) Text("En los conservatorios se estudia hacia ${Estrellas.curso(program)}.", style = MaterialTheme.typography.bodyMedium)
         if (school != null) Text("Aquí se empieza en ${Estrellas.curso(school)} de la Escuela PianoPRO.", style = MaterialTheme.typography.bodyMedium)
         for (m in remember(score) { Estrellas.motivos(score) }) Text("• $m", style = MaterialTheme.typography.bodyMedium)
-        Text("Cada estrella equivale, más o menos, a un curso de conservatorio." + if (program == null) " Aquí la calcula la app con las notas y la velocidad: puede variar un curso arriba o abajo." else "",
+        Text("Cada estrella equivale, más o menos, a un curso de conservatorio." + when {
+            program != null -> ""
+            Estrellas.fijadas(p) != null && !Arrangements.isArranged(p) -> " Esta lleva la del curso en que se estudia aquí."
+            else -> " Aquí la calcula la app con las notas y la velocidad: puede variar un curso arriba o abajo."
+        },
             style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270))
     }
 }

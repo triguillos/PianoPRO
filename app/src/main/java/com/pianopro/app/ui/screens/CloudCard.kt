@@ -2,8 +2,12 @@ package com.pianopro.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -25,9 +29,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pianopro.app.PianoProApp
 import com.pianopro.app.data.CloudBackup
@@ -150,35 +156,45 @@ fun CloudCard(vm: MainViewModel, welcome: Boolean = false) {
 private const val DELETE_WORD = "BORRAR"
 
 /** Qué se pierde al borrar una copia de la nube. Al aceptar, [onAccept] pide el bloqueo de la tablet si lo tiene. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DeleteCopyDialog(c: CloudBackup.Copy, onlyOne: Boolean, auto: Boolean, date: String, onDismiss: () -> Unit, onAccept: () -> Unit) {
     val ctx = LocalContext.current
     val locked = remember { DeviceLock.available(ctx) }
     var word by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("¿Borrar la copia de «${c.name}»?") },
+    // En un móvil en horizontal, con el teclado abierto solo cabe el campo: lo demás vuelve al cerrarlo
+    val short = LocalConfiguration.current.screenHeightDp < 480
+    var onlyField by remember { mutableStateOf(false) }
+    // Con el teclado abierto (para escribir la palabra) el aviso se encoge y sus botones quedan por encima
+    AlertDialog(onDismissRequest = onDismiss, modifier = Modifier.imePadding(), properties = DialogProperties(decorFitsSystemWindows = false),
+        title = if (onlyField) null else { { Text("¿Borrar la copia de «${c.name}»?") } },
         text = {
+            val typing = short && WindowInsets.isImeVisible
+            LaunchedEffect(typing) { onlyField = typing }
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Es la copia del $date, con el progreso, las canciones, las playlists, las grabaciones y los ajustes de: ${c.users.joinToString(", ").ifEmpty { "ningún usuario" }}.")
-                Text("Se borra para siempre y no se puede deshacer." + if (onlyOne) " Es la única copia que hay en esta cuenta." else "", fontWeight = FontWeight.Bold)
-                Text(if (c.mine) "Si después pierdes esta tablet, se estropea o desinstalas la app, no podrás recuperar lo que había en la copia."
-                    else "Si ya no tienes ese aparato, o has desinstalado la app en él, no podrás recuperar lo que había en la copia.")
-                Text("Lo que hay ahora en tus aparatos no se borra. " + when {
-                    !c.mine -> "Si ese aparato sigue usando PianoPRO con la copia automática activada, guardará una copia nueva."
-                    auto -> "Como tienes activada la copia automática, al salir de la app se guardará una copia nueva."
-                    else -> "La copia automática está apagada: no habrá otra hasta que pulses «Guardar copia ahora»."
-                })
+                if (!onlyField) {
+                    Text("Es la copia del $date, con el progreso, las canciones, las playlists, las grabaciones y los ajustes de: ${c.users.joinToString(", ").ifEmpty { "ningún usuario" }}.")
+                    Text("Se borra para siempre y no se puede deshacer." + if (onlyOne) " Es la única copia que hay en esta cuenta." else "", fontWeight = FontWeight.Bold)
+                    Text(if (c.mine) "Si después pierdes esta tablet, se estropea o desinstalas la app, no podrás recuperar lo que había en la copia."
+                        else "Si ya no tienes ese aparato, o has desinstalado la app en él, no podrás recuperar lo que había en la copia.")
+                    Text("Lo que hay ahora en tus aparatos no se borra. " + when {
+                        !c.mine -> "Si ese aparato sigue usando PianoPRO con la copia automática activada, guardará una copia nueva."
+                        auto -> "Como tienes activada la copia automática, al salir de la app se guardará una copia nueva."
+                        else -> "La copia automática está apagada: no habrá otra hasta que pulses «Guardar copia ahora»."
+                    })
+                }
                 if (locked) Text("Si sigues, te pediremos la huella o el PIN de este aparato.")
                 else {
-                    Text("Este aparato no tiene PIN ni huella. Para confirmarlo, escribe $DELETE_WORD:")
+                    if (!onlyField) Text("Este aparato no tiene PIN ni huella. Para confirmarlo, escribe $DELETE_WORD:")
                     OutlinedTextField(word, { word = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = locked || word.trim().equals(DELETE_WORD, ignoreCase = true), onClick = onAccept,
+            if (!onlyField) TextButton(enabled = locked || word.trim().equals(DELETE_WORD, ignoreCase = true), onClick = onAccept,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Borrar la copia") }
         },
-        dismissButton = { Button(onClick = onDismiss) { Text("Conservarla") } })
+        dismissButton = { if (!onlyField) Button(onClick = onDismiss) { Text("Conservarla") } })
 }
 
 private fun mb(b: Long) = if (b < 1024 * 1024) "${maxOf(1, b / 1024)} KB" else String.format("%.1f MB", b / 1048576.0)

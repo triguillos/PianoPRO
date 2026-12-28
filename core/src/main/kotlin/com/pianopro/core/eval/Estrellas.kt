@@ -215,6 +215,15 @@ object Estrellas {
     /** Curso de la obra en los programas de los conservatorios, en estrellas, o null si no está en ellos o se toca con una sola mano. */
     fun delPrograma(p: Piece): Int? = (p.source as? PieceSource.Repertorio)?.takeIf { it.hand == null }?.let { programa[it.file] }
 
+    /**
+     * Obras que no están en los programas y llevan a propósito las estrellas del curso de la Escuela en que se estudian, porque el cálculo
+     * les da uno más. El minueto KV 1, con el que se empieza Sol mayor en 1.º: pocas notas a la vez y manos quietas.
+     */
+    private val comoSuCurso = setOf("mozart-kv1.mid")
+
+    /** El curso de la Escuela, si las estrellas de la obra se han fijado en él ([comoSuCurso]), o null si se calculan. */
+    fun fijadas(p: Piece): Int? = (p.source as? PieceSource.Repertorio)?.takeIf { it.hand == null && it.file in comoSuCurso }?.let { deLaEscuela(p) }
+
     /** Obras de los programas, por su fichero: con su [Firma] se reconocen también cuando son una canción importada. */
     val conocidas: Map<String, Int> get() = programa
 

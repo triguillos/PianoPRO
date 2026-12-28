@@ -211,7 +211,7 @@ brahms-116-4.mid  <-  Intermezzo (E Major) Op. 116 No. 4  (cc-zero; ./data/8/36/
 albeniz-asturias.mid  <-  Asturias  (cc-zero; ./data/1/4/Qmb5NuVgSQPhVrei5UwHRAY8DQPHTuWETkqoN9WDyooPyi.json)
 albeniz-lavapies.mid  <-  Lavapies from Iberia by Albéniz  (cc-zero; ./data/15/28/QmXk8R51D5ft22Qr4pSa6RKbN9qVciaBjdy2DxLY8mq7Sb.json)
 tchaikovsky-39-06.mid, 39-09.mid, 39-10.mid, 39-18.mid, 39-21.mid  <-  Children's Album - P. I. Tchaikovsky Op. 39  (CC0; n.º 506 del catálogo PDMX de la app)
-mozart-kv1.mid  <-  W. A. Mozart Minuet in G Major K1e.  (CC0; n.º 3459 del catálogo PDMX de la app)
+mozart-kv1.mid  <-  W. A. Mozart Minuet in G Major K1e.  (CC0; n.º 3459 del catálogo PDMX de la app; tempo cambiado de 200 a 104)
 mozart-kv5.mid  <-  W. A. Mozart Minuet in F Major K5.  (CC0; n.º 4530 del catálogo PDMX de la app)
 bach-bwv854-preludio.mid, bach-bwv854-fuga.mid  <-  BWV 854: The Well-tempered Clavier Book I - IX (A = 415 Hz)- Harpsichord sound  (CC0; n.º 22252 del catálogo PDMX de la app)
 bach-bwv933.mid  <-  Bach: Little Prelude in C major BWV 933  (CC0; n.º 6289 del catálogo PDMX de la app)

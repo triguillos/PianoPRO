@@ -71,6 +71,15 @@ class EstrellasTest {
         assertTrue("beethoven-claro-luna-3.mid" in files)
     }
 
+    /** El minueto KV 1 lleva la estrella de su curso, y su partitura, un tempo que se puede tocar. */
+    @Test fun mozartMinuetMatchesItsCourse() {
+        val all = pieces.filter { (it.source as? PieceSource.Repertorio)?.file == "mozart-kv1.mid" }
+        assertTrue(all.isNotEmpty())
+        for (p in all) { assertNull(Estrellas.delPrograma(p)); assertEquals(1, Estrellas.fijadas(p), p.id) }
+        assertEquals(104.0, works.first { (p, _) -> p in all }.second.baseTempo, 0.01)
+        assertNull(Estrellas.fijadas(pieces.first { (it.source as? PieceSource.Repertorio)?.file == "mozart-kv3.mid" }))
+    }
+
     /** Una canción importada que es una obra de los programas se reconoce, también en otro tono; una versión más fácil, no. */
     @Test fun importedWorksAreRecognised() {
         val known = Estrellas.conocidas.keys.map { it to MidiFileReader.read(File("../app/src/main/assets/repertorio/$it").readBytes(), it) }

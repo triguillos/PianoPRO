@@ -125,7 +125,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     PScaffold(vm, piece.title, actions = { com.pianopro.app.ui.PdfButton { pdf = true } }) {
         Text(piece.composer + (piece.note?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
         // La obra sustituye a la recomendada, que no se puede incluir: se dice con claridad
-        piece.aviso?.let { SectionCard(container = MaterialTheme.colorScheme.tertiaryContainer) { Text("ℹ️ $it", style = MaterialTheme.typography.bodyMedium) } }
+        piece.aviso?.let { SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) { Text("ℹ️ $it", style = MaterialTheme.typography.bodyMedium) } }
         WithScore(vm, piece, arranger = false) { score ->
             val target = vm.scores.targetTempo(piece, score)
             val playing = playState.playing && playState.pieceKey == piece.id

@@ -204,10 +204,10 @@ object SchoolEB1 {
                 rd("Am", listOf(MD, BORDON, MELODIA_MI), Rh.P2, 72.0, beats = 2),
                 ear(22, "¿Mayor o menor?", quality("", "m", rounds = 12, pass = 10), "Doce acordes; hay que acertar diez."),
                 obra(cd.duv6, 88.0, "J.-B. Duvernoy: un estudio legato en el que la mano pasa por varias posiciones."),
-                listOf(ItemKind.ROMANTICA to rep("schytte-op160", "Pequeña pieza, Op. 160", "L. Schytte", "Schytte Op.160", 96.0, "L. Schytte: una pieza en La menor. La melodía, cantabile; el acompañamiento, muy suave."),
+                listOf(ItemKind.CLASICA to obra(cd.wolfMinueto, 100.0, "Atribuido a Leopold Mozart: un minueto del cuaderno que preparó para su hijo. En Do mayor, la relativa de La menor: compara cómo suenan."),
                     ItemKind.MODERNA to obra(cd.bfc2, 74.0, "B. Bartók, Para niños: una canción infantil húngara con final en La. Sonido lleno y sin prisa.")
                         .enLugarDeProtegidas("de las piezas Op. 39 n.º 1 a 9 de Kabalevski")),
-                listOf(obra(cd.bfc17, 70.0), obra(cd.wolfMinueto, 104.0)),
+                listOf(obra(cd.bfc17, 70.0)),
             )
             unidad(23, "Re mayor: dos sostenidos",
                 "La armadura de dos sostenidos y las danzas barrocas en Re.",
@@ -225,7 +225,7 @@ object SchoolEB1 {
                 listOf(ItemKind.BARROCA to obra(cd.musette, 92.0, "Musette en Re mayor (Cuaderno de Ana Magdalena): la izquierda salta de octava; mantén el pulso firme."),
                     ItemKind.CLASICA to rep("haydn-danza-alemana", "Danza alemana en Re mayor", "J. Haydn", "Haydn Deutsche Tänze", 126.0,
                         "J. Haydn: una danza alemana, antecesora del vals. Un acento en cada primer tiempo.")),
-                listOf(obra(cd.telemannTanz, 80.0), obra(cd.czerny821b[8], 84.0)),
+                listOf(obra(cd.czerny821b[8], 84.0)),
             )
             unidad(24, "La anacrusa y el vals",
                 "Empezar antes del primer tiempo y el ritmo del vals.",
@@ -254,7 +254,7 @@ object SchoolEB1 {
                 ), MIN,
                 listOf(tec(29, 1, ESCALA, "F", TMD, 69.0, octaves = 2), tec(29, 2, ESCALA, "Am", TMJ, 66.0, octaves = 2)),
                 listOf(obra(cd.czerny821[6], 76.0), obra(cd.duv6, 88.0), obra(cd.lem2, 112.0), obra(cd.czerny840[0], 100.0)),
-                listOf(obra(cd.air131, 80.0), rep("schytte-op160", "Pequeña pieza, Op. 160", "L. Schytte", "Schytte Op.160", 96.0), obra(cd.bfc2, 74.0), obra(cd.musette, 92.0), obra(cd.streabbog, 120.0), obra(cd.mozartKV2, 100.0),
+                listOf(obra(cd.air131, 80.0), obra(cd.wolfMinueto, 100.0), obra(cd.bfc2, 74.0), obra(cd.musette, 92.0), obra(cd.streabbog, 120.0), obra(cd.mozartKV2, 100.0),
                     rep("haydn-danza-alemana", "Danza alemana en Re mayor", "J. Haydn", "Haydn Deutsche Tänze", 126.0)),
                 rd("F", listOf(BORDON), Rh.P4, 66.0),
                 ear(29, "Oído: mayor o menor", quality("", "m", rounds = 12, pass = 10), "Doce acordes; hay que acertar diez."),
@@ -297,8 +297,8 @@ object SchoolEB1 {
                 ear(32, "Ritmos con semicorcheas (2)", rhythm("q", "e", "s", "h", bars = 2, tempo = 66.0), "Dos compases; escucha bien dónde caen las semicorcheas."),
                 obra(cd.gurlitt82a, 80.0, "C. Gurlitt: escalas en semicorcheas en la derecha, con la izquierda en corcheas. En La menor: ¡ojo al Sol sostenido!"),
                 listOf(ItemKind.ROMANTICA to obra(cd.sch5, 92.0, "R. Schumann: Pequeña pieza. La melodía, en la derecha; la izquierda acompaña con corcheas muy suaves."),
-                    ItemKind.BARROCA to obra(cd.telemannTanz, 88.0, "G. Ph. Telemann: una danza en Re mayor. La derecha corre en corcheas; la izquierda, firme y separada.")),
-                listOf(obra(cd.czerny821b[1], 80.0), obra(cd.bfc15, 110.0), obra(cd.bfc18, 80.0),
+                    ItemKind.BARROCA to obra(cd.telemannTanz, 88.0, "G. Ph. Telemann: una danza en Re mayor. La derecha adorna la danza con semicorcheas; la izquierda, firme y separada.")),
+                listOf(rep("schytte-op160", "Pequeña pieza, Op. 160", "L. Schytte", "Schytte Op.160", 96.0), obra(cd.czerny821b[1], 80.0), obra(cd.bfc15, 110.0), obra(cd.bfc18, 80.0),
                     rep("pop-alouette", "Alouette", "Canción popular canadiense", "Alouette", 96.0)),
             )
             unidad(33, "El bajo Alberti",

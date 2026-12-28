@@ -40,6 +40,9 @@ object ModernCourse {
                       transpose: Int = 0, fifths: Int = 0, note: String? = null) =
         Piece("pop-$id", title, EJ, PieceSource.Pop(PopSpec(style, ACORDES, chords, tempo = tempo, inversions = inversions, repeat = repeat, transpose = transpose, keyFifths = fifths)), tempo, note)
 
+    /** true si la pieza es un ejercicio de este curso (de técnica o de acordes) y no una canción. */
+    fun esEjercicio(p: Piece) = p.source is PieceSource.Pop && (p.composer == TEC || p.composer == EJ)
+
     /** Calentamiento: tú tocas el dibujo (escala, cinco dedos, arpegio) con la derecha y la banda pone los acordes. */
     private fun tec(id: String, title: String, melody: String, chords: String, tempo: Double, fifths: Int = 0, minor: Boolean = false, note: String? = null) =
         Piece("pop-tec-$id", title, TEC,

@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
 /** Estrellas de dificultad de cada obra, con el arreglo que tenga puesto. Lo calculado se guarda para no leer otra vez las partituras. */
 object Stars {
     /** Cambiarlo al tocar el cálculo de [Estrellas]: lo guardado con otro número no vale. */
-    private const val VERSION = "3"
+    private const val VERSION = "4"
     private var prefs: android.content.SharedPreferences? = null
     private val known = mutableStateMapOf<String, Int>()
     /** De una en una: con la biblioteca llena no se cargan todas las partituras a la vez. */

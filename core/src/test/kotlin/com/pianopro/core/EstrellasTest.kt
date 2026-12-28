@@ -81,6 +81,13 @@ class EstrellasTest {
         assertTrue(!same(Arranger.arrange(waltz, ArrangePreset.DEEP.arrangement)))
     }
 
+    @Test fun modernExercisesHaveNoStars() {
+        val modern = ModernCourse.course.units.flatMap { it.step.items }.flatMap { it.options }
+        val drill = modern.first { it.title.startsWith("Cinco dedos en Do") }
+        assertTrue(!Estrellas.aplica(drill))
+        assertTrue(modern.any { it.source is PieceSource.Pop && Estrellas.aplica(it) }, "las canciones sí llevan")
+    }
+
     /** Un trozo de pocas notas no llega a obra difícil. */
     @Test fun fragmentsStayLow() {
         for ((p, s) in works.filter { it.second.notes.size > 200 }.take(40)) {

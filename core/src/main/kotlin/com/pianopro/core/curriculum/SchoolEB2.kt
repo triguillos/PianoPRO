@@ -73,6 +73,8 @@ object SchoolEB2 {
                     "Toca la escala de Sol mayor en terceras (la izquierda empieza en Sol y la derecha en Si): un ejercicio de coordinación muy bonito.",
                     "Coordinación" to "En la escala con las dos manos, los pasos del pulgar no coinciden: en Sol mayor, la derecha pasa después de Si y de Fa♯; la izquierda cruza después de Re y de Sol. " +
                         "Localiza esos puntos, porque ahí suele romperse la igualdad.",
+                    "Las sextas" to "La 6.ª mayor tiene cuatro tonos y medio (Do-La) y la menor, cuatro (Mi-Do). La menor está solo un semitono por encima de la 5.ª justa y " +
+                        "suena más oscura; la mayor, más abierta.",
                     "Sonido y velocidad" to "Una escala rápida que suena desigual no sirve. La velocidad llega sola cuando el movimiento es correcto y relajado; nunca al revés.",
                 ), MIN,
                 listOf(tec(11, 1, ESCALA, "G", TMJ, 66.0, octaves = 2), tec(11, 2, ARPEGIO, "G", TMD, 66.0, octaves = 2)),
@@ -128,6 +130,8 @@ object SchoolEB2 {
                     "Escribe en un papel la forma de la sonatina: dónde empieza el segundo tema, dónde vuelve el primero.",
                     "La forma sonata" to "Exposición (un primer tema en la tonalidad principal y un segundo tema en la dominante), desarrollo (los temas se transforman y pasan por otras tonalidades) " +
                         "y reexposición (vuelven los dos temas, ya en la tonalidad principal). En una sonatina todo esto ocupa apenas una o dos páginas.",
+                    "El grado vi" to "El acorde del sexto grado: en Do mayor, La-Do-Mi, un acorde menor. Comparte dos notas con el I y a veces ocupa su lugar: el oído espera " +
+                        "el reposo y encuentra algo más triste.",
                     "Muzio Clementi" to "Pianista y compositor italiano afincado en Londres (1752-1832), llamado «el padre del piano». Sus seis sonatinas Op. 36 se estudian en todos los conservatorios del mundo.",
                 ), MIN,
                 listOf(tec(14, 1, ESCALA_CONTRARIA, "G", TMJ, 72.0, octaves = 2), tec(14, 2, ACORDES, "A", TMJ, 69.0, staccato = true)),
@@ -160,6 +164,8 @@ object SchoolEB2 {
                     "En «L'arabesque», el problema es la ligereza: dedos cerca de las teclas, muñeca suelta y el peso justo. Estudia primero cada grupo de semicorcheas como un acorde.",
                     "Toca la escala de Si menor armónica y busca una melodía oriental con la segunda aumentada (Sol-La♯).",
                     "Si menor" to "Relativo de Re mayor: dos sostenidos. En la armónica aparece La♯. Entre el sexto y el séptimo grado (Sol-La♯) hay una segunda aumentada, el intervalo que da el color «oriental» a la escala armónica.",
+                    "La séptima menor" to "Cinco tonos: de Sol a Fa. Es un tono más pequeña que la octava, y suena a tensión que quiere resolver: es la que hay en el acorde de séptima " +
+                        "de dominante, que verás en 3.º.",
                     "El estudio de carácter" to "Burgmüller escribió estudios que son a la vez ejercicio técnico y pieza con título y carácter. Es el modelo de los estudios románticos para niños y jóvenes.",
                 ), MIN,
                 listOf(tec(21, 1, ESCALA, "Em", TMJ, 66.0, octaves = 2), tec(21, 2, ESCALA, "Bm", TMD, 63.0, octaves = 2)),
@@ -246,6 +252,8 @@ object SchoolEB2 {
                     "Toca Do-Fa-Sol-Do en acordes de blancas con pedal sincopado, sin que se mezclen ni se corten.",
                     "El pedal derecho" to "Levanta todos los apagadores: las cuerdas siguen sonando y resuenan las demás. Se usa para unir lo que los dedos no pueden y para dar color. " +
                         "En la partitura: «Ped.» y un asterisco, o una línea con muescas.",
+                    "El grado ii" to "El acorde del segundo grado: en Do mayor, Re-Fa-La, un acorde menor. Comparte dos notas con el IV (Fa-La-Do) y suele ir en su mismo sitio, " +
+                        "justo antes del V.",
                     "Pedal sincopado" to "El pedal se cambia justo después de tocar el acorde nuevo: el pie sube cuando bajan los dedos y vuelve a bajar enseguida. Así el sonido nunca se corta y las armonías no se mezclan.",
                     "Bajo, acorde y melodía" to "En «La muñeca enferma» de Tchaikovsky cada compás tiene tres planos: el bajo, el acorde y una melodía hecha de notas sueltas. El pedal une lo que los dedos no pueden sostener: es la pieza ideal para escucharlo.",
                 ), MIN,
@@ -259,11 +267,16 @@ object SchoolEB2 {
             )
             unidad(32, "La escala cromática",
                 "Todos los semitonos y su digitación.",
-                L(listOf("La escala cromática de una octava con su digitación", "La escala de La mayor en corcheas", "Reconocer todos los intervalos hasta la octava"),
+                L(listOf("La escala cromática de una octava con su digitación", "La escala de La mayor en corcheas", "Reconocer todos los intervalos hasta la octava", "Leer la corchea con puntillo y semicorchea"),
                     "La cromática se toca con el 3 en las teclas negras y el 1 en las blancas (con el 2 en Fa y en Do en la derecha). La mano se mantiene adelantada, cerca de las negras.",
                     "Toca la cromática desde cualquier tecla, subiendo y bajando, sin mirar.",
                     "La escala cromática" to "Doce semitonos seguidos. Digitación clásica de la derecha: 1 en las blancas, 3 en las negras, y 1-2 en Mi-Fa y Si-Do. " +
                         "La izquierda es simétrica. Sirve para los pasajes rápidos de Burgmüller, Chopin o Liszt.",
+                    "Los doce intervalos" to "Contados en semitonos: 2.ª menor 1, 2.ª mayor 2, 3.ª menor 3, 3.ª mayor 4, 4.ª justa 5, tritono 6, 5.ª justa 7, 6.ª menor 8, 6.ª mayor 9, " +
+                        "7.ª menor 10, 7.ª mayor 11 y octava 12. Los dos nuevos son el tritono (Fa-Si, tres tonos), inestable, ni cuarta ni quinta justa, y la 7.ª " +
+                        "mayor (Do-Si), que se queda a un semitono de la octava y roza.",
+                    "Corchea con puntillo y semicorchea" to "Las dos llenan un solo pulso: la corchea con puntillo dura tres cuartos y la semicorchea, el último cuarto. Cuenta «1-e-y-a»: la primera " +
+                        "nota entra en el «1» y la segunda en la «a». El error habitual es alargar la corta hasta que suena a tresillo.",
                     "Escala de La mayor" to "Con las dos manos y en corcheas: ¡atención a los tres sostenidos!",
                 ), MIN,
                 listOf(tec(32, 1, CROMATICA, "C", TMD, 60.0, note = "El 3 en las negras, el 1 en las blancas, el 2 en Fa y en Do."), tec(32, 2, ESCALA, "A", TMJ, 63.0, octaves = 2, value = 0.5)),

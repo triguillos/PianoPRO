@@ -185,7 +185,7 @@ object SchoolEP3 {
                 listOf(tec(13, 1, ESCALA, "Fm", TMJ, 108.0, octaves = 4, value = 0.5), tec(13, 2, ARPEGIO, "Fm", TMJ, 96.0, octaves = 4, value = 0.5),
                     tec(13, 3, ESCALA_OCTAVAS, "F", TMJ, 80.0, octaves = 2, value = 0.5)),
                 rd("Fm", listOf(QUINTAS, ALTERNAS, MI), Rh.P3 + Rh.S3, 84.0, beats = 3),
-                ear(13, "Ritmos con tresillos y síncopas", rhythm("e", "q", "s", "e.", "q.", "h", bars = 2, tempo = 84.0)),
+                ear(13, "Ritmos con semicorcheas y puntillos", rhythm("e", "q", "s", "e.", "q.", "h", bars = 2, tempo = 84.0)),
                 scriabin21,
                 listOf(ItemKind.CLASICA to h27i, ItemKind.ESPANOLA to rumores, ItemKind.BARROCA to s10),
                 listOf(s8, regreso),

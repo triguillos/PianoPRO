@@ -176,7 +176,7 @@ object SchoolEP5 {
                 listOf(tec(13, 1, ESCALA, "C#m", TMJ, 132.0, octaves = 4, value = 0.25), tec(13, 2, ARPEGIO, "C#m", TMJ, 116.0, octaves = 4, value = 0.5),
                     tec(13, 3, ESCALA_OCTAVAS, "C#m", TMJ, 104.0, octaves = 2, value = 0.5)),
                 rd("C#m", listOf(QUINTAS, MI, ALTERNAS), Rh.PS4 + Rh.S4 + Rh.SINC4, 92.0),
-                ear(13, "Ritmos con tresillos y síncopas", rhythm("e", "q", "s", "e.", "q.", "h", bars = 2, tempo = 92.0)),
+                ear(13, "Ritmos con semicorcheas y puntillos", rhythm("e", "q", "s", "e.", "q.", "h", bars = 2, tempo = 92.0)),
                 op109,
                 listOf(ItemKind.MODERNA to rach32, ItemKind.ESPANOLA to k138, ItemKind.BARROCA to p2ii, ItemKind.BARROCA to f2ii),
                 listOf(valseRom, imp899_1),

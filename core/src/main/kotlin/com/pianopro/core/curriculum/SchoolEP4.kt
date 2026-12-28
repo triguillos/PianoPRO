@@ -171,7 +171,7 @@ object SchoolEP4 {
                 listOf(tec(13, 1, ESCALA, "Gm", TMJ, 120.0, octaves = 4, value = 0.25), tec(13, 2, ARPEGIO_DIS7, "Dm", TMJ, 100.0, octaves = 4, value = 0.5),
                     tec(13, 3, ESCALA_DECIMAS, "D", TMJ, 100.0, octaves = 2, value = 0.5)),
                 rd("Gm", listOf(QUINTAS, MI, ALTERNAS), Rh.P3 + Rh.S3, 88.0, beats = 3),
-                ear(13, "Ritmos con tresillos y síncopas", rhythm("e", "q", "s", "e.", "q.", "h", bars = 2, tempo = 88.0)),
+                ear(13, "Ritmos con semicorcheas y puntillos", rhythm("e", "q", "s", "e.", "q.", "h", bars = 2, tempo = 88.0)),
                 nouvelle,
                 listOf(ItemKind.ESPANOLA to asturias, ItemKind.BARROCA to p11, ItemKind.BARROCA to f11),
                 listOf(k247, scriabin161),

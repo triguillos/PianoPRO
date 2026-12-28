@@ -126,6 +126,9 @@ object ModernCourse {
                     "El acorde: tres notas a saltos" to "Un acorde son varias notas que suenan juntas. El más básico tiene tres: una, la siguiente saltándote una tecla blanca y otra más saltándote otra. " +
                         "Do mayor = Do + Mi + Sol. Con la derecha se toca con los dedos 1, 3 y 5. La izquierda toca solo el Do grave, el «bajo», con el dedo 5. " +
                         "En los cancioneros, encima de la letra, ese acorde se escribe «C».",
+                    "La partitura, de momento" to "Todavía no tienes que leer las notas una a una: eso llega en el nivel 3. Para empezar bastan tres cosas: la letra que hay encima, que dice " +
+                        "el acorde; los números, que dicen el dedo; y la forma de cada nota, que dice cuánto dura. Fíjate también en la altura: cuanto más arriba " +
+                        "está escrita una nota, más a la derecha está su tecla.",
                     "El pulso" to "Toda canción tiene un latido regular: el pulso. Aquí los compases son de 4 pulsos. Una redonda dura los cuatro (cuentas «1, 2, 3, 4» con el acorde sonando) " +
                         "y una negra dura uno. Contar en voz alta al principio no es de principiantes: es lo que hacen los músicos profesionales cuando estudian.",
                 ), 20,
@@ -163,7 +166,7 @@ object ModernCourse {
             )
             unit(13, "Sol: el segundo acorde",
                 "El acorde de Sol y el primer cambio de acorde a tiempo.",
-                L(listOf("Tocar el acorde de Sol (G) con las dos manos", "Cambiar de Do a Sol sin perder el pulso", "Leer un cifrado sencillo: C, G"),
+                L(listOf("Tocar el acorde de Sol (G) con las dos manos", "Cambiar de Do a Sol sin perder el pulso", "Leer un cifrado sencillo: C, G", "Distinguir de oído el acorde de reposo (I) del de tensión (V)"),
                     "Practica primero el cambio en silencio: coloca Do, cambia a Sol, vuelve a Do, mirando las teclas. Luego con el ejercicio, muy despacio. " +
                         "El truco de los pianistas: prepara el acorde siguiente durante el último pulso del anterior, para que la mano llegue a tiempo.",
                     "Inventa un ritmo propio con Do y Sol (por ejemplo, dos negras y una blanca) y repítelo cuatro veces seguidas.",
@@ -173,6 +176,13 @@ object ModernCourse {
                         "Este es el idioma de cualquier cancionero de pop, rock o jazz, y el que verás encima de la partitura en este curso.",
                     "Cambiar a tiempo" to "El cambio de acorde es lo que más cuesta al principio. No se trata de ir rápido, sino de anticipar: mientras suena el último pulso de Do, " +
                         "tus ojos y tu mano ya van hacia Sol. Si llegas tarde, baja el tempo; nunca te pares a esperar a la mano.",
+                    "Casa y tensión: los grados I y V" to "Do, Re, Mi, Fa, Sol, La, Si: esas siete notas seguidas forman la escala de Do. Si las numeras, Do es la 1.ª y Sol la 5.ª. Ese número es " +
+                        "el grado, y para los acordes se escribe en números romanos: el acorde de Do es el I (primero) y el de Sol, el V (quinto). El I suena a casa, " +
+                        "a reposo: la canción puede acabar ahí. El V suena a tensión, como una frase a medias que pide volver al I. Tócalos seguidos, Do, Sol, Do, " +
+                        "y quédate un momento en Sol: lo notarás.",
+                    "La cadencia del ejercicio de oído" to "Una cadencia es un grupo de acordes que lleva la música de vuelta a casa. En «¿Do o Sol?» suenan primero cuatro acordes, Do, Fa, Sol y Do, " +
+                        "solo para que tu oído sepa dónde está la casa. El de Fa lo tocarás en la unidad siguiente: ahora basta con escucharlo. Después suena un " +
+                        "acorde suelto. Si te parece que la música ha llegado, es el I (Do); si te parece que tiene que seguir, es el V (Sol).",
                     "Tus canciones" to "Desde esta unidad, cada semana aplicarás lo aprendido a una canción que te guste: impórtala en Diversión (MIDI o MusicXML) " +
                         "y pulsa «Tocarla con acordes». La app saca la melodía y los acordes y te la monta en el estilo de la unidad.",
                 ), 20,
@@ -180,7 +190,7 @@ object ModernCourse {
                     note = "La mano se traslada: pulgar en Sol. Misma forma que en Do.")),
                 exercise(drill("do-sol", "Cambios Do–Sol", "C | C | G | G", BLOQUES, 60.0, inversions = false)),
                 exercise(drill("do-sol-negras", "Do–Sol en negras", "C | G | C | G", NEGRAS, 66.0, inversions = false)),
-                ear(oido("i-v", "¿Do o Sol?", grados("I", "V"), "Suena la cadencia de Do y luego un acorde: ¿es el de casa (I, Do) o el de tensión (V, Sol)?")),
+                ear(oido("i-v", "¿Do o Sol?", grados("I", "V"), "Suenan cuatro acordes que te llevan a casa (la cadencia) y luego uno suelto: ¿es el de casa (I, Do) o el de tensión (V, Sol)?")),
                 staged(cancion("corderito", ACORDES, BLOQUES, 84.0, inversions = false)),
                 staged(cancion("tia-rhody", ACORDES, BLOQUES, 92.0, inversions = false)),
                 sight(cancion("bollos", ACORDES, BLOQUES, 88.0, inversions = false)),
@@ -194,11 +204,11 @@ object ModernCourse {
                     "Busca de oído qué acorde (C, F o G) va mejor debajo de las primeras notas de una canción que conozcas.",
                     null,
                     "El acorde de Fa" to "Fa + La + Do, dedos 1-3-5. La izquierda toca el Fa grave. Se escribe «F».",
-                    "Los tres acordes de la tonalidad" to "En Do mayor, los acordes construidos sobre la 1.ª, la 4.ª y la 5.ª nota de la escala (Do, Fa y Sol) son los principales. " +
-                        "Se llaman I, IV y V. Con solo esos tres se acompañan cientos de canciones populares, de villancicos a rock and roll. " +
-                        "El I es «casa» (reposo), el IV se aleja un poco y el V crea tensión que pide volver al I.",
                     "La escala de Do" to "Las ocho notas de Do a Do. Con la derecha: 1-2-3 (Do-Re-Mi), el pulgar pasa por debajo hasta Fa y sigue 1-2-3-4-5 hasta el Do de arriba. " +
                         "Al bajar, el dedo 3 cruza por encima del pulgar en Mi. El paso del pulgar debe sonar igual que el resto: sin golpe ni hueco.",
+                    "Los tres acordes de la tonalidad" to "Una canción está en la tonalidad de Do mayor cuando usa las notas de la escala de Do y Do es su casa. Ya conoces dos de sus grados, el I (Do) y el V (Sol). Fa es la 4.ª nota de la escala, así que su acorde es el IV. " +
+                        "Son los tres principales: con solo I, IV y V se acompañan cientos de canciones populares, de villancicos a rock and roll. " +
+                        "El I es «casa» (reposo), el IV se aleja un poco y el V crea tensión que pide volver al I.",
                     "Escuchar la tensión" to "Toca G y quédate ahí: notarás que la música «pide» volver a C. Ese viaje de tensión y reposo es la base de la armonía. Aprender a oírlo te permitirá luego tocar de oído.",
                 ), 20,
                 warmup(tec("escala-do", "Escala de Do", "C4q D4q E4q F4q | G4q A4q B4q C5q | C5q B4q A4q G4q | F4q E4q D4q C4q | C4w", "C | C | C | C | C", 72.0,
@@ -214,14 +224,17 @@ object ModernCourse {
             )
             unit(15, "La menor: el primer acorde triste",
                 "El acorde de La menor y la diferencia entre mayor y menor.",
-                L(listOf("Tocar La menor (Am)", "Distinguir de oído un acorde mayor de uno menor", "Acompañar canciones que mezclan mayores y menores"),
+                L(listOf("Tocar La menor (Am)", "Distinguir de oído un acorde mayor de uno menor", "Acompañar canciones que mezclan mayores y menores", "Reconocer el grado vi (La menor)"),
                     "Toca C y luego Am: solo cambia una nota (el Sol sube a La) y el color cambia por completo. Practica el ejercicio despacio y luego las canciones. " +
                         "En el ejercicio de oído, canta mentalmente: el mayor suena «abierto», el menor «a sombra».",
                     "Toca la progresión Am–F–C–G cuatro veces seguidas, cada vez más suave, como un final de película.",
                     null,
                     "El acorde de La menor" to "La + Do + Mi, dedos 1-3-5. Se escribe «Am»: la «m» minúscula quiere decir menor. Es el acorde menor más fácil: todo teclas blancas.",
-                    "Mayor y menor" to "La diferencia está en la nota del medio. En un acorde mayor, la del medio está a 4 semitonos (teclas, contando las negras) de la fundamental; en uno menor, a 3. " +
+                    "Mayor y menor" to "La diferencia está en la nota del medio. Un semitono es el paso de una tecla a la de al lado, contando también las negras. La nota que da nombre al acorde se llama fundamental. En un acorde mayor, la nota del medio está 4 semitonos por encima de la fundamental; en uno menor, 3. " +
                         "Do–Mi–Sol es mayor; La–Do–Mi es menor.",
+                    "El grado vi" to "La es la 6.ª nota de la escala de Do, así que el acorde de La menor es el sexto grado (vi). Se escribe en minúscula porque es menor: los " +
+                        "mayores, como el I, el IV y el V, van en mayúscula. En el examen del nivel tendrás que reconocer los cuatro de oído. El sexto comparte dos " +
+                        "notas con el primero, pero suena más triste.",
                     "El relativo menor" to "Am y C comparten dos notas (Do y Mi) y la tonalidad de La menor usa las mismas teclas que la de Do mayor: por eso se llaman relativos. " +
                         "Muchas canciones pasan del uno al otro para dar un toque melancólico.",
                 ), 20,
@@ -244,7 +257,7 @@ object ModernCourse {
                         "Si la nota más grave no es la que da nombre al acorde, se llama inversión.",
                     "Por qué los pianistas las usan" to "Saltar de posición en posición suena entrecortado y cansa. Los pianistas eligen la inversión más cercana al acorde anterior " +
                         "(lo llaman «conducción de voces»): C (Do-Mi-Sol) → F (Do-Fa-La) → G (Si-Re-Sol). La mano casi no se mueve y el sonido queda unido.",
-                    "Dedos" to "En posición fundamental y en segunda inversión, 1-3-5. En primera inversión (cuando hay una cuarta arriba), 1-2-5. Los dedos están escritos en la partitura en cada cambio.",
+                    "Dedos" to "En posición fundamental (Do-Mi-Sol, empezando por la nota que da nombre) y en segunda inversión (Sol-Do-Mi, empezando por la última), 1-3-5. En primera inversión (Mi-Sol-Do, empezando por la del medio), 1-2-5, porque el hueco grande queda arriba. Los dedos están escritos en la partitura en cada cambio.",
                 ), 20,
                 warmup(tec("arpegios-i-iv-v", "Arpegios de Do, Fa y Sol", "C4q E4q G4q E4q | F4q A4q C5q A4q | G4q B4q D5q B4q | C5w", "C | F | G | C", 76.0,
                     note = "Las notas del acorde una a una: así la mano aprende su forma.")),
@@ -271,7 +284,8 @@ object ModernCourse {
                     cancion("oh-susanna", ACORDES, NEGRAS, 100.0, suffix = "-ex"),
                     cancion("cascabel", ACORDES, NEGRAS, 108.0, suffix = "-ex"),
                     cancion("pm-domingo", ACORDES, NEGRAS, 92.0, suffix = "-ex")), 2, "A tempo y sin pararte."),
-                sight(cancion("luz-luna", ACORDES, NEGRAS, 92.0)),
+                // Con los cuatro acordes del nivel: el original lleva un Re mayor, que no se ve hasta la 2.5
+                sight(cancion("luz-luna", ACORDES, NEGRAS, 92.0, chords = "C | C G | C G | C | C | C G | C G | C | G | Am | G | G | C | C G | C G | C")),
                 ear(oido("ex1", "Oído: I, IV, V y mayor o menor", grados("I", "IV", "V", "vi"), "Suena la cadencia y un acorde: Do, Fa, Sol o La menor.")),
             )
         }
@@ -285,7 +299,10 @@ object ModernCourse {
                     "Toca D y después Dm, E y después Em: describe con una palabra la diferencia.",
                     null,
                     "Los menores de Do mayor" to "Sin tocar ninguna tecla negra, en Do mayor hay tres acordes menores: Dm (Re-Fa-La), Em (Mi-Sol-Si) y Am (La-Do-Mi). " +
-                        "Son los grados ii, iii y vi. Con los tres mayores (I, IV, V) completan los seis acordes que más se usan en el pop.",
+                        "El vi ya lo conoces; los otros son el ii (Re menor, la 2.ª nota de la escala) y el iii (Mi menor, la 3.ª). Con los tres mayores (I, IV, V) completan los seis acordes que más se usan en el pop.",
+                    "Un signo junto a la clave" to "En «El marinero borracho» verás un signo ♭ al principio de la partitura, junto a la clave. Es la armadura: avisa de que los Si se tocan " +
+                        "en la tecla negra de su izquierda. En tus acordes de esta canción no hay ningún Si, así que de momento no cambia nada. Lo verás con calma " +
+                        "en la unidad siguiente.",
                     "Los números" to "Los músicos escriben los grados con números romanos: mayúscula para los mayores (I, IV, V) y minúscula para los menores (ii, iii, vi). " +
                         "Así, una canción que va «I–vi–ii–V» suena igual en cualquier tonalidad.",
                 ), 20,
@@ -297,16 +314,21 @@ object ModernCourse {
                 staged(cancion("marinero", ACORDES, NEGRAS, 104.0)),
                 sight(cancion("pm-nubes", ACORDES, BLOQUES, 76.0)),
                 yourSong(tuya(BLOQUES)),
-                extras(listOf(cancion("korobeiniki", ACORDES, BLOQUES, 100.0))),
             )
             unit(22, "I–V–vi–IV",
                 "La progresión que suena en cientos de éxitos del pop.",
-                L(listOf("Tocar C–G–Am–F de memoria", "Reconocer la progresión al escucharla", "Acompañar en negras", "Tocar la escala de Sol"),
+                L(listOf("Tocar C–G–Am–F de memoria", "Reconocer la progresión al escucharla", "Acompañar en negras", "Tocar la escala de Sol", "Entender los sostenidos, los bemoles y la armadura"),
                     "Aprende la progresión de memoria: cuatro acordes, cuatro compases. Después, en negras con la banda. Cuando la tengas, cierra los ojos y tócala sin mirar.",
                     "Pon la radio: en muchas canciones pop oirás esta misma vuelta de cuatro acordes, a veces empezando por otro de ellos (vi–IV–I–V).",
                     null,
                     "La vuelta de cuatro acordes" to "I–V–vi–IV en Do es C–G–Am–F. Combina el reposo (C), la tensión (G), el toque melancólico (Am) y la apertura (F). " +
                         "Funciona igual en cualquier tonalidad, por eso los músicos hablan de números y no de nombres: «uno, cinco, seis menor, cuatro».",
+                    "Sostenidos y bemoles" to "Las teclas negras toman el nombre de una blanca vecina. El sostenido (♯, o # en el cifrado) sube la nota un semitono: Fa♯ es la negra a " +
+                        "la derecha de Fa. El bemol (♭) la baja un semitono: Si♭ es la negra a la izquierda de Si. La escala de Sol lleva Fa♯ para sonar igual que " +
+                        "la de Do pero empezando en Sol.",
+                    "La armadura" to "Cuando una pieza usa siempre el mismo sostenido o bemol, se escribe una sola vez, al principio, junto a la clave: es la armadura. Vale para " +
+                        "toda la pieza. Un ♯ en el sitio de Fa quiere decir que todos los Fa son Fa♯: es la armadura de Sol mayor. Sin ningún signo, es la de Do " +
+                        "mayor.",
                     "Empezar por otro sitio" to "Si empiezas la misma vuelta en Am (vi–IV–I–V: Am–F–C–G) suena más dramática. «La ventana» va así.",
                     "Posiciones cercanas" to "Con inversiones, la derecha casi no se mueve: C (Do-Mi-Sol), G (Si-Re-Sol), Am (Do-Mi-La), F (Do-Fa-La). Fíjate en el Do y el Sol que se repiten.",
                 ), 20,
@@ -318,6 +340,7 @@ object ModernCourse {
                 staged(cancion("pm-ventana", ACORDES, NEGRAS, 84.0)),
                 sight(cancion("pv-22", ACORDES, NEGRAS, 76.0)),
                 yourSong(tuya(NEGRAS)),
+                extras(listOf(cancion("korobeiniki", ACORDES, BLOQUES, 100.0, note = "Acordes en bloque · tú los acordes, la banda la melodía. Lleva un acorde nuevo, E (Mi mayor): Mi-Sol♯-Si, con el Sol♯ en la tecla negra."))),
             )
             unit(23, "La progresión de los 50 y el canon",
                 "I–vi–IV–V (C–Am–F–G) y la progresión del Canon de Pachelbel.",
@@ -345,7 +368,7 @@ object ModernCourse {
                     "Cambia el patrón: acentúa los «y» en vez de los números. Escucha cómo pasa de sonar pop a sonar reggae (lo verás en el nivel 4).",
                     null,
                     "Corcheas en el acompañamiento" to "El ritmo de corcheas constantes en la derecha es el motor de muchas baladas y canciones pop. La izquierda, mientras, toca el bajo en el 1 y en el 3.",
-                    "Acento" to "No todas las corcheas suenan igual: las que caen en el pulso (los números) un poco más fuertes, las del «y» más suaves. Así el ritmo respira y no suena a máquina.",
+                    "Acento" to "No todas las corcheas suenan igual: las que caen en el pulso (los números) un poco más fuertes, las del «y», que van a contratiempo, más suaves. Así el ritmo respira y no suena a máquina.",
                 ), 20,
                 warmup(tec("corcheas-do", "Corcheas en cinco dedos", "C4e D4e E4e F4e G4e F4e E4e D4e | C4e D4e E4e F4e G4h | G4e F4e E4e D4e C4e D4e E4e F4e | G4e F4e E4e D4e C4h", "C | C | C | C", 72.0)),
                 exercise(drill("corcheas", "C–G–Am–F en corcheas", "C | G | Am | F", CORCHEAS, 66.0)),
@@ -362,8 +385,12 @@ object ModernCourse {
                     "Elige dos canciones. Antes de tocarlas, lee el cifrado entero y señala los cambios más difíciles: practícalos aparte (con «Ensayar» puedes repetir solo esos compases).",
                     "Toca una de las canciones con otro patrón (bloques, negras o corcheas) en cada vuelta.",
                     null,
+                    "La escala de Fa" to "Fa-Sol-La-Si♭-Do-Re-Mi-Fa. Lleva un bemol, Si♭, para sonar igual que la de Do. Su armadura es ese ♭ junto a la clave, el mismo que viste " +
+                        "en «El marinero borracho».",
+                    "El acorde C7" to "«Amazing Grace» lleva un C7: es el acorde de Do con una nota más, Si♭ (Do-Mi-Sol-Si♭). El 7 añade tensión y empuja hacia el acorde siguiente, " +
+                        "F. Lo oirás en la unidad 3.5 y lo tocarás a fondo en el blues, en la 4.3.",
                     "Tocar sin pararse" to "En una banda nadie espera al que se equivoca. Si fallas un acorde, salta al siguiente a tiempo. Esta es la habilidad más importante del músico moderno.",
-                    "Re mayor y el 3/4" to "«Aura Lee» usa D (Re-Fa#-La): la primera tecla negra en un acorde. «Amazing Grace» va en compás de 3 pulsos: cada acorde en bloque dura tres.",
+                    "Re mayor y el 3/4" to "«Aura Lee» usa D (Re-Fa#-La): su nota del medio es una tecla negra. «Amazing Grace» va en compás de 3 pulsos: cada acorde en bloque dura tres.",
                 ), 20,
                 warmup(tec("escala-fa", "Escala de Fa", "F4q G4q A4q Bb4q | C5q D5q E5q F5q | F5q E5q D5q C5q | Bb4q A4q G4q F4q | F4w", "F | F | F | F | F", 72.0, fifths = -1,
                     note = "Con Si bemol. Ojo a la digitación: 1-2-3-4 hasta Si♭ y el pulgar pasa a Do.")),
@@ -468,7 +495,7 @@ object ModernCourse {
                     null,
                     "Bajo y acorde" to "El patrón «um-pa»: la izquierda toca la fundamental grave en el primer pulso y el acorde (más suave) en los demás. " +
                         "Da movimiento y llena el sonido sin que la mano tenga que saltar mucho.",
-                    "La menor armónica" to "La escala de La menor con el Sol subido a Sol#: ese Sol# es la nota que hace que el acorde de Mi (E) suene a dominante y pida volver a La menor.",
+                    "La menor armónica" to "La escala de La menor con el Sol subido a Sol#. Con esa nota se forma el acorde de Mi mayor (E): Mi-Sol#-Si. Mi es la 5.ª nota de la escala de La menor, así que ese acorde es su V, el de tensión, que también se llama dominante: pide volver a La menor.",
                 ), 20,
                 warmup(tec("escala-la-armonica", "Escala de La menor armónica", "A3q B3q C4q D4q | E4q F4q G#4q A4q | A4q G#4q F4q E4q | D4q C4q B3q A3q | A3w", "Am | E | E | Am | Am", 72.0, minor = true)),
                 ear(oido("melodia-octava", "Repetir melodías (de Do a Do)", melodia("C4 D4 E4 F4 G4 A4 B4 C5", 4), "Ahora con toda la escala de Do.")),
@@ -484,6 +511,10 @@ object ModernCourse {
                     "Divide la canción en frases de 4 compases, apréndelas una a una con el ensayo guiado y encadénalas. Cuando la tengas, evalúala a tempo.",
                     "Grábate tocándola (el historial guarda la grabación) y escúchate: ¿se entiende la melodía por encima del acompañamiento?",
                     null,
+                    "El acorde de séptima" to "Es un acorde de cuatro notas: al mayor se le añade otra por encima, que está dos semitonos por debajo de la fundamental repetida arriba. " +
+                        "G7 es Sol-Si-Re-Fa y C7, Do-Mi-Sol-Si♭. En el cifrado se escribe con un 7. Para reconocerlo de oído, compara: el mayor suena abierto y acabado, " +
+                        "el menor más triste, y el de séptima suena lleno y con prisa por ir a otro acorde.",
+                    "La escala de Mi menor" to "Mi menor es el relativo de Sol mayor, como La menor lo es de Do: usa sus mismas notas y su misma armadura, con el Fa♯.",
                     "Cómo prepara una canción un músico" to "1) Escucharla. 2) Leer el cifrado y la forma (qué partes se repiten). 3) Manos separadas. 4) Juntas despacio por frases. " +
                         "5) Encadenar. 6) Subir el tempo poco a poco. Saltarse pasos parece más rápido, pero no lo es.",
                 ), 20,
@@ -525,7 +556,7 @@ object ModernCourse {
                     "Primero la izquierda sola sin pedal. Luego añade el pedal: pisa justo después de tocar el primer bajo de cada acorde y levántalo y vuelve a pisar en el siguiente cambio.",
                     "Toca «Balada del puerto» con la izquierda en bloques y luego en arpegio: compara el carácter.",
                     null,
-                    "El arpegio de balada" to "La izquierda toca fundamental, quinta, octava y quinta en corcheas: Do-Sol-Do-Sol. La mano se abre, pero no salta.",
+                    "El arpegio de balada" to "La octava de una nota es la misma nota, más aguda: de un Do al Do siguiente. La izquierda toca fundamental, quinta, octava y quinta en corcheas: Do-Sol-Do-Sol. La mano se abre, pero no salta.",
                     "El pedal de resonancia" to "El pedal derecho deja sonar las cuerdas al soltar las teclas. Se cambia con cada acorde: al tocar el bajo nuevo, levantas el pie y lo vuelves a bajar enseguida " +
                         "(«pedal sincopado»). Si no lo cambias, los acordes se mezclan en una mancha. La app evalúa también el pedal.",
                 ), 20,
@@ -544,6 +575,8 @@ object ModernCourse {
                     "Toca «Carretera» con el patrón pop de corcheas y luego con el de rock: el mismo cifrado, otra canción.",
                     null,
                     "Octavas" to "La izquierda toca la misma nota en dos alturas: dedo 5 abajo y 1 arriba. Da la fuerza del bajo eléctrico.",
+                    "El silencio de corchea" to "Dura medio pulso, como la corchea, y se parece a un 7. En el ejercicio de ritmo aparece en los contratiempos: si cae en el número, no tocas " +
+                        "en el pulso y entras en el «y».",
                     "Síncopa" to "Tocar a contratiempo (en el «y») y dejar el pulso sin tocar crea el empuje del rock. El acorde del «2 y» se adelanta al pulso 3: mantenlo hasta el 4.",
                 ), 20,
                 exercise(drill("rock", "C–F–G–C en rock", "C | F | G | C", ROCK, 84.0)),
@@ -562,7 +595,7 @@ object ModernCourse {
                     null,
                     "La forma" to "C7 F7 C7 C7 | F7 F7 C7 C7 | G7 F7 C7 G7. Doce compases que se repiten: la base de cientos de blues, rock and roll y jazz. " +
                         "El F7 del segundo compás se llama «cambio rápido»; en muchos blues no está y los cuatro primeros son de C7.",
-                    "El patrón 5-6" to "La izquierda toca la fundamental con la quinta y luego con la sexta, alternando: Do-Sol, Do-La, Do-Sol, Do-La. Es el «boogie» que mueve el blues.",
+                    "El patrón 5-6" to "La sexta de un acorde es la nota siguiente a la quinta: en C, el La. La izquierda toca la fundamental con la quinta y luego con la sexta, alternando: Do-Sol, Do-La, Do-Sol, Do-La. Es el «boogie» que mueve el blues.",
                     "Acordes de séptima" to "Al acorde se le añade una cuarta nota, dos semitonos por debajo de la octava: C7 = Do-Mi-Sol-Si♭. Suena «sucio» y con tensión: el sonido del blues.",
                     "La escala de blues" to "Do-Mi♭-Fa-Fa#-Sol-Si♭-Do. Las «notas de blues» (Mi♭, Fa#, Si♭) dan ese sonido quejumbroso.",
                 ), 20,
@@ -582,6 +615,8 @@ object ModernCourse {
                     "Cuenta «1, 2, 3» marcando el 1. La izquierda (o el bajo) en el 1; el acorde más suave en el 2 y el 3.",
                     "Toca «Cuatro acordes» en 3/4: cambia cada compás de cuatro pulsos por uno de tres. Suena a otra canción.",
                     null,
+                    "Los acordes D7 y E7" to "En las canciones opcionales de esta unidad salen dos acordes de séptima nuevos: D7 (Re-Fa♯-La-Do) y E7 (Mi-Sol♯-Si-Re). " +
+                        "Los dos crean tensión: D7 lleva a G, y E7, a Am. El E7 lo tocarás también en la habanera de la unidad siguiente.",
                     "El 3/4" to "Compás de tres pulsos: el primero fuerte y los otros dos débiles. Es el compás del vals, de muchas canciones populares y de villancicos como «Noche de paz».",
                     "La anacrusa" to "Muchas canciones empiezan con una o dos notas antes del primer pulso fuerte («Cumpleaños feliz», «Greensleeves»). " +
                         "Aquí el primer compás lleva silencios delante para que veas dónde cae: cuenta el compás entero y entra en su sitio.",
@@ -665,8 +700,12 @@ object ModernCourse {
                     "Toca la progresión en Do muy lenta y canta encima la nota de arriba de cada acorde: es una melodía en sí misma.",
                     null,
                     "ii–V–I" to "Dm7–G7–Cmaj7: el acorde de Re menor prepara al de Sol, que resuelve en Do. Es la «frase hecha» del jazz, del bolero y de muchas canciones.",
+                    "Los grados con séptima" to "Cuando el acorde lleva séptima, se añade a su número: ii7 es Dm7, V7 es G7 e Imaj7 es Cmaj7. En el ejercicio de oído, el ii7 suena a salida, " +
+                        "el V7 a tensión y el Imaj7 a llegada suave.",
+                    "Los acordes de Fa y de Sol" to "El ejercicio repite la frase en otras dos tonalidades. En Fa: Gm7 (Sol-Si♭-Re-Fa), C7 (Do-Mi-Sol-Si♭) y Fmaj7 (Fa-La-Do-Mi). En Sol: Am7 " +
+                        "(La-Do-Mi-Sol), D7 (Re-Fa♯-La-Do) y Gmaj7 (Sol-Si-Re-Fa♯).",
                     "Conducción de voces" to "Con inversiones, de Dm7 a G7 solo bajan dos notas (La a Sol y Do a Si) y de G7 a Cmaj7 otras dos (Fa a Mi y Re a Do); las demás se quedan. La mano apenas se mueve: así suenan los pianistas de jazz.",
-                    "Dominantes secundarias" to "El A7 de «Noche de jazz» es el V7 de Re menor: lleva Do# y prepara el siguiente Dm7. Un acorde de séptima puede «apuntar» a cualquier otro.",
+                    "Dominantes secundarias" to "El A7 (La-Do#-Mi-Sol) de «Noche de jazz» es el V7 de Re menor: prepara el siguiente Dm7. Un acorde de séptima puede «apuntar» a cualquier otro.",
                 ), 20,
                 exercise(drill("ii-v-i", "ii–V–I en Do, Fa y Sol", "Dm7 | G7 | Cmaj7 | Cmaj7 | Gm7 | C7 | Fmaj7 | Fmaj7 | Am7 | D7 | Gmaj7 | Gmaj7", BLOQUES, 72.0, repeat = 1)),
                 ear(oido("ii-v-i", "¿ii, V o I?", grados("ii7", "V7", "Imaj7"), "Re menor 7, Sol 7 o Do maj7.")),
@@ -683,7 +722,9 @@ object ModernCourse {
                     null,
                     "Transportar" to "Tocar una canción más aguda o más grave (por ejemplo, para que encaje con tu voz). Si piensas en números (I–V–vi–IV) en vez de nombres, " +
                         "solo tienes que encontrar los mismos grados en la nueva tonalidad.",
-                    "La armadura" to "Los sostenidos o bemoles escritos al principio de cada pentagrama se aplican a toda la pieza. Sol mayor lleva un sostenido (Fa#), " +
+                    "Acordes nuevos" to "En estas canciones salen tres acordes con teclas negras: B♭ (Si♭-Re-Fa), el IV de Fa mayor; A (La-Do♯-Mi), el V de Re mayor; y Bm (Si-Re-Fa♯), " +
+                        "el vi de Re mayor.",
+                    "La armadura" to "Ya la conoces de la unidad 2.2: los sostenidos o bemoles escritos al principio de cada pentagrama valen para toda la pieza. Sol mayor lleva un sostenido (Fa#), " +
                         "Re mayor dos (Fa# y Do#) y Fa mayor un bemol (Si♭).",
                 ), 20,
                 warmup(tec("escala-re", "Escala de Re", "D4q E4q F#4q G4q | A4q B4q C#5q D5q | D5q C#5q B4q A4q | G4q F#4q E4q D4q | D4w", "D | D | D | D | D", 72.0, fifths = 2)),

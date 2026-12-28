@@ -93,8 +93,8 @@ class AwayTest {
     /** Ninguna figura de una pregunta (dibujo o respuestas) puede llegar antes que la unidad que la enseña. */
     @Test fun nadaSeAdelantaALaClase() {
         fun from(c: String, u: String) = (if (c == "pop") TheoryLessons.modern else TheoryLessons.school).indexOf(u)
-        val figs = mapOf("e" to ("esc-p25" to "pop-p23"), "s" to ("esc1-p32" to "pop-p44"), "h." to ("esc-p15" to "pop-p31"), "q." to ("esc-p35" to "pop-p31"), "#" to ("esc-p31" to "pop-p53"))
-        val words = mapOf("corchea" to ("esc-p25" to "pop-p23"), "puntillo" to ("esc-p15" to "pop-p31"), "♯" to ("esc-p31" to "pop-p25"), "♭" to ("esc-p31" to "pop-p43"), "inversión" to ("esc-p34" to "pop-p16"))
+        val figs = mapOf("e" to ("esc-p25" to "pop-p23"), "s" to ("esc1-p32" to "pop-p44"), "h." to ("esc-p15" to "pop-p31"), "q." to ("esc-p35" to "pop-p31"), "#" to ("esc-p31" to "pop-p22"))
+        val words = mapOf("corchea" to ("esc-p25" to "pop-p23"), "puntillo" to ("esc-p15" to "pop-p31"), "♯" to ("esc-p31" to "pop-p22"), "♭" to ("esc-p31" to "pop-p22"), "inversión" to ("esc-p34" to "pop-p16"))
         for (q in TheoryBank.all) for (modern in listOf(false, true)) {
             val at = TheoryLessons.at(q.id, modern) ?: continue
             fun unit(p: Pair<String, String>) = if (modern) from("pop", p.second) else from("esc", p.first)

@@ -80,20 +80,20 @@ object TheoryLessons {
         pop-p15: acorde-lam relativa-do int-3M int-3m cif-m
         pop-p16: cif-inversion inversion-1 inversion-2
         pop-p21: cif-em cif-dm cif-minuscula
-        pop-p22: cif-vuelta
+        pop-p22: cif-vuelta sostenido bemol negra-fa negra-si arm-para-que escala-sol
         pop-p23: fig-dura-e fig-nombre-e cuantas-e cuantas-eh falta-7 falta-8
-        pop-p25: negra-fa
+        pop-p25: escala-fa
         pop-p31: clave-sol clave-sol-linea pentagrama mas-aguda do-central leer-grado int-2 int-3 int-linea corchete-barra fig-dura-h. fig-dura-q. cuantas-qh. falta-9 falta-11
         pop-p32: clave-fa clave-fa-linea mas-grave mano-izq-clave en-vertical melodia-bajo
         pop-p33: cif-quinta
         pop-p34: sensible
         pop-p41: arpegio-que pedal
         pop-p42: sincopa
-        pop-p43: negra-si mayor-menor cif-blues
+        pop-p43: mayor-menor cif-blues
         pop-p44: compas-abajo compas-fuerte vals vals-izquierda anacrusa falta-5 falta-6 falta-10 falta-12 cuantas-s fig-dura-s fig-nombre-s que-compas-2 que-compas-3 que-compas-6
         pop-p51: cif-7 septima-dom cif-sus4
         pop-p52: cif-251
-        pop-p53: sostenido bemol arm-0 arm-1 arm--1 arm-2 arm-para-que escala-sol escala-fa v-de-sol
+        pop-p53: arm-0 arm-1 arm--1 arm-2 v-de-sol
         pop-p55: cif-pentatonica
     """)
 

@@ -113,6 +113,9 @@ object CurriculumData {
     val streabbog = mut(2092, "Las estrellas de oro n.º 1 (Vals)", "L. Streabbog", "GobbaertsL/Les_Etoiles_dOr_No1/Les_Etoiles_dOr_No1.mid", "GobbaertsL/Les_Etoiles_dOr_No1/Les_Etoiles_dOr_No1-a4.pdf", 132.0)
 
     // ------------------------------------------------------------------ repertorio incluido (PDMX, MuseScore dominio público / CC0)
+    /** La misma obra sin el pedal escrito, para antes de la unidad que lo enseña. */
+    internal fun sinPedal(p: Piece) = p.copy(source = (p.source as PieceSource.Repertorio).copy(noPedal = true))
+
     internal fun rep(file: String, title: String, composer: String, imslp: String, tempo: Double, note: String? = null, from: Double? = null, to: Double? = null, idSuffix: String = "") =
         Piece("rep-$file$idSuffix", title, composer, PieceSource.Repertorio("$file.mid", imslp, from, to), tempo, note)
 

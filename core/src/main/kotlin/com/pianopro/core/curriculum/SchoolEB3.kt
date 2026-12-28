@@ -112,7 +112,7 @@ object SchoolEB3 {
                     "En el arpegio de séptima, la mano tiene cuatro notas por octava (Sol-Si-Re-Fa): los dedos 1-2-3-4, y el pulgar pasa después del 4. " +
                         "Escucha cómo el acorde pide ir a Do y termina siempre resolviéndolo.",
                     "Toca la cadencia I-V7-I en las tonalidades que conoces, con el acorde de séptima en la derecha.",
-                    "La séptima de dominante" to "El acorde del quinto grado con una séptima menor añadida: en Do mayor, Sol-Si-Re-Fa. Contiene un tritono (Si-Fa) que " +
+                    "La séptima de dominante" to "El acorde del quinto grado con una séptima menor añadida: en Do mayor, Sol-Si-Re-Fa. Se escribe G7 en cifrado y V7 como grado. Contiene un tritono (Si-Fa) que " +
                         "se resuelve en la tercera del acorde de tónica (Do-Mi): es el motor de la armonía tonal.",
                     "Friedrich Kuhlau" to "Compositor alemán afincado en Dinamarca (1786-1832). Sus sonatinas, más largas y brillantes que las de Clementi, son el siguiente paso hacia Mozart y Beethoven.",
                 ), MIN,
@@ -308,6 +308,8 @@ object SchoolEB3 {
                     "Antes de estudiar la sonata, escúchala entera siguiendo la partitura y escribe una palabra para el carácter de cada movimiento. Estudia los cuatro a la vez, no uno detrás de otro.",
                     "Toca la Applicatio con la digitación de Bach y después con la tuya: ¿cuál suena más articulada?",
                     "Joseph Haydn" to "Compositor austríaco (1732-1809), padre de la sinfonía y del cuarteto. Escribió más de 60 sonatas para teclado, de las pequeñas «divertimentos» juveniles a las grandes sonatas de Londres.",
+                    "El acorde de séptima mayor" to "Un acorde mayor con una 7.ª mayor añadida: Do-Mi-Sol-Si (Cmaj7). La de dominante lleva la séptima un semitono más baja (Do-Mi-Sol-Si♭) y " +
+                        "pide resolver; la de séptima mayor suena suave y no tiene prisa.",
                     "La digitación antigua" to "En la época de Bach el pulgar se usaba poco y se cruzaban el 3 sobre el 4. La Applicatio conserva su digitación original: tocarla así ayuda a entender la articulación barroca.",
                 ), MIN,
                 listOf(tec(34, 1, ESCALA, "Ab", TMJ, 66.0, octaves = 2), tec(34, 2, ARPEGIO_7, "F", TMJ, 66.0, octaves = 2)),

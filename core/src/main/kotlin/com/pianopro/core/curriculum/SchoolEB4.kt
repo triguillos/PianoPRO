@@ -208,10 +208,11 @@ object SchoolEB4 {
             )
             unidad(22, "Escenas de niños: los planos sonoros",
                 "Melodía, acompañamiento y bajo a la vez, y el último movimiento de la Op. 49 n.º 2.",
-                L(listOf("Separar tres planos: melodía, acompañamiento y bajo", "La escala de Mi mayor en cuatro octavas", "Reconocer acordes de séptima"),
+                L(listOf("Separar tres planos: melodía, acompañamiento y bajo", "La escala de Mi mayor en cuatro octavas", "Reconocer los acordes de séptima, también la disminuida"),
                     "Para que la voz de arriba cante, el dedo que la toca baja con más peso y un instante antes que los demás (casi imperceptible). Estudia la melodía sola, luego con un solo acompañamiento, luego completa.",
                     "Toca un coral de Bach (en el cancionero o en cualquier libro) destacando una voz distinta cada vez: soprano, contralto, tenor, bajo.",
                     "Las Escenas de niños" to "Schumann compuso en 1838 trece piezas breves que recuerdan la infancia desde los ojos de un adulto. La primera, «De países y gentes lejanos», abre el cuaderno con una melodía muy sencilla.",
+                    "La séptima disminuida" to "Tres terceras menores superpuestas (Si-Re-Fa-La♭): divide la octava en cuatro partes iguales. Suena muy tensa y se usa en momentos dramáticos.",
                     "La textura coral" to "Cuatro voces que se mueven a la vez en acordes. Para el pianista el reto es el equilibrio: que cada voz suene como un cantante distinto y la melodía por encima.",
                 ), MIN,
                 listOf(tec(22, 1, ESCALA, "E", TMJ, 72.0, octaves = 4, value = 0.5), tec(22, 2, ARPEGIO_7, "A", TMJ, 69.0, octaves = 2)),
@@ -276,6 +277,8 @@ object SchoolEB4 {
                     "Las piezas lentas son las más difíciles de mantener: piensa en el pulso de corchea aunque la melodía vaya en negras. Que el acompañamiento nunca tape la melodía.",
                     "Escribe un texto para la melodía de «Mayo, querido mayo» y cántalo mientras tocas.",
                     "El tempo lento" to "Cuanto más lenta es una pieza, más se oye cada nota: en ella se mide la calidad del sonido. Escucha cómo se apaga cada nota larga y entra en la siguiente al mismo nivel.",
+                    "Los grados ii7 e Imaj7" to "El ii7 es el acorde del segundo grado con su séptima (Re-Fa-La-Do en Do mayor): prepara el V7. El Imaj7 es el de la tónica con séptima mayor " +
+                        "(Do-Mi-Sol-Si): es reposo, pero con un color más suave que el I solo.",
                     "Los trinos" to "En el siglo XIX el trino empieza en la nota real. Debe ser rápido pero no apresurado: más vale un trino de menos notas y regular que uno rápido y desigual.",
                 ), MIN,
                 listOf(tec(31, 1, ESCALA, "Bb", TMJ, 72.0, octaves = 4, value = 0.5), tec(31, 2, ARPEGIO, "Gm", TMJ, 66.0, octaves = 2, value = 0.5)),
@@ -303,11 +306,12 @@ object SchoolEB4 {
             )
             unidad(33, "Brahms y el vals",
                 "El sonido amplio de Brahms y la «Canción napolitana» de Tchaikovsky.",
-                L(listOf("La escala de La♭ mayor en cuatro octavas", "Tocar una melodía en terceras y sextas legato", "Reconocer el acorde de séptima disminuida"),
+                L(listOf("La escala de La♭ mayor en cuatro octavas", "Tocar una melodía en terceras y sextas legato", "Reconocer de oído los ocho tipos de acorde"),
                     "En el vals de Brahms, la melodía en terceras y sextas se toca con la voz de arriba ligada y la de abajo lo más ligada posible; el pedal ayuda, pero cambiándolo con cada armonía.",
                     "Toca la melodía del vals solo con la voz superior y después añade la inferior.",
                     "Johannes Brahms" to "Compositor alemán (1833-1897). Sus 16 valses Op. 39 se escribieron para piano a cuatro manos; él mismo los arregló para piano solo. El n.º 15 es uno de los más populares.",
-                    "La séptima disminuida" to "Tres terceras menores superpuestas (Si-Re-Fa-La♭): divide la octava en cuatro partes iguales. Suena muy tensa y se usa en momentos dramáticos.",
+                    "Todos los acordes" to "De tres notas: mayor, menor, disminuido (dos terceras menores) y aumentado (dos terceras mayores). De cuatro: séptima de dominante, séptima mayor, séptima menor " +
+                        "y séptima disminuida. Para reconocerlos, decide primero si el acorde está en reposo o en tensión, y después si es claro u oscuro.",
                 ), MIN,
                 listOf(tec(33, 1, ESCALA, "Ab", TMJ, 69.0, octaves = 4, value = 0.5), tec(33, 2, ARPEGIO, "Ab", TMJ, 63.0, octaves = 2)),
                 rd("Ab", listOf(MD, BLANCAS, BORDON), Rh.P3 + Rh.S3, 72.0, beats = 3),
@@ -322,6 +326,8 @@ object SchoolEB4 {
                     "Ensaya el programa completo al menos dos veces por semana, sin parar, como en una audición. Entre medias, estudia solo los pasajes que fallan en esas pasadas.",
                     "Organiza una pequeña audición en casa: toca el programa entero delante de alguien.",
                     "El programa" to "Un estudio, una obra barroca, un movimiento de sonata clásica y una obra romántica o moderna. Elige obras que te permitan mostrar sonidos y caracteres distintos.",
+                    "El grado iii" to "El acorde del tercer grado: en Do mayor, Mi-Sol-Si, un acorde menor. Comparte dos notas con el I y otras dos con el V, por eso es el más " +
+                        "difícil de reconocer. Con él ya están los seis grados mayores y menores.",
                     "La memoria" to "Para asegurar la memoria, empieza la obra desde varios puntos (cada sección), toca cada mano sola de memoria y escribe la armonía. Si en el examen te pierdes, sigue desde la sección siguiente.",
                 ), MIN,
                 listOf(tec(34, 1, CROMATICA, "C", TMJ, 66.0, octaves = 4, value = 0.5), tec(34, 2, ARPEGIO_7, "Db", TMJ, 63.0, octaves = 2)),

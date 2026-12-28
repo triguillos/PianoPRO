@@ -23,10 +23,13 @@ sealed class PieceSource {
     @Serializable @SerialName("repertorio")
     data class Repertorio(val file: String, val imslp: String, val from: Double? = null, val to: Double? = null, val hand: String? = null,
                            /** Semitonos que se mueve cada mano: las primeras obras se escriben en la posición que ya se conoce. */
-                           val transposeR: Int = 0, val transposeL: Int = 0) : PieceSource() {
+                           val transposeR: Int = 0, val transposeL: Int = 0,
+                           /** Quita el pedal escrito: en las primeras obras, antes de que se enseñe, no se pide ni se evalúa. */
+                           val noPedal: Boolean = false) : PieceSource() {
         /** Aplica recorte y mano a la partitura completa del fichero. */
         fun apply(full: com.pianopro.core.model.Score): com.pianopro.core.model.Score {
             val cropped = (if (from != null && to != null) full.crop(from, to) else full).let { if (transposeR == 0 && transposeL == 0) it else moved(it) }
+                .let { if (noPedal) it.copy(pedal = emptyList()) else it }
             return when (hand) {
                 "R" -> cropped.filterHands(com.pianopro.core.model.HandSelection.RIGHT)
                 "L" -> cropped.filterHands(com.pianopro.core.model.HandSelection.LEFT)

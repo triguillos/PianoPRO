@@ -188,7 +188,7 @@ object SchoolEP6 {
                 listOf(tec(13, 1, ESCALA, "Db", TMJ, 144.0, octaves = 4, value = 0.25), tec(13, 2, ARPEGIO_7, "Ab", TMJ, 126.0, octaves = 4, value = 0.25),
                     tec(13, 3, ESCALA_DECIMAS, "D", TMJ, 116.0, octaves = 2, value = 0.5)),
                 rd("D", listOf(QUINTAS, MI, ALTERNAS), Rh.P3 + Rh.S3, 96.0, beats = 3),
-                ear(13, "Ritmos con tresillos y síncopas", rhythm("e", "q", "s", "e.", "q.", "h", bars = 2, tempo = 96.0)),
+                ear(13, "Ritmos con semicorcheas y puntillos", rhythm("e", "q", "s", "e.", "q.", "h", bars = 2, tempo = 96.0)),
                 waldes,
                 listOf(ItemKind.ESPANOLA to rondena, ItemKind.CLASICA to temp3),
                 listOf(scriabin162, r233),

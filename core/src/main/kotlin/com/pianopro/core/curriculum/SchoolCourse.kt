@@ -105,6 +105,8 @@ object SchoolCourse {
     /** Obra real con cada mano movida [r] y [l] semitonos, para empezar en la posición de la unidad (el original está más agudo). */
     private fun mover(p: Piece, r: Int = 0, l: Int = 0) = p.copy(source = (p.source as PieceSource.Repertorio).copy(transposeR = r, transposeL = l))
 
+    private fun sinPedal(p: Piece) = CurriculumData.sinPedal(p)
+
     /** Obra del repertorio incluido, con tempo de Iniciación (id propio de la Escuela). */
     private fun obra(p: Piece, tempo: Double, note: String? = null) = p.copy(id = "esc-" + p.id + "-" + tempo.toInt(), maxTempo = tempo, note = note ?: p.note)
     private fun rep(file: String, title: String, composer: String, imslp: String, tempo: Double, note: String? = null) =
@@ -274,7 +276,7 @@ object SchoolCourse {
             )
             unit(16, "Manos juntas",
                 "La melodía en la derecha y un bajo en la izquierda: la coordinación de las dos manos.",
-                L(listOf("Tocar con las dos manos a la vez notas distintas", "Mantener la melodía más fuerte que el bajo"),
+                L(listOf("Tocar con las dos manos a la vez notas distintas", "Mantener la melodía más fuerte que el bajo", "Distinguir de oído el reposo (I) de la tensión (V)"),
                     "Siempre: 1) cada mano sola hasta que salga sin pensar; 2) juntas, muy despacio, parando solo donde cambia la izquierda; 3) subir el tempo. " +
                         "El ensayo guiado hace esto frase a frase. Si se te mezclan las manos, vuelve a manos separadas unos minutos: no es retroceder.",
                     "Toca una lectura de la unidad 12 y añade tú en la izquierda un Do largo en cada compás.",
@@ -282,6 +284,10 @@ object SchoolCourse {
                         "Se consigue con repeticiones lentas y correctas, no con muchas rápidas y torpes. Cuando falles, no vuelvas al principio: para en ese sitio, " +
                         "toca solo ese compás más despacio hasta que salga bien tres veces seguidas y entonces únelo con lo de antes.",
                     "Equilibrio" to "La melodía es la protagonista: la derecha un poco más fuerte y la izquierda más suave. Es lo primero que se nota en cómo suena un pianista.",
+                    "Reposo y tensión: los grados I y V" to "Do, Re, Mi, Fa, Sol, La, Si es la escala de Do. Cada nota tiene un número según su orden, el grado, y sobre cada una se puede construir " +
+                        "un acorde, un grupo de notas que suenan juntas. El acorde que empieza en Do es el I (primero) y suena a reposo, a final. El que empieza " +
+                        "en Sol es el V (quinto) y suena a tensión: pide volver a Do. En el ejercicio de oído suena antes una cadencia, unos pocos acordes que terminan " +
+                        "en Do, para que sepas dónde está el reposo. De momento es solo para el oído: los acordes los tocarás en la unidad 3.4.",
                     "Leer en vertical" to "Mira las dos notas que coinciden como un bloque: «Mi arriba con Do abajo». Leer en vertical, y no mano por mano, es la clave para leer a dos manos.",
                 ), 25,
                 warmup(tec(16, 1, TechniqueType.ESTUDIO, "C", TechniqueHands.MJ, 60.0, pattern = 0)),
@@ -309,7 +315,7 @@ object SchoolCourse {
                     obra(cd.beyer10, 84.0), cancion("corderito", Arrangement.MJ_BAJO, 92.0)), 2,
                     "A tempo y sin pararte."),
                 vista(19, "posición de Do", ReadingHands.BORDON, DO_MD, DO_MI, R1),
-                ear(ear(19, "Oído: I o V, y ritmos", EarSpec(EarKind.GRADOS, listOf("I", "V"), 10, pass = 8), "Diez preguntas.")),
+                ear(ear(19, "Oído: reposo (I) o tensión (V)", EarSpec(EarKind.GRADOS, listOf("I", "V"), 10, pass = 8), "Diez preguntas como las de la unidad 1.6.")),
             )
         }
 
@@ -364,6 +370,9 @@ object SchoolCourse {
                         "La forma de la mano no cambia; solo el sitio.",
                     "Notas nuevas" to "En clave de sol: La (segundo espacio), Si (tercera línea), Do (tercer espacio), Re (cuarta línea). " +
                         "En clave de fa: Sol (primera línea), La (primer espacio), Si (segunda línea), Do (segundo espacio), Re (tercera línea).",
+                    "Mayor y menor, de oído" to "Un acorde son varias notas que suenan juntas. Los dos tipos más comunes son el mayor, que suena luminoso y abierto, y el menor, que suena " +
+                        "más oscuro o triste. Solo se diferencian en una nota, la del medio, un poco más baja en el menor. Aquí basta con distinguirlos de oído: " +
+                        "en la unidad 3.4 aprenderás a construirlos.",
                     "El ♯ junto a la clave" to "En algunas piezas verás un sostenido al principio, en el sitio del Fa. Avisa de que los Fa se tocan de otra manera, pero en esta posición no hay ninguno: " +
                         "de momento no cambia nada. Lo usarás en la unidad 3.1 y sabrás de dónde sale en la 3.3.",
                 ), 25,
@@ -443,8 +452,10 @@ object SchoolCourse {
                     "Antes de tocar, busca todas las alteraciones y marca la tecla negra con la mirada. Recuerda: una alteración vale para todo el compás.",
                     "Toca la posición de Do y luego la de Re: escucha que la forma «suena» igual (mayor) gracias al Fa sostenido.",
                     "Alteraciones" to "El sostenido (♯) sube la nota un semitono: la tecla de al lado hacia la derecha, normalmente negra. El bemol (♭) la baja un semitono. " +
-                        "El becuadro (♮) anula la alteración. Una alteración escrita delante de una nota vale hasta el final del compás.",
+                        "El becuadro (♮) anula la alteración. Una alteración escrita delante de una nota vale hasta el final del compás; si está al principio, junto a la clave, vale para toda la pieza.",
                     "Semitono y tono" to "El semitono es la distancia más pequeña del piano: dos teclas pegadas (Mi-Fa, Si-Do, o una blanca y la negra de al lado). Un tono son dos semitonos.",
+                    "El grado IV, de oído" to "Al reposo (I, Do) y la tensión (V, Sol) que ya distingues se suma el cuarto grado (IV): el acorde que empieza en Fa, la 4.ª nota de la escala " +
+                        "de Do. No pide volver con tanta fuerza como el V: suena a alejarse de casa con calma. Los tres los tocarás en la unidad 3.4.",
                     "La posición de Re" to "Re, Mi, Fa♯, Sol, La: la misma forma de mano, con el dedo 3 en la tecla negra. Adelanta un poco la mano para que el 3 llegue cómodo. " +
                         "En las lecturas los sostenidos van escritos al principio, junto a la clave: valen para toda la pieza. El que está en el sitio del Fa es el tuyo (el otro, Do♯, no aparece).",
                 ), 25,
@@ -475,7 +486,7 @@ object SchoolCourse {
                 ear(ear(32, "Ritmos de dos compases", ritmo("h", "q", "e", "rq", bars = 2), "Dos compases seguidos: escucha entero antes de repetir.")),
                 stagedAs(ItemKind.METODO, obra(czRec3, 84.0, "Czerny: notas largas y dos notas a la vez en la derecha. $OCTAVAS")),
                 stagedAs(ItemKind.METODO, rep("pop-carnaval-venecia", "El carnaval de Venecia", "Melodía popular italiana", "Carnival of Venice", 84.0,
-                    "Solo la derecha, en 3/4: abarca la octava entera de Do a Do. Fíjate en la digitación.")),
+                    "Solo la derecha, en 3/4: abarca la octava entera de Do a Do. Empieza con notas sueltas antes del primer compás completo (es una anacrusa, la verás en la unidad 3.5): cuenta el compás entero y entra en su sitio.")),
                 vista(32, "escala de Do", ReadingHands.MD, DO_OCT, DO_MI, R2),
                 optional(ItemKind.METODO, "Más obras, si quieres", listOf(
                     rep("pop-sakura", "Sakura", "Canción popular japonesa", "Sakura sakura", 76.0),
@@ -500,7 +511,7 @@ object SchoolCourse {
                 stagedAs(ItemKind.CLASICA, obra(cd.lmBurlesca, 84.0, "En Sol mayor. L. Mozart, padre de Wolfgang: del cuaderno con el que enseñó a sus hijos.")),
                 vista(33, "posición de Sol", ReadingHands.BORDON, SOL_MD, SOL_MI, R3, fifths = 1),
                 optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("himno-alegria", Arrangement.MJ_BAJO, 88.0, transpose = 7), cancion("aura-lee", Arrangement.MJ_QUINTAS, 76.0),
-                    rep("gurlitt-82-b", "Pequeña pieza en 3/4 (Primeros pasos Op. 82)", "C. Gurlitt", "Gurlitt Die ersten Schritte Op.82", 120.0),
+                    sinPedal(rep("gurlitt-82-b", "Pequeña pieza en 3/4 (Primeros pasos Op. 82)", "C. Gurlitt", "Gurlitt Die ersten Schritte Op.82", 120.0)),
                     rep("pop-himno-alegria", "Himno de la alegría", "L. van Beethoven (melodía)", "Ode an die Freude", 84.0, "En Sol mayor, solo la derecha."))),
             )
             unit(34, "Los acordes: I, IV y V",
@@ -511,6 +522,8 @@ object SchoolCourse {
                     "La tríada" to "Tres notas por terceras: fundamental, tercera y quinta. Do-Mi-Sol es el acorde de Do mayor. Si la tercera está un semitono más baja (Do-Mi♭-Sol), es menor.",
                     "I, IV y V" to "En Do mayor, los acordes construidos sobre la 1.ª, 4.ª y 5.ª nota (Do, Fa, Sol) son los principales. El I es el reposo, el IV se aleja y el V crea tensión que pide volver al I. " +
                         "Con ellos se armoniza casi cualquier melodía sencilla.",
+                    "El grado vi" to "Sobre la 6.ª nota de la escala, La, sale un acorde menor: La-Do-Mi. Es el sexto grado (vi), y se escribe en minúscula porque es menor. Comparte " +
+                        "dos notas con el primero, por eso se confunden: el sexto suena más triste. En esta unidad solo tienes que reconocerlo de oído.",
                     "Enlazar acordes" to "En lugar de saltar, los pianistas usan la posición más cercana (inversión): Do-Mi-Sol → Do-Fa-La → Si-Re-Sol. La mano apenas se mueve.",
                     "Un primer contacto con el pedal" to "El pedal de la derecha levanta los apagadores: lo que toques sigue sonando aunque sueltes las teclas. Con el talón en el suelo, " +
                         "toca un acorde, pisa, suelta las manos y escucha; antes del acorde siguiente, levanta el pie. Pruébalo con I-IV-V-I: si los acordes se mezclan, has levantado tarde. " +
@@ -567,7 +580,7 @@ object SchoolCourse {
                 stagedAs(ItemKind.CANCION, cancion("greensleeves", Arrangement.MJ_ACORDES, 88.0, note = "Melodía inglesa del siglo XVI, en 3/4 y en La menor: bajo y dos acordes en la izquierda.")),
                 vista(36, "posición de La menor", ReadingHands.BORDON, LA_MD, LA_MI, R3, minor = true),
                 optional(ItemKind.CANCION, "Más obras, si quieres", listOf(cancion("marinero", Arrangement.MJ_BAJO, 96.0),
-                    obra(cd.bfc2, 66.0, "B. Bartók, Para niños: una canción popular húngara armonizada por Bartók."),
+                    obra(sinPedal(cd.bfc2), 66.0, "B. Bartók, Para niños: una canción popular húngara armonizada por Bartók."),
                     obra(cd.lmMinueto, 84.0, "L. Mozart: un minueto en Fa mayor. Un paso más: lo trabajarás también en 1.º."))),
             )
             unit(39, "Examen final de Iniciación",
@@ -579,7 +592,7 @@ object SchoolCourse {
                 ), 25,
                 piece(ItemKind.TECNICA, tec(39, 1, TechniqueType.ESCALA, "C", TechniqueHands.MJ, 72.0)),
                 exam("Repertorio final", listOf(obra(czRec3, 100.0), obra(cd.lmBurlesca, 100.0), obra(cd.diabLandler, 112.0), obra(cd.streabbogVals, 120.0),
-                    rep("gurlitt-82-b", "Pequeña pieza en 3/4 (Primeros pasos Op. 82)", "C. Gurlitt", "Gurlitt Die ersten Schritte Op.82", 144.0),
+                    sinPedal(rep("gurlitt-82-b", "Pequeña pieza en 3/4 (Primeros pasos Op. 82)", "C. Gurlitt", "Gurlitt Die ersten Schritte Op.82", 144.0)),
                     cancion("korobeiniki", Arrangement.MJ_BAJO, 104.0), obra(cd.wolfMinueto, 88.0, "Un reto: el minueto del cuaderno de Wolfgang Mozart.")), 2,
                     "Dos obras de estilos distintos, a tempo."),
                 vista(39, "escala de Do", ReadingHands.BLANCAS, DO_OCT, DO_MI, R4),

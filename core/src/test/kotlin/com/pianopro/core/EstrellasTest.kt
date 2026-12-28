@@ -71,6 +71,24 @@ class EstrellasTest {
         assertTrue("beethoven-claro-luna-3.mid" in files)
     }
 
+    /** Una canción importada que es una obra de los programas se reconoce, también en otro tono; una versión más fácil, no. */
+    @Test fun importedWorksAreRecognised() {
+        val known = Estrellas.conocidas.keys.map { it to MidiFileReader.read(File("../app/src/main/assets/repertorio/$it").readBytes(), it) }
+        for ((f, a) in known) for ((g, b) in known) assertEquals(f == g, Estrellas.firma(a).esLaMisma(Estrellas.firma(b)), "$f y $g")
+        val waltz = known.first { it.first == "chopin-vals-la-menor.mid" }.second
+        fun same(s: Score) = Estrellas.firma(waltz).esLaMisma(Estrellas.firma(s))
+        assertTrue(same(waltz.copy(notes = waltz.notes.map { it.copy(pitch = it.pitch + 2) })))
+        assertTrue(!same(Arranger.arrange(waltz, ArrangePreset.DEEP.arrangement)))
+    }
+
+    /** Un trozo de pocas notas no llega a obra difícil. */
+    @Test fun fragmentsStayLow() {
+        for ((p, s) in works.filter { it.second.notes.size > 200 }.take(40)) {
+            val first = s.copy(notes = s.notes.sortedBy { it.startBeat }.take(30))
+            assertTrue(Estrellas.de(first) <= 2, p.title)
+        }
+    }
+
     @Test fun fasterIsNotEasier() {
         // Al correr cambian los pasajes que se miran: se admite una diferencia de una décima
         for ((p, s) in works.take(60)) assertTrue(Estrellas.valor(faster(s, 1.5)) >= Estrellas.valor(s) - 0.1, "${p.title}: ${Estrellas.valor(s)} → ${Estrellas.valor(faster(s, 1.5))}")

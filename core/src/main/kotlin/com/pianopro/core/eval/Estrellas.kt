@@ -135,17 +135,19 @@ object Estrellas {
 
     /**
      * Dificultad con decimales, sin limitar. Los pesos están ajustados con unas 780 partituras y el curso en que las ponen los programas
-     * de cuatro conservatorios (Montoro, La Rioja, Cullera y Zaragoza), listas de exámenes oficiales y la Escuela de la app. En las
+     * de tres conservatorios (Montoro, La Rioja y Cullera), listas de exámenes oficiales y la Escuela de la app. En las
      * obras de esos programas, sin haberlas visto al ajustar, se queda a un curso como mucho en el 82 % y a dos en el 98 %, y no
      * puntúa a la baja ni las cortas. Ningún peso es negativo: más deprisa, más saltos o más notas no restan.
      */
     fun valor(score: Score): Double {
         if (score.notes.size < 2) return 1.0
         val f = rasgos(score)
-        return BASE + NOTAS_POR_SEGUNDO.de(ln1p(f.notasPorSegundo)) + MANO_RAPIDA.de(ln1p(f.manoRapida)) + MANO_LENTA.de(ln1p(f.manoLenta)) +
+        val v = BASE + NOTAS_POR_SEGUNDO.de(ln1p(f.notasPorSegundo)) + MANO_RAPIDA.de(ln1p(f.manoRapida)) + MANO_LENTA.de(ln1p(f.manoLenta)) +
             SALTO.de(ln1p(f.salto)) + APERTURA.de(f.apertura) + GROSOR.de(f.grosor) + NEGRAS.de(f.negras) + VOCES.de(f.voces) +
             POSICIONES.de(ln1p(f.posiciones)) + RECORRIDO.de(f.recorrido) + ALTERADAS.de(f.alteradas) +
             (if (f.hueco <= 0.0) 0.0 else HUECO.de(-ln(max(0.04, f.hueco)))) + TECLAS.de(f.teclas.toDouble()) + NOTAS.de(ln1p(f.notas.toDouble()))
+        // Un trozo de unos segundos no llega a ser una obra difícil, por muy denso que sea: con 60 notas, 2,5 como mucho
+        return min(v, 1.5 + f.notas / 60.0)
     }
 
     fun redondear(valor: Double): Int = valor.roundToInt().coerceIn(1, MAX)
@@ -178,8 +180,8 @@ object Estrellas {
     fun deLaEscuela(p: Piece): Int? = obra(p)?.let { cursos[it] } ?: cursos[stageBase(p.id)]
 
     /**
-     * Curso en que ponen cada obra los programas de los conservatorios de Montoro (2025-26), La Rioja, Cullera (2024-25) y Zaragoza
-     * (2026-27); la media, si no coinciden. Suele ser algo mayor que el de la Escuela, donde se empieza al 60 % de velocidad.
+     * Curso en que ponen cada obra los programas de los conservatorios de Montoro (2025-26), La Rioja y Cullera (2024-25);
+     * la media, si no coinciden. Suele ser algo mayor que el de la Escuela, donde se empieza al 60 % de velocidad.
      */
     private val programa: Map<String, Int> = mapOf(
         2 to "bach-anh132 clementi-36-1",
@@ -189,13 +191,39 @@ object Estrellas {
         5 to "chopin-vals-la-menor czerny-299-05 czerny-299-06 czerny-299-07 czerny-299-08 czerny-299-10 tchaikovsky-octubre",
         6 to "chopin-vals-64-2 czerny-299-09 haydn-sonata-mi-menor-xvi34 mendelssohn-19-3 mendelssohn-30-1 mendelssohn-gondola-19-6",
         7 to "czerny-740-01 czerny-740-05 grieg-hoja-album-iv2 grieg-mariposa mendelssohn-19-1 scarlatti-k247",
-        8 to "chopin-polonesa-26-1 czerny-740-02 czerny-740-03 czerny-740-04 czerny-740-06 czerny-740-07 czerny-740-08",
+        8 to "beethoven-claro-luna-1 chopin-polonesa-26-1 czerny-740-02 czerny-740-03 czerny-740-04 czerny-740-06 czerny-740-07 czerny-740-08",
         9 to "mozart-sonata-k570-1",
         10 to "beethoven-claro-luna-3 chopin-10-04 chopin-10-08 chopin-25-12 chopin-vals-18",
     ).flatMap { (n, files) -> files.split(' ').map { "$it.mid" to n } }.toMap()
 
     /** Curso de la obra en los programas de los conservatorios, en estrellas, o null si no está en ellos o se toca con una sola mano. */
     fun delPrograma(p: Piece): Int? = (p.source as? PieceSource.Repertorio)?.takeIf { it.hand == null }?.let { programa[it.file] }
+
+    /** Obras de los programas, por su fichero: con su [Firma] se reconocen también cuando son una canción importada. */
+    val conocidas: Map<String, Int> get() = programa
+
+    /** Cómo empieza una obra (las notas más agudas de sus primeros ataques) y cuántas tiene. Sirve para saber si dos partituras son la misma obra. */
+    class Firma(private val inicio: List<Int>, private val notas: Int) {
+        /** El mismo comienzo, en cualquier tono y con alguna nota distinta, y casi las mismas notas: una versión más fácil no cuenta. */
+        fun esLaMisma(o: Firma): Boolean = inicio.size == LARGO && o.inicio.size == LARGO &&
+            min(notas, o.notas) >= 0.85 * max(notas, o.notas) && distancia(inicio, o.inicio) <= LARGO / 6
+
+        private fun distancia(a: List<Int>, b: List<Int>): Int {
+            var row = IntArray(b.size + 1) { it }
+            for (i in a.indices) {
+                val next = IntArray(b.size + 1); next[0] = i + 1
+                for (j in b.indices) next[j + 1] = minOf(row[j + 1] + 1, next[j] + 1, row[j] + if (a[i] == b[j]) 0 else 1)
+                row = next
+            }
+            return row[b.size]
+        }
+        companion object { const val LARGO = 30 }
+    }
+
+    fun firma(score: Score): Firma {
+        val top = score.notes.groupBy { Math.round(it.startBeat * 48) }.toSortedMap().values.map { g -> g.maxOf { it.pitch } }
+        return Firma(top.take(Firma.LARGO + 1).zipWithNext { a, b -> b - a }, score.notes.size)
+    }
 
     /** Las estrellas de una obra de la Escuela que no está en los programas: entre su [curso] y el cálculo, y nunca menos que su curso. */
     fun conCurso(curso: Int, valor: Double): Int = redondear(max(curso.toDouble(), (curso + valor) / 2))

@@ -55,6 +55,9 @@ class ScoreRepository(private val ctx: Context) {
     /** Olvida las partituras ya generadas cuyo id empieza por [prefix] (p. ej. al cambiar el cifrado de una canción). */
     fun forget(prefix: String) { memo.keys.removeAll { it.startsWith(prefix) } }
 
+    /** Una obra entera de las incluidas en la app, por su fichero, sin guardarla en memoria. */
+    fun repertoire(file: String): Score = MidiFileReader.read(ctx.assets.open("repertorio/$file").use { it.readBytes() }, file)
+
     fun isCached(piece: Piece): Boolean = when (val s = piece.source) {
         is PieceSource.Mutopia -> File(cacheDir, "${s.id}.mid").exists()
         else -> true

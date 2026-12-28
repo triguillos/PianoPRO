@@ -53,6 +53,12 @@ object Stars {
         for ((k, v) in pr.all) if (v is Int) known[k] = v
     }
 
+    /** Las obras de los programas de conservatorio, para reconocerlas entre las canciones importadas. Se leen una vez y solo si hacen falta. */
+    private var works: List<Pair<Estrellas.Firma, Int>>? = null
+    private fun works(vm: MainViewModel) = works ?: Estrellas.conocidas.mapNotNull { (file, n) ->
+        runCatching { Estrellas.firma(vm.scores.repertoire(file)) to n }.getOrNull()
+    }.also { works = it }
+
     private fun key(p: Piece) = "${p.id}|" + if (Arrangements.isArranged(p)) Arrangements.get(p.id).toString() else ""
 
     /** Las estrellas de la obra, o null si no lleva o aún no se han calculado (ver [compute]). */
@@ -79,7 +85,8 @@ object Stars {
                     val top = vm.scores.targetTempo(p, original)
                     fun value(s: Score) = Estrellas.valor(if (top < s.baseTempo) s.copy(tempos = s.tempos.map { it.copy(bpm = it.bpm * top / s.baseTempo) }) else s)
                     val v = value(original)
-                    val whole = Estrellas.delPrograma(p) ?: Estrellas.deLaEscuela(p)?.let { Estrellas.conCurso(it, v) } ?: Estrellas.redondear(v)
+                    val whole = Estrellas.delPrograma(p) ?: Estrellas.deLaEscuela(p)?.let { Estrellas.conCurso(it, v) }
+                        ?: Estrellas.firma(original).let { f -> works(vm).firstOrNull { it.first.esLaMisma(f) }?.second } ?: Estrellas.redondear(v)
                     if (arr == null) whole else Estrellas.conArreglo(whole, v, value(Arranger.arrange(original, arr)))
                 }.getOrNull()
             } ?: return

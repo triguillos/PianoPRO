@@ -116,6 +116,13 @@ object Notifier {
         once(ctx, "deberes:${it.id}") { notify(ctx, "${ClassNotices.HOMEWORK}${it.id}", "Deberes de ${names[it.teacher] ?: "tu profesor"}", it.task.title, OPEN_CLASS) }
     }
 
+    /** Ejercicios que ha aplazado un alumno. Los de hace más de una semana ya no son noticia (por ejemplo, al estrenar tablet). */
+    fun postponed(ctx: Context, student: String, name: String, list: List<com.pianopro.core.teaching.ExerciseNotice>) =
+        list.filter { it.resolvedAt == null && it.at > System.currentTimeMillis() - 7L * 24 * 3600 * 1000 }.forEach {
+            once(ctx, "aplazado:$student:${it.id}") { notify(ctx, "${ClassNotices.POSTPONED}$student:${it.id}", "$name ha aplazado un ejercicio",
+                "${it.label}: ${it.title}" + (if (it.where.isBlank()) "" else " (${it.where})") + if (it.comment.isBlank()) "" else ". «${it.comment}»", OPEN_CLASS) }
+        }
+
     /** Quita los avisos de clase de la cuenta [uid] que ya no tienen sentido. Los demás ni se tocan ni vuelven a sonar. */
     fun retireClass(ctx: Context, uid: String, state: ClassNotices.State) {
         val old = oldAccount(ctx)
@@ -226,6 +233,7 @@ class FriendsCheckService : JobService() {
                 val s = db.child("teaching").child(f).child(uid).get().await()
                 students[f] = ClassNotices.Read(at, Classroom.stateOf(s))
                 s.takeIf { it.exists() }?.let { link(it, f) } })
+            for ((f, r) in students) if (r.value == Classroom.ACTIVE) runCatching { StudentNews.check(applicationContext, db, f, names[f] ?: "Tu alumno") }
         }
         // Lo que no se haya podido leer queda sin saberse, y sus avisos se quedan. Sin conexión, Firebase contesta de memoria: tampoco vale
         if (FirebaseAuth.getInstance().currentUser?.uid == uid && connected(5_000))

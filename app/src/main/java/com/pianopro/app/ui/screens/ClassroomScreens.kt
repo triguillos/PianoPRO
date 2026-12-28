@@ -366,6 +366,7 @@ fun StudentScreen(vm: MainViewModel, uid: String) {
             SectionCard { Text("Todavía no ha llegado su progreso. Llega solo cuando ${link.name} abre PianoPRO con internet.") }
         } else {
             Text("Último dato: ${LastActivity.whenLabel(r.at)}", style = MaterialTheme.typography.bodySmall, color = Soft)
+            NoticesCard(r)
             TimeCard(r)
             SectionCard {
                 Label("Dónde tropieza")
@@ -407,6 +408,26 @@ fun StudentScreen(vm: MainViewModel, uid: String) {
         text = { Text("Dejarás de ver su progreso y se borrarán los deberes que le mandaste. Seguiréis siendo amigos.") },
         confirmButton = { TextButton(onClick = { leaving = false; online(vm) { room.removeStudent(uid); if (vm.current == Screen.StudentS(uid)) vm.back() } }) { Text("Dejarlo") } },
         dismissButton = { TextButton(onClick = { leaving = false }) { Text("Cancelar") } })
+}
+
+/** Lo que el alumno ha aplazado: por qué, su comentario y si ya lo ha superado. [onOpen] = abrir ese ejercicio. */
+@Composable
+internal fun NoticesCard(r: StudentReport, onOpen: ((itemId: String, pieceId: String?) -> Unit)? = null) {
+    val list = r.notices.orEmpty()
+    if (list.isEmpty()) return
+    var all by remember { mutableStateOf(false) }
+    // Lo pendiente, entero; lo ya superado, al desplegar
+    val pending = list.filter { it.resolvedAt == null }
+    SectionCard {
+        Label("Ejercicios aplazados")
+        if (pending.isEmpty()) Text("Ahora no tiene ninguno pendiente.")
+        for (n in if (all) list else pending) Column(if (onOpen == null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clickable { onOpen(n.itemId, n.pieceId) }) {
+            Text(n.title, fontWeight = FontWeight.Bold)
+            Text(listOf(n.where, LastActivity.whenLabel(n.at), if (n.resolvedAt != null) "ya superado" else "").filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+            Text(n.label + if (n.comment.isBlank()) "" else ": «${n.comment}»")
+        }
+        if (list.size > pending.size) TextButton(onClick = { all = !all }) { Text(if (all) "Ver solo lo pendiente" else "Ver también lo superado") }
+    }
 }
 
 /** Lo estudiado en las dos últimas semanas. Al tocar un día se ven sus minutos. */

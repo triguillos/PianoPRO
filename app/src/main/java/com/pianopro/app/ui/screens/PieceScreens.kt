@@ -238,6 +238,8 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 PianoRoll(remember(score, vm.hands) { score.filterHands(vm.hands) }, playheadBeat = if (playing) playState.beat else null)
             }
         }
+        // Fuera de la partitura: también hace falta si es ella la que no se carga
+        com.pianopro.app.ui.PostponeButton(vm, itemId, pieceId)
         PieceSourceInfo(vm, piece)
         EvolutionButton(vm, pieceId)
         if (history.isNotEmpty()) Fold("Tus intentos", "${history.size}, el mejor con un ${fmtGrade(history.maxOf { it.nota })}") {
@@ -551,6 +553,7 @@ fun ResultScreen(vm: MainViewModel, pieceId: String, itemId: String) {
         // «Al siguiente» siempre (superada o no), dejando la lección detrás para que «Atrás» vuelva a ella
         if (placement != null) Button(onClick = { com.pianopro.app.ui.NextStep.backToPlacement(vm, placement) }, modifier = Modifier.fillMaxWidth()) { Text("Seguir con la prueba") }
         com.pianopro.app.ui.NextStepButton(vm, pieceId, itemId)
+        com.pianopro.app.ui.PostponeButton(vm, itemId, pieceId)
         Text("La nota es orientativa: el sistema escucha lo que llega por MIDI, pero no ve tu postura ni el carácter de la obra.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
     }
 }

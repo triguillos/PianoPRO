@@ -8,6 +8,7 @@ import com.pianopro.core.curriculum.UnitCourses
 import com.pianopro.core.curriculum.stageBase
 import com.pianopro.core.progress.EvalRecord
 import com.pianopro.core.progress.Locks
+import com.pianopro.core.progress.Postponing
 import com.pianopro.core.progress.PracticeTime
 import com.pianopro.core.progress.ProgressCalculator
 import com.pianopro.core.progress.UserProfile
@@ -34,6 +35,8 @@ data class StudentReport(
     val takes: List<com.pianopro.core.progress.SharedTake> = emptyList(),
     /** Lo que ha comprobado la app de cada encargo; null si su versión todavía no lo hace. */
     val homework: List<HomeworkLog>? = null,
+    /** Ejercicios que ha aplazado, los más recientes primero; null si su versión todavía no lo hace. */
+    val notices: List<ExerciseNotice>? = null,
 ) {
     fun minutes(from: Long, to: Long): Int = days.filter { it.day in from..to }.sumOf { it.minutes }
     fun daysStudied(from: Long, to: Long): Int = days.count { it.day in from..to && it.minutes > 0 }
@@ -77,6 +80,21 @@ data class StudentReport(
     }
 }
 
+/** Un ejercicio aplazado por el alumno. [reason] = clave de PostponeReason; [resolvedAt] = cuándo lo superó (null = sigue pendiente). */
+@Serializable
+data class ExerciseNotice(
+    val id: String, val itemId: String,
+    /** null si el ejercicio es de elegir y no había elegido. */
+    val pieceId: String? = null,
+    val title: String, val reason: String, val comment: String = "",
+    val at: Long, val resolvedAt: Long? = null,
+    /** «Unidad 1.3, ejercicio 2». */
+    val where: String = "",
+) {
+    /** «No me sale». */
+    val label: String get() = com.pianopro.core.progress.PostponeReason.of(reason)?.label ?: "Aplazado"
+}
+
 @Serializable data class DayMinutes(val day: Long, val minutes: Int)
 
 /** Un curso empezado: por dónde va y qué puede tocar ya de su unidad. */
@@ -109,6 +127,7 @@ object StudentReports {
     private const val PIECES = 40
     private const val EVALS = 40
     private const val NEXT = 15
+    private const val NOTICES = 30
     const val FUN_ITEM = "fun"
 
     /**
@@ -143,8 +162,14 @@ object StudentReports {
 
         return StudentReport(user.name, now,
             days = perDay.mapNotNull { (d, m) -> rounded(m.values.sum())?.let { DayMinutes(d, it) } },
-            courses = courses(user), pieces = pieces, evals = evals)
+            courses = courses(user), pieces = pieces, evals = evals, notices = notices(user, since))
     }
+
+    /** De cada ejercicio aplazado, la última vez: lo pendiente, primero; de lo ya superado, solo lo de las últimas semanas. */
+    private fun notices(user: UserProfile, since: Long): List<ExerciseNotice> =
+        user.postponed.groupBy { it.itemId }.values.map { l -> l.maxBy { it.at } }.map { p ->
+            ExerciseNotice(p.id, p.itemId, p.pieceId, p.title, p.reason, p.comment, p.at, Postponing.resolvedAt(user, p), Postponing.where(p.itemId))
+        }.filter { it.resolvedAt == null || it.at >= since }.sortedWith(compareBy({ it.resolvedAt != null }, { -it.at })).take(NOTICES)
 
     /** Minutos redondeados; algo de estudio, por poco que sea, cuenta como 1. */
     private fun rounded(m: Double): Int? = if (m < 0.2) null else maxOf(1, Math.round(m).toInt())

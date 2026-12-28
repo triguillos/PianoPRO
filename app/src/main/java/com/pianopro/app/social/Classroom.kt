@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -137,6 +138,18 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
                                 if (s != null && s.exists()) now[fid] = ClassLink(fid, name, s.str("state") == ACTIVE, s.long("at")) else now.remove(fid)
                                 _students.value = now.values.sortedBy { it.name.lowercase() }
                                 Notifier.studentsAccepted(app, now.values.toList())
+                            }
+                        }
+                    } }
+                }
+                // Lo que aplazan mis alumnos: se escucha solo la hora de su resumen, y se baja entero como mucho una vez por minuto
+                launch {
+                    _students.map { l -> l.filter { it.active }.associate { it.uid to it.name } }.distinctUntilChanged().collectLatest { l -> coroutineScope {
+                        for ((sid, name) in l) launch {
+                            listen(db.child("progress").child(sid).child("at")).conflate().collect { s ->
+                                if (s == null || !s.exists()) return@collect
+                                runCatching { StudentNews.check(app, db, sid, name) }
+                                delay(60_000)
                             }
                         }
                     } }
@@ -280,6 +293,19 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
         /** Todos los deberes de un alumno: primero lo pendiente, por fecha; después lo hecho. */
         fun homeworkOf(s: DataSnapshot): List<Homework> = s.children.flatMap { t -> t.key?.let { list(it, t) }.orEmpty() }
             .sortedWith(compareBy<Homework>({ it.done }, { it.task.due ?: Long.MAX_VALUE }, { -it.at }))
+    }
+}
+
+/** Mira si un alumno ha aplazado algo nuevo y avisa a su profesor. Solo baja el resumen (puede ser grande) si ha cambiado desde la última vez. */
+object StudentNews {
+    suspend fun check(ctx: Context, db: DatabaseReference, student: String, name: String) {
+        val p = ctx.getSharedPreferences("clase", Context.MODE_PRIVATE)
+        val ref = db.child("progress").child(student)
+        val at = ref.child("at").get().await().getValue(Long::class.java) ?: return
+        if (p.getLong("leido_$student", 0) == at) return
+        val report = withContext(Dispatchers.Default) { StudentReport.decode(ref.child("data").get().await().getValue(String::class.java)) }
+        Notifier.postponed(ctx, student, name, report?.notices.orEmpty())
+        p.edit().putLong("leido_$student", at).apply()
     }
 }
 

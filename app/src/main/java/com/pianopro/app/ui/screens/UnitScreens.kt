@@ -189,7 +189,7 @@ fun UnitScreen(vm: MainViewModel, stepId: String) {
             Text(lesson.practice)
         }
         Label("Para tocar")
-        Text("Por orden: cada ejercicio se abre al superar el anterior (los opcionales, cuando quieras).", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        Text("Por orden: cada ejercicio se abre al superar el anterior (los opcionales, cuando quieras). Si no puedes seguir con uno, ábrelo y aplázalo.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         val locks = vm.store.currentUser?.let { Locks(it) }
         st.items.forEachIndexed { i, its ->
             val item = its.item
@@ -204,10 +204,12 @@ fun UnitScreen(vm: MainViewModel, stepId: String) {
                     }
                     if (its.done) Icon(Icons.Filled.CheckCircle, "Superado", tint = OkGreen)
                     else if (lock != null) Icon(Icons.Filled.Lock, "Bloqueado", tint = Color.Gray)
+                    else if (locks?.waiting(its) != null) com.pianopro.app.ui.WaitingBadge()
                     else GradeBadge(its.bestGrades.values.maxOrNull())
                 }
                 if (item.required > 1) Text("Superadas: ${its.passedPieces.size} de ${item.required}", style = MaterialTheme.typography.bodySmall)
                 if (lock != null) LockLine(lock.reason)
+                locks?.waiting(its)?.let { com.pianopro.app.ui.WaitingLine(it) }
             }
         }
         lesson.creative?.let {
@@ -302,10 +304,16 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
         Text("Es el mismo orden de la unidad: cada paso se abre al superar el anterior, y al terminar uno el botón «Al siguiente» te lleva a lo siguiente de esta lista.",
             style = MaterialTheme.typography.bodySmall)
         path.forEachIndexed { i, t -> TaskCard(vm, i + 1, t, isNow = t == now, locked = !t.done && t != now) }
-        if (extras.isNotEmpty()) {
+        val waiting = extras.filter { it.kind == com.pianopro.core.progress.SessionKind.APLAZADO }
+        if (waiting.isNotEmpty()) {
+            com.pianopro.app.ui.GroupTitle("Lo que tienes pendiente")
+            Text("Ejercicios que aplazaste. Prueba alguno si te queda tiempo.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            waiting.forEach { t -> TaskCard(vm, null, t, isNow = false, locked = false) }
+        }
+        if (extras.size > waiting.size) {
             com.pianopro.app.ui.GroupTitle("Además, para hoy")
             Text("Opcional: hazlo si te queda tiempo. No bloquea nada.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-            extras.forEach { t -> TaskCard(vm, null, t, isNow = false, locked = false) }
+            extras.filter { it.kind != com.pianopro.core.progress.SessionKind.APLAZADO }.forEach { t -> TaskCard(vm, null, t, isNow = false, locked = false) }
         }
         OutlinedButton(onClick = { vm.go(Screen.UnitCourseS(c.id)) }, modifier = Modifier.fillMaxWidth()) { Text("Ver el curso completo") }
     }

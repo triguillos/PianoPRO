@@ -13,7 +13,7 @@ data class Advice(val text: String, val repeat: Pair<Item, String>? = null, val 
 
 /**
  * Lo que se acaba con una evaluación. Son dos cosas distintas y cada una se dice con su nombre:
- *  - [unit]: la unidad (o lección) entera, con todo lo obligatorio superado; suele llevar varios días;
+ *  - [unit]: la unidad (o lección) entera, con todo lo obligatorio superado (o aplazado sin cerrar el paso); suele llevar varios días;
  *  - [today]: la lista de «Sesión de hoy», repasos incluidos.
  * [next] = lo siguiente del recorrido (null si el curso o método está terminado); [left] = lo que falta de la sesión de hoy cuando la unidad se
  * acaba antes; [days] = por qué día va en la unidad si aún no la ha terminado; [advice] = qué hacer ahora, si se ha acabado lo de hoy.
@@ -26,14 +26,17 @@ data class DayEnd(
     val days: UnitDays? = null,
     val advice: Advice? = null,
     val course: UnitCourse? = null,
+    /** Ejercicios de [unit] que se han quedado aplazados. */
+    val pending: Int = 0,
 ) {
     /** «¡Unidad 1.4 completada!» o «¡Sesión de hoy terminada!». */
-    val title get() = unit?.let { "¡${name(it)} ${if (Lessons.article(it) == "el") "completado" else "completada"}!" } ?: "¡Sesión de hoy terminada!"
+    val title get() = unit?.let { if (pending > 0) "${name(it)}: ya puedes pasar a lo siguiente" else "¡${name(it)} ${if (Lessons.article(it) == "el") "completado" else "completada"}!" } ?: "¡Sesión de hoy terminada!"
 
     /** Los párrafos del aviso. */
     val lines: List<String> get() = buildList {
         if (unit != null) {
-            add("Has superado todo lo obligatorio de «${unit.title}»." + if (next == null) " ¡Y con esto has terminado todo el curso!" else "")
+            add((if (pending > 0) "Has hecho todo lo obligatorio de «${unit.title}» menos ${if (pending == 1) "un ejercicio aplazado, que queda pendiente" else "$pending ejercicios aplazados, que quedan pendientes"}."
+                else "Has superado todo lo obligatorio de «${unit.title}».") + if (next == null) " ¡Y con esto has terminado todo el curso!" else "")
             if (today) add("También has terminado la sesión de hoy.")
             else if (left.isNotEmpty()) add("De la sesión de hoy te queda${if (left.size == 1) "" else "n"} ${left.size} ${if (left.size == 1) "paso" else "pasos"}, ${left.sumOf { it.minutes }.let { if (it == 1) "1 minuto" else "unos $it minutos" }}.")
         } else days?.let { add("${it.label}." + if (it.finished) "" else " Aún te queda parte de la unidad.") }
@@ -59,9 +62,10 @@ data class DayEnd(
         /** Lecciones de método y trimestres, que no tienen sesión diaria: avisa si [itemId] ha terminado la suya. */
         fun check(before: UserProfile, after: UserProfile, itemId: String): DayEnd? {
             val step = CurriculumData.allSteps.firstOrNull { s -> s.items.any { it.id == itemId } } ?: return null
-            if (UnitCourses.courseOfStep(step.id) != null || Locks(before).complete(step) || !Locks(after).complete(step)) return null
+            if (UnitCourses.courseOfStep(step.id) != null || Locks(before).passable(step) || !Locks(after).passable(step)) return null
             val calc = ProgressCalculator(after)
-            return DayEnd(step, false, MethodsData.methods.firstOrNull { m -> m.lessons.any { it.id == step.id } }?.let { calc.methodNext(it) } ?: calc.nextItem())
+            return DayEnd(step, false, MethodsData.methods.firstOrNull { m -> m.lessons.any { it.id == step.id } }?.let { calc.methodNext(it) } ?: calc.nextItem(),
+                pending = Locks(after).waitingIn(step).size)
         }
 
         /**
@@ -71,13 +75,13 @@ data class DayEnd(
         fun check(before: UserProfile, after: UserProfile, course: UnitCourse, startOfDay: Long,
                   days: UnitDays?, plan: (UserProfile) -> List<SessionTask>): DayEnd? {
             val was = Locks(before); val now = Locks(after)
-            val unit = course.units.map { it.step }.firstOrNull { !was.complete(it) && now.complete(it) }
+            val unit = course.units.map { it.step }.firstOrNull { !was.passable(it) && now.passable(it) }
             val a = plan(before); val b = plan(after)
             val today = SessionPlanner.current(a) != null && SessionPlanner.current(b) == null
             if (unit == null && !today) return null
             val left = b.filter { (!it.extra || it.must) && !it.done }
-            return DayEnd(unit, today, ProgressCalculator(after).unitCourseNext(course), left, days?.takeIf { !now.complete(it.unit) },
-                if (today) advice(after, course, b, startOfDay) else null, course)
+            return DayEnd(unit, today, ProgressCalculator(after).unitCourseNext(course), left, days?.takeIf { !now.passable(it.unit) },
+                if (today) advice(after, course, b, startOfDay) else null, course, unit?.let { now.waitingIn(it).size } ?: 0)
         }
 
         /**

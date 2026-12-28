@@ -81,6 +81,8 @@ data class UserProfile(
     val recitalTakes: List<RecitalTake> = emptyList(),
     /** Grabaciones con estrella (nombre del fichero): no se borran nunca. */
     val starredTakes: Set<String> = emptySet(),
+    /** Ejercicios aplazados, también los que después se superaron (ver Postpone.kt). */
+    val postponed: List<Postponed> = emptyList(),
 ) {
     /** Todas las piezas superadas alguna vez, con las nuevas que sustituyen a otras ya superadas (ver Substitutions). */
     fun passedPieceIds(): Set<String> =
@@ -118,6 +120,7 @@ object ProgressJson {
         starredTakes = a.starredTakes + b.starredTakes,
         placedUnits = (a.placedUnits.keys + b.placedUnits.keys).associateWith { maxOf(a.placedUnits[it] ?: 0, b.placedUnits[it] ?: 0) },
         placement = b.placement + a.placement,
+        postponed = (a.postponed + b.postponed).distinctBy { it.id }.sortedBy { it.at },
         hands = listOfNotNull(a.hands, b.hands).maxByOrNull { it.updatedAt },
     )
 }
@@ -195,6 +198,21 @@ class ProgressCalculator(private val user: UserProfile) {
 
     fun stepState(step: Step) = StepState(step, step.items.map { itemState(it, step) })
 
+    private val postponed: Map<String, Postponed> by lazy { user.postponed.groupBy { it.itemId }.mapValues { (_, l) -> l.maxBy { it.at } } }
+
+    /** El aplazamiento de un ejercicio que sigue sin superar; null si está superado o no se ha aplazado. */
+    fun waiting(s: ItemState): Postponed? = if (s.done) null else postponed[s.item.id]
+
+    /** true si la lección deja pasar a la siguiente: todo superado, o lo que falta está aplazado por un motivo que no cierra el paso. */
+    private fun cleared(step: Step): Boolean =
+        stepState(step).items.filter { !it.item.optional }.let { l -> l.isNotEmpty() && l.all { it.done || waiting(it)?.blocksLesson == false } }
+
+    /** Lo siguiente de una lección: lo que no se ha aplazado y, al final, lo aplazado (primero lo que cierra el paso). null = todo superado. */
+    private fun nextIn(step: Step): Item? {
+        val left = stepState(step).items.filter { !it.done && !it.item.optional }
+        return (left.firstOrNull { waiting(it) == null } ?: left.firstOrNull { waiting(it)!!.blocksLesson } ?: left.firstOrNull())?.item
+    }
+
     fun courseProgress(course: Course): Double {
         val states = course.steps.map { stepState(it) }.filter { it.step.items.isNotEmpty() }
         return if (states.isEmpty()) 0.0 else states.sumOf { if (isConvalidated(it.step)) 1.0 else it.progress } / states.size
@@ -212,12 +230,9 @@ class ProgressCalculator(private val user: UserProfile) {
 
     /** Siguiente elemento del método: el primero sin completar de la primera lección sin terminar. */
     fun methodNext(m: TeachingMethod): Pair<Step, Item>? {
-        for (l in m.lessons) {
-            val st = stepState(l)
-            val it = st.items.firstOrNull { !it.done && !it.item.optional } ?: continue
-            return l to it.item
-        }
-        return null
+        // Lo aplazado que no cierra el paso queda para cuando no haya nada más
+        val (behind, ahead) = m.lessons.partition { cleared(it) }
+        return (ahead + behind).firstNotNullOfOrNull { l -> nextIn(l)?.let { l to it } }
     }
 
     // ---------------- cursos por unidades (Piano moderno, Escuela)
@@ -228,24 +243,22 @@ class ProgressCalculator(private val user: UserProfile) {
 
     fun unitCourseStarted(c: com.pianopro.core.curriculum.UnitCourse): Boolean = user.history.any { it.itemId.startsWith(c.id + "-p") }
 
-    /** Unidad en curso: la primera sin terminar (null si el curso está terminado). */
+    /** Unidad en curso: la primera que no deja pasar a la siguiente o, si ya no hay, la primera con algo aplazado (null si el curso está terminado). */
     fun currentUnit(c: com.pianopro.core.curriculum.UnitCourse): com.pianopro.core.curriculum.StudyUnit? =
-        c.units.firstOrNull { !stepState(it.step).done }
+        c.units.firstOrNull { !cleared(it.step) } ?: c.units.firstOrNull { !stepState(it.step).done }
 
     /** Siguiente elemento del curso: el primero sin completar de la unidad en curso. */
     fun unitCourseNext(c: com.pianopro.core.curriculum.UnitCourse): Pair<Step, Item>? {
         val u = currentUnit(c) ?: return null
-        val it = stepState(u.step).items.firstOrNull { !it.done && !it.item.optional } ?: return null
-        return u.step to it.item
+        return u.step to (nextIn(u.step) ?: return null)
     }
 
     /** Nivel aproximado: primer trimestre no completado del programa. */
     fun level(): Level {
         var completed = 0
         for (s in order) {
-            val st = stepState(s)
             if (s.items.isEmpty()) break
-            if (isConvalidated(s) || st.done) { completed++; continue }
+            if (isConvalidated(s) || cleared(s)) { completed++; continue }
             break
         }
         val idx = minOf(completed, order.lastIndex)
@@ -258,8 +271,6 @@ class ProgressCalculator(private val user: UserProfile) {
     fun nextItem(): Pair<Step, Item>? {
         val lvl = level()
         val step = lvl.course.steps.getOrNull(lvl.stepNumber - 1) ?: return null
-        val st = stepState(step)
-        val it = st.items.firstOrNull { !it.done && !it.item.optional } ?: return null
-        return step to it.item
+        return step to (nextIn(step) ?: return null)
     }
 }

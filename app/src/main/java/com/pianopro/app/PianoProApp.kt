@@ -42,6 +42,7 @@ class PianoProApp : Application() {
         store = AppStore(this)
         com.pianopro.app.ui.Stars.init(this)
         com.pianopro.app.data.FingerLog.init(this) { store.currentUser?.name ?: "" }
+        com.pianopro.app.data.PostponeLog.init(this, store)
         takes = com.pianopro.app.data.TakeStore(this, store).also { it.clean() }
         scores = ScoreRepository(this)
         midi = MidiController(this)

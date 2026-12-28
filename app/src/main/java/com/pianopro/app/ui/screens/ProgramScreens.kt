@@ -184,7 +184,7 @@ fun StepScreen(vm: MainViewModel, stepId: String) {
         Text(step.description)
         Progress(st.progress)
         Text("${(st.progress * 100).toInt()} % " + (if (method != null) "de la lección" else "del trimestre") + if (st.done) " · ¡completado!" else "", style = MaterialTheme.typography.bodySmall)
-        Text("Por orden: cada ejercicio se abre al superar el anterior (los opcionales, cuando quieras).", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        Text("Por orden: cada ejercicio se abre al superar el anterior (los opcionales, cuando quieras). Si no puedes seguir con uno, ábrelo y aplázalo.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         val locks = vm.store.currentUser?.let { com.pianopro.core.progress.Locks(it) }
         st.items.forEachIndexed { i, its ->
             val item = its.item
@@ -200,10 +200,12 @@ fun StepScreen(vm: MainViewModel, stepId: String) {
                     }
                     if (its.done) Icon(Icons.Filled.CheckCircle, "Superado", tint = OkGreen)
                     else if (lock != null) Icon(Icons.Filled.Lock, "Bloqueado", tint = Color.Gray)
+                    else if (locks?.waiting(its) != null) com.pianopro.app.ui.WaitingBadge()
                     else GradeBadge(its.bestGrades.values.maxOrNull())
                 }
                 if (lock != null) Text("🔒 " + lock.reason, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 if (item.required > 1 || item.kind == ItemKind.REPASO) Text("Superadas: ${its.passedPieces.size} de ${item.required}", style = MaterialTheme.typography.bodySmall)
+                locks?.waiting(its)?.let { com.pianopro.app.ui.WaitingLine(it) }
                 if (item.optional) Text("Opcional", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 if (its.convalidated) Text("Convalidado por tu nivel de partida", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             }
@@ -263,6 +265,7 @@ fun ItemScreen(vm: MainViewModel, itemId: String) {
                 }
             }
         }
+        com.pianopro.app.ui.PostponeButton(vm, itemId, null)
     }
 }
 

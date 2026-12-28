@@ -206,6 +206,7 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
                 OutlinedButton(onClick = { vm.back() }, modifier = Modifier.weight(1f)) { Text("Volver") }
             }
             com.pianopro.app.ui.NextStepButton(vm, piece.id, itemId)
+            com.pianopro.app.ui.PostponeButton(vm, itemId, piece.id)
             return@PScaffold
         }
         Label("Pregunta ${round + 1} de ${spec.rounds} · aciertos: $correct (necesitas ${spec.pass})")
@@ -250,6 +251,7 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
             }
             Button(onClick = { next() }, modifier = Modifier.fillMaxWidth()) { Text(if (round + 1 >= spec.rounds) "Ver resultado" else "Siguiente") }
         }
+        com.pianopro.app.ui.PostponeButton(vm, itemId, piece.id)
     }
 }
 

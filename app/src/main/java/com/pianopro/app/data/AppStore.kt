@@ -65,6 +65,7 @@ class AppStore(private val ctx: Context) {
     fun setPlacedUnits(courseId: String, n: Int) = updateCurrent {
         it.copy(placement = it.placement - courseId, placedUnits = if (n <= 0) it.placedUnits - courseId else it.placedUnits + (courseId to n)) }
     fun addRecord(r: EvalRecord) = updateCurrent { it.copy(history = it.history + r) }
+    fun postpone(p: com.pianopro.core.progress.Postponed) = updateCurrent { it.copy(postponed = it.postponed + p) }
     fun addRecitalTake(userId: String, t: com.pianopro.core.progress.RecitalTake) = updateUser(userId) { it.copy(recitalTakes = it.recitalTakes + t) }
     fun starTake(file: String, on: Boolean) = updateCurrent { it.copy(starredTakes = if (on) it.starredTakes + file else it.starredTakes - file) }
     /** Quita de los recitales las grabaciones ya borradas (las evaluaciones siguen en el historial con su nota). */

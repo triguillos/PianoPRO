@@ -43,6 +43,8 @@ object Lessons {
  * Bloqueos del recorrido: en todos los cursos y métodos hay que superar cada ejercicio para pasar al siguiente
  * y terminar cada lección para pasar a la siguiente. Los ejercicios opcionales no bloquean nada (y se pueden tocar
  * en cuanto su lección está abierta). Lo ya superado siempre se puede volver a abrir.
+ * Un ejercicio aplazado (ver Postpone.kt) deja abrir los demás de su lección; si se aplazó porque no sale, la lección siguiente
+ * sigue cerrada hasta superarlo.
  */
 class Locks(private val user: UserProfile) {
     private val calc = ProgressCalculator(user)
@@ -54,32 +56,45 @@ class Locks(private val user: UserProfile) {
     /** true si todo lo obligatorio de la lección está superado. */
     fun complete(step: Step): Boolean = state(step).items.all { !Lessons.counts(it.item) || it.done }
 
-    /** Primer ejercicio obligatorio sin superar de la lección (null si está terminada). */
-    fun firstMissing(step: Step): ItemState? = state(step).items.firstOrNull { Lessons.counts(it.item) && !it.done }
+    /** El aplazamiento de un ejercicio que sigue sin superar (null = superado o sin aplazar). */
+    fun waiting(s: ItemState): Postponed? = calc.waiting(s)
+
+    /** true si la lección deja pasar a la siguiente: lo obligatorio, superado o aplazado por un motivo que no cierra el paso. */
+    fun passable(step: Step): Boolean = firstMissing(step) == null
+
+    /** Ejercicios de la lección aplazados y sin superar. */
+    fun waitingIn(step: Step): List<ItemState> = state(step).items.filter { Lessons.counts(it.item) && waiting(it) != null }
+
+    /** Lo primero que falta para pasar de lección: lo obligatorio sin superar ni aplazar y, si no, lo aplazado porque no sale (null si deja pasar). */
+    fun firstMissing(step: Step): ItemState? {
+        val left = state(step).items.filter { Lessons.counts(it.item) && !it.done }
+        return left.firstOrNull { waiting(it) == null } ?: left.firstOrNull { waiting(it)!!.blocksLesson }
+    }
 
     private fun missingText(step: Step): String {
         val m = firstMissing(step) ?: return ""
+        if (waiting(m) != null) return ": tienes pendiente el ejercicio ${Lessons.exerciseNumber(step, m.item)}, «${m.item.title}», que aplazaste"
         return ": te falta el ejercicio ${Lessons.exerciseNumber(step, m.item)}, «${m.item.title}»"
     }
 
-    /** Bloqueo de una lección: está cerrada si alguna lección anterior del mismo curso o método no está terminada. */
+    /** Bloqueo de una lección: está cerrada si alguna lección anterior del mismo curso o método no deja pasar. */
     fun lessonLock(step: Step): Lock? {
         if (complete(step)) return null
         val seq = Lessons.sequence(step)
         val i = seq.indexOfFirst { it.id == step.id }
         if (i <= 0) return null
-        val prev = seq.take(i).firstOrNull { !complete(it) } ?: return null
+        val prev = seq.take(i).firstOrNull { !passable(it) } ?: return null
         return Lock("Antes termina ${Lessons.article(prev)} ${Lessons.label(prev)}, «${prev.title}»${missingText(prev)}.", prev, firstMissing(prev)?.item)
     }
 
-    /** Bloqueo de un ejercicio: su lección cerrada o un ejercicio obligatorio anterior sin superar. */
+    /** Bloqueo de un ejercicio: su lección cerrada o un ejercicio obligatorio anterior sin superar ni aplazar. */
     fun itemLock(item: Item, step: Step): Lock? {
         val st = state(step).items.firstOrNull { it.item.id == item.id } ?: return null
-        if (st.done) return null
+        if (st.done || waiting(st) != null) return null
         lessonLock(step)?.let { return it }
         if (!Lessons.counts(item)) return null
         val idx = step.items.indexOfFirst { it.id == item.id }
-        val before = state(step).items.take(idx).firstOrNull { Lessons.counts(it.item) && !it.done } ?: return null
+        val before = state(step).items.take(idx).firstOrNull { Lessons.counts(it.item) && !it.done && waiting(it) == null } ?: return null
         return Lock("Antes supera el ejercicio ${Lessons.exerciseNumber(step, before.item)}, «${before.item.title}».", step, before.item)
     }
 

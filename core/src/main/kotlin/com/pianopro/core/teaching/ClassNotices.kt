@@ -11,6 +11,8 @@ object ClassNotices {
     const val ACCEPTED = "clase-permite:"
     /** Aviso para el alumno: deberes nuevos. */
     const val HOMEWORK = "deberes:"
+    /** Aviso para el profesor: un alumno ha aplazado un ejercicio («aplazado:<alumno>:<id>»). */
+    const val POSTPONED = "aplazado:"
 
     /** Un aviso en pantalla: su etiqueta, cuándo salió y de qué cuenta es (null = no se sabe). */
     data class Shown(val tag: String, val at: Long, val account: String?)
@@ -37,6 +39,7 @@ object ClassNotices {
         n.account == account && when {
             n.tag.startsWith(ASK) -> n.tag.removePrefix(ASK).let { who -> ended(n, s, who) || n.says(s.teachers) { it[who] == null || it[who] == "active" } }
             n.tag.startsWith(ACCEPTED) -> n.tag.removePrefix(ACCEPTED).let { who -> ended(n, s, who) || n.says(s.students[who]) { it == null || it == "asked" } }
+            n.tag.startsWith(POSTPONED) -> n.tag.removePrefix(POSTPONED).substringBefore(':').let { who -> ended(n, s, who) || n.says(s.students[who]) { it == null || it == "asked" } }
             n.tag.startsWith(HOMEWORK) -> n.tag.removePrefix(HOMEWORK).let { id ->
                 n.says(s.homework) { it[id]?.done != false } || s.homework?.value?.get(id)?.let { ended(n, s, it.teacher) } == true
             }

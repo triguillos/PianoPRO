@@ -46,6 +46,13 @@ class ClassNoticesTest {
         assertEquals(emptyList(), stale(n, State(friends, students = mapOf("otro" to read(null)))))
     }
 
+    @Test fun `el aviso de un ejercicio aplazado se va con la clase`() {
+        val n = shown("aplazado:alumna:x1")
+        assertEquals(emptyList(), stale(n, State(friends, students = mapOf("alumna" to read("active")))))
+        assertEquals(listOf("aplazado:alumna:x1"), stale(n, State(friends, students = mapOf("alumna" to read(null)))))
+        assertEquals(emptyList(), stale(n, State(friends, students = mapOf("otro" to read(null)))))
+    }
+
     @Test fun `al dejar de ser amigos se van los avisos de esa persona`() {
         val n = shown("deberes:a", "deberes:b", "clase-pide:profe", "clase-permite:alumna")
         val s = State(read(mapOf("otro" to "friends", "alumna" to "friends")), teachers = read(mapOf("profe" to "asked")),

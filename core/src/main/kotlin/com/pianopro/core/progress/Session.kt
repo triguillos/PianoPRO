@@ -20,6 +20,7 @@ enum class SessionKind(val label: String) {
     IMPROVISAR("Improvisación"),
     A_MEDIDA("Estudio a tu medida"),
     TU_CANCION("Tu canción, si te apetece"),
+    APLAZADO("Pendiente"),
 }
 
 /**
@@ -67,6 +68,8 @@ data class DailyStudy(val pieceId: String, val title: String, val why: String)
  * Lo superado hoy se queda en la lista marcado como hecho, para que la lista no cambie a mitad de la sesión.
  * Aparte, y sin formar parte del camino, una técnica de la rutina diaria y el repaso de obras ya superadas para que maduren
  * (ver Retention): es corto y obligatorio, y la sesión empieza por él.
+ * Lo aplazado (ver Postpone.kt) sale del camino. Si es porque no sale, vuelve al final de su unidad, que no se pasa sin superarlo; y,
+ * sea por lo que sea, a los pocos días se propone aparte.
  */
 object SessionPlanner {
     /** Obras que se comprueban en frío cada día: dos; tres en los cursos de una hora o más (se aprenden más a la semana) o si se van acumulando. */
@@ -142,10 +145,12 @@ object SessionPlanner {
         fun full() = out.isNotEmpty() && used >= budget
         fun add(t: SessionTask) { out += t; used += t.minutes }
 
+        // Cuando ya no queda más curso, lo aplazado es lo que queda
+        val onlyWaiting = course.units.all { locks.passable(it.step) }
         for (u in course.units) {
             if (closed || full()) break
             val lesson = Lessons.label(u.step).replaceFirstChar { it.uppercase() }
-            val tasks = unitTasks(u, user, locks, before, passedToday, times)
+            val tasks = unitTasks(u, user, locks, before, passedToday, times, onlyWaiting)
             if (tasks.isEmpty()) continue
             // La clase, delante de una lección que no se ha empezado antes de hoy
             val startedBefore = user.history.any { it.itemId.startsWith(u.id + "-") && it.timestamp < startOfDay }
@@ -170,8 +175,21 @@ object SessionPlanner {
                 add(if (share < 1) t.copy(minutes = maxOf(1, (t.minutes * share).toInt()), detail = (if (steps.first() != t) "" else if (whole > budget) LONG else START) + t.detail) else t)
             }
         }
-        return out + extras
+        return out + extras + postponed(user, course, locks, startOfDay, times).filter { p -> out.none { it.itemId == p.itemId } }
     }
+
+    /** Lo aplazado en este curso que ya toca volver a probar: opcional, no gasta los minutos del día. */
+    private fun postponed(user: UserProfile, course: UnitCourse, locks: Locks, startOfDay: Long, times: SessionTimes): List<SessionTask> =
+        course.units.flatMap { u -> locks.waitingIn(u.step).map { u to it } }.mapNotNull { (u, its) ->
+            val p = locks.waiting(its)!!
+            val last = maxOf(p.at, user.history.filter { it.itemId == p.itemId }.maxOfOrNull { it.timestamp } ?: 0L)
+            if (last >= startOfDay - (Postponing.BACK_DAYS - 1) * DAY) return@mapNotNull null
+            val item = its.item
+            val piece = if (Lessons.sequential(item)) item.options.firstOrNull { it.id !in its.passedPieces } else item.options.singleOrNull()
+            SessionTask(SessionKind.APLAZADO, piece?.title ?: item.title, "Lo aplazaste («${p.label}»). Prueba otra vez: cuando lo superes dejará de estar pendiente.",
+                minutesOf(item, piece?.let { listOf(it.id) } ?: item.options.map { it.id }, Lessons.sequential(item), times), u.id, item.id, piece?.id,
+                where = "${Lessons.label(u.step).replaceFirstChar { it.uppercase() }}, ejercicio ${Lessons.exerciseNumber(u.step, item)}", extra = true)
+        }
 
     /** Minutos de lo que hay que hacer hoy: los repasos y lo nuevo. */
     fun minutes(tasks: List<SessionTask>): Int = tasks.filter { !it.extra || it.must }.sumOf { it.minutes }
@@ -183,11 +201,14 @@ object SessionPlanner {
     private fun budget(course: UnitCourse, extras: List<SessionTask>) = maxOf(course.dailyMinutes - extras.filter { it.kind != SessionKind.TU_CANCION }.sumOf { it.minutes }, (course.dailyMinutes + 1) / 2)
 
     /** Lo que queda de una unidad (y lo superado hoy), en orden: cada paso de un ejercicio por escalones es una tarea. */
-    private fun unitTasks(u: StudyUnit, user: UserProfile, locks: Locks, before: Locks, passedToday: Set<String>, times: SessionTimes): List<SessionTask> {
+    private fun unitTasks(u: StudyUnit, user: UserProfile, locks: Locks, before: Locks, passedToday: Set<String>, times: SessionTimes,
+                          onlyWaiting: Boolean = false): List<SessionTask> {
         val lesson = Lessons.label(u.step).replaceFirstChar { it.uppercase() }
         val tasks = mutableListOf<SessionTask>()
         val was = before.state(u.step).items.filter { it.done }.map { it.item.id }.toSet()
-        for (its in locks.state(u.step).items) {
+        // Lo aplazado porque no sale, al final de la unidad: hay que superarlo para pasar a la siguiente. Lo demás no estorba
+        val (waiting, open) = locks.state(u.step).items.partition { locks.waiting(it) != null }
+        for (its in open + waiting.filter { onlyWaiting || locks.waiting(it)!!.blocksLesson }) {
             val item = its.item
             if (!Lessons.counts(item)) continue
             val where = "$lesson, ejercicio ${Lessons.exerciseNumber(u.step, item)}"
@@ -232,11 +253,12 @@ object SessionPlanner {
         val perDay = budget(course, extras(user, course, now, startOfDay, study, times))
         val minutes = left.sumOf { it.minutes } + if (before.isEmpty()) CLASS_MINUTES else 0
         return UnitDays(unit.step, worked + 1, if (blind) null else worked + maxOf(1, Math.ceil(minutes.toDouble() / perDay).toInt()),
-            Locks(user).complete(unit.step))
+            Locks(user).passable(unit.step))
     }
 
     /** El alumno tal como estaba al empezar el día. */
-    private fun morning(user: UserProfile, startOfDay: Long) = user.copy(history = user.history.filter { it.timestamp < startOfDay })
+    private fun morning(user: UserProfile, startOfDay: Long) = user.copy(history = user.history.filter { it.timestamp < startOfDay },
+        postponed = user.postponed.filter { it.at < startOfDay })
 
     private const val CLASS_MINUTES = 5
 

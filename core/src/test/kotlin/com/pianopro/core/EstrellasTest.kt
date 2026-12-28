@@ -66,7 +66,7 @@ class EstrellasTest {
     @Test fun schoolPiecesNeverGoBelowTheirCourse() {
         for (c in 1..10) { assertEquals(c, Estrellas.conCurso(c, 0.0)); assertTrue(Estrellas.conCurso(c, c + 2.0) in c..minOf(10, c + 1)) }
         val vals = pieces.first { (it.source as? PieceSource.Repertorio)?.file == "chopin-vals-la-menor.mid" }
-        assertEquals(5, Estrellas.delPrograma(vals))
+        assertEquals(3, Estrellas.delPrograma(vals))
         val files = pieces.mapNotNull { (it.source as? PieceSource.Repertorio)?.file }.toSet()
         assertTrue("beethoven-claro-luna-3.mid" in files)
     }

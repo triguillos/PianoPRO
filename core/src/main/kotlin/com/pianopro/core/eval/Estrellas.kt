@@ -180,20 +180,29 @@ object Estrellas {
     fun deLaEscuela(p: Piece): Int? = obra(p)?.let { cursos[it] } ?: cursos[stageBase(p.id)]
 
     /**
-     * Curso en que ponen cada obra los programas de los conservatorios de Montoro (2025-26), La Rioja y Cullera (2024-25);
-     * la media, si no coinciden. Suele ser algo mayor que el de la Escuela, donde se empieza al 60 % de velocidad.
+     * Curso en que se estudia cada obra según los programas de los conservatorios de Montoro (2025-26), La Rioja, Cullera (2024-25),
+     * Altea y Elda. De cada uno cuenta el primer curso en que la pone; si no coinciden, vale el del medio, y el menor si son dos: así
+     * nunca sale un curso en que no la pone nadie. El Vals en La menor de Chopin va en 3.º: lo pide la prueba de acceso a 4.º
+     * de Cazalla de la Sierra y se estudia en ese curso. No están las que solo salen dentro de una suite o un álbum enteros.
      */
     private val programa: Map<String, Int> = mapOf(
-        2 to "bach-anh132 clementi-36-1",
-        3 to "bach-anh122 lemoine-37-01 lemoine-37-02 lemoine-37-04 lemoine-37-05 lemoine-37-07 lemoine-37-14 lemoine-37-17",
-        4 to "bertini-29-01 bertini-29-03 bertini-29-04 czerny-299-01 czerny-299-02 czerny-299-03 czerny-299-04 grieg-arietta " +
+        1 to "lemoine-37-01 lemoine-37-02",
+        2 to "bach-anh132 clementi-36-1 mozart-kv3",
+        3 to "bach-anh122 bertini-29-03 chopin-vals-la-menor czerny-299-04 czerny-849-26 grieg-arietta haydn-sonata-sol-xvi8 " +
+            "lemoine-37-04 lemoine-37-05 lemoine-37-07 lemoine-37-14 lemoine-37-17",
+        4 to "bertini-29-01 bertini-29-04 czerny-299-01 czerny-299-02 grieg-melodia-popular mendelssohn-gondola-19-6 " +
             "tchaikovsky-vals-39",
-        5 to "chopin-vals-la-menor czerny-299-05 czerny-299-06 czerny-299-07 czerny-299-08 czerny-299-10 tchaikovsky-octubre",
-        6 to "chopin-vals-64-2 czerny-299-09 haydn-sonata-mi-menor-xvi34 mendelssohn-19-3 mendelssohn-30-1 mendelssohn-gondola-19-6",
-        7 to "czerny-740-01 czerny-740-05 grieg-hoja-album-iv2 grieg-mariposa mendelssohn-19-1 scarlatti-k247",
-        8 to "beethoven-claro-luna-1 chopin-polonesa-26-1 czerny-740-02 czerny-740-03 czerny-740-04 czerny-740-06 czerny-740-07 czerny-740-08",
-        9 to "mozart-sonata-k570-1",
-        10 to "beethoven-claro-luna-3 chopin-10-04 chopin-10-08 chopin-25-12 chopin-vals-18",
+        5 to "czerny-299-03 czerny-299-05 czerny-299-06 czerny-299-07 czerny-299-08 czerny-299-09 czerny-299-10 debussy-petit-negre " +
+            "tchaikovsky-octubre",
+        6 to "chopin-vals-64-2 debussy-gradus debussy-jimbo debussy-pastorcillo haydn-sonata-mi-menor-xvi34 mendelssohn-19-1 " +
+            "mendelssohn-19-3 mendelssohn-30-1 scarlatti-k27",
+        7 to "cramer-16 czerny-740-01 czerny-740-02 czerny-740-05 grieg-hoja-album-iv2 grieg-mariposa scarlatti-k247",
+        8 to "albeniz-asturias beethoven-claro-luna-1 chopin-polonesa-26-1 czerny-740-03 czerny-740-04 czerny-740-06 czerny-740-07 " +
+            "czerny-740-08 debussy-catedral debussy-passepied mozart-sonata-k570-1 ravel-pavane",
+        9 to "chopin-10-06 chopin-nocturno-15-2 czerny-740-50 debussy-minstrels",
+        10 to "albeniz-lavapies albeniz-rondena albeniz-triana beethoven-claro-luna-3 beethoven-tempestad-3 brahms-116-4 chopin-10-04 " +
+            "chopin-10-08 chopin-10-10 chopin-10-11 chopin-25-03 chopin-25-05 chopin-25-12 chopin-nocturno-48-1 chopin-vals-18 " +
+            "mozart-k310-1 ravel-sonatina",
     ).flatMap { (n, files) -> files.split(' ').map { "$it.mid" to n } }.toMap()
 
     /** Curso de la obra en los programas de los conservatorios, en estrellas, o null si no está en ellos o se toca con una sola mano. */

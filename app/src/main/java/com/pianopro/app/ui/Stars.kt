@@ -68,6 +68,9 @@ object Stars {
         else -> known[key(p)]
     }
 
+    /** El curso de los programas en que está la obra, también si es una canción importada que se ha reconocido. */
+    fun ofProgram(p: Piece): Int? = Estrellas.delPrograma(p) ?: known["${key(p)}#programa"]
+
     /** Si falta calcularlas. Mientras, las de la Escuela salen con las de su curso. */
     fun isPending(p: Piece): Boolean = Estrellas.aplica(p) && key(p) !in known && (Arrangements.isArranged(p) || Estrellas.delPrograma(p) == null)
 
@@ -78,18 +81,21 @@ object Stars {
             if (!isPending(p)) return
             val k = key(p)
             val arr = if (Arrangements.isArranged(p)) Arrangements.get(p.id) else null
-            val n = withContext(Dispatchers.Default) {
+            val (n, found) = withContext(Dispatchers.Default) {
                 runCatching {
                     val original = vm.scores.load(p, keep = false)
                     // Al tempo que se pide, si es menor que el escrito
                     val top = vm.scores.targetTempo(p, original)
                     fun value(s: Score) = Estrellas.valor(if (top < s.baseTempo) s.copy(tempos = s.tempos.map { it.copy(bpm = it.bpm * top / s.baseTempo) }) else s)
                     val v = value(original)
-                    val whole = Estrellas.delPrograma(p) ?: Estrellas.deLaEscuela(p)?.let { Estrellas.conCurso(it, v) }
-                        ?: Estrellas.firma(original).let { f -> works(vm).firstOrNull { it.first.esLaMisma(f) }?.second } ?: Estrellas.redondear(v)
-                    if (arr == null) whole else Estrellas.conArreglo(whole, v, value(Arranger.arrange(original, arr)))
+                    val school = Estrellas.deLaEscuela(p)
+                    val found = if (school != null) null else Estrellas.firma(original).let { f -> works(vm).firstOrNull { it.first.esLaMisma(f) }?.second }
+                    val whole = Estrellas.delPrograma(p) ?: school?.let { Estrellas.conCurso(it, v) } ?: found ?: Estrellas.redondear(v)
+                    val n = if (arr == null) whole else Estrellas.conArreglo(whole, v, value(Arranger.arrange(original, arr)))
+                    n to found
                 }.getOrNull()
             } ?: return
+            if (found != null) { known["$k#programa"] = found; prefs?.edit()?.putInt("$k#programa", found)?.apply() }
             known[k] = n
             prefs?.edit()?.putInt(k, n)?.apply()
         }
@@ -139,7 +145,7 @@ fun StarRating(vm: MainViewModel, p: Piece, score: Score) {
     if (open) SectionCard {
         Text("¿Por qué $n ${if (n == 1) "estrella" else "estrellas"}?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         val school = Estrellas.deLaEscuela(p)
-        val program = Estrellas.delPrograma(p)
+        val program = Stars.ofProgram(p)
         if (program != null) Text("En los conservatorios se estudia hacia ${Estrellas.curso(program)}.", style = MaterialTheme.typography.bodyMedium)
         if (school != null) Text("Aquí se empieza en ${Estrellas.curso(school)} de la Escuela PianoPRO.", style = MaterialTheme.typography.bodyMedium)
         for (m in remember(score) { Estrellas.motivos(score) }) Text("• $m", style = MaterialTheme.typography.bodyMedium)

@@ -4,10 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pianopro.app.PianoProApp
 import com.pianopro.app.data.CloudBackup
+import com.pianopro.app.ui.DeviceLock
 import com.pianopro.app.ui.Label
 import com.pianopro.app.ui.MainViewModel
 import com.pianopro.app.ui.SectionCard
@@ -53,7 +58,7 @@ fun CloudCard(vm: MainViewModel, welcome: Boolean = false) {
     var deleting by remember { mutableStateOf<CloudBackup.Copy?>(null) }
     val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
 
-    fun refresh() = scope.launch { copies = runCatching { CloudBackup.list(ctx) }.getOrElse { vm.toast = "No se pudo leer la nube: ${it.message}"; emptyList() } }
+    fun refresh() = scope.launch { copies = runCatching { CloudBackup.list(ctx) }.getOrElse { vm.toast = "No se pudo leer la nube: ${it.message}"; emptyList() }; last = CloudBackup.lastAt(ctx) }
     LaunchedEffect(me?.uid) { if (me != null) refresh() else copies = null }
 
     SectionCard {
@@ -123,14 +128,57 @@ fun CloudCard(vm: MainViewModel, welcome: Boolean = false) {
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancelar") } })
     }
     deleting?.let { c ->
-        AlertDialog(onDismissRequest = { deleting = null }, title = { Text("¿Borrar esta copia de la nube?") },
-            text = { Text("Se borra la copia de «${c.name}» de la nube. Lo que hay en las tablets no se toca.") },
-            confirmButton = { TextButton(onClick = {
-                deleting = null
-                scope.launch { runCatching { CloudBackup.delete(ctx, c.device) }.onFailure { vm.toast = "No se pudo borrar: ${it.message}" }; last = CloudBackup.lastAt(ctx); refresh() }
-            }) { Text("Borrar") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancelar") } })
+        DeleteCopyDialog(c, onlyOne = copies?.size == 1, auto = auto, date = fmt.format(Date(c.atMs)), onDismiss = { deleting = null }) {
+            deleting = null; busy = "Borrando…"
+            scope.launch {
+                // Con bloqueo de pantalla se pide aquí; sin él, el aviso ya ha hecho escribir la palabra
+                if (DeviceLock.available(ctx) && !DeviceLock.confirm(ctx, "Borrar la copia de la nube", "Confirma que quieres borrar la copia de «${c.name}»")) {
+                    vm.toast = "No se ha borrado nada."
+                } else {
+                    runCatching { CloudBackup.delete(ctx, c.device) }
+                        .onSuccess { vm.toast = "Copia de «${c.name}» borrada." }
+                        .onFailure { vm.toast = "No se pudo borrar la copia. Comprueba que hay internet y vuelve a intentarlo." }
+                    refresh()
+                }
+                busy = null
+            }
+        }
     }
+}
+
+/** Palabra que hay que escribir para borrar la copia en una tablet sin PIN ni huella. */
+private const val DELETE_WORD = "BORRAR"
+
+/** Qué se pierde al borrar una copia de la nube. Al aceptar, [onAccept] pide el bloqueo de la tablet si lo tiene. */
+@Composable
+private fun DeleteCopyDialog(c: CloudBackup.Copy, onlyOne: Boolean, auto: Boolean, date: String, onDismiss: () -> Unit, onAccept: () -> Unit) {
+    val ctx = LocalContext.current
+    val locked = remember { DeviceLock.available(ctx) }
+    var word by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("¿Borrar la copia de «${c.name}»?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Es la copia del $date, con el progreso, las canciones, las playlists, las grabaciones y los ajustes de: ${c.users.joinToString(", ").ifEmpty { "ningún usuario" }}.")
+                Text("Se borra para siempre y no se puede deshacer." + if (onlyOne) " Es la única copia que hay en esta cuenta." else "", fontWeight = FontWeight.Bold)
+                Text(if (c.mine) "Si después pierdes esta tablet, se estropea o desinstalas la app, no podrás recuperar lo que había en la copia."
+                    else "Si ya no tienes ese aparato, o has desinstalado la app en él, no podrás recuperar lo que había en la copia.")
+                Text("Lo que hay ahora en tus aparatos no se borra. " + when {
+                    !c.mine -> "Si ese aparato sigue usando PianoPRO con la copia automática activada, guardará una copia nueva."
+                    auto -> "Como tienes activada la copia automática, al salir de la app se guardará una copia nueva."
+                    else -> "La copia automática está apagada: no habrá otra hasta que pulses «Guardar copia ahora»."
+                })
+                if (locked) Text("Si sigues, te pediremos la huella o el PIN de este aparato.")
+                else {
+                    Text("Este aparato no tiene PIN ni huella. Para confirmarlo, escribe $DELETE_WORD:")
+                    OutlinedTextField(word, { word = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = locked || word.trim().equals(DELETE_WORD, ignoreCase = true), onClick = onAccept,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Borrar la copia") }
+        },
+        dismissButton = { Button(onClick = onDismiss) { Text("Conservarla") } })
 }
 
 private fun mb(b: Long) = if (b < 1024 * 1024) "${maxOf(1, b / 1024)} KB" else String.format("%.1f MB", b / 1048576.0)

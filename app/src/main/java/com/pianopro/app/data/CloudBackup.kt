@@ -19,10 +19,12 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -103,7 +105,9 @@ object CloudBackup {
             if (f.length() > MAX_FILE) skipped++ else files["$d/${f.name}"] = sha(f.readBytes())
         }
         val uploaded = runCatching { JSONObject(p.getString("subidos", "{}")!!) }.getOrElse { JSONObject() }
-        val sameDevice = p.getString("subidos_cuenta", null) == "$uid/$dev"
+        // Si han borrado esta copia desde otro aparato, lo apuntado aquí ya no vale: se sube entera otra vez
+        val stillThere = db().child("backupsMeta").child(uid).child(dev).get().await().exists()
+        val sameDevice = stillThere && p.getString("subidos_cuenta", null) == "$uid/$dev"
         val prev: Map<String, String> = if (sameDevice) uploaded.keys().asSequence().associateWith { uploaded.getString(it) } else emptyMap()
 
         val data = app.store.data.value
@@ -159,15 +163,18 @@ object CloudBackup {
                 (c.child("songs").getValue(Long::class.java) ?: 0L).toInt(),
                 c.child("bytes").getValue(Long::class.java) ?: 0L,
                 c.child("version").getValue(String::class.java) ?: "")
-        }.sortedByDescending { it.atMs }
+        }.sortedByDescending { it.atMs }.also { l -> if (l.none { it.mine }) prefs(ctx).edit().remove("ultima").apply() }
     }
 
-    suspend fun delete(ctx: Context, device: String) {
-        val uid = uid() ?: return
-        db().child("backups").child(uid).child(device).removeValue().await()
-        db().child("backupsMeta").child(uid).child(device).removeValue().await()
+    /** Borra la copia de [device]: los datos y el resumen a la vez. Una vez empezado se acaba aunque se gire la pantalla. */
+    suspend fun delete(ctx: Context, device: String) = withContext(NonCancellable) { lock.withLock {
+        val uid = uid() ?: error("Entra primero con tu cuenta de Google.")
+        // Sin internet el borrado se quedaría esperando y se haría más tarde sin avisar: antes, una lectura que tenga que contestar
+        // el servidor. La clave no existe a propósito: lo ya leído (la lista de copias) Firebase lo da de memoria aunque no haya internet
+        withTimeoutOrNull(10_000) { db().child("backups").child(uid).child(device).child("conexion-" + UUID.randomUUID()).get().await() } ?: error("Sin conexión.")
+        db().updateChildren(mapOf<String, Any?>("backups/$uid/$device" to null, "backupsMeta/$uid/$device" to null)).await()
         if (device == deviceId(ctx)) prefs(ctx).edit().remove("subidos").remove("huella").remove("ultima").apply()
-    }
+    } }
 
     /**
      * Recupera la copia de [device] en esta tablet y reinicia la app. Los usuarios que ya hay aquí se conservan

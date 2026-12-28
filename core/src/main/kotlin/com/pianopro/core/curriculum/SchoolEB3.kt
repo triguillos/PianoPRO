@@ -27,7 +27,7 @@ import com.pianopro.core.technique.TechniqueType.ESTUDIO
  * Escuela PianoPRO · 3.º de Enseñanzas Básicas.
  * Tonalidades hasta cuatro alteraciones, la menor melódica, el arpegio de séptima de dominante, la cromática con las dos manos y los ornamentos;
  * estudios de Burgmüller (Op. 100), Czerny, Lemoine y Bertini; pequeños preludios de Bach, Händel, Kuhlau, Haydn y Beethoven,
- * Escenas de niños y Álbum para la juventud de Schumann, Grieg, Chopin, Satie y Bartók.
+ * Álbum para la juventud de Schumann, Grieg, Chopin, Tchaikovsky y Satie.
  */
 object SchoolEB3 {
     const val ID = "esc3"
@@ -47,7 +47,7 @@ object SchoolEB3 {
                 "y un examen al final de cada trimestre. Escalas y arpegios con las dos manos hasta cuatro alteraciones, la escala menor melódica, " +
                 "el arpegio de séptima de dominante, la cromática con las dos manos y los ornamentos. Los estudios de Burgmüller Op. 100 son el eje técnico del curso; " +
                 "el repertorio, los pequeños preludios de Bach y las suites de Händel, sonatinas completas de Kuhlau, Haydn y Beethoven, " +
-                "las Escenas de niños y el Álbum para la juventud de Schumann, Grieg, el Vals en La menor de Chopin, Satie y Bartók.",
+                "el Álbum para la juventud de Schumann, Grieg, el Vals en La menor de Chopin y Satie.",
             "Para quien ha terminado 2.º de Enseñanzas Básicas.",
             "Lecturas originales de PianoPRO; partituras de Mutopia (dominio público, con PDF) y transcripciones del conjunto PDMX (CC0 / dominio público).",
             dailyMinutes = MIN,
@@ -68,23 +68,17 @@ object SchoolEB3 {
         val adieu = burg(223, 12, "L'adieu (La despedida)", 120.0, "Melodía expresiva sobre semicorcheas continuas en la izquierda.")
         val pre924 = mut(1028, "Pequeño preludio en Do mayor, BWV 924", "J. S. Bach", 72.0, "J. S. Bach: del Cuaderno para Wilhelm Friedemann. Acordes quebrados en la derecha sobre un bajo que avanza.")
         val pre999 = mut(493, "Pequeño preludio en Do menor, BWV 999", "J. S. Bach", 69.0, "J. S. Bach: escrito para laúd. Arpegios continuos; el bajo, en notas largas, sostiene la armonía.")
-        val pre928 = mut(63, "Pequeño preludio en Fa mayor, BWV 928", "J. S. Bach", 76.0, "J. S. Bach: imitación entre las manos, como una invención en miniatura.")
         val applicatio = mut(66, "Applicatio, BWV 994", "J. S. Bach", 80.0, "J. S. Bach: la primera pieza del Cuaderno para Wilhelm Friedemann, con la digitación escrita por el propio Bach.")
         val airHandel = mut(165, "Aria en Fa mayor (Colección Aylesford)", "G. F. Händel", 92.0, "G. F. Händel: una aria con ornamentos.")
         val allemande = mut(166, "Allemande en La menor (Colección Aylesford)", "G. F. Händel", 72.0, "G. F. Händel: una allemande, la danza lenta y seria que abre las suites barrocas.")
         val sonatinaHandel = mut(169, "Sonatina en Sol mayor (Colección Aylesford)", "G. F. Händel", 92.0, "G. F. Händel: una sonatina barroca a dos voces.")
         val jinete = mut(655, "El jinete salvaje, Álbum para la juventud Op. 68 n.º 8", SCH, 132.0, "R. Schumann: la melodía salta de la derecha a la izquierda. Staccato y sforzandi.")
-        val paisesLejanos = mut(354, "De países y gentes lejanos, Escenas de niños Op. 15 n.º 1", SCH, 72.0, "R. Schumann: tres planos sonoros a la vez: melodía, tresillos de acompañamiento y bajo.")
+        val segadores = mut(663, "Canción de los segadores, Álbum para la juventud Op. 68 n.º 18", SCH, 110.0, "R. Schumann: Canción de los segadores. En 6/8, con la melodía en acordes.")
+        val pesar = mut(676, "Primer pesar, Álbum para la juventud Op. 68 n.º 16", SCH, 84.0, "R. Schumann: Primer pesar. La melodía pasa de una voz a otra; las ligaduras cortas dibujan los sollozos.")
         val siciliana = mut(783, "Siciliana, Álbum para la juventud Op. 68 n.º 11", SCH, 100.0, "R. Schumann: la danza siciliana en 6/8, con su ritmo con puntillo.")
-        val glucke = mut(372, "Felicidad completa, Escenas de niños Op. 15 n.º 5", SCH, 76.0, "R. Schumann: una melodía que pasa de voz en voz.")
-        val mayo = mut(662, "Mayo, querido mayo, Álbum para la juventud Op. 68 n.º 13", SCH, 52.0, "R. Schumann: una canción tranquila con un acompañamiento ondulante.")
-        val bittend = mut(366, "Niño suplicante, Escenas de niños Op. 15 n.º 4", SCH, 60.0)
-        val haydnMenuetto = mut(186, "Sonata en Sol mayor, Hob. XVI:27 (II. Menuetto)", "J. Haydn", 92.0, "J. Haydn: un menuetto con trío en menor.")
         val gym2 = mut(38, "Gymnopédie n.º 2", "E. Satie", 66.0, "E. Satie: el mismo mundo de la primera, con armonías más inesperadas.")
         val arietta = rep("grieg-arietta", "Arietta, Piezas líricas Op. 12 n.º 1", "E. Grieg", "Grieg Lyric Pieces Op.12 No.1", 100.0,
             "E. Grieg: la primera de las Piezas líricas. La melodía, con el quinto dedo, por encima de un acompañamiento de semicorcheas muy suave.")
-        val folk = rep("grieg-melodia-popular", "Melodía popular, Piezas líricas Op. 12 n.º 5", "E. Grieg", "Grieg Lyric Pieces Op.12 No.5", 88.0,
-            "E. Grieg: una melodía noruega armonizada en acordes. Cada voz del acorde tiene que oírse.")
         val bertini = rep("bertini-29-01", "Estudio Op. 29 n.º 1", "H. Bertini", "Bertini Op.29", 120.0, "H. Bertini: un estudio de escalas repartidas entre las dos manos.")
         val beetFa = rep("beethoven-sonatina-fa", "Sonatina en Fa mayor, Anh. 5 n.º 2 (Allegro assai)", "L. van Beethoven (atrib.)", "Beethoven Sonatina F major Anh.5 No.2", 88.0,
             "Atribuida a Beethoven: el primer movimiento, vivo y con escalas brillantes.")
@@ -110,7 +104,7 @@ object SchoolEB3 {
                 ear(11, "Intervalos: todos hasta la octava", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 14, pass = 10)),
                 bergeronnette,
                 listOf(ItemKind.BARROCA to pre924, ItemKind.ROMANTICA to jinete),
-                listOf(obra(cd.courant, 120.0), mut(2132, "Enfantillages pittoresques", "E. Satie", 100.0)),
+                listOf(obra(cd.courant, 120.0), obra(cd.lem5, 112.0), mut(2132, "Enfantillages pittoresques", "E. Satie", 100.0)),
             )
             unidad(12, "La séptima de dominante",
                 "El acorde que pide resolver: arpegio y reconocimiento.",
@@ -127,8 +121,8 @@ object SchoolEB3 {
                 ear(12, "Acordes: mayor, menor, séptima o disminuido", quality("", "m", "7", "dim")),
                 styrienne,
                 listOf(ItemKind.CLASICA to obra(cd.kuhlauAllegro, 112.0, "F. Kuhlau, Sonatina Op. 20 n.º 1: el primer movimiento. Brillo en las escalas y equilibrio entre las manos."),
-                    ItemKind.ROMANTICA to paisesLejanos),
-                listOf(obra(cd.tchFrench, 70.0), mut(788, "Pieza n.º 26, Álbum para la juventud Op. 68", SCH, 76.0)),
+                    ItemKind.ROMANTICA to segadores),
+                listOf(obra(cd.tchFrench, 70.0), obra(cd.lem4, 112.0), mut(788, "Pieza n.º 26, Álbum para la juventud Op. 68", SCH, 76.0)),
             )
             unidad(13, "Do menor y la escala melódica",
                 "Las tres formas de la escala menor y el carácter dramático.",
@@ -144,7 +138,7 @@ object SchoolEB3 {
                 ear(13, "Melodías en Do menor", melody(k.scale("Cm", 4, 8), 6)),
                 obra(cd.lem17, 112.0, "H. Lemoine: estudio de agilidad en las dos manos."),
                 listOf(ItemKind.BARROCA to pre999, ItemKind.ROMANTICA to ballade),
-                listOf(obra(cd.anh121, 100.0), obra(cd.bfc4, 120.0)),
+                listOf(obra(cd.anh121, 100.0), obra(cd.sch6, 76.0), obra(cd.bfc4, 120.0)),
             )
             unidad(14, "Los ornamentos y la sonatina de Beethoven",
                 "Trinos, mordentes y grupetos; la escala cromática con las dos manos.",
@@ -161,7 +155,7 @@ object SchoolEB3 {
                 ear(14, "Ritmos con semicorcheas y puntillo", rhythm("q", "e", "s", "e.", "h", bars = 2, tempo = 66.0)),
                 obra(cd.czerny840b[6], 96.0, "C. Czerny, Op. 840: estudio melódico."),
                 listOf(ItemKind.CLASICA to beetFa, ItemKind.BARROCA to airHandel),
-                listOf(mut(167, "Passepied (Colección Aylesford)", "G. F. Händel", 80.0), obra(cd.bfc15, 110.0)),
+                listOf(mut(167, "Passepied (Colección Aylesford)", "G. F. Händel", 80.0), obra(cd.tchSoldiers, 112.0), obra(cd.bfc15, 110.0)),
             )
             examen(19, "Examen del primer trimestre",
                 "Escalas y arpegios, un estudio, dos obras, primera vista y oído.",
@@ -172,7 +166,7 @@ object SchoolEB3 {
                 ), MIN,
                 listOf(tec(19, 1, ESCALA, "E", TMJ, 76.0, octaves = 2), tec(19, 2, ARPEGIO_7, "C", TMD, 69.0, octaves = 2)),
                 listOf(bergeronnette, styrienne, obra(cd.lem17, 112.0), obra(cd.czerny840b[6], 96.0)),
-                listOf(pre924, jinete, obra(cd.kuhlauAllegro, 112.0), paisesLejanos, pre999, ballade, beetFa, airHandel),
+                listOf(pre924, jinete, obra(cd.kuhlauAllegro, 112.0), segadores, pre999, ballade, beetFa, airHandel),
                 rd("Cm", listOf(BORDON), Rh.P4, 66.0),
                 ear(19, "Oído: acordes", quality("", "m", "7", "dim")),
             )
@@ -193,7 +187,7 @@ object SchoolEB3 {
                 ear(21, "Intervalos (2)", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 14, pass = 11)),
                 inquietude,
                 listOf(ItemKind.ROMANTICA to siciliana, ItemKind.BARROCA to allemande),
-                listOf(mut(164, "Minueto en Fa menor (Colección Aylesford)", "G. F. Händel", 60.0), mut(2020, "Son binocle (Sus anteojos)", "E. Satie", 120.0)),
+                listOf(mut(164, "Minueto en Fa menor (Colección Aylesford)", "G. F. Händel", 60.0), mut(2020, "Son binocle (Sus anteojos)", "E. Satie", 120.0), obra(cd.lem7, 132.0)),
             )
             unidad(22, "La♭ mayor y el cantabile",
                 "Hacer cantar el piano: la melodía por encima del acompañamiento.",
@@ -209,7 +203,7 @@ object SchoolEB3 {
                 rd("Ab", listOf(MD, BORDON, BLANCAS), Rh.P3, 72.0, beats = 3),
                 ear(22, "Grados: I, IV, V, V7 o vi", degrees("I", "IV", "V", "V7", "vi")),
                 consolation,
-                listOf(ItemKind.ROMANTICA to arietta, ItemKind.CLASICA to haydnMenuetto),
+                listOf(ItemKind.ROMANTICA to arietta, ItemKind.CLASICA to obra(cd.kuhlauAndante, 66.0, "F. Kuhlau, Sonatina Op. 20 n.º 1: el Andante. Una melodía de ópera: que cante por encima del acompañamiento.")),
                 listOf(mut(2032, "Oración de la mañana, Op. 39 n.º 1", "P. I. Tchaikovsky", 62.0), mut(1622, "Aria «Warum betrübst du dich»", "J. S. Bach (Cuaderno de Ana Magdalena)", 60.0)),
             )
             unidad(23, "El 6/8 rápido: la caza",
@@ -219,18 +213,19 @@ object SchoolEB3 {
                     "Toca la escala de Do mayor en terceras con la derecha (1-3, 2-4, 3-5…), muy despacio.",
                     "Las trompas de caza" to "Un recurso clásico: dos voces en terceras y sextas paralelas que imitan las trompas que se usaban en las cacerías. Aparece en Haydn, Mozart, Schumann o Burgmüller.",
                     "La giga" to "Danza rápida en 6/8 o 12/8 que cierra las suites barrocas. En el 6/8 rápido el pulso es la negra con puntillo: piensa en dos, no en seis.",
-                    "Danzas rumanas" to "Bartók recogió con un fonógrafo miles de canciones campesinas de Hungría, Rumanía y Eslovaquia y las convirtió en piezas para piano con ritmos y escalas muy característicos.",
+                    "La melodía en el bajo" to "En «El alegre campesino» de Schumann la melodía está en la izquierda: canta con todo el peso del brazo, y la derecha acompaña, muy suave. Después se le une la derecha.",
                 ), MIN,
                 listOf(tec(23, 1, ESCALA, "Bb", TMJ, 72.0, octaves = 2), tec(23, 2, ACORDES, "Eb", TMJ, 72.0, staccato = true)),
                 rd("Bb", listOf(MD, QUINTAS, ALTERNAS), Rh.P2 + Rh.S2 + Rh.SINC2, 69.0, beats = 2, focus = Rh.SINC2),
                 ear(23, "Ritmos con síncopas y puntillos", rhythm("e", "q", "q.", "s", "h", bars = 2, tempo = 69.0)),
                 chasse,
-                listOf(ItemKind.ROMANTICA to folk, ItemKind.MODERNA to obra(cd.bartok, 130.0, "B. Bartók, Danzas populares rumanas: «Brâul», la danza del cinturón. Ritmo muy preciso y staccato.")),
-                listOf(mut(239, "Giga en Sol mayor, KV 574", "W. A. Mozart", 120.0), obra(cd.sch7, 120.0)),
+                listOf(ItemKind.ROMANTICA to obra(cd.sch10, 104.0, "R. Schumann: El alegre campesino. Primero la melodía en la izquierda; después, también en la derecha."),
+                    ItemKind.ROMANTICA to obra(cd.sch7, 120.0, "R. Schumann: Canción del cazador. Llamadas de trompa en 6/8, con staccato firme en las dos manos.")),
+                listOf(mut(239, "Giga en Sol mayor, KV 574", "W. A. Mozart", 120.0), obra(cd.sch14, 120.0)),
             )
             unidad(24, "La imitación: hacia las invenciones",
                 "El contrapunto imitativo y la escala de Mi mayor en movimiento contrario.",
-                L(listOf("Tocar un preludio a dos voces con imitación", "La escala en movimiento contrario en Mi mayor", "El arpegio de séptima de dominante con las dos manos"),
+                L(listOf("Tocar dos voces independientes y reconocer la imitación", "La escala en movimiento contrario en Mi mayor", "El arpegio de séptima de dominante con las dos manos"),
                     "En la música imitativa, marca con colores en la partitura cada vez que entra el motivo, en cualquier voz. Al tocar, que cada entrada se note.",
                     "Toca un motivo de cuatro notas con la derecha y repítelo con la izquierda un compás después: acabas de escribir una imitación.",
                     "La imitación" to "Una voz repite lo que acaba de tocar otra, a otra altura. Es la técnica básica del contrapunto: el canon, la invención y la fuga se construyen con ella.",
@@ -240,7 +235,7 @@ object SchoolEB3 {
                 rd("E", listOf(MD, MI, ALTERNAS), Rh.P4 + Rh.SINC4, 69.0),
                 ear(24, "Repetir melodías de siete notas", melody(k.scale("C", 4, 8), 7)),
                 bertini,
-                listOf(ItemKind.BARROCA to pre928, ItemKind.ROMANTICA to glucke),
+                listOf(ItemKind.BARROCA to obra(cd.anh122, 100.0, "C. P. E. Bach: Marcha en Re mayor. Dos voces firmes: busca los motivos que la izquierda recoge de la derecha."), ItemKind.ROMANTICA to pesar),
                 listOf(mut(153, "Fuga en Sol mayor (Colección Aylesford)", "G. F. Händel", 88.0), mut(1613, "Minueto en Do menor, BWV Anh. 121", "J. S. Bach (Cuaderno de Ana Magdalena)", 100.0)),
             )
             examen(29, "Examen del segundo trimestre",
@@ -252,7 +247,7 @@ object SchoolEB3 {
                 ), MIN,
                 listOf(tec(29, 1, ESCALA, "F#m", TMJ, 72.0, octaves = 2), tec(29, 2, ESCALA, "Bb", TMJ, 76.0, octaves = 2)),
                 listOf(inquietude, consolation, chasse, bertini),
-                listOf(siciliana, allemande, arietta, haydnMenuetto, folk, obra(cd.bartok, 130.0), pre928, glucke),
+                listOf(siciliana, allemande, arietta, obra(cd.kuhlauAndante, 66.0), obra(cd.sch10, 104.0), obra(cd.sch7, 120.0), obra(cd.anh122, 100.0), pesar),
                 rd("Ab", listOf(BORDON), Rh.P4, 66.0),
                 ear(29, "Oído: grados", degrees("I", "IV", "V", "V7", "vi")),
             )
@@ -272,7 +267,7 @@ object SchoolEB3 {
                 ear(31, "Acordes: mayor, menor, séptima, disminuido o aumentado", quality("", "m", "7", "dim", "aug")),
                 douce,
                 listOf(ItemKind.ROMANTICA to chopinVals, ItemKind.MODERNA to gym2),
-                listOf(obra(cd.gym3, 66.0), mut(2194, "Hoja de álbum en Mi menor", "E. Grieg", 100.0)),
+                listOf(obra(cd.gym1, 66.0), obra(cd.gym3, 66.0), mut(2194, "Hoja de álbum en Mi menor", "E. Grieg", 100.0)),
             )
             unidad(32, "El rondó de sonatina",
                 "La sonatina completa de Kuhlau: el último movimiento.",
@@ -294,7 +289,7 @@ object SchoolEB3 {
                 "La tonalidad de cuatro bemoles y la canción sin palabras.",
                 L(listOf("La escala de Fa menor", "La escala cromática de dos octavas con las dos manos", "Sostener una melodía larga sobre un acompañamiento ondulante"),
                     "En las canciones románticas, el acompañamiento continuo (arpegios, semicorcheas) va siempre muy piano y con pedal; la melodía, en la mano que tiene libre, cantando por encima.",
-                    "Escribe tu propio texto para la melodía de «Mayo, querido mayo» y cántalo mientras tocas.",
+                    "Escribe tu propio texto para la melodía de la «Canción popular» de Schumann y cántalo mientras tocas.",
                     "Fa menor" to "Cuatro bemoles (relativo de La♭ mayor); en la armónica, Mi♮. Tonalidad oscura y apasionada (la Appassionata de Beethoven).",
                     "La canción sin palabras" to "Una pieza que imita una canción: melodía, acompañamiento y a veces una introducción y un final. Mendelssohn dio el nombre a todo un género; Schumann y Grieg lo cultivaron.",
                 ), MIN,
@@ -302,8 +297,10 @@ object SchoolEB3 {
                 rd("Fm", listOf(MD, BORDON, MI), Rh.P4 + Rh.S4, 69.0),
                 ear(33, "Intervalos (3)", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 16, pass = 12)),
                 adieu,
-                listOf(ItemKind.ROMANTICA to mayo, ItemKind.MODERNA to obra(cd.danseMaigre, 100.0, "E. Satie: Danse maigre. Humor e ironía en una danza «flaca».")),
-                listOf(bittend, mut(2080, "Canción francesa antigua, Op. 39 n.º 16", "P. I. Tchaikovsky", 70.0)),
+                listOf(ItemKind.ROMANTICA to obra(cd.sch9, 96.0, "R. Schumann: Canción popular. Contraste entre la parte lenta, de lamento, y la central, alegre."),
+                    ItemKind.MODERNA to obra(cd.danseMaigre, 100.0, "E. Satie: Danse maigre. Humor e ironía en una danza «flaca».")
+                        .enLugarDeProtegidas("de las piezas Op. 27 n.º 6 a 8 y Op. 39 n.º 22 a 24 de Kabalevski")),
+                listOf(obra(cd.lem14, 132.0), mut(2080, "Canción francesa antigua, Op. 39 n.º 16", "P. I. Tchaikovsky", 70.0)),
             )
             unidad(34, "Una sonata completa de Haydn",
                 "La sonata clásica en cuatro movimientos y la digitación de Bach.",
@@ -318,7 +315,7 @@ object SchoolEB3 {
                 ear(34, "Acordes: mayor, menor, séptima, séptima mayor o disminuido", quality("", "m", "7", "maj7", "dim")),
                 obra(cd.gracieuse, 100.0, "F. Burgmüller: La gracieuse. Grupetos y adornos elegantes."),
                 listOf(ItemKind.CLASICA to haydnXvi8, ItemKind.BARROCA to applicatio),
-                listOf(mut(150, "Entrée (Colección Aylesford)", "G. F. Händel", 92.0), mut(374, "Un acontecimiento importante, Escenas de niños Op. 15 n.º 6", SCH, 100.0)),
+                listOf(mut(150, "Entrée (Colección Aylesford)", "G. F. Händel", 92.0)),
             )
             examen(39, "Examen final de 3.º",
                 "Escalas, arpegios y cromática, un estudio, dos obras, primera vista y oído: el nivel para pasar a 4.º.",
@@ -329,7 +326,7 @@ object SchoolEB3 {
                 ), MIN,
                 listOf(tec(39, 1, ESCALA, "Ab", TMJ, 72.0, octaves = 2), tec(39, 2, ARPEGIO, "E", TMJ, 66.0, octaves = 2), tec(39, 3, CROMATICA, "C", TMJ, 72.0, octaves = 2)),
                 listOf(douce, babillarde, adieu, obra(cd.gracieuse, 100.0)),
-                listOf(chopinVals, gym2, obra(cd.kuhlauRondo, 108.0), sonatinaHandel, mayo, haydnXvi8, applicatio),
+                listOf(chopinVals, gym2, obra(cd.kuhlauRondo, 108.0), sonatinaHandel, obra(cd.sch9, 96.0), haydnXvi8, applicatio),
                 rd("Fm", listOf(BLANCAS), Rh.P4, 66.0),
                 ear(39, "Oído: acordes", quality("", "m", "7", "dim", "aug")),
             )

@@ -78,6 +78,8 @@ data class Piece(
     /** Tempo objetivo máximo (negras/min) para este nivel. Si el MIDI indica uno menor, se usa el del MIDI. */
     val maxTempo: Double? = null,
     val note: String? = null,
+    /** Aviso destacado: la obra ocupa el sitio de otra, la recomendada en los programas, de la que no hay partitura libre en la app. */
+    val aviso: String? = null,
 )
 
 enum class ItemKind(val etiqueta: String) {

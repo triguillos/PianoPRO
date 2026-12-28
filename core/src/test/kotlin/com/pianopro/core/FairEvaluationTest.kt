@@ -60,7 +60,7 @@ class FairEvaluationTest {
             "ep4-tec-12-1",                  // escala rápida: lo que dura cada nota
             "ep1-rep-debussy-pastorcillo-40", "esc3-rep-haydn-sonata-sol-xvi8-100", "rep-bartok-pn-08",   // cambios de tempo y calderones
             "esc1-rep-schytte-op160-96",     // el 120 de fábrica del MIDI en la anacrusa
-            "esc3-rep-grieg-melodia-popular-88",   // el pedal no se ve en la partitura
+            "esc4-rep-grieg-melodia-popular-88",   // el pedal no se ve en la partitura
         )) { val c = case(id); val r = eval(c, play(c)); assertTrue(r.superado, "$id: ${r.motivosNoSuperado}"); assertEquals(c.score.notes.size, r.estadoNotas.size, id) }
     }
 

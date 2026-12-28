@@ -137,16 +137,12 @@ class ProgressionTest {
         "esc-p36" to listOf("esc-can-korobeiniki-mj-bajo-88", "esc-rep-bartok-pn-02-66"),
         "esc-p19" to listOf("esc-rep-pop-carnaval-venecia-96", "esc-rep-czerny-recreacion-1-88"),
         "esc-p29" to listOf("esc-rep-streabbog-karussell-108", "esc-rep-czerny-139-2-92"),
-        "esc1-p11" to listOf("esc1-rep-schumann-68-1-92", "esc1-rep-handel-gavota-sol-96"),
-        "esc1-p12" to listOf("esc1-rep-beethoven-escocesa-104"),
-        "esc1-p31" to listOf("esc1-rep-bach-anh132-100"),
-        "esc1-p32" to listOf("esc1-rep-bach-anh122-96"),
-        "esc1-p33" to listOf("esc1-rep-gurlitt-sonatina-100"),
     )
 
     @Test fun loYaPasadoNoSeCierra() {
         val t = Substitutions.HASTA - 1000
-        for (course in listOf(SchoolCourse.course, SchoolEB1.course)) {
+        // Solo Iniciación: el temario de los cursos de conservatorio se rehízo en la 0.31.0, cuando nadie los había empezado
+        for (course in listOf(SchoolCourse.course)) {
             val hist = mutableListOf<EvalRecord>()
             for (u in course.units) {
                 val old = antes[u.id].orEmpty()
@@ -168,8 +164,6 @@ class ProgressionTest {
         "esc-p24" to listOf("esc-can-juanito"), "esc-p25" to listOf("esc-rep-gurlitt"), "esc-p29" to listOf("esc-can", "esc-rep"),
         "esc-p31" to listOf("esc-can"), "esc-p32" to listOf("esc-rep-pop-carnaval"), "esc-p33" to listOf("esc-rep-lmozart"), "esc-p35" to listOf("esc-rep-pop-oh"),
         "esc-p36" to listOf("esc-can-greensleeves"),
-        "esc1-p11" to listOf("esc1-rep-lmozart"), "esc1-p12" to listOf("esc1-rep-gurlitt"), "esc1-p31" to listOf("esc1-rep-handel"),
-        "esc1-p32" to listOf("esc1-rep-bach-anh132"), "esc1-p33" to listOf("esc1-rep-beethoven"),
     )
 
     @Test fun lasSustitucionesSoloValenParaLoAntiguo() {

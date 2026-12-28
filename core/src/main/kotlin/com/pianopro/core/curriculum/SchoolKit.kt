@@ -112,6 +112,20 @@ internal class SchoolKit(private val p: String, private val courseName: String) 
     /** Una pieza que ya existe en otro sitio de la app, con el tempo de este curso. */
     fun obra(piece: Piece, tempo: Double, note: String? = null) = keep(piece.copy(id = "$p-${piece.id}-${tempo.toInt()}", maxTempo = tempo, note = note ?: piece.note))
 
+    /**
+     * La pieza sustituye a la recomendada en los programas de los conservatorios, de la que la app no tiene partitura libre: se dice en su ficha.
+     * [del] nombra la obra recomendada con su preposición («del Estudio Op. 299 n.º 21 de Czerny»).
+     */
+    fun Piece.enLugar(del: String, esLa: String = "que es el recomendado"): Piece =
+        avisada("Esta obra se emplea en sustitución $del, $esLa, pero no hay partitura libre en la app. Si quieres tocar la obra recomendada, puedes comprar la partitura.")
+
+    /** Como [enLugar], cuando lo recomendado tiene derechos de autor (varias piezas). */
+    fun Piece.enLugarDeProtegidas(de: String): Piece =
+        avisada("Esta obra se emplea en sustitución $de, que son las recomendadas pero no son libres: tienen derechos de autor. Si quieres tocarlas, puedes comprar la partitura.")
+
+    // Se guarda con su aviso, para que los exámenes la reutilicen igual
+    private fun Piece.avisada(texto: String) = copy(aviso = texto).also { made[it.id] = it }
+
     fun ear(unit: Int, title: String, spec: EarSpec, note: String? = null) = Piece("$p-oido-$unit", title, "Oído y ritmo", PieceSource.Oido(spec), null, note)
 
     fun UnitBuilder.oido(unit: Int, title: String, spec: EarSpec, note: String) = ear(ear(unit, title, spec, note))

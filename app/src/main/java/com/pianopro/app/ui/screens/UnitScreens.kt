@@ -200,6 +200,7 @@ fun UnitScreen(vm: MainViewModel, stepId: String) {
                         Label("${i + 1}. ${item.kind.etiqueta}" + if (item.optional) " · opcional" else "")
                         Text(item.title, style = MaterialTheme.typography.titleSmall, color = if (lock != null) Color.Gray else Color.Unspecified)
                         item.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.Gray) }
+                        if (!item.optional) item.options.firstOrNull()?.aviso?.let { Text("ℹ️ $it", style = MaterialTheme.typography.bodySmall) }
                     }
                     if (its.done) Icon(Icons.Filled.CheckCircle, "Superado", tint = OkGreen)
                     else if (lock != null) Icon(Icons.Filled.Lock, "Bloqueado", tint = Color.Gray)

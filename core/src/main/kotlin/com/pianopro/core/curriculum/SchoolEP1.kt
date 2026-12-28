@@ -23,8 +23,8 @@ import com.pianopro.core.technique.TechniqueType.ESCALA_OCTAVAS
 /**
  * Escuela PianoPRO · 1.º de Enseñanzas Profesionales (grado medio).
  * Una hora de estudio diario. Todas las escalas mayores y menores en cuatro octavas, movimiento contrario, primeras octavas;
- * estudios de Czerny (Op. 299 y 740), Cramer y Farrenc; Sinfonías de Bach; sonatas de Haydn y Beethoven; Field, Chopin, Schubert,
- * Mendelssohn y Grieg; Scarlatti y Granados; Debussy, Satie y el ragtime.
+ * estudios de Czerny (Op. 299), Cramer y Farrenc; Sinfonías de Bach; la Sonata facile de Mozart y Beethoven; Field, Chopin, Schubert,
+ * Schumann y Grieg; Scarlatti y Granados; Debussy y Satie.
  */
 object SchoolEP1 {
     const val ID = "ep1"
@@ -41,9 +41,9 @@ object SchoolEP1 {
             "El primer curso de las Enseñanzas Profesionales, con una hora de estudio al día, como en el conservatorio. Tres trimestres de tres unidades " +
                 "(unas tres semanas cada una) y un examen al final de cada trimestre. Cada unidad: la clase, técnica (todas las escalas mayores y menores " +
                 "en cuatro octavas, movimiento contrario, arpegios, séptima de dominante, cromática y las primeras octavas), lecturas y primera vista, " +
-                "oído, un estudio y dos o tres obras de estilos distintos. Repertorio: Czerny (Op. 299 y 740), Cramer y Farrenc; Sinfonías y Suite francesa de Bach; " +
-                "sonatas de Haydn y la Op. 49 n.º 1 de Beethoven; nocturnos de Field, mazurcas y preludios de Chopin, Schubert, Mendelssohn y Grieg; " +
-                "sonatas de Scarlatti y un vals de Granados; Debussy, Satie y Joplin.",
+                "oído, un estudio y dos o tres obras de estilos distintos. Repertorio: Czerny (Op. 299), Cramer y Farrenc; Sinfonías y Suite francesa de Bach; " +
+                "la Sonata facile de Mozart y la Op. 49 n.º 1 de Beethoven; un nocturno de Field, mazurcas y preludios de Chopin, Schubert, Schumann y Grieg; " +
+                "sonatas de Scarlatti y un vals de Granados; Debussy y Satie.",
             "Para quien ha superado 4.º de Enseñanzas Básicas (o la prueba de acceso) y puede estudiar una hora al día.",
             "Lecturas originales de PianoPRO; partituras de Mutopia (dominio público, con PDF) y transcripciones del conjunto PDMX (CC0 / dominio público).",
             dailyMinutes = MIN,
@@ -59,12 +59,12 @@ object SchoolEP1 {
             "C. Czerny: escalas largas en la derecha sobre un bajo de acordes. Igualdad absoluta, sin acentos en los pasos del pulgar.")
         val cz10 = rep("czerny-299-10", "Estudio Op. 299 n.º 10", "C. Czerny (Escuela de la velocidad, Op. 299)", "Czerny Op.299", 50.0,
             "C. Czerny: en 6/8, la izquierda en movimiento continuo. Que la derecha cante por encima.")
-        val c7401 = rep("czerny-740-01", "Estudio Op. 740 n.º 1", "C. Czerny (El arte de la agilidad, Op. 740)", "Czerny Op.740", 83.0,
-            "C. Czerny, El arte de la agilidad: el estudio con el que empieza el Op. 740, el libro de estudios del grado medio. Escalas rápidas en las dos manos.")
-        val c7402 = rep("czerny-740-02", "Estudio Op. 740 n.º 2", "C. Czerny (El arte de la agilidad, Op. 740)", "Czerny Op.740", 120.0,
-            "C. Czerny: figuras quebradas en 3/4. La muñeca acompaña cada cambio de posición.")
-        val c7403 = rep("czerny-740-03", "Estudio Op. 740 n.º 3", "C. Czerny (El arte de la agilidad, Op. 740)", "Czerny Op.740", 130.0,
-            "C. Czerny: pasajes de semicorcheas en Re mayor. Practícalo por grupos con el método de los impulsos.")
+        val cz5 = rep("czerny-299-05", "Estudio Op. 299 n.º 5", "C. Czerny (Escuela de la velocidad, Op. 299)", "Czerny Op.299", 88.0,
+            "C. Czerny: figuraciones repartidas entre las manos.")
+        val cz7 = rep("czerny-299-07", "Estudio Op. 299 n.º 7", "C. Czerny (Escuela de la velocidad, Op. 299)", "Czerny Op.299", 88.0,
+            "C. Czerny: la izquierda en semicorcheas continuas bajo una melodía de la derecha.")
+        val cz9 = rep("czerny-299-09", "Estudio Op. 299 n.º 9", "C. Czerny (Escuela de la velocidad, Op. 299)", "Czerny Op.299", 112.0,
+            "C. Czerny: escalas y arpegios en las dos manos: un resumen de todo el Op. 299 trabajado.")
         val cramer16 = pd("cramer-16", "Estudio n.º 16 (de los 84 estudios)", "J. B. Cramer", 104.0,
             "J. B. Cramer: sus estudios eran los favoritos de Beethoven para sus alumnos. Legato, independencia de dedos y una línea musical clara.")
         val cramer21 = pd("cramer-21", "Estudio n.º 21 (de los 84 estudios)", "J. B. Cramer", 82.0,
@@ -86,29 +86,26 @@ object SchoolEP1 {
         val sarabanda = pd("bach-francesa-3-sarabanda", "Suite francesa n.º 3, BWV 814: Sarabande", BACH, 62.0,
             "J. S. Bach: la zarabanda es lenta, en 3/4, con el apoyo en el segundo tiempo. Ornamentos expresivos, nunca mecánicos.")
         // Clásico
-        val h28i = mut(210, "Sonata en Mi♭ mayor, Hob. XVI:28 (I. Allegro moderato)", "J. Haydn", 108.0,
-            "J. Haydn: el primer movimiento completo de una sonata clásica: exposición, desarrollo y reexposición.")
-        val h28ii = mut(211, "Sonata en Mi♭ mayor, Hob. XVI:28 (II. Menuetto)", "J. Haydn", 60.0)
-        val h28iii = mut(212, "Sonata en Mi♭ mayor, Hob. XVI:28 (III. Presto)", "J. Haydn", 140.0, "J. Haydn: un final ligero y rápido, lleno de humor.")
+        val k545i = mut(998, "Sonata en Do mayor, KV 545 «facile» (I. Allegro)", "W. A. Mozart", 126.0, "W. A. Mozart: la sonata más famosa para estudiantes, y una de las más difíciles de tocar bien: transparencia absoluta.")
+        val k545ii = mut(1007, "Sonata en Do mayor, KV 545 (II. Andante)", "W. A. Mozart", 60.0, "W. A. Mozart: una melodía cantabile sobre un bajo Alberti que debe sonar como un murmullo.")
+        val k545iii = mut(1027, "Sonata en Do mayor, KV 545 (III. Rondó)", "W. A. Mozart", 108.0, "W. A. Mozart: un rondó breve y alegre.")
         val op49i = mut(912, "Sonata Op. 49 n.º 1 en Sol menor (I. Andante)", "L. van Beethoven", 98.0,
             "L. van Beethoven: un Andante melancólico en Sol menor; la melodía, siempre legato y cantabile.")
         val op49ii = mut(913, "Sonata Op. 49 n.º 1 (II. Rondó: Allegro)", "L. van Beethoven", 124.0, "L. van Beethoven: un rondó en 6/8, ágil y con mucho contraste.")
-        val h34 = rep("haydn-sonata-mi-menor-xvi34", "Sonata en Mi menor, Hob. XVI:34 (I. Presto)", "J. Haydn", "Haydn Hob.XVI:34", 187.0)
         // Romántico
         val field = mut(2137, "Nocturno en Si♭ mayor", "J. Field", 60.0,
             "John Field (1782-1837) inventó el nocturno para piano, que luego llevaría Chopin a su cima. Melodía de belcanto sobre arpegios con pedal.")
         val maz61 = mut(1687, "Mazurca Op. 6 n.º 1 en Fa♯ menor", "F. Chopin", 60.0,
             "F. Chopin: la mazurca es una danza polaca en 3/4 con el acento desplazado al segundo o tercer tiempo. Rubato y carácter.")
-        val maz331 = mut(1682, "Mazurca Op. 33 n.º 1 en Sol♯ menor", "F. Chopin", 60.0)
-        val pre15 = mut(471, "Preludio Op. 28 n.º 15 en Re♭ mayor («La gota de agua»)", "F. Chopin", 80.0,
-            "F. Chopin: una nota repetida (La♭, luego Sol♯) atraviesa todo el preludio como una gota de lluvia. El centro, oscuro y creciente.")
+        val pre6 = mut(469, "Preludio Op. 28 n.º 6 en Si menor", "F. Chopin", 45.0, "F. Chopin: la melodía en la izquierda, como un violonchelo; la derecha, notas repetidas muy suaves.")
         val mm3 = mut(1023, "Momento musical Op. 94 n.º 3 en Fa menor", "F. Schubert", 80.0,
             "F. Schubert: una danza de aire húngaro, con la izquierda en staccato muy ligero.")
         val ungarische = mut(758, "Melodía húngara, D. 817", "F. Schubert", 76.0)
-        val mend191 = pd("mendelssohn-19-1", "Romanza sin palabras Op. 19 n.º 1 («Dulces recuerdos»)", "F. Mendelssohn", 72.0,
-            "F. Mendelssohn: la primera de sus Romanzas sin palabras. Tres planos: melodía, arpegios en el medio y bajo. La melodía, siempre por encima.")
         val lualat = mut(1628, "Canción del montañés, Piezas líricas Op. 73 n.º 7", "E. Grieg", 120.0,
             "E. Grieg: música popular noruega en dos voces; sonido limpio, sin pedal excesivo.")
+        val glucke = mut(372, "Felicidad completa, Escenas de niños Op. 15 n.º 5", "R. Schumann", 76.0, "R. Schumann: una melodía que pasa de voz en voz. Busca quién canta en cada momento.")
+        val gallinaCiega = mut(365, "La gallina ciega, Escenas de niños Op. 15 n.º 3", "R. Schumann", 120.0)
+        val suplicante = mut(366, "Niño suplicante, Escenas de niños Op. 15 n.º 4", "R. Schumann", 60.0)
         val curiosa = mut(355, "Historia curiosa, Escenas de niños Op. 15 n.º 2", "R. Schumann", 112.0)
         val importante = mut(374, "Acontecimiento importante, Escenas de niños Op. 15 n.º 6", "R. Schumann", 120.0)
         // Española y moderna
@@ -120,11 +117,9 @@ object SchoolEP1 {
         val pastor = pd("debussy-pastorcillo", "El pequeño pastor (Children's Corner)", "C. Debussy", 40.0,
             "C. Debussy: un pastor toca la flauta. Melodías sin acompañamiento y silencios que forman parte de la música.")
         val negrito = pd("debussy-petit-negre", "Le petit nègre", "C. Debussy", 120.0, "C. Debussy: un cakewalk lleno de síncopas, influido por el ragtime americano.")
-        val entertainer = mut(263, "The Entertainer", "S. Joplin", 72.0,
-            "Scott Joplin (1868-1917), el rey del ragtime: la izquierda alterna bajo y acorde sin parar; la derecha, sincopada. No se toca deprisa.")
         val gnos3 = mut(2131, "Gnossienne n.º 3", "E. Satie", 40.0)
         // ================================================================== PRIMER TRIMESTRE
-        level(1, "Primer trimestre · Tres voces y la sonata clásica", "Las Sinfonías de Bach, Haydn, el nocturno de Field y Scarlatti.", "Semanas 1-11") {
+        level(1, "Primer trimestre · Tres voces y la sonata clásica", "Las Sinfonías de Bach, la Sonata facile de Mozart, el nocturno de Field y Scarlatti.", "Semanas 1-11") {
             unidad(11, "Las Sinfonías de Bach",
                 "Tres voces en dos manos y la Escuela de la velocidad.",
                 L(listOf("Tocar a tres voces con dos manos, oyendo cada voz", "Escalas de cuatro octavas a 80 en corcheas", "Un primer movimiento de sonata clásica completo"),
@@ -136,13 +131,14 @@ object SchoolEP1 {
                     "Las Sinfonías" to "Bach escribió quince «Sinfonías», hoy llamadas invenciones a tres voces, como continuación de las invenciones a dos voces. Cada voz es una línea melódica " +
                         "completa: el reto es que la mano toque dos voces a la vez con distinto toque.",
                     "La forma sonata" to "Exposición (dos temas, en la tónica y en la dominante), desarrollo (el material se transforma y modula) y reexposición (los dos temas en la tónica).",
+                    "Mozart" to "(1756-1791). La Sonata KV 545, escrita «para principiantes», es en realidad una prueba de pureza de sonido: en ella todo se oye, cada nota desigual de una escala y cada bajo que suena fuerte.",
                 ), MIN,
                 listOf(tec(11, 1, ESCALA, "Eb", TMJ, 80.0, octaves = 4, value = 0.5), tec(11, 2, ARPEGIO, "Eb", TMJ, 72.0, octaves = 4, value = 0.5),
                     tec(11, 3, ESCALA_CONTRARIA, "C", TMJ, 80.0, octaves = 2, value = 0.5)),
                 rd("Eb", listOf(BLANCAS, ALTERNAS, MELODIA_MI), Rh.P4 + Rh.S4 + Rh.PS4, 80.0),
                 ear(11, "Intervalos: todos (1)", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 16, pass = 13)),
                 cz8,
-                listOf(ItemKind.BARROCA to s1, ItemKind.CLASICA to h28i),
+                listOf(ItemKind.BARROCA to s1, ItemKind.CLASICA to k545i),
                 listOf(inv15, curiosa),
             )
             unidad(12, "El nocturno",
@@ -159,13 +155,13 @@ object SchoolEP1 {
                 rd("Cm", listOf(BLANCAS, BORDON, MD), Rh.P3 + Rh.S3, 76.0, beats = 3),
                 ear(12, "Acordes: todos", quality("", "m", "7", "maj7", "m7", "dim", "dim7", "aug", rounds = 16, pass = 12)),
                 cramer16,
-                listOf(ItemKind.ROMANTICA to field, ItemKind.CLASICA to h28ii),
-                listOf(maz331, mut(1650, "Consolación n.º 4, S. 172", "F. Liszt", 60.0)),
+                listOf(ItemKind.ROMANTICA to field, ItemKind.CLASICA to k545ii),
+                listOf(mut(59, "Invención a dos voces n.º 13 en La menor, BWV 784", BACH, 92.0), suplicante),
             )
             unidad(13, "Scarlatti y el final de la sonata",
-                "La sonata española para clave y un Presto clásico.",
-                L(listOf("Tocar un Presto clásico ligero y claro", "Ornamentar con gusto una sonata de Scarlatti", "Las primeras escalas en octavas"),
-                    "En el Presto de Haydn, la ligereza sale de la mano quieta y los dedos cerca de las teclas; el antebrazo no se mueve. Estudia a mitad de tempo con el mismo toque que tendrá rápido.",
+                "La sonata española para clave y el rondó de Mozart.",
+                L(listOf("Tocar un rondó clásico ligero y claro", "Ornamentar con gusto una sonata de Scarlatti", "Las primeras escalas en octavas"),
+                    "En el Rondó de Mozart, la ligereza sale de la mano quieta y los dedos cerca de las teclas; el antebrazo no se mueve. Estudia a mitad de tempo con el mismo toque que tendrá rápido.",
                     "Toca la melodía de la sonata de Scarlatti con distintos ornamentos (mordentes, trinos cortos) y elige los que mejor suenen.",
                     "Scarlatti en España" to "Domenico Scarlatti vivió casi treinta años en Madrid y Aranjuez, al servicio de la reina Bárbara de Braganza. En sus 555 sonatas " +
                         "se oyen guitarras, castañuelas y cantes populares españoles.",
@@ -175,9 +171,9 @@ object SchoolEP1 {
                     tec(13, 3, ESCALA_OCTAVAS, "C", TMJ, 60.0, octaves = 1, staccato = true)),
                 rd("E", listOf(MD, QUINTAS, ALTERNAS), Rh.P4 + Rh.S4 + Rh.SINC4, 80.0),
                 ear(13, "Grados con séptimas", degrees("I", "Imaj7", "ii7", "IV", "V7", "vi", rounds = 14, pass = 10)),
-                c7401,
-                listOf(ItemKind.ESPANOLA to k208, ItemKind.CLASICA to h28iii),
-                listOf(k32, h34),
+                cz5,
+                listOf(ItemKind.ESPANOLA to k208, ItemKind.CLASICA to k545iii),
+                listOf(k32, gallinaCiega),
             )
             examen(19, "Examen del primer trimestre",
                 "Técnica, un estudio, dos obras, primera vista y oído.",
@@ -187,8 +183,8 @@ object SchoolEP1 {
                     "Cómo es el examen" to "Escalas y arpegios en cuatro octavas, un estudio, dos obras de estilos distintos, una lectura a primera vista y una prueba de oído.",
                 ), MIN,
                 listOf(tec(19, 1, ESCALA, "Cm", TMJ, 88.0, octaves = 4, value = 0.5), tec(19, 2, ARPEGIO, "Eb", TMJ, 76.0, octaves = 4, value = 0.5)),
-                listOf(cz8, cramer16, c7401),
-                listOf(s1, h28i, field, h28ii, k208, h28iii),
+                listOf(cz8, cramer16, cz5),
+                listOf(s1, k545i, field, k545ii, k208, k545iii),
                 rd("E", listOf(BLANCAS), Rh.P4, 72.0),
                 ear(19, "Oído: acordes", quality("", "m", "7", "maj7", "m7", "dim", "dim7", "aug", rounds = 14, pass = 11)),
             )
@@ -197,23 +193,23 @@ object SchoolEP1 {
         level(2, "Segundo trimestre · Chopin, Beethoven y el impresionismo", "Mazurcas y preludios de Chopin, la Op. 49 n.º 1 y Debussy.", "Semanas 12-22") {
             unidad(21, "Chopin: la mazurca y el preludio",
                 "La danza polaca y la miniatura romántica.",
-                L(listOf("Tocar una mazurca con su acento y su rubato", "Mantener una nota repetida suave bajo una melodía", "Una segunda Sinfonía de Bach, en 12/8"),
+                L(listOf("Tocar una mazurca con su acento y su rubato", "Cantar una melodía con la mano izquierda", "Una segunda Sinfonía de Bach, en 12/8"),
                     "El rubato de Chopin: la mano derecha puede adelantarse o retrasarse ligeramente, pero la izquierda mantiene el pulso. Grábate y escucha si el pulso se pierde.",
                     "Escucha una mazurca popular polaca (o una de Chopin) y marca con palmas dónde cae el acento de cada compás.",
                     "La mazurca" to "Danza de la región de Mazovia, en 3/4, con acentos en el segundo o tercer tiempo. Chopin escribió casi sesenta: es su música más íntima y polaca.",
-                    "La gota de agua" to "El Preludio n.º 15 es el más largo de los 24. George Sand contó que Chopin lo compuso en Mallorca un día de lluvia, aunque él negaba imitar sonidos.",
+                    "El violonchelo de Chopin" to "En el Preludio n.º 6 la izquierda es la cantante: brazo relajado y peso en cada nota de la melodía. La derecha repite acordes casi sin peso. Lo tocaron en el funeral de Chopin.",
                 ), MIN,
                 listOf(tec(21, 1, ESCALA, "F#m", TMJ, 80.0, octaves = 4, value = 0.5), tec(21, 2, ARPEGIO, "Db", TMJ, 72.0, octaves = 4, value = 0.5),
                     tec(21, 3, ARPEGIO_7, "F#", TMJ, 69.0, octaves = 4, value = 0.5)),
                 rd("F#m", listOf(BORDON, BLANCAS, MD), Rh.P3 + Rh.S3, 72.0, beats = 3),
                 ear(21, "Ritmos con semicorcheas y síncopas", rhythm("e", "q", "s", "e.", "q.", "h", bars = 2, tempo = 76.0)),
                 cz10,
-                listOf(ItemKind.ROMANTICA to maz61, ItemKind.ROMANTICA to pre15, ItemKind.BARROCA to s2),
+                listOf(ItemKind.ROMANTICA to maz61, ItemKind.ROMANTICA to pre6, ItemKind.BARROCA to s2),
                 listOf(inv2, mut(2032, "Oración de la mañana, Álbum para la juventud Op. 39 n.º 1", "P. I. Tchaikovsky", 62.0)),
             )
             unidad(22, "Beethoven: la Sonata Op. 49 n.º 1",
                 "Una sonata completa de Beethoven y Schubert.",
-                L(listOf("Tocar una sonata completa de Beethoven (dos movimientos)", "Diferenciar los caracteres de cada movimiento", "Un estudio de agilidad del Op. 740"),
+                L(listOf("Tocar una sonata completa de Beethoven (dos movimientos)", "Diferenciar los caracteres de cada movimiento", "Un estudio de velocidad para la mano izquierda"),
                     "Antes de estudiar las notas, marca en la partitura las secciones de cada movimiento: en el Andante, los dos temas y su vuelta; en el Rondó, el estribillo y los episodios.",
                     "Toca el estribillo del Rondó en Sol menor en lugar de en Sol mayor: así entenderás cómo Beethoven juega con los dos modos.",
                     "El rondó" to "Forma A-B-A-C-A: un estribillo que vuelve, separado por episodios en otras tonalidades. Es la forma más habitual del último movimiento de una sonata clásica.",
@@ -223,7 +219,7 @@ object SchoolEP1 {
                     tec(22, 3, ESCALA_OCTAVAS, "G", TMJ, 60.0, octaves = 1, staccato = true)),
                 rd("Gm", listOf(MD, MELODIA_MI, ALTERNAS), Rh.P4 + Rh.PS4 + Rh.SINC4, 80.0),
                 ear(22, "Melodías en menor", melody(k.scale("Gm", 4, 8), 9)),
-                c7402,
+                cz7,
                 listOf(ItemKind.CLASICA to op49i, ItemKind.CLASICA to op49ii),
                 listOf(mm3, importante),
             )
@@ -251,47 +247,47 @@ object SchoolEP1 {
                     "Cómo es el examen" to "Escalas, arpegios y octavas, un estudio, dos obras de estilos distintos, una lectura a primera vista y una prueba de oído.",
                 ), MIN,
                 listOf(tec(29, 1, ESCALA, "F#m", TMJ, 88.0, octaves = 4, value = 0.5), tec(29, 2, ESCALA_OCTAVAS, "G", TMJ, 69.0, octaves = 1, staccato = true)),
-                listOf(cz10, c7402, cramer21),
-                listOf(maz61, pre15, s2, op49i, op49ii, pastor, negrito, sarabanda),
+                listOf(cz10, cz7, cramer21),
+                listOf(maz61, pre6, s2, op49i, op49ii, pastor, negrito, sarabanda),
                 rd("Gm", listOf(BORDON), Rh.P4, 72.0),
                 ear(29, "Oído: grados", degrees("I", "ii", "iii", "IV", "V", "V7", "vi", rounds = 14, pass = 11)),
             )
         }
         // ================================================================== TERCER TRIMESTRE
-        level(3, "Tercer trimestre · Romanzas, ragtime y el programa del curso", "Mendelssohn, Grieg, Joplin, Granados y la Suite francesa.", "Semanas 23-33") {
-            unidad(31, "Mendelssohn: la romanza sin palabras",
-                "Tres planos sonoros en dos manos.",
-                L(listOf("Separar tres planos: melodía, acompañamiento y bajo", "Una Sinfonía de Bach en 9/8", "Un estudio de articulación (legato y staccato)"),
-                    "En la Romanza Op. 19 n.º 1, los pulgares tocan el acompañamiento interior mientras los dedos de fuera llevan la melodía y el bajo. " +
-                        "Estudia solo la melodía con el bajo; después añade los arpegios interiores muy suaves.",
-                    "Escribe un texto (en verso o en prosa) que encaje con la melodía de la romanza y cántalo mientras tocas el acompañamiento.",
-                    "Felix Mendelssohn" to "(1809-1847). Niño prodigio, director de orquesta y el hombre que recuperó la Pasión según San Mateo de Bach. Sus 48 Romanzas sin palabras fueron las piezas de salón más tocadas del siglo XIX.",
-                    "Tres planos" to "Un pianista tiene que controlar a la vez distintas intensidades en la misma mano. Es la base del sonido romántico.",
+        level(3, "Tercer trimestre · Escenas, música nacional y el programa del curso", "Schumann, Grieg, Granados y la Suite francesa.", "Semanas 23-33") {
+            unidad(31, "Schumann: la melodía que cambia de voz",
+                "Una melodía que pasa de una voz a otra, en las dos manos.",
+                L(listOf("Seguir la melodía cuando pasa de una voz a otra", "Una Sinfonía de Bach en 9/8", "Un estudio de articulación (legato y staccato)"),
+                    "En «Felicidad completa» la melodía empieza arriba y la recogen otras voces. Márcala con un color en la partitura y tócala sola, cambiando de mano cuando toque; " +
+                        "después añade el acompañamiento, muy suave.",
+                    "Escribe un texto (en verso o en prosa) que encaje con la melodía y cántalo mientras tocas el acompañamiento.",
+                    "Robert Schumann" to "(1810-1856). Compositor y crítico musical alemán. Quiso ser pianista, pero se lesionó una mano y se dedicó a componer; Clara Wieck, su mujer y una de las grandes pianistas del siglo, dio a conocer su música.",
+                    "Los planos sonoros" to "Un pianista tiene que controlar a la vez distintas intensidades en la misma mano. Es la base del sonido romántico.",
                 ), MIN,
                 listOf(tec(31, 1, ESCALA, "Ab", TMJ, 88.0, octaves = 4, value = 0.5), tec(31, 2, ARPEGIO, "Fm", TMJ, 76.0, octaves = 4, value = 0.5),
                     tec(31, 3, ARPEGIO_7, "Db", TMJ, 72.0, octaves = 4, value = 0.5)),
                 rd("Ab", listOf(MELODIA_MI, BLANCAS, ALTERNAS), Rh.P4 + Rh.S4 + Rh.PS4, 80.0),
                 ear(31, "Melodías de diez notas", melody(k.scale("Ab", 4, 8), 10)),
                 czerny335,
-                listOf(ItemKind.ROMANTICA to mend191, ItemKind.BARROCA to s6),
+                listOf(ItemKind.ROMANTICA to glucke, ItemKind.BARROCA to s6),
                 listOf(mut(2080, "Vieja canción francesa, Op. 39 n.º 16", "P. I. Tchaikovsky", 70.0), courante),
             )
-            unidad(32, "El ragtime y la música popular",
-                "Joplin, Grieg y el vals español.",
-                L(listOf("Tocar un ragtime con la izquierda saltando con seguridad", "Tocar una pieza de inspiración popular noruega", "Un vals poético de Granados"),
-                    "En el ragtime, la izquierda salta del bajo al acorde en cada corchea: practica el salto mirando solo el bajo, con los ojos cerrados al final. " +
-                        "La derecha sincopada no debe arrastrar a la izquierda.",
-                    "Toca la izquierda de The Entertainer y canta la melodía.",
-                    "El ragtime" to "Música afroamericana para piano (1895-1918): una marcha con la melodía sincopada. Joplin pedía tocarlo «nunca rápido».",
+            unidad(32, "La música nacional: Grieg y Granados",
+                "La canción noruega y el vals español.",
+                L(listOf("Llevar el bajo de un vals con seguridad y elegancia", "Tocar una pieza de inspiración popular noruega", "Un vals poético de Granados"),
+                    "En el vals, la izquierda salta del bajo al acorde: practica el salto mirando solo el bajo, con los ojos cerrados al final. " +
+                        "El rubato de la derecha no debe arrastrar a la izquierda.",
+                    "Toca la izquierda del vals de Granados y canta la melodía.",
+                    "Enrique Granados" to "Compositor y pianista catalán (1867-1916), autor de las Goyescas y las Danzas españolas. Sus Valses poéticos son un homenaje al vals romántico con un acento muy personal.",
                     "Música nacional" to "En el siglo XIX muchos compositores (Grieg en Noruega, Chopin en Polonia, Albéniz y Granados en España) llevaron la música popular de su país a la música culta.",
                 ), MIN,
                 listOf(tec(32, 1, ESCALA, "Bb", TMJ, 88.0, octaves = 4, value = 0.5), tec(32, 2, ARPEGIO, "Bb", TMJ, 80.0, octaves = 4, value = 0.5),
                     tec(32, 3, ESCALA_OCTAVAS, "D", TMJ, 72.0, octaves = 1, staccato = true)),
                 rd("D", listOf(QUINTAS, BORDON, MD), Rh.P4 + Rh.SINC4 + Rh.S4, 84.0),
                 ear(32, "Acordes de séptima", quality("7", "maj7", "m7", "dim7", rounds = 14, pass = 11)),
-                c7403,
-                listOf(ItemKind.MODERNA to entertainer, ItemKind.ESPANOLA to gr5),
-                listOf(lualat, mut(23, "Maple Leaf Rag", "S. Joplin", 120.0), mut(1896, "Regreso a casa, Piezas líricas Op. 62 n.º 6", "E. Grieg", 60.0)),
+                cz9,
+                listOf(ItemKind.ROMANTICA to lualat, ItemKind.ESPANOLA to gr5),
+                listOf(mut(239, "Giga en Sol mayor, KV 574", "W. A. Mozart", 120.0)),
             )
             unidad(33, "El programa de fin de curso",
                 "La Suite francesa y un estudio de Farrenc.",
@@ -307,7 +303,7 @@ object SchoolEP1 {
                 ear(33, "Grados: todos", degrees("I", "ii", "iii", "IV", "V", "V7", "vi", "ii7", rounds = 16, pass = 12)),
                 farrenc,
                 listOf(ItemKind.BARROCA to alemanda, ItemKind.ROMANTICA to ungarische),
-                listOf(courante, mut(463, "Bethena (vals)", "S. Joplin", 150.0)),
+                listOf(courante, mut(63, "Pequeño preludio en Fa mayor, BWV 928", BACH, 76.0)),
             )
             examen(39, "Examen final de 1.º de Enseñanzas Profesionales",
                 "Técnica, un estudio, dos obras, primera vista y oído.",
@@ -318,8 +314,8 @@ object SchoolEP1 {
                 ), MIN,
                 listOf(tec(39, 1, ESCALA, "Ab", TMJ, 92.0, octaves = 4, value = 0.5), tec(39, 2, ARPEGIO_7, "Db", TMJ, 76.0, octaves = 4, value = 0.5),
                     tec(39, 3, ESCALA_OCTAVAS, "D", TMJ, 76.0, octaves = 1, staccato = true)),
-                listOf(czerny335, c7403, farrenc),
-                listOf(mend191, s6, entertainer, gr5, alemanda, ungarische, h28i, op49i),
+                listOf(czerny335, cz9, farrenc),
+                listOf(glucke, s6, lualat, gr5, alemanda, ungarische, k545i, op49i),
                 rd("Ab", listOf(ALTERNAS), Rh.P4, 76.0),
                 ear(39, "Oído: intervalos", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 16, pass = 14)),
             )

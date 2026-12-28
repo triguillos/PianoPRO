@@ -25,7 +25,7 @@ import com.pianopro.core.technique.TechniqueType.ESCALA_TERCERAS
 
 /**
  * Escuela PianoPRO · 6.º de Enseñanzas Profesionales.
- * Dos horas de estudio diario y el programa de la prueba de acceso a las Enseñanzas Superiores. Estudios de Chopin (Op. 10 n.º 1, 4 y 11, Op. 25 n.º 12)
+ * Dos horas de estudio diario y el programa de la prueba de acceso a las Enseñanzas Superiores. Estudios de Chopin (Op. 10 n.º 1, 4, 5, 8, 11 y 12, Op. 25 n.º 1 y 12)
  * y Liszt; la Toccata en Fa♯ menor y preludios y fugas de Bach; la Tempestad y la Appassionata de Beethoven, Mozart; la Balada n.º 1 de Chopin;
  * Rondeña y Lavapiés de Iberia; la Sonatina de Ravel, Debussy y los Preludios Op. 23 de Rachmaninov.
  */
@@ -47,7 +47,7 @@ object SchoolEP6 {
             "Sexto curso de grado medio: la Tempestad, la Balada en Sol menor, Iberia y la prueba de acceso al Superior",
             "El último curso de las Enseñanzas Profesionales, con dos horas de estudio al día, dedicado a preparar la prueba de acceso al Grado Superior. " +
                 "Tres trimestres de tres unidades (unas tres semanas cada una) y un examen al final de cada trimestre; el último es un simulacro de la prueba. " +
-                "Técnica: todas las escalas y arpegios a 144, octavas, terceras dobles y décimas. Repertorio: Estudios de Chopin (Op. 10 n.º 1, 4 y 11, Op. 25 n.º 12) " +
+                "Técnica: todas las escalas y arpegios a 144, octavas, terceras dobles y décimas. Repertorio: Estudios de Chopin (Op. 10 n.º 1, 4, 5, 8, 11 y 12, Op. 25 n.º 1 y 12) " +
                 "y Murmullos del bosque de Liszt; la Toccata en Fa♯ menor y preludios y fugas de los dos libros de Bach; la Tempestad completa, la Appassionata (II y III) " +
                 "de Beethoven y la KV 310 de Mozart; la Balada n.º 1 de Chopin, un nocturno y el final de la Sonata n.º 2; " +
                 "Rondeña y Lavapiés de Iberia; la Sonatina de Ravel, Debussy y los Preludios Op. 23 de Rachmaninov.",
@@ -69,6 +69,14 @@ object SchoolEP6 {
             "F. Chopin: acordes arpegiados muy amplios en las dos manos, como un arpa. La melodía, en la nota más aguda de cada arpegio.")
         val op2512 = pd("chopin-25-12", "Estudio Op. 25 n.º 12 en Do menor («Océano»)", "F. Chopin", 160.0,
             "F. Chopin: olas de arpegios en las dos manos y una melodía heroica en las notas más fuertes. El último estudio de Chopin: resistencia y sonido.")
+        val op105 = mut(926, "Estudio Op. 10 n.º 5 en Sol♭ mayor («Teclas negras»)", "F. Chopin", 116.0,
+            "F. Chopin: la derecha toca solo teclas negras, en tresillos rapidísimos y brillantes. La mano, ligera y cerca de las teclas; la izquierda, con humor.")
+        val op108 = pd("chopin-10-08", "Estudio Op. 10 n.º 8 en Fa mayor", "F. Chopin", 144.0,
+            "F. Chopin: arpegios amplios de la derecha que suben y bajan por todo el teclado mientras la izquierda canta. Brillante, nunca duro.")
+        val op1012 = mut(743, "Estudio Op. 10 n.º 12 en Do menor («Revolucionario»)", "F. Chopin", 160.0,
+            "F. Chopin: escrito en 1831, al conocer la caída de Varsovia ante los rusos. La izquierda en escalas y arpegios furiosos; la derecha, en octavas y acordes heroicos.")
+        val op251 = mut(489, "Estudio Op. 25 n.º 1 en La♭ mayor («Arpa eólica»)", "F. Chopin", 104.0,
+            "F. Chopin: arpegios amplios y suaves en las dos manos, como un arpa movida por el viento. La melodía, en el quinto dedo, por encima de todo.")
         val waldes = pd("liszt-waldesrauschen", "Murmullos del bosque (Waldesrauschen), S. 145 n.º 1", "F. Liszt", 120.0,
             "F. Liszt: un estudio de concierto. El murmullo de las hojas en semicorcheas ligerísimas mientras la melodía pasa de una mano a otra.")
         // Barroco
@@ -97,16 +105,23 @@ object SchoolEP6 {
             "L. van Beethoven: una obra llena de humor, publicada tras su muerte. El título (no suyo) cuenta una rabieta por una moneda perdida.")
         val luna3 = pd("beethoven-claro-luna-3", "Sonata Op. 27 n.º 2 «Claro de luna» (III. Presto agitato)", LVB, 187.0,
             "L. van Beethoven: el final tempestuoso del Claro de luna. Arpegios que suben hasta dos acordes sforzando, a toda velocidad.")
+        val pat1 = mut(299, "Sonata Op. 13 «Patética» (I. Grave – Allegro di molto e con brio)", LVB, 33.0)
+        val pat2 = mut(295, "Sonata Op. 13 «Patética» (II. Adagio cantabile)", LVB, 36.0)
+        val pat3 = mut(296, "Sonata Op. 13 «Patética» (III. Rondó: Allegro)", LVB, 216.0)
+        val k457i = mut(356, "Sonata en Do menor, KV 457 (I. Molto allegro)", "W. A. Mozart", 168.0)
+        val k457ii = mut(357, "Sonata en Do menor, KV 457 (II. Adagio)", "W. A. Mozart", 34.0)
+        val k457iii = mut(358, "Sonata en Do menor, KV 457 (III. Molto allegro – Agitato)", "W. A. Mozart", 132.0)
         val k310 = pd("mozart-k310-1", "Sonata en La menor, KV 310 (I. Allegro maestoso)", "W. A. Mozart", 116.0,
             "W. A. Mozart: escrita en París en 1778, el año en que murió su madre. Una de sus dos sonatas en menor, con acordes repetidos dramáticos.")
         // Romántico
         val balada1 = mut(1959, "Balada n.º 1 en Sol menor, Op. 23", "F. Chopin", 65.0,
             "F. Chopin: una gran narración sin palabras, inspirada quizá en los poemas de Mickiewicz. Dos temas que se transforman y una coda vertiginosa en Presto con fuoco.")
         val balada4 = mut(422, "Balada n.º 4 en Fa menor, Op. 52", "F. Chopin", 60.0)
+        val vals18 = pd("chopin-vals-18", "Gran vals brillante Op. 18 en Mi♭ mayor", "F. Chopin", 220.0)
+        val noct272 = mut(486, "Nocturno Op. 27 n.º 2 en Re♭ mayor", "F. Chopin", 52.0,
+            "F. Chopin: un dúo de amor en terceras y sextas sobre arpegios amplios. Uno de los nocturnos más difíciles por el control del sonido.")
         val sonata2 = mut(1727, "Sonata n.º 2 en Si♭ menor, Op. 35 (IV. Finale: Presto)", "F. Chopin", 224.0,
             "F. Chopin: el final más enigmático del romanticismo: un minuto y medio de tresillos al unísono, sotto voce, sin melodía ni armonía clara. «El viento sobre las tumbas».")
-        val noct152 = pd("chopin-nocturno-15-2", "Nocturno Op. 15 n.º 2 en Fa♯ mayor", "F. Chopin", 40.0,
-            "F. Chopin: una melodía ornamentada, una sección central agitada (Doppio movimento) y la vuelta del tema, aún más adornado.")
         // Española y moderna
         val rondena = rep("albeniz-rondena", "Rondeña (Iberia, cuaderno II)", "I. Albéniz", "Albéniz Iberia Rondeña", 173.0,
             "I. Albéniz: la rondeña es un cante de Ronda. Alterna compases de 6/8 y 3/4 (la hemiola de la guitarra flamenca) con una copla lenta en el centro.")
@@ -208,7 +223,7 @@ object SchoolEP6 {
                 ear(21, "Melodías de doce notas en menor", melody(k.scale("Fm", 4, 8), 12)),
                 op2512,
                 listOf(ItemKind.CLASICA to app2, ItemKind.CLASICA to app3),
-                listOf(r2310, p20),
+                listOf(pat1, pat2, pat3, p20),
             )
             unidad(22, "Ravel: la Sonatina",
                 "La claridad clásica con armonía moderna y un preludio y fuga del segundo libro.",
@@ -228,19 +243,20 @@ object SchoolEP6 {
             )
             unidad(23, "Los Preludios de Rachmaninov",
                 "Tres preludios del Op. 23: el brillo, el nocturno y la sombra.",
-                L(listOf("Arpegios amplísimos de la izquierda que recorren el teclado", "Un nocturno ruso con la melodía entre las voces", "Repasar el Op. 10 n.º 1 a tempo"),
+                L(listOf("Arpegios amplísimos de la izquierda que recorren el teclado", "Un nocturno ruso con la melodía entre las voces", "El Estudio Op. 10 n.º 5, rapidísimo en las teclas negras"),
                     "En el Preludio en Si♭, la izquierda abarca casi tres octavas en cada grupo: el brazo se desplaza de lado y la muñeca guía. Estudia solo la izquierda hasta que sea automática.",
                     "Compara un preludio de Rachmaninov con uno de Chopin de la misma tonalidad. ¿Qué ha cambiado en sesenta años?",
                     "Rachmaninov pianista" to "Era uno de los mayores pianistas de su tiempo y grabó muchas de sus obras: escucharle es aprender cómo quería que sonaran.",
+                    "Las teclas negras" to "En el Estudio Op. 10 n.º 5 la mano derecha solo toca teclas negras: los dedos, más estirados que en las blancas, y el pulgar tocando de lado.",
                     "La campana rusa" to "Muchos preludios de Rachmaninov imitan las campanas de las iglesias ortodoxas que oía de niño en Nóvgorod.",
                 ), MIN,
                 listOf(tec(23, 1, ESCALA, "Bb", TMJ, 152.0, octaves = 4, value = 0.25), tec(23, 2, ARPEGIO, "Bb", TMJ, 132.0, octaves = 4, value = 0.25),
                     tec(23, 3, ESCALA_OCTAVAS, "Bb", TMJ, 120.0, octaves = 2, value = 0.5)),
                 rd("Bb", listOf(QUINTAS, BLANCAS, ALTERNAS), Rh.P4 + Rh.S4 + Rh.SINC4, 100.0),
                 ear(23, "Intervalos: todos (2)", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 24, pass = 22)),
-                op101,
+                op105,
                 listOf(ItemKind.MODERNA to r232, ItemKind.MODERNA to r234, ItemKind.MODERNA to r239),
-                listOf(r236, r238),
+                listOf(r2310, r238),
             )
             examen(29, "Examen del segundo trimestre",
                 "Técnica, un estudio, dos obras, primera vista y oído.",
@@ -250,7 +266,7 @@ object SchoolEP6 {
                     "Cómo es el examen" to "Escalas, arpegios, terceras y octavas, un estudio, dos obras (de memoria), primera vista y oído.",
                 ), MIN,
                 listOf(tec(29, 1, ESCALA, "F#", TMJ, 152.0, octaves = 4, value = 0.25), tec(29, 2, ESCALA_OCTAVAS, "Bb", TMJ, 126.0, octaves = 2, value = 0.5)),
-                listOf(op2512, op1011, op101),
+                listOf(op2512, op1011, op105),
                 listOf(app2, app3, sonatina, p1ii, f1ii, r232, r234, r239),
                 rd("Fm", listOf(BORDON), Rh.P4, 92.0),
                 ear(29, "Oído: acordes", quality("", "m", "7", "maj7", "m7", "dim", "dim7", "aug", rounds = 22, pass = 20)),
@@ -260,8 +276,9 @@ object SchoolEP6 {
         level(3, "Tercer trimestre · La prueba de acceso al Grado Superior", "La Toccata de Bach, Lavapiés, Chopin, Mozart y el programa de la prueba.", "Semanas 25-36") {
             unidad(31, "La Toccata en Fa♯ menor",
                 "Bach joven y, si quieres, el final del Claro de luna.",
-                L(listOf("Mantener la unidad de una obra en muchas secciones", "Dos fugas de carácter distinto en la misma obra", "Repasar el Op. 10 n.º 4 a tempo"),
-                    "La Toccata cambia de carácter en cada sección: toca cada una con un sonido distinto (órgano, clave, voz) pero con un pulso que las enlace. Los tránsitos entre secciones son lo más importante.",
+                L(listOf("Mantener la unidad de una obra en muchas secciones", "Dos fugas de carácter distinto en la misma obra", "El Estudio Revolucionario, con la izquierda suelta"),
+                    "La Toccata cambia de carácter en cada sección: toca cada una con un sonido distinto (órgano, clave, voz) pero con un pulso que las enlace. Los tránsitos entre secciones son lo más importante. " +
+                        "En el Estudio Revolucionario, estudia la izquierda sola por impulsos y con ritmos; nunca más de 20 minutos seguidos.",
                     "Toca la primera sección de la Toccata como si improvisaras: con libertad, pero sin perder el pulso de fondo.",
                     "La toccata" to "Del italiano toccare, «tocar»: una obra para mostrar el dominio del teclado, con pasajes libres y fugas. Bach escribió siete toccatas para clave en su juventud.",
                     "El Presto agitato" to "El final del Claro de luna invierte el primer movimiento: los mismos arpegios, ahora rapidísimos y furiosos.",
@@ -270,29 +287,30 @@ object SchoolEP6 {
                     tec(31, 3, ESCALA_DECIMAS, "F#", TMJ, 120.0, octaves = 2, value = 0.5)),
                 rd("F#m", listOf(MD, MI, ALTERNAS), Rh.PS4 + Rh.S4 + Rh.SINC4, 100.0),
                 ear(31, "Melodías de doce notas", melody(k.scale("A", 4, 8), 12)),
-                op104,
+                op1012,
                 listOf(ItemKind.BARROCA to toccata),
-                listOf(luna3, p24, p6ii),
+                listOf(luna3, k457i, p24),
             )
             unidad(32, "Iberia: Lavapiés",
                 "El Madrid castizo, el nocturno y el final más extraño de Chopin.",
-                L(listOf("Ordenar una textura muy densa: qué notas mandan y cuáles son color", "Tresillos al unísono, sotto voce y muy rápidos", "Un nocturno con una sección central agitada"),
+                L(listOf("Ordenar una textura muy densa: qué notas mandan y cuáles son color", "Tresillos al unísono, sotto voce y muy rápidos", "Un nocturno con dos voces que cantan en la misma mano"),
                     "En Lavapiés, simplifica primero: toca solo el bajo y la melodía, después añade el ritmo de habanera, y al final el resto de notas, muy ligeras. El pedal, en medio pedal.",
                     "Escucha un organillo madrileño o un chotis y busca en Lavapiés dónde los imita Albéniz.",
                     "Lavapiés" to "Albéniz pinta el barrio de Lavapiés de Madrid en día de fiesta. Es tan densa que al propio Albéniz le parecía casi intocable.",
+                    "El Nocturno en Re♭" to "Es el segundo de los dos nocturnos Op. 27 (1835): un dúo de ópera que crece hasta un clímax apasionado. Las terceras y sextas tienen que sonar como dos cantantes, la voz de arriba un poco más presente.",
                     "El final de la Sonata n.º 2" to "Tras la famosa Marcha fúnebre, un Presto de minuto y medio sin melodía: Schumann dijo que era «una esfinge que sonríe burlona».",
                 ), MIN,
                 listOf(tec(32, 1, ESCALA, "Bbm", TMJ, 152.0, octaves = 4, value = 0.25), tec(32, 2, ARPEGIO, "Bbm", TMJ, 132.0, octaves = 4, value = 0.25),
                     tec(32, 3, ESCALA_OCTAVAS, "Ab", TMJ, 120.0, octaves = 2, value = 0.5)),
                 rd("Bbm", listOf(BLANCAS, QUINTAS, MELODIA_MI), Rh.P3 + Rh.S3, 96.0, beats = 3),
                 ear(32, "Acordes de séptima", quality("7", "maj7", "m7", "dim7", rounds = 22, pass = 19)),
-                waldes,
-                listOf(ItemKind.ESPANOLA to lavapies, ItemKind.ROMANTICA to sonata2, ItemKind.ROMANTICA to noct152),
+                op108,
+                listOf(ItemKind.ESPANOLA to lavapies, ItemKind.ROMANTICA to sonata2, ItemKind.ROMANTICA to noct272),
                 listOf(balada4, scriabin165),
             )
             unidad(33, "El programa de la prueba",
                 "Mozart en La menor, Debussy y el recital final.",
-                L(listOf("Preparar un recital de 40 minutos de memoria", "Un Allegro de Mozart con energía y precisión", "Un vals con rubato y humor"),
+                L(listOf("Preparar un recital de 40 minutos de memoria", "Un Allegro de Mozart con energía y precisión", "Un vals con rubato y humor", "El Estudio Op. 25 n.º 1, como un arpa"),
                     "Elige tu programa de la prueba: un estudio de Chopin, un preludio y fuga (o la Toccata), una sonata o movimiento clásico, una obra romántica y una española o moderna. " +
                         "Ensáyalo entero, en el mismo orden, dos veces por semana; el resto de días, trabajo de detalle.",
                     "Organiza un recital con tu programa de la prueba, en público y sin partituras, y grábalo.",
@@ -303,9 +321,9 @@ object SchoolEP6 {
                     tec(33, 3, ESCALA_TERCERAS, "Am", TMD, 92.0, octaves = 2)),
                 rd("Am", listOf(BLANCAS, BORDON, ALTERNAS), Rh.PS4 + Rh.S4 + Rh.SINC4, 100.0),
                 ear(33, "Grados: todos", degrees("I", "ii", "iii", "IV", "V", "V7", "vi", "ii7", rounds = 22, pass = 19)),
-                op2512,
+                op251,
                 listOf(ItemKind.CLASICA to k310, ItemKind.MODERNA to plusQueLente),
-                listOf(rondo, r238, scriabin165),
+                listOf(rondo, k457ii, k457iii, vals18),
             )
             examen(39, "Prueba de acceso al Grado Superior (simulacro)",
                 "El programa de concierto completo, de memoria.",
@@ -317,7 +335,7 @@ object SchoolEP6 {
                 ), MIN,
                 listOf(tec(39, 1, ESCALA, "Bbm", TMJ, 160.0, octaves = 4, value = 0.25), tec(39, 2, ESCALA_OCTAVAS, "Gm", TMJ, 132.0, octaves = 2, value = 0.5),
                     tec(39, 3, ESCALA_TERCERAS, "C", TMD, 100.0, octaves = 2)),
-                listOf(op101, op104, op1011, op2512, waldes),
+                listOf(op101, op104, op1011, op1012, op2512, op251, waldes),
                 listOf(toccata, p4, f4, temp1, temp2, temp3, app2, app3, balada1, lavapies, rondena, sonatina, r232, k310, sonata2),
                 rd("Bbm", listOf(ALTERNAS), Rh.P4, 92.0),
                 ear(39, "Oído: grados", degrees("I", "ii", "iii", "IV", "V", "V7", "vi", "ii7", rounds = 22, pass = 19)),

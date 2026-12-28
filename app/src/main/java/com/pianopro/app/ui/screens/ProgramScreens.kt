@@ -245,6 +245,7 @@ fun ItemScreen(vm: MainViewModel, itemId: String) {
                         Text(p.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         com.pianopro.app.ui.StarLine(vm, p, p.composer)
                         p.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.Gray) }
+                        p.aviso?.takeIf { p.id == options.first().id || !stages }?.let { Text("ℹ️ $it", style = MaterialTheme.typography.bodySmall) }
                     }
                     // La nota se enseña también en lo superado, para que se vea que la evaluación está guardada
                     if (lock == null) GradeBadge(st.bestGrades[p.id], Modifier.padding(end = 6.dp))

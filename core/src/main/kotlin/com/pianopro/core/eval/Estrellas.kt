@@ -8,7 +8,6 @@ import com.pianopro.core.curriculum.stageBase
 import com.pianopro.core.model.Hand
 import com.pianopro.core.model.Score
 import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.ln1p
 import kotlin.math.max
@@ -17,76 +16,136 @@ import kotlin.math.roundToInt
 
 /**
  * Dificultad de una obra en estrellas, de 1 a 10: cada una equivale, más o menos, a un curso de conservatorio (1 a 4, Enseñanzas
- * Básicas; 5 a 10, Profesionales). Las obras de la Escuela llevan las de su curso y las demás se calculan con sus notas.
+ * Básicas; 5 a 10, Profesionales). Las obras que salen en los programas de los conservatorios llevan las de su curso ([delPrograma]) y
+ * las demás se calculan con sus notas.
  *
  * No es [Exigencia], que decide cuántos fallos se admiten: aquella mide lo fácil que es fallar una nota y esta, el nivel de la obra.
  */
 object Estrellas {
     const val MAX = 10
 
-    /** Lo que se mira de una partitura. Los pesos son los de [valor]. */
+    /**
+     * Lo que se mira de una partitura. Casi todo se mide en pasajes de 8 segundos y vale el de los más exigentes (el que supera a ocho
+     * de cada diez): así una pieza corta no sale fácil por ser corta, ni una larga difícil por ser larga.
+     */
     class Rasgos(
-        /** Semitonos que abarca la mano en sus posiciones más abiertas. */ val apertura: Double,
-        /** Parte de los ataques de una mano que son acordes de tres o más notas. */ val acordes: Double,
-        /** Semitonos por segundo que se desplazan las manos. */ val viaje: Double,
+        /** Notas por segundo, las dos manos juntas. */ val notasPorSegundo: Double,
+        /** Ataques por segundo de la mano que más toca. */ val manoRapida: Double,
+        /** Ataques por segundo de la mano que menos toca. */ val manoLenta: Double,
         /** Velocidad de los saltos más rápidos, en semitonos por segundo. */ val salto: Double,
-        /** Parte de los ataques en los que una mano toca y la otra no. */ val independencia: Double,
+        /** Semitonos que abarca la mano en sus posiciones más abiertas. */ val apertura: Double,
+        /** Notas de cada ataque, de media. */ val grosor: Double,
         /** Parte de las notas en teclas negras. */ val negras: Double,
-        /** Teclas distintas. */ val teclas: Int,
-        /** Compases distintos entre sí. */ val compases: Int,
-        /** Segundos entre ataques en los pasajes más rápidos. */ val hueco: Double,
+        /** Parte de los ataques en los que la misma mano sostiene otra nota: varias voces en una mano. */ val voces: Double,
+        /** Cambios de posición de la mano por segundo. */ val posiciones: Double,
+        /** Semitonos que recorre una mano dentro del pasaje. */ val recorrido: Double,
+        /** Parte de las notas que no son de la escala. */ val alteradas: Double,
+        /** Segundos entre ataques en los momentos más rápidos. */ val hueco: Double,
+        /** Teclas distintas en toda la obra. */ val teclas: Int,
         val notas: Int,
     )
+
+    private class Ataque(val s: Double, val alturas: List<Int>, val fin: Double)
 
     private fun percentil(v: List<Double>, p: Double) = if (v.isEmpty()) 0.0 else v.sorted()[((v.size - 1) * p).roundToInt()]
 
     fun rasgos(score: Score): Rasgos {
-        val notes = score.notes.sortedBy { it.startBeat }
+        val notes = score.notes
         fun key(b: Double) = Math.round(b * 48)
-        fun sec(k: Long) = score.beatToMs(k / 48.0) / 1000.0
-        val onsets = notes.map { key(it.startBeat) }.distinct().sorted()
-        val seconds = max(1.0, sec(onsets.last()) - sec(onsets.first()))
-        val spans = ArrayList<Double>(); val jumps = ArrayList<Double>()
-        var chords = 0; var travel = 0.0
-        for (h in Hand.entries) {
-            val groups = notes.filter { it.hand == h }.groupBy { key(it.startBeat) }.toSortedMap().entries.toList()
-            for ((_, g) in groups) { spans += (g.maxOf { it.pitch } - g.minOf { it.pitch }).toDouble(); if (g.size >= 3) chords++ }
-            for (i in 1 until groups.size) {
-                val moved = max(0.0, abs(groups[i].value.map { it.pitch }.average() - groups[i - 1].value.map { it.pitch }.average()) - 4.0)
-                travel += moved
-                jumps += moved / max(0.08, sec(groups[i].key) - sec(groups[i - 1].key))
+        fun sec(b: Double) = score.beatToMs(b) / 1000.0
+        val hands = Hand.entries.map { h ->
+            notes.filter { it.hand == h }.groupBy { key(it.startBeat) }.toSortedMap().map { (k, g) ->
+                Ataque(sec(k / 48.0), g.map { it.pitch }.distinct().sorted(), sec(g.maxOf { it.startBeat + it.durationBeats }))
             }
         }
-        val r = notes.filter { it.hand == Hand.RIGHT }.map { key(it.startBeat) }.toSet()
-        val l = notes.filter { it.hand == Hand.LEFT }.map { key(it.startBeat) }.toSet()
-        val bar = score.beatsPerMeasureNum * 4.0 / score.beatUnit
+        val start = sec(notes.minOf { it.startBeat })
+        val end = max(start + 1.0, sec(notes.maxOf { it.startBeat }))
+        val window = (end - start).coerceIn(1.5, 8.0)
+        val passages = ArrayList<DoubleArray>()
+        var from = start
+        while (from == start || from + window <= end + 2.0) {
+            passage(hands.map { h -> h.filter { it.s >= from - 1e-6 && it.s < from + window } }, window)?.let { passages += it }
+            from += 4.0
+        }
+        fun hard(i: Int) = percentil(passages.map { it[i] }, 0.8)
+        val histogram = IntArray(12).also { h -> notes.forEach { h[it.pitch % 12]++ } }
+        val inScale = (0..11).maxOf { r -> MAJOR.sumOf { histogram[(it + r) % 12] } }
+        val onsets = notes.map { key(it.startBeat) }.distinct().sorted()
         return Rasgos(
-            apertura = percentil(spans, 0.9), acordes = chords.toDouble() / max(1, spans.size), viaje = travel / seconds, salto = percentil(jumps, 0.9),
-            independencia = if (r.isEmpty() || l.isEmpty()) 0.0 else min((r - l).size, (l - r).size).toDouble() / onsets.size,
-            negras = notes.count { it.pitch % 12 in BLACK }.toDouble() / notes.size,
-            teclas = notes.map { it.pitch }.distinct().size,
-            compases = notes.groupBy { floor(it.startBeat / bar + 1e-6) }.values.map { g -> g.map { it.pitch to key(it.startBeat % bar) }.toSet() }.toSet().size,
-            hueco = percentil(onsets.zipWithNext { a, b -> sec(b) - sec(a) }.filter { it > 0.02 }, 0.1),
-            notas = notes.size,
+            notasPorSegundo = hard(0), manoRapida = hard(1), manoLenta = hard(2), salto = hard(3), apertura = hard(4), grosor = hard(5),
+            negras = hard(6), voces = hard(7), posiciones = hard(8), recorrido = hard(9),
+            alteradas = 1.0 - inScale.toDouble() / notes.size,
+            hueco = percentil(onsets.zipWithNext { a, b -> sec(b / 48.0) - sec(a / 48.0) }.filter { it > 0.02 }, 0.1),
+            teclas = notes.map { it.pitch }.distinct().size, notas = notes.size,
+        )
+    }
+
+    /** Los diez primeros [Rasgos] en un pasaje de [seconds] segundos, o null si casi no se toca nada en él. */
+    private fun passage(hands: List<List<Ataque>>, seconds: Double): DoubleArray? {
+        if (hands.flatMap { h -> h.map { Math.round(it.s * 1000) } }.distinct().size < 2) return null
+        val attacks = hands.sumOf { it.size }
+        val pitches = hands.flatMap { h -> h.flatMap { it.alturas } }
+        val jumps = ArrayList<Double>(); val spans = ArrayList<Double>()
+        var held = 0; var positions = 0
+        for (h in hands) {
+            var low = 0; var high = 0
+            for ((i, x) in h.withIndex()) {
+                val lo = x.alturas.first(); val hi = x.alturas.last()
+                spans += (hi - lo).toDouble()
+                if (i == 0) { low = lo; high = hi; continue }
+                // La mano cambia de posición cuando lo tocado sin moverla pasaría de una sexta
+                if (max(high, hi) - min(low, lo) > 9) { positions++; low = lo; high = hi } else { low = min(low, lo); high = max(high, hi) }
+                val before = h[i - 1]
+                jumps += max(0.0, abs(x.alturas.average() - before.alturas.average()) - 4.0) / max(0.08, x.s - before.s)
+                if (before.fin - x.s > max(0.08, 0.12 * max(0.1, before.fin - before.s))) held++
+            }
+        }
+        return doubleArrayOf(
+            pitches.size / seconds, hands.maxOf { it.size } / seconds, hands.minOf { it.size } / seconds, percentil(jumps, 0.9), percentil(spans, 0.85),
+            pitches.size.toDouble() / attacks, pitches.count { it % 12 in BLACK }.toDouble() / pitches.size, held.toDouble() / attacks, positions / seconds,
+            hands.maxOf { h -> if (h.isEmpty()) 0 else h.maxOf { it.alturas.last() } - h.minOf { it.alturas.first() } }.toDouble(),
         )
     }
 
     private val BLACK = setOf(1, 3, 6, 8, 10)
+    private val MAJOR = listOf(0, 2, 4, 5, 7, 9, 11)
+
+    /** Lo que suma un rasgo: nada hasta el primer corte de [x] y, en cada tramo, su parte de [w]. */
+    private class Peso(private val x: DoubleArray, private val w: DoubleArray) {
+        fun de(v: Double): Double = w.indices.sumOf { i -> w[i] * ((v - x[i]) / (x[i + 1] - x[i])).coerceIn(0.0, 1.0) }
+    }
+    private fun peso(vararg x: Double) = Peso(x.copyOfRange(0, 4), x.copyOfRange(4, 7))
+
+    // Cuatro cortes y lo que suma cada uno de los tres tramos. Las velocidades y las cuentas, en logaritmo
+    private const val BASE = 0.8996
+    private val NOTAS_POR_SEGUNDO = peso(1.1787, 2.0314, 2.5840, 3.2533, 0.0000, 0.1170, 0.0000)
+    private val MANO_RAPIDA = peso(0.7538, 1.4759, 2.0314, 2.5455, 0.0000, 0.0000, 0.5316)
+    private val MANO_LENTA = peso(0.4055, 1.0986, 1.5315, 2.2109, 0.0000, 0.1078, 0.4530)
+    private val SALTO = peso(0.0000, 2.3979, 3.4965, 4.4858, 0.0000, 0.0000, 0.0512)
+    private val APERTURA = peso(0.0000, 0.0010, 8.0000, 12.0000, 0.0000, 0.0000, 0.2986)
+    private val GROSOR = peso(1.0000, 1.1711, 1.5152, 2.6000, 0.0000, 0.0041, 0.0715)
+    private val NEGRAS = peso(0.0000, 0.2646, 0.4938, 0.8000, 0.0000, 0.1730, 0.4907)
+    private val VOCES = peso(0.0000, 0.0129, 0.1333, 0.3543, 0.4734, 0.3120, 0.5196)
+    private val POSICIONES = peso(0.0000, 0.8109, 1.3218, 2.3514, 0.1204, 0.3541, 0.3993)
+    private val RECORRIDO = peso(7.0000, 22.0000, 32.0000, 51.0000, 0.0000, 0.0000, 0.2924)
+    private val ALTERADAS = peso(0.0000, 0.0828, 0.1625, 0.3443, 0.2531, 0.5835, 0.0000)
+    private val HUECO = peso(0.5108, 1.6518, 2.3026, 3.1773, 0.0393, 0.2455, 0.0000)
+    private val TECLAS = peso(10.0000, 37.0000, 54.0000, 77.5000, 1.0795, 1.0758, 0.5900)
+    private val NOTAS = peso(4.0943, 6.2823, 7.3969, 8.8481, 0.8306, 1.0328, 0.5583)
 
     /**
-     * Dificultad con decimales, sin limitar. Pesos ajustados con 162 obras de la Escuela y el curso en que están: en obras no vistas
-     * se queda a un curso como mucho en el 78 %. Ningún peso es negativo: más deprisa, más saltos o más notas nunca dan menos.
+     * Dificultad con decimales, sin limitar. Los pesos están ajustados con unas 780 partituras y el curso en que las ponen los programas
+     * de cuatro conservatorios (Montoro, La Rioja, Cullera y Zaragoza), listas de exámenes oficiales y la Escuela de la app. En las
+     * obras de esos programas, sin haberlas visto al ajustar, se queda a un curso como mucho en el 82 % y a dos en el 98 %, y no
+     * puntúa a la baja ni las cortas. Ningún peso es negativo: más deprisa, más saltos o más notas no restan.
      */
     fun valor(score: Score): Double {
         if (score.notes.size < 2) return 1.0
         val f = rasgos(score)
-        return -7.9607 +
-            0.0619 * f.apertura.coerceIn(0.0, 15.0) + 0.7379 * f.acordes.coerceIn(0.0, 0.425) +
-            0.2085 * ln1p(f.viaje).coerceIn(0.245, 4.418) + 0.0985 * ln1p(f.salto).coerceIn(0.0, 4.623) +
-            0.5991 * f.independencia.coerceIn(0.0, 0.405) + 2.4066 * f.negras.coerceIn(0.0, 0.804) +
-            0.0535 * f.teclas.toDouble().coerceIn(7.0, 77.0) + 0.5922 * ln1p(f.compases.toDouble()).coerceIn(1.946, 6.006) +
-            0.7261 * (if (f.hueco <= 0.0) 0.607 else -ln(max(0.04, f.hueco))).coerceIn(0.607, 3.016) +
-            0.7764 * ln1p(f.notas.toDouble()).coerceIn(4.094, 8.814)
+        return BASE + NOTAS_POR_SEGUNDO.de(ln1p(f.notasPorSegundo)) + MANO_RAPIDA.de(ln1p(f.manoRapida)) + MANO_LENTA.de(ln1p(f.manoLenta)) +
+            SALTO.de(ln1p(f.salto)) + APERTURA.de(f.apertura) + GROSOR.de(f.grosor) + NEGRAS.de(f.negras) + VOCES.de(f.voces) +
+            POSICIONES.de(ln1p(f.posiciones)) + RECORRIDO.de(f.recorrido) + ALTERADAS.de(f.alteradas) +
+            (if (f.hueco <= 0.0) 0.0 else HUECO.de(-ln(max(0.04, f.hueco)))) + TECLAS.de(f.teclas.toDouble()) + NOTAS.de(ln1p(f.notas.toDouble()))
     }
 
     fun redondear(valor: Double): Int = valor.roundToInt().coerceIn(1, MAX)
@@ -118,20 +177,46 @@ object Estrellas {
     /** Curso de la Escuela en que se estudia la obra, en estrellas (el primero, si está en varios), o null si no es de la Escuela. */
     fun deLaEscuela(p: Piece): Int? = obra(p)?.let { cursos[it] } ?: cursos[stageBase(p.id)]
 
+    /**
+     * Curso en que ponen cada obra los programas de los conservatorios de Montoro (2025-26), La Rioja, Cullera (2024-25) y Zaragoza
+     * (2026-27); la media, si no coinciden. Suele ser algo mayor que el de la Escuela, donde se empieza al 60 % de velocidad.
+     */
+    private val programa: Map<String, Int> = mapOf(
+        2 to "bach-anh132 clementi-36-1",
+        3 to "bach-anh122 lemoine-37-01 lemoine-37-02 lemoine-37-04 lemoine-37-05 lemoine-37-07 lemoine-37-14 lemoine-37-17",
+        4 to "bertini-29-01 bertini-29-03 bertini-29-04 czerny-299-01 czerny-299-02 czerny-299-03 czerny-299-04 grieg-arietta " +
+            "tchaikovsky-vals-39",
+        5 to "chopin-vals-la-menor czerny-299-05 czerny-299-06 czerny-299-07 czerny-299-08 czerny-299-10 tchaikovsky-octubre",
+        6 to "chopin-vals-64-2 czerny-299-09 haydn-sonata-mi-menor-xvi34 mendelssohn-19-3 mendelssohn-30-1 mendelssohn-gondola-19-6",
+        7 to "czerny-740-01 czerny-740-05 grieg-hoja-album-iv2 grieg-mariposa mendelssohn-19-1 scarlatti-k247",
+        8 to "chopin-polonesa-26-1 czerny-740-02 czerny-740-03 czerny-740-04 czerny-740-06 czerny-740-07 czerny-740-08",
+        9 to "mozart-sonata-k570-1",
+        10 to "beethoven-claro-luna-3 chopin-10-04 chopin-10-08 chopin-25-12 chopin-vals-18",
+    ).flatMap { (n, files) -> files.split(' ').map { "$it.mid" to n } }.toMap()
+
+    /** Curso de la obra en los programas de los conservatorios, en estrellas, o null si no está en ellos o se toca con una sola mano. */
+    fun delPrograma(p: Piece): Int? = (p.source as? PieceSource.Repertorio)?.takeIf { it.hand == null }?.let { programa[it.file] }
+
+    /** Las estrellas de una obra de la Escuela que no está en los programas: entre su [curso] y el cálculo, y nunca menos que su curso. */
+    fun conCurso(curso: Int, valor: Double): Int = redondear(max(curso.toDouble(), (curso + valor) / 2))
+
     /** Qué la hace difícil, de lo que más pesa a lo que menos (tres cosas como mucho). */
     fun motivos(score: Score): List<String> {
         if (score.notes.size < 2) return listOf("Tiene muy pocas notas.")
         val f = rasgos(score)
         val found = listOfNotNull(
-            // Cada motivo sale cuando pasa de lo que tienen ocho de cada diez obras de la Escuela, o de lo que exige técnica propia
+            // Cada motivo sale cuando pasa de lo que tienen ocho de cada diez obras, o de lo que exige técnica propia
             (0.13 / max(0.04, f.hueco)).let { if (f.hueco > 0 && it >= 1) it to "Pasajes rápidos: unas ${(1 / max(0.04, f.hueco)).roundToInt()} notas por segundo." else null },
-            (ln1p(f.salto) / 3.6).let { if (it >= 1) it to "Saltos rápidos de la mano por el teclado." else null },
+            (ln1p(f.salto) / 3.8).let { if (it >= 1) it to "Saltos rápidos de la mano por el teclado." else null },
+            (f.posiciones / 3.0).let { if (it >= 1) min(it, 1.6) to "La mano cambia mucho de posición." else null },
             (f.apertura / 10).let { if (it >= 1) it to "Mano abierta: intervalos y acordes de ${if (f.apertura >= 12) "octava o más" else "séptima o más"}." else null },
-            (f.acordes / 0.12).let { if (it >= 1) min(it, 1.8) to "Muchos acordes de tres o más notas." else null },
-            (f.independencia / 0.24).let { if (it >= 1) it to "Las manos llevan ritmos distintos." else null },
-            (f.negras / 0.43).let { if (it >= 1) it to "Muchas teclas negras." else null },
+            (f.grosor / 2.0).let { if (it >= 1) min(it, 1.8) to "Muchos acordes." else null },
+            (f.voces / 0.2).let { if (it >= 1) min(it, 1.7) to "Una mano lleva dos voces a la vez." else null },
+            (f.manoLenta / 3.5).let { if (it >= 1) min(it, 1.7) to "Las dos manos tocan mucho a la vez." else null },
+            (f.negras / 0.5).let { if (it >= 1) it to "Muchas teclas negras." else null },
+            (f.alteradas / 0.15).let { if (it >= 1) min(it, 1.4) to "Muchas notas fuera de la escala." else null },
             (f.teclas / 58.0).let { if (it >= 1) it to "Recorre casi todo el teclado." else null },
-            (f.compases / 75.0).let { if (it >= 1) min(it, 1.3) to "Es larga y se repite poco: hay mucho que aprender." else null },
+            (f.notas / 2000.0).let { if (it >= 1) min(it, 1.3) to "Es larga: hay mucho que aprender." else null },
         ).sortedByDescending { it.first }.take(3).map { it.second }
         return found.ifEmpty { listOf(if (de(score) <= 3) "Notas sin prisa, manos sin grandes saltos y pocos acordes." else "No destaca nada en concreto: es la suma de velocidad, extensión y longitud.") }
     }

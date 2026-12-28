@@ -44,19 +44,36 @@ class EstrellasTest {
         assertNull(Estrellas.deLaEscuela(Piece("fun-x", "x", "", PieceSource.Importada("x.mid"))))
     }
 
-    @Test fun calculationIsCloseToTheCourse() {
-        val gaps = works.map { (p, s) ->
-            val t = p.maxTempo?.let { minOf(it, s.baseTempo) } ?: s.baseTempo
-            abs(Estrellas.de(faster(s, t / s.baseTempo)) - Estrellas.deLaEscuela(p)!!)
-        }
-        println("estrellas: ${gaps.size} obras, exacto ${gaps.count { it == 0 }}, a uno ${gaps.count { it <= 1 }}, a dos ${gaps.count { it <= 2 }}")
-        assertTrue(gaps.size > 120)
-        assertTrue(gaps.count { it <= 1 } >= gaps.size * 0.72)
-        assertTrue(gaps.count { it <= 2 } >= gaps.size * 0.92)
+    private fun atTarget(p: Piece, s: Score) = faster(s, (p.maxTempo?.let { minOf(it, s.baseTempo) } ?: s.baseTempo) / s.baseTempo)
+
+    @Test fun calculationIsCloseToThePrograms() {
+        val gaps = works.mapNotNull { (p, s) -> Estrellas.delPrograma(p)?.let { Estrellas.valor(atTarget(p, s)).coerceIn(1.0, 10.0) - it } }
+        println("estrellas: ${gaps.size} obras, a uno ${gaps.count { abs(it) <= 1.5 }}, a dos ${gaps.count { abs(it) <= 2.5 }}, media ${gaps.average()}")
+        assertTrue(gaps.size >= 50)
+        assertTrue(gaps.count { abs(it) <= 1.5 } >= gaps.size * 0.75)
+        assertTrue(gaps.count { abs(it) <= 2.5 } >= gaps.size * 0.92)
+        assertTrue(abs(gaps.average()) < 0.5, "sesgo ${gaps.average()}")
     }
 
-    @Test fun fasterIsNeverEasier() {
-        for ((p, s) in works.take(60)) assertTrue(Estrellas.valor(faster(s, 1.5)) >= Estrellas.valor(s) - 1e-6, p.title)
+    /** Antes las piezas cortas salían con una o dos estrellas solo por ser cortas. */
+    @Test fun shortPiecesAreNotScoredLow() {
+        val gaps = works.filter { (_, s) -> s.beatToMs(s.notes.maxOf { it.startBeat }) < 75_000 }
+            .mapNotNull { (p, s) -> Estrellas.delPrograma(p)?.takeIf { it <= 5 }?.let { Estrellas.valor(atTarget(p, s)) - it } }
+        assertTrue(gaps.size >= 8)
+        assertTrue(gaps.average() > -0.4, "sesgo ${gaps.average()}")
+    }
+
+    @Test fun schoolPiecesNeverGoBelowTheirCourse() {
+        for (c in 1..10) { assertEquals(c, Estrellas.conCurso(c, 0.0)); assertTrue(Estrellas.conCurso(c, c + 2.0) in c..minOf(10, c + 1)) }
+        val vals = pieces.first { (it.source as? PieceSource.Repertorio)?.file == "chopin-vals-la-menor.mid" }
+        assertEquals(5, Estrellas.delPrograma(vals))
+        val files = pieces.mapNotNull { (it.source as? PieceSource.Repertorio)?.file }.toSet()
+        assertTrue("beethoven-claro-luna-3.mid" in files)
+    }
+
+    @Test fun fasterIsNotEasier() {
+        // Al correr cambian los pasajes que se miran: se admite una diferencia de una décima
+        for ((p, s) in works.take(60)) assertTrue(Estrellas.valor(faster(s, 1.5)) >= Estrellas.valor(s) - 0.1, "${p.title}: ${Estrellas.valor(s)} → ${Estrellas.valor(faster(s, 1.5))}")
     }
 
     @Test fun arrangementNeverAddsStars() {

@@ -192,10 +192,11 @@ class ProgressCalculator(private val user: UserProfile) {
         val passed = if (MethodsData.isMethodItem(item.id) || com.pianopro.core.curriculum.UnitCourses.isUnitItem(item.id)) {
             val ids = item.options.map { it.id }.toSet()
             val now = user.passedPieceIds().filterTo(mutableSetOf()) { it in ids }
-            // Una prueba a primera vista ya superada vale aunque después haya cambiado su canción
-            if (now.isEmpty() && item.kind == ItemKind.PRIMERA_VISTA && recs.any { it.superado }) ids else now
+            // La primera vista es práctica: con haber leído una ya está hecha, saliera como saliera
+            if (now.isEmpty() && item.kind == ItemKind.PRIMERA_VISTA && recs.isNotEmpty()) ids else now
         } else recs.filter { it.superado }.map { it.pieceId }.toSet()
-        val best = recs.groupBy { it.pieceId }.mapValues { (_, l) -> l.maxOf { it.nota } }
+        // Tampoco lleva nota
+        val best = if (item.kind == ItemKind.PRIMERA_VISTA) emptyMap() else recs.groupBy { it.pieceId }.mapValues { (_, l) -> l.maxOf { it.nota } }
         return ItemState(item, passed, best, isConvalidated(step))
     }
 

@@ -537,11 +537,11 @@ internal fun EvalRow(e: com.pianopro.core.teaching.EvalLine, title: Boolean = tr
     val d = e.detail
     Column(if (d == null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clickable { open = !open }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GradeBadge(e.nota)
+            if (!e.reading) GradeBadge(e.nota)
             Column(Modifier.weight(1f)) {
                 if (title) Text(e.title, fontWeight = FontWeight.Bold)
                 Text(listOf(LastActivity.whenLabel(e.at), e.hands, e.summary).filter { it.isNotBlank() && it != "—" }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                FailsLine(e, "Falla en")
+                if (e.reading) Text("Lectura a primera vista, sin nota.", style = MaterialTheme.typography.bodySmall) else FailsLine(e, "Falla en")
                 if (e.bars.isNotEmpty()) Text("Dónde: " + Bars.text(e.bars), style = MaterialTheme.typography.bodySmall)
             }
             if (e.passed) Text("Superada", color = OkGreen, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)

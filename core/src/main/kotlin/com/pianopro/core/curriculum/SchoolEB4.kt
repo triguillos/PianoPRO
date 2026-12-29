@@ -174,11 +174,11 @@ object SchoolEB4 {
                 listOf(mut(2130, "Gnossienne n.º 2", "E. Satie", 60.0), obra(cd.czerny840b[0], 84.0)),
             )
             examen(19, "Examen del primer trimestre",
-                "Escalas y arpegios, un estudio, dos obras, primera vista y oído.",
+                "Escalas y arpegios, un estudio, dos obras y oído.",
                 L(listOf("Demostrar lo trabajado en el trimestre"),
                     "Empieza a tocar de memoria. La memoria más segura combina varias: la del oído, la de los dedos, la visual (la página) y la analítica (saber qué armonía hay en cada compás).",
                     null,
-                    "Cómo es el examen" to "Escalas y arpegios de cuatro octavas, un estudio, dos obras de estilos distintos, una lectura a primera vista y una prueba de oído.",
+                    "Cómo es el examen" to "Escalas y arpegios de cuatro octavas, un estudio, dos obras de estilos distintos y una prueba de oído.",
                 ), MIN,
                 listOf(tec(19, 1, ESCALA, "B", TMJ, 80.0, octaves = 2), tec(19, 2, ARPEGIO, "C", TMJ, 69.0, octaves = 4)),
                 listOf(cz1, bert3, cz2, cz3),
@@ -256,11 +256,11 @@ object SchoolEB4 {
                 listOf(mut(692, "Scheherazade, Álbum para la juventud Op. 68 n.º 32", "R. Schumann", 64.0), mut(784, "Knecht Ruprecht, Álbum para la juventud Op. 68 n.º 12", "R. Schumann", 126.0)),
             )
             examen(29, "Examen del segundo trimestre",
-                "Escalas, un estudio, dos obras, primera vista y oído.",
+                "Escalas, un estudio, dos obras y oído.",
                 L(listOf("Demostrar lo trabajado en el trimestre"),
                     "Toca el programa de memoria, al menos una obra. Ensaya también el principio de cada obra «en frío», sin calentar.",
                     null,
-                    "Cómo es el examen" to "Escalas de cuatro octavas, un estudio, dos obras de estilos distintos, una lectura a primera vista y una prueba de oído.",
+                    "Cómo es el examen" to "Escalas de cuatro octavas, un estudio, dos obras de estilos distintos y una prueba de oído.",
                 ), MIN,
                 listOf(tec(29, 1, ESCALA, "Db", TMJ, 76.0, octaves = 2), tec(29, 2, ESCALA, "E", TMJ, 76.0, octaves = 4, value = 0.5)),
                 listOf(cz4, cz26, cz6, bert4),
@@ -338,11 +338,11 @@ object SchoolEB4 {
                 listOf(mut(1622, "Aria «Warum betrübst du dich»", "J. S. Bach (Cuaderno de Ana Magdalena)", 60.0)),
             )
             examen(39, "Prueba de acceso (simulacro)",
-                "Escalas y arpegios, un estudio, dos obras, primera vista y oído: el nivel de acceso a las Enseñanzas Profesionales.",
+                "Escalas y arpegios, un estudio, dos obras y oído: el nivel de acceso a las Enseñanzas Profesionales.",
                 L(listOf("Demostrar todo lo de las Enseñanzas Básicas"),
                     "Prepáralo como la prueba real: programa de memoria, una pasada completa diaria la última semana y descanso el día anterior.",
                     "Al aprobar, sigue con 1.º de Enseñanzas Profesionales.",
-                    "Cómo es la prueba" to "Escalas, arpegios y cromática de cuatro octavas, un estudio, dos obras de estilos distintos, una lectura a primera vista y una prueba de oído. " +
+                    "Cómo es la prueba" to "Escalas, arpegios y cromática de cuatro octavas, un estudio, dos obras de estilos distintos y una prueba de oído. " +
                         "En una prueba real se piden tres o cuatro obras: elige las demás del repertorio del curso.",
                 ), MIN,
                 listOf(tec(39, 1, ESCALA, "Ab", TMJ, 76.0, octaves = 4, value = 0.5), tec(39, 2, ARPEGIO, "E", TMJ, 69.0, octaves = 4), tec(39, 3, CROMATICA, "C", TMJ, 72.0, octaves = 4, value = 0.5)),

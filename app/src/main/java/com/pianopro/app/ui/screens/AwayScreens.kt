@@ -343,7 +343,7 @@ private fun Summary(vm: MainViewModel, hits: Int, total: Int, failed: List<AwayT
 }
 
 @Composable
-private fun Feedback(right: Boolean, text: String, picture: String? = null, pictureHeight: Dp = 260.dp) {
+internal fun Feedback(right: Boolean, text: String, picture: String? = null, pictureHeight: Dp = 260.dp) {
     SectionCard(container = if (right) GoodBg else BadBg) {
         Text(if (right) "¡Bien!" else "No era esa", fontWeight = FontWeight.Bold, color = if (right) OkGreen else BadRed)
         if (text.isNotBlank()) Text(text)
@@ -437,7 +437,7 @@ private fun NoteTask(vm: MainViewModel, t: AwayTask.Note, from: Int, to: Int, pa
 // ---------------------------------------------------------------------- ritmo
 
 @Composable
-private fun RhythmTask(vm: MainViewModel, t: AwayTask.Rhythm, onAnswer: (Boolean) -> Unit, offer: () -> Unit) {
+internal fun RhythmTask(vm: MainViewModel, t: AwayTask.Rhythm, onAnswer: (Boolean) -> Unit, offer: () -> Unit, /** También valen las teclas del piano. */ piano: Boolean = false) {
     val scope = rememberCoroutineScope()
     val fig = remember(t) { Fig.rhythm(t.pattern, t.beats) }
     val expected = remember(t) { RhythmTap.onsets(t.pattern) }
@@ -451,6 +451,12 @@ private fun RhythmTask(vm: MainViewModel, t: AwayTask.Rhythm, onAnswer: (Boolean
     // Con piano, los clics de la cuenta pueden sonar en él (ver Clicker)
     val clicksOnPiano = soundsOnPiano(vm) && MetroSound.byId(UiPrefs.metroSound) != MetroSound.APP
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
+    DisposableEffect(piano) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val l: (com.pianopro.app.midi.MidiIn) -> Unit = { ev -> if (ev is com.pianopro.app.midi.MidiIn.NoteOn) { val at = ev.timeNanos / 1_000_000; main.post { if (job != null) taps += at } } }
+        if (piano) vm.midi.addListener(l)
+        onDispose { vm.midi.removeListener(l) }
+    }
 
     fun start() {
         job?.cancel(); vm.player.stop(); taps.clear(); result = null
@@ -537,7 +543,7 @@ private fun TheoryTask(t: AwayTask.Theory, onAnswer: (Boolean) -> Unit, offer: (
 /** Botones de respuesta: al contestar, la correcta queda en verde y la elegida, si falla, en rojo. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Options(options: List<String>, labels: List<String>, right: String, chosen: String?, enabled: Boolean = true, onChoose: (String) -> Unit) {
+internal fun Options(options: List<String>, labels: List<String>, right: String, chosen: String?, enabled: Boolean = true, onChoose: (String) -> Unit) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 2) {
         options.forEachIndexed { i, o ->
             val color = when { chosen == null -> Navy; o == right -> OkGreen; o == chosen -> BadRed; else -> Color(0xFF9AA3B0) }

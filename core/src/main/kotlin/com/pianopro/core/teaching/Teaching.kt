@@ -134,7 +134,9 @@ data class PieceLine(
 data class EvalLine(val at: Long, val pieceId: String, val title: String, val nota: Double, val passed: Boolean, val hands: String,
                     val summary: String = "", val bars: List<Int> = emptyList(),
                     /** En qué falló; null si no se sabe (sin grabación, con un arreglo o en versiones anteriores a la 0.34.0). */
-                    val detail: EvalDetail? = null)
+                    val detail: EvalDetail? = null,
+                    /** Una lectura a primera vista: es práctica y no lleva nota. */
+                    val reading: Boolean = false)
 
 /** Prepara el resumen que ve el profesor. */
 object StudentReports {
@@ -161,7 +163,8 @@ object StudentReports {
         val perDay = PracticeTime.byDay(user, first.toEpochDay(), today.toEpochDay(), zone)
         val recent = user.history.filter { it.timestamp >= since }
         val evals = recent.sortedByDescending { it.timestamp }.take(EVALS)
-            .map { EvalLine(it.timestamp, it.pieceId, it.pieceTitle, it.nota, it.superado, it.manos, it.resumen, barsOf(it), detail(it)) }
+            .map { EvalLine(it.timestamp, it.pieceId, it.pieceTitle, it.nota, it.superado, it.manos, it.resumen, barsOf(it), detail(it),
+                com.pianopro.core.curriculum.SightReading.isReading(it.itemId, it.pieceId)) }
 
         // Los pasos del 60 y el 80 % son la misma obra: se juntan
         val lastAt = HashMap<String, Long>()
@@ -173,9 +176,10 @@ object StudentReports {
             // Se abre por el escalón que tocó el último
             val ref = finder.ref(ids.maxBy { lastAt.getValue(it) }, user.funPieces.firstOrNull { "fun-${it.id}" == base }?.title) ?: return@mapNotNull null
             val recs = user.history.filter { stageBase(it.pieceId) == base }
+            val graded = recs.filter { !com.pianopro.core.curriculum.SightReading.isReading(it.itemId, it.pieceId) }
             PieceLine(ref.pieceId, ref.itemId, ref.title, ids.maxOf { lastAt.getValue(it) },
                 byDay = perDay.mapNotNull { (d, m) -> rounded(ids.sumOf { m[it] ?: 0.0 })?.let { DayMinutes(d, it) } },
-                tries = recs.size, best = recs.maxOfOrNull { it.nota }, last = recs.maxByOrNull { it.timestamp }?.nota,
+                tries = recs.size, best = graded.maxOfOrNull { it.nota }, last = graded.maxByOrNull { it.timestamp }?.nota,
                 passed = recs.any { it.superado && it.pieceId == base }, bars = trouble(base).distinct().sorted(),
                 hash = user.funPieces.firstOrNull { "fun-${it.id}" == base }?.hash)
         }.take(PIECES)

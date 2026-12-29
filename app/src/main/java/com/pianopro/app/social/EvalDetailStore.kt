@@ -42,7 +42,7 @@ object EvalDetailStore {
     private suspend fun make(app: PianoProApp, user: UserProfile, r: EvalRecord): EvalDetail? = runCatching {
         // Con un arreglo no se sabe qué partitura tenía delante
         if (r.arreglo != null) return null
-        val piece = CurriculumData.allPieces[r.pieceId]
+        val piece = CurriculumData.allPieces[r.pieceId] ?: com.pianopro.core.curriculum.SightReading.piece(r.pieceId)
             ?: user.funPieces.firstOrNull { "fun-${it.id}" == r.pieceId }?.let { Piece(r.pieceId, it.title, "", PieceSource.Importada(it.fileName, null)) } ?: return null
         if (piece.source is PieceSource.Oido || !app.scores.isCached(piece)) return null
         val perf = app.takes.read(r.grabacion ?: return null) ?: return null
@@ -50,14 +50,14 @@ object EvalDetailStore {
         val hands = HandSelection.values().firstOrNull { it.etiqueta == r.manos } ?: HandSelection.BOTH
         val kind = when {
             piece.source is PieceSource.Tecnica -> EvalKind.TECNICA
-            runCatching { CurriculumData.item(r.itemId) }.getOrNull()?.kind == ItemKind.PRIMERA_VISTA -> EvalKind.PRIMERA_VISTA
+            com.pianopro.core.curriculum.SightReading.isReading(r.itemId, r.pieceId) -> EvalKind.PRIMERA_VISTA
             else -> EvalKind.PIEZA
         }
         // El tempo que se le pidió aquel día, por si la obra ha cambiado después
         val target = r.tempoObjetivo.takeIf { it > 0 } ?: app.scores.targetTempo(piece, score)
         val d = EvalDetail.of(Evaluator.evaluate(score.filterHands(hands), perf, kind, target, ease = HandEase.of(score, user.hands)))
         when {
-            r.superado -> d.copy(why = emptyList())
+            r.superado || com.pianopro.core.curriculum.SightReading.isReading(r.itemId, r.pieceId) -> d.copy(why = emptyList())
             hands != HandSelection.BOTH && score.hasLeftHand && score.hasRightHand -> d.copy(why = d.why + "Solo ha evaluado la ${hands.etiqueta.lowercase()}.")
             else -> d
         }

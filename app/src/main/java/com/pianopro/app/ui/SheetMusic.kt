@@ -53,7 +53,7 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
                recenter: Any? = null, /** false = la partitura sin ayudas (modo concierto): sin dedos, colores ni cursor; sigue pasando sola. */ aids: Boolean = true, /** Desplazamiento de la ventana en la que va la partitura (tutor): sigue al cursor dentro de ella, sin mover la pantalla. */ window: androidx.compose.foundation.ScrollState? = null,
                /** Alto (dp) que puede ocupar esa ventana: si algún sistema no cabe, la partitura se dibuja más pequeña. */ windowRoom: Int = 0,
                /** Lo que ocupa cada sistema, para dar a la ventana el alto que necesita. */ onSystems: (List<com.pianopro.core.notation.SystemBox>) -> Unit = {},
-               bars: BarMenuState? = null, edit: FingerEdit? = null) {
+               bars: BarMenuState? = null, edit: FingerEdit? = null, /** Tapa los compases del principio hasta este (para leer sin mirar atrás). */ coverTo: Int = 0) {
     // Seguimiento (solo donde hay un reloj que lo mueva, p. ej. el ensayo): 1 = el cursor avanza, 2 = la partitura se mueve
     val followMode = if (follow != null) UiPrefs.followMode else 0
     val sentFollow = remember { arrayOf<Int?>(null) }
@@ -105,6 +105,8 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
     // Compases elegidos en el menú del compás
     val picked = bars?.marked(maxOf(1, score.totalMeasures()))
     val pickJson = if (picked == null) "null" else JSONObject.quote("{\"m\":[${com.pianopro.core.practice.BarMenu.drawn(picked, score.pickupBeats > 0).joinToString(",")}],\"s\":[0,1]}")
+    val coverJson = if (coverTo <= 0) "null" else JSONObject.quote("{\"m\":[${com.pianopro.core.practice.BarMenu.drawn(1..coverTo, score.pickupBeats > 0).joinToString(",")}],\"s\":[0,1]}")
+    val sentCover = remember { arrayOf<String?>(null) }
     val sentPick = remember { arrayOf<String?>(null) }
     val sentPress = remember { arrayOf<Boolean?>(null) }
     // Pentagramas cuyas notas tocas tú (se iluminan al llegar a la línea)
@@ -276,6 +278,7 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
                 sentShade[0] = null
             }
             if (ready && sentPick[0] != pickJson) { sentPick[0] = pickJson; wv.evaluateJavascript("pickBars($pickJson);", null) }
+            if (ready && sentCover[0] != coverJson) { sentCover[0] = coverJson; wv.evaluateJavascript("coverBars($coverJson);", null) }
             if (ready && sentPress[0] != (bars != null)) { sentPress[0] = bars != null; wv.evaluateJavascript("setPressEnabled(${bars != null});", null) }
             if (ready && sentShade[0] != shadeJson) { sentShade[0] = shadeJson; wv.evaluateJavascript("shade($shadeJson);", null) }
             if (ready && sentMine[0] != mineJson) { sentMine[0] = mineJson; wv.evaluateJavascript("setMine($mineJson);", null) }

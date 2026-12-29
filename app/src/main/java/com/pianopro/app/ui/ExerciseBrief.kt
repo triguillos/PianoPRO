@@ -142,7 +142,7 @@ object ExerciseHints {
         ItemKind.CANCION -> "Canción para aplicar lo de la unidad. Escúchala primero, ensaya los pasajes difíciles y evalúala de principio a fin sin perder el pulso."
         ItemKind.OIDO -> "Ejercicio de oído y ritmo: escucha con atención y responde. No hay partitura: lo importante es el oído."
         ItemKind.LECTURA -> "Lectura: antes de tocar, mira la clave, el compás, la armadura y el ritmo. Luego tócala despacio, leyendo, sin memorizar."
-        ItemKind.PRIMERA_VISTA -> "Prueba a primera vista: léela en silencio un minuto (cifrado, ritmo, dónde cambia la mano) y evalúala sin escucharla ni ensayarla. Así se entrena la lectura."
+        ItemKind.PRIMERA_VISTA -> "Lectura a primera vista: mírala el tiempo que quieras y tócala despacio, sin pararte. Es práctica: no lleva nota ni cierra el paso."
         ItemKind.TU_CANCION -> "Aplica lo de la unidad a una canción tuya del modo diversión."
         ItemKind.EXAMEN -> "Examen: prepárala como para un concierto, de principio a fin, sin pararte y a tempo."
         ItemKind.REPASO -> "Repaso: vuelve a una obra que ya superaste y tócala mejor que la primera vez."

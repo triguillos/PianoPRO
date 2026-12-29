@@ -99,7 +99,7 @@ enum class ItemKind(val etiqueta: String) {
     ACORDES("Ejercicio de acordes"),
     OIDO("Oído y ritmo"),
     LECTURA("Lectura"),
-    PRIMERA_VISTA("Prueba a primera vista"),
+    PRIMERA_VISTA("Lectura a primera vista"),
     /** Aplicar lo de la unidad a una canción propia del modo diversión (no tiene opciones: vale cualquier «mysong~»). */
     TU_CANCION("Tu canción"),
     EXAMEN("Examen del nivel"),

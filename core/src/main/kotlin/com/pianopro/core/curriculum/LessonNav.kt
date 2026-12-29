@@ -14,7 +14,7 @@ object LessonNav {
         /** Otra pieza del mismo elemento. */
         data class PieceInItem(val piece: Piece, val item: Item) : Next() { override val label get() = "Al siguiente: ${piece.title}" }
         /** El siguiente elemento de la lección. */
-        data class NextItem(val item: Item) : Next() { override val label get() = "Al siguiente: ${item.title}" }
+        data class NextItem(val item: Item) : Next() { override val label get() = if (item.kind == ItemKind.PRIMERA_VISTA) "Al siguiente: lectura a primera vista (opcional)" else "Al siguiente: ${item.title}" }
         /** La lección (unidad, trimestre) siguiente. */
         data class NextLesson(val step: Step, val isUnit: Boolean) : Next() {
             override val label get() = (if (isUnit) "Siguiente unidad: " else "Siguiente lección: ") + step.title
@@ -60,9 +60,10 @@ object LessonNav {
             val i = item.options.indexOfFirst { it.id == pieceId }
             if (i >= 0 && i < item.options.lastIndex) return Next.PieceInItem(item.options[i + 1], item)
         }
-        // 2. Siguiente elemento obligatorio de la lección (los opcionales se abren desde la lista de la lección, no en el camino)
+        // 2. Siguiente elemento obligatorio de la lección (los opcionales se abren desde la lista de la lección, no en el
+        // camino, salvo la lectura a primera vista: es corta y se propone, pero no cierra nada)
         val idx = step.items.indexOf(item)
-        step.items.drop(idx + 1).firstOrNull { playable(it) && !it.optional }?.let { return Next.NextItem(it) }
+        step.items.drop(idx + 1).firstOrNull { playable(it) && (!it.optional || it.kind == ItemKind.PRIMERA_VISTA) }?.let { return Next.NextItem(it) }
         // 3. Siguiente lección; 4. volver a la lección
         nextLesson(step)?.let { return Next.NextLesson(it, isUnit(it)) }
         return Next.BackToLesson(step, unit)

@@ -6,6 +6,8 @@ import com.pianopro.core.curriculum.PieceSource
 import com.pianopro.core.curriculum.UnitCourses
 import com.pianopro.core.eval.EvalKind
 import com.pianopro.core.eval.Evaluator
+import com.pianopro.core.eval.SightFeedback
+import com.pianopro.core.curriculum.SightReading
 import com.pianopro.core.eval.Performance
 import com.pianopro.core.eval.PlayedNote
 import com.pianopro.core.notation.PopArranger
@@ -71,23 +73,25 @@ class PlacementTestTest {
             if (i.kind == ItemKind.PRIMERA_VISTA) { n++; assertFalse(id in seen, "${u.id}: $id ya había salido") }
             seen += id
         }
-        assertEquals(30, n)
-        // Quien ya superó la prueba con la canción de antes la conserva superada
+        assertEquals(25, n)
+        // Quien ya leyó la canción de antes la conserva hecha
         val item = c.units[1].step.items.first { it.kind == ItemKind.PRIMERA_VISTA }
         val u = UserProfile("u", "Ana", 0, history = listOf(rec("pop-pm-campanas-acordes-negras", 8.0, item = item.id).copy(superado = true)))
         assertTrue(ProgressCalculator(u).itemState(item, c.units[1].step).done)
     }
 
-    @Test fun sightReadingForgivesNotesButNotStops() {
+    @Test fun sightReadingIsNotGraded() {
         val c = UnitCourses.course("pop")!!
-        val p = c.units.first { it.id == "pop-p39" }.step.items.first { it.kind == ItemKind.PRIMERA_VISTA }.options.first()
+        val p = SightReading.piece("pop-pv-39-melodia-negras")!!
         val s = PopArranger.build((p.source as PieceSource.Pop).spec, p.title)
         fun play(bad: Set<Int>, pauseAt: Double = 1e9) = Performance(s.notes.mapIndexed { i, x -> val on = 500 + s.beatToMs(x.startBeat) + if (x.startBeat >= pauseAt) 3000 else 0
             PlayedNote(x.pitch + if (i in bad) 1 else 0, on, on + x.durationBeats * 60000 / s.baseTempo * 0.95, 70) }.sortedBy { it.onsetMs })
         val bad = setOf(9, 30, 47)
         assertFalse(Evaluator.evaluate(s, play(bad)).superado)
-        val r = Evaluator.evaluate(s, play(bad), EvalKind.PRIMERA_VISTA); assertTrue(r.superado, "${r.motivosNoSuperado}")
-        assertFalse(Evaluator.evaluate(s, play(bad, 12.0), EvalKind.PRIMERA_VISTA).superado)
+        val r = Evaluator.evaluate(s, play(bad), EvalKind.PRIMERA_VISTA); assertTrue(r.motivosNoSuperado.isEmpty(), "${r.motivosNoSuperado}"); assertFalse(r.superado)
+        // Pararse no suspende: se dice, y con eso basta
+        val stop = Evaluator.evaluate(s, play(bad, 12.0), EvalKind.PRIMERA_VISTA); assertTrue(stop.motivosNoSuperado.isEmpty())
+        assertTrue(stop.parones.isNotEmpty()); assertTrue("parado" in SightFeedback.of(stop, s).pulse)
     }
 
     @Test fun reviewComesFirstAndStudyIsStable() {

@@ -264,22 +264,26 @@ fun HistoryScreen(vm: MainViewModel) {
     val data by vm.store.data.collectAsStateWithLifecycle()
     val hist = data.currentUser?.history.orEmpty().sortedByDescending { it.timestamp }
     val fmt = remember { SimpleDateFormat("d MMM yyyy, HH:mm", Locale("es", "ES")) }
+    // Las lecturas a primera vista son práctica: salen en la lista, pero no llevan nota ni cuentan en la media
+    fun reading(r: com.pianopro.core.progress.EvalRecord) = com.pianopro.core.curriculum.SightReading.isReading(r.itemId, r.pieceId)
     PScaffold(vm, "Historial") {
         if (hist.isEmpty()) Text("Todavía no hay evaluaciones.")
         else {
-            Text("${hist.size} evaluaciones · ${hist.count { it.superado }} superadas · media ${"%.2f".format(hist.map { it.nota }.average()).replace('.', ',')}")
+            val graded = hist.filter { !reading(it) }; val reads = hist.size - graded.size
+            Text(listOfNotNull(if (graded.isEmpty()) null else "${graded.size} evaluaciones · ${graded.count { it.superado }} superadas · media ${"%.2f".format(graded.map { it.nota }.average()).replace('.', ',')}",
+                if (reads == 0) null else if (reads == 1) "1 lectura a primera vista" else "$reads lecturas a primera vista").joinToString(" · "))
         }
         if (hist.any { it.grabacion != null } || data.currentUser?.recitalTakes?.isNotEmpty() == true) OutlinedButton(onClick = { vm.go(Screen.EvolutionS()) }, modifier = Modifier.fillMaxWidth()) { Text("🎧  Escuchar mi evolución") }
         if (hist.any { it.grabacion != null }) Text("Toca una evaluación para volver a ver tus fallos sobre la partitura y escuchar lo que tocaste.",
             style = MaterialTheme.typography.bodySmall)
         for (h in hist) SectionCard(onClick = if (h.grabacion != null) ({ vm.openRecording(h) }) else null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GradeBadge(h.nota)
+                if (reading(h)) Text("👀", modifier = Modifier.padding(horizontal = 10.dp)) else GradeBadge(h.nota)
                 Column(Modifier.weight(1f)) {
                     Text(h.pieceTitle, fontWeight = FontWeight.Bold)
                     Text("${fmt.format(Date(h.timestamp))} · ${h.manos} · ${h.resumen}", style = MaterialTheme.typography.bodySmall)
                 }
-                if (h.superado) Icon(Icons.Filled.CheckCircle, "Superado", tint = OkGreen)
+                if (h.superado && !reading(h)) Icon(Icons.Filled.CheckCircle, "Superado", tint = OkGreen)
             }
         }
     }

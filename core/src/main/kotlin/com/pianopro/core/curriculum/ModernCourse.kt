@@ -27,7 +27,7 @@ import com.pianopro.core.notation.PopTexture.SOLO_MELODIA
  *
  * Cinco niveles, 26 unidades (una por semana, 5 sesiones de unos 20 minutos) y un examen al final de cada nivel.
  * Cada unidad: calentamiento técnico, ejercicio de la unidad, oído y ritmo, dos canciones por escalones de tempo (60, 80 y 100 %),
- * una prueba a primera vista, aplicar lo aprendido a una canción tuya y, si te quedas con ganas, canciones opcionales.
+ * una lectura a primera vista (opcional), aplicar lo aprendido a una canción tuya y, si te quedas con ganas, canciones opcionales.
  */
 object ModernCourse {
     const val ID = "pop"
@@ -271,12 +271,11 @@ object ModernCourse {
                 extras(listOf(cancion("oh-susanna", ACORDES, NEGRAS, 100.0), cancion("yankee-doodle", ACORDES, NEGRAS, 112.0))),
             )
             unit(19, "Examen del nivel 1",
-                "Dos canciones a tempo, una a primera vista y una prueba de oído.",
-                L(listOf("Demostrar que acompañas canciones con C, F, G y Am sin pararte", "Leer un cifrado nuevo a primera vista"),
-                    "Elige dos canciones y prepáralas como si fueran para un concierto: de principio a fin, sin pararte, a tempo. " +
-                        "La prueba a primera vista se hace sin ensayar: lee el cifrado, cuenta un compás y adelante.",
+                "Dos canciones a tempo y una prueba de oído.",
+                L(listOf("Demostrar que acompañas canciones con C, F, G y Am sin pararte"),
+                    "Elige dos canciones y prepáralas como si fueran para un concierto: de principio a fin, sin pararte, a tempo.",
                     null, null,
-                    "Cómo es el examen" to "Como en una escuela de música: repertorio preparado, lectura a primera vista y oído. Para aprobar hay que superar cada parte. " +
+                    "Cómo es el examen" to "Como en una escuela de música: repertorio preparado y oído. Para aprobar hay que superar cada parte. " +
                         "Si una no sale, vuelve a la unidad que la trabaja y repítela otro día: no hay prisa.",
                 ), 20,
                 exam("Repertorio", listOf(
@@ -285,7 +284,7 @@ object ModernCourse {
                     cancion("cascabel", ACORDES, NEGRAS, 108.0, suffix = "-ex"),
                     cancion("pm-domingo", ACORDES, NEGRAS, 92.0, suffix = "-ex")), 2, "A tempo y sin pararte."),
                 // Con los cuatro acordes del nivel: el original lleva un Re mayor, que no se ve hasta la 2.5
-                sight(cancion("luz-luna", ACORDES, NEGRAS, 92.0, chords = "C | C G | C G | C | C | C G | C G | C | G | Am | G | G | C | C G | C G | C")),
+                antes(sight(cancion("luz-luna", ACORDES, NEGRAS, 92.0, chords = "C | C G | C G | C | C | C G | C G | C | G | Am | G | G | C | C G | C G | C"))),
                 ear(oido("ex1", "Oído: I, IV, V y mayor o menor", grados("I", "IV", "V", "vi"), "Suena la cadencia y un acorde: Do, Fa, Sol o La menor.")),
             )
         }
@@ -406,18 +405,18 @@ object ModernCourse {
                 yourSong(tuya(CORCHEAS)),
             )
             unit(29, "Examen del nivel 2",
-                "Dos canciones a tempo, una a primera vista y una prueba de oído.",
+                "Dos canciones a tempo y una prueba de oído.",
                 L(listOf("Acompañar canciones con los seis acordes de Do mayor", "Tocar en corcheas con soltura"),
-                    "Prepara las dos canciones de principio a fin, a tempo. La primera vista, sin ensayar.",
+                    "Prepara las dos canciones de principio a fin, a tempo.",
                     null, null,
-                    "Cómo es el examen" to "Repertorio, primera vista y oído. Si una parte no sale hoy, repásala y vuelve otro día.",
+                    "Cómo es el examen" to "Repertorio y oído. Si una parte no sale hoy, repásala y vuelve otro día.",
                 ), 20,
                 exam("Repertorio", listOf(
                     cancion("pop-cuatro", ACORDES, CORCHEAS, 88.0, suffix = "-ex"),
                     cancion("pm-ventana", ACORDES, NEGRAS, 92.0, suffix = "-ex"),
                     cancion("pm-gramola", ACORDES, CORCHEAS, 92.0, suffix = "-ex"),
                     cancion("marinero", ACORDES, CORCHEAS, 108.0, suffix = "-ex")), 2, "A tempo y sin pararte."),
-                sight(cancion("pv-29", ACORDES, NEGRAS, 84.0)),
+                antes(sight(cancion("pv-29", ACORDES, NEGRAS, 84.0))),
                 ear(oido("ex2", "Oído: grados de Do mayor", grados("I", "ii", "IV", "V", "vi"), "Cinco posibles: Do, Re menor, Fa, Sol o La menor.")),
             )
         }
@@ -531,11 +530,11 @@ object ModernCourse {
                 yourSong(tuya(BLOQUES, MELODIA)),
             )
             unit(39, "Examen del nivel 3",
-                "Dos canciones completas (melodía y acompañamiento), una a primera vista y una prueba de oído.",
+                "Dos canciones completas (melodía y acompañamiento) y una prueba de oído.",
                 L(listOf("Tocar canciones completas tú solo", "Leer una melodía nueva con su acompañamiento"),
-                    "Prepara las dos canciones de principio a fin, a tempo. La primera vista, sin ensayar: lee primero la melodía y luego mira los cambios de acorde.",
+                    "Prepara las dos canciones de principio a fin, a tempo.",
                     null, null,
-                    "Cómo es el examen" to "Repertorio, primera vista y oído. Ya tocas canciones enteras tú solo: el nivel más importante del curso.",
+                    "Cómo es el examen" to "Repertorio y oído. Ya tocas canciones enteras tú solo: el nivel más importante del curso.",
                 ), 20,
                 exam("Repertorio", listOf(
                     cancion("pop-cuatro", MELODIA, NEGRAS, 84.0, suffix = "-ex"),
@@ -543,7 +542,7 @@ object ModernCourse {
                     cancion("oh-susanna", MELODIA, BAJO_ALTERNO, 100.0, suffix = "-ex"),
                     cancion("pm-ventana", MELODIA, NEGRAS, 84.0, suffix = "-ex"),
                     cancion("auld-lang-syne", MELODIA, BLOQUES, 84.0, suffix = "-ex")), 2, "A tempo y sin pararte."),
-                sight(cancion("pv-39", MELODIA, NEGRAS, 84.0)),
+                antes(sight(cancion("pv-39", MELODIA, NEGRAS, 84.0))),
                 ear(oido("ex3", "Oído: mayor, menor o séptima", calidad("", "m", "7"), "Tres posibles.")),
             )
         }
@@ -655,11 +654,11 @@ object ModernCourse {
                 extras(listOf(cancion("pm-isla", MELODIA, REGGAE, 80.0), cancion("korobeiniki", MELODIA, HABANERA, 100.0))),
             )
             unit(49, "Examen del nivel 4",
-                "Dos canciones en estilos distintos, una a primera vista y una prueba de oído.",
+                "Dos canciones en estilos distintos y una prueba de oído.",
                 L(listOf("Tocar en varios estilos con soltura"),
                     "Elige dos canciones de estilos diferentes. Prepáralas a tempo y con el pedal bien cambiado en la balada.",
                     null, null,
-                    "Cómo es el examen" to "Repertorio en dos estilos, primera vista y oído.",
+                    "Cómo es el examen" to "Repertorio en dos estilos y oído.",
                 ), 20,
                 exam("Repertorio en dos estilos", listOf(
                     cancion("pop-balada", MELODIA, BALADA, 70.0, suffix = "-ex"),
@@ -667,7 +666,7 @@ object ModernCourse {
                     cancion("pop-blues", MELODIA, BLUES, 88.0, suffix = "-ex"),
                     cancion("noche-paz", MELODIA, VALS, 100.0, suffix = "-ex"),
                     cancion("pm-habanera", MELODIA, HABANERA, 88.0, suffix = "-ex")), 2, "A tempo y sin pararte."),
-                sight(cancion("pv-49", MELODIA, BALADA, 76.0)),
+                antes(sight(cancion("pv-49", MELODIA, BALADA, 76.0))),
                 ear(oido("ex4", "Oído: grados de Do mayor", grados("I", "ii", "iii", "IV", "V", "vi"), "Los seis acordes de Do mayor.")),
             )
         }
@@ -779,12 +778,12 @@ object ModernCourse {
                 yourSong(tuya(BALADA, MELODIA)),
             )
             unit(59, "Examen final",
-                "Dos canciones a tempo, una desde el cifrado a primera vista y una prueba de oído.",
+                "Dos canciones a tempo y una prueba de oído.",
                 L(listOf("Demostrar todo lo del curso: estilos, melodía y acordes, lectura y oído"),
-                    "Elige dos canciones del repertorio final y prepáralas como para tocarlas en público. La primera vista, desde el cifrado y sin ensayar.",
+                    "Elige dos canciones del repertorio final y prepáralas como para tocarlas en público.",
                     "Después del examen: sigue con tus canciones en Diversión y con el botón «Tocarla con acordes». Ya tienes las herramientas.",
                     null,
-                    "Cómo es el examen" to "Repertorio a tempo, lectura de un cancionero a primera vista y oído. Al aprobarlo terminas el curso.",
+                    "Cómo es el examen" to "Repertorio a tempo y oído. Al aprobarlo terminas el curso.",
                 ), 20,
                 exam("Repertorio final", listOf(
                     cancion("pop-balada", MELODIA, BALADA, 72.0, suffix = "-final"),
@@ -794,7 +793,7 @@ object ModernCourse {
                     cancion("pm-jazz-noche", MELODIA, BLOQUES, 92.0, suffix = "-final"),
                     cancion("greensleeves", MELODIA, VALS, 100.0, suffix = "-final")), 2,
                     note = "A tempo: es el examen del curso."),
-                sight(cancion("pv-59", MELODIA, BLOQUES, 84.0, lead = true)),
+                antes(sight(cancion("pv-59", MELODIA, BLOQUES, 84.0, lead = true))),
                 ear(oido("final", "Oído: los acordes de séptima", calidad("", "m", "7", "maj7", "m7"), "Cinco tipos de acorde.")),
             )
         }

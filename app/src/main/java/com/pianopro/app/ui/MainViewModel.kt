@@ -39,13 +39,15 @@ import kotlinx.coroutines.withContext
 /** Pantallas de la app. */
 sealed class Screen {
     /** Enseña una partitura: usa todo el ancho y lleva sus opciones en la barra. */
-    val hasScore get() = this is PieceS || this is PracticeS || this is EvaluateS || this is ResultS || this is TutorS || this is HomeworkTakeS || this is StudentExerciseS
+    val hasScore get() = this is PieceS || this is PracticeS || this is EvaluateS || this is ResultS || this is TutorS || this is SightTutorS || this is HomeworkTakeS || this is StudentExerciseS
     object Home : Screen()
     object Users : Screen()
     data class StepS(val stepId: String) : Screen()
     data class ItemS(val itemId: String) : Screen()
     data class PieceS(val pieceId: String, val itemId: String) : Screen()
     data class EvaluateS(val pieceId: String, val itemId: String) : Screen()
+    /** Tutor de lectura a primera vista: enseña con otra pieza corta a leer la de ese ejercicio. */
+    data class SightTutorS(val itemId: String) : Screen()
     data class ResultS(val pieceId: String, val itemId: String) : Screen()
     object Fun : Screen()
     object Playlist : Screen()
@@ -189,7 +191,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val clock = PracticeClock(this).also { it.run(viewModelScope) }
 
     // ---------------- piezas
-    fun piece(id: String): Piece? = CurriculumData.allPieces[id] ?: funPiece(id) ?: mySongPiece(id) ?: com.pianopro.core.progress.AppSongs.piece(id) ?: TeacherLink.techPiece(id) ?: studyPiece(id)
+    fun piece(id: String): Piece? = CurriculumData.allPieces[id] ?: funPiece(id) ?: mySongPiece(id) ?: com.pianopro.core.progress.AppSongs.piece(id) ?: com.pianopro.core.curriculum.SightReading.piece(id) ?: TeacherLink.techPiece(id) ?: studyPiece(id)
 
     /** Estudio a medida de la sesión (id "medida~<destreza>~<dificultad>~<semilla>"). */
     private fun studyPiece(id: String): Piece? = runCatching {
@@ -275,7 +277,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Cómo se evalúa una pieza en un ejercicio. */
     fun kindOf(p: Piece, itemId: String): EvalKind = when {
         p.source is PieceSource.Tecnica -> EvalKind.TECNICA
-        item(itemId)?.kind == com.pianopro.core.curriculum.ItemKind.PRIMERA_VISTA -> EvalKind.PRIMERA_VISTA
+        com.pianopro.core.curriculum.SightReading.isReading(itemId, p.id) -> EvalKind.PRIMERA_VISTA
         else -> EvalKind.PIEZA
     }
 
@@ -576,7 +578,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val before = store.currentUser
                 addRecord(EvalRecord(itemId, p.id, p.title, ts, finalResult.nota, finalResult.superado,
                     finalResult.tempoTocado, finalResult.tempoObjetivo, sel.etiqueta,
-                    "${finalResult.notasCorrectas}/${finalResult.notasEsperadas} notas · ${finalResult.calificacion}", file,
+                    if (kindOf(p, itemId) == EvalKind.PRIMERA_VISTA) "a ${Math.round(finalResult.tempoObjetivo)} negras/min, sin nota"
+                        else "${finalResult.notasCorrectas}/${finalResult.notasEsperadas} notas · ${finalResult.calificacion}", file,
                     fallos = if (Arrangements.isArranged(p)) emptyList() else finalResult.sitiosFallo, dominada = finalResult.dominada,
                     dificultad = com.pianopro.core.eval.Exigencia.indice(s.filterHands(sel)),
                     arreglo = Arrangements.recordName(p),
@@ -649,15 +652,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching {
                 val perf = takes.load(f) ?: error("no se puede leer")
-                val s = loadScore(p)
+                val kind = kindOf(p, r.itemId)
+                // La lectura, a la velocidad que se eligió aquel día
+                val s = loadScore(p).let { if (kind == EvalKind.PRIMERA_VISTA && r.tempoObjetivo > 0) it.atTempo(r.tempoObjetivo) else it }
                 val sel = HandSelection.values().firstOrNull { it.etiqueta == r.manos } ?: HandSelection.BOTH
                 val res = withContext(Dispatchers.Default) {
-                    val kind = kindOf(p, r.itemId)
                     Evaluator.evaluate(s.filterHands(sel), perf, kind, scores.targetTempo(p, s), ease = com.pianopro.core.fingering.HandEase.of(s, store.currentUser?.hands))
                 }
                 val shown = res.copy(nota = r.nota, superado = r.superado, dominada = r.dominada, calificacion = Evaluator.calificacion(r.nota))
                 // Si no se superó y al corregirla de nuevo no sale ningún motivo, se explica por qué no contó
-                lastResult = if (r.superado || res.motivosNoSuperado.isNotEmpty()) shown else {
+                lastResult = if (r.superado || kind == EvalKind.PRIMERA_VISTA || res.motivosNoSuperado.isNotEmpty()) shown else {
                     val why = listOfNotNull(
                         if (sel != HandSelection.BOTH && s.hasLeftHand && s.hasRightHand)
                             "Has evaluado solo la ${sel.etiqueta.lowercase()}. Para superar la pieza tócala con las dos manos." else null,

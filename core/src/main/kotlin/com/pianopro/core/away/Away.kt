@@ -198,7 +198,7 @@ object AwayProfiles {
     }
 
     /** Escribe con figuras el ritmo de un compás, o null si no se puede (tresillos, notas a contratiempo raras, ligaduras de compás…). */
-    private fun barRhythm(notes: List<com.pianopro.core.model.ScoreNote>, start: Double, beats: Int): String? {
+    internal fun barRhythm(notes: List<com.pianopro.core.model.ScoreNote>, start: Double, beats: Int): String? {
         val end = start + beats
         if (notes.any { it.startBeat < start - 0.05 && it.startBeat + it.durationBeats > start + 0.2 }) return null
         val on = notes.filter { it.startBeat >= start - 0.02 && it.startBeat < end - 0.02 }.map { it.startBeat - start }.sorted()

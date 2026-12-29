@@ -20,6 +20,7 @@ enum class SessionKind(val label: String) {
     IMPROVISAR("Improvisación"),
     A_MEDIDA("Estudio a tu medida"),
     TU_CANCION("Tu canción, si te apetece"),
+    PRIMERA_VISTA("Leer algo nuevo, si te apetece"),
     APLAZADO("Pendiente"),
 }
 
@@ -120,7 +121,7 @@ object SessionPlanner {
         ItemKind.TECNICA, ItemKind.ACORDES -> "Despacio y sin tensión, hasta que te salga limpio. Cuando te salga, evalúalo."
         ItemKind.OIDO -> item.note ?: "Escucha y responde."
         ItemKind.LECTURA -> "Antes de tocar, nombra las notas del primer compás de cada mano y busca lo que se repite. Despacio y sin pararte."
-        ItemKind.PRIMERA_VISTA -> "Léela un minuto en silencio y evalúala sin ensayar: así se entrena la lectura."
+        ItemKind.PRIMERA_VISTA -> "Mírala el tiempo que quieras y tócala despacio, sin pararte. No lleva nota."
         ItemKind.TU_CANCION -> "Lo de la unidad, en una canción tuya o en una de la app."
         ItemKind.EXAMEN -> "Elige las obras del examen y tócalas como en un examen: de principio a fin y sin pararte."
         else -> when {
@@ -203,7 +204,7 @@ object SessionPlanner {
     fun optionalMinutes(tasks: List<SessionTask>): Int = tasks.filter { it.extra && !it.must }.sumOf { it.minutes }
 
     /** Minutos del día para lo nuevo, quitado lo de aparte. */
-    private fun budget(course: UnitCourse, extras: List<SessionTask>) = maxOf(course.dailyMinutes - extras.filter { it.kind != SessionKind.TU_CANCION }.sumOf { it.minutes }, (course.dailyMinutes + 1) / 2)
+    private fun budget(course: UnitCourse, extras: List<SessionTask>) = maxOf(course.dailyMinutes - extras.filter { it.kind != SessionKind.TU_CANCION && it.kind != SessionKind.PRIMERA_VISTA }.sumOf { it.minutes }, (course.dailyMinutes + 1) / 2)
 
     /** Lo que queda de una unidad (y lo superado hoy), en orden: cada paso de un ejercicio por escalones es una tarea. */
     private fun unitTasks(u: StudyUnit, user: UserProfile, locks: Locks, before: Locks, passedToday: Set<String>, times: SessionTimes,
@@ -335,8 +336,12 @@ object SessionPlanner {
         }
         if (study != null && unit != null) out += SessionTask(SessionKind.A_MEDIDA, study.title, study.why, 4, unit.id, null, study.pieceId,
             done = user.history.any { it.pieceId == study.pieceId && it.timestamp >= startOfDay }, extra = true)
-        // «Tu canción» de la última unidad terminada: es opcional y no gasta los minutos del día
+        // La lectura a primera vista y «Tu canción» de la última unidad terminada: son opcionales y no gastan los minutos del día
         course.units.take(unitIdx).lastOrNull()?.let { u ->
+            calc.stepState(u.step).items.firstOrNull { it.item.kind == ItemKind.PRIMERA_VISTA && !it.done }?.item?.let { sight ->
+                out += SessionTask(SessionKind.PRIMERA_VISTA, sight.title, detailOf(sight, false), usualMinutes(sight, false), u.id, sight.id, sight.options.first().id,
+                    done = ProgressCalculator(user).itemState(sight, u.step).done, where = Lessons.label(u.step).replaceFirstChar { it.uppercase() }, extra = true)
+            }
             val song = calc.stepState(u.step).items.firstOrNull { it.item.kind == ItemKind.TU_CANCION && !it.done }?.item ?: return@let
             out += SessionTask(SessionKind.TU_CANCION, song.title, detailOf(song, false), usualMinutes(song, false), u.id, song.id, song.options.first().id,
                 done = ProgressCalculator(user).itemState(song, u.step).done, where = Lessons.label(u.step).replaceFirstChar { it.uppercase() }, extra = true)

@@ -86,10 +86,11 @@ class FairEvaluationTest {
         assertFalse(r.superado); assertTrue(r.motivosNoSuperado.any { "Articulación" in it }, "${r.motivosNoSuperado}")
     }
 
-    @Test fun aPrimeraVistaTambienDuranLasNotas() {
-        val c = case("esc-vista-39-1").let { Case(it.score, it.target, EvalKind.PRIMERA_VISTA) }; val p = play(c)
-        assertTrue(eval(c, p).superado); assertTrue(eval(c, shorten(p, 0.35) { it % 4 == 0 }).superado)
-        assertFalse(eval(c, shorten(p, 0.35) { true }).superado)
+    /** La primera vista es práctica: solo queda sin hacer lo que no llega al final. */
+    @Test fun aPrimeraVistaNoSeSuspende() {
+        val c = case("esc-vista-36-1").let { Case(it.score, it.target, EvalKind.PRIMERA_VISTA) }; val p = play(c)
+        for (r in listOf(p, shorten(p, 0.35) { true }, play(c, 0.5), play(c, pause = true)).map { eval(c, it) }) assertTrue(r.motivosNoSuperado.isEmpty(), "${r.motivosNoSuperado}")
+        assertEquals(listOf("No has llegado al final."), eval(c, play(c, until = 0.5)).motivosNoSuperado)
     }
 
     /** Las notas de más no son notas de la partitura: nunca «156 de 93 notas». */

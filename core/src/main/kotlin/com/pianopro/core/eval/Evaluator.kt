@@ -126,7 +126,7 @@ object Evaluator {
 
     /** Un parón: la mano se detiene más de esto (ms) y de [PARON_PULSOS] por encima de lo que pide la partitura. */
     const val PARON_MS = 1200.0
-    const val TEMPO_MINIMO_PRIMERA_VISTA = 0.7
+    /** Uno de cada diez: lo que se perdona en una vuelta de los deberes. */
     fun fallosPrimeraVista(notas: Int) = maxOf(1, (notas * 0.10 + 0.5).toInt())
     const val PARON_PULSOS = 1.5
 
@@ -455,7 +455,7 @@ object Evaluator {
         val fallos = w + missedIdx.size + claras
         val sitiosFallo = (wrong.map { exp[it.e].startBeat } + missedIdx.map { exp[it].startBeat } +
             clarasIdx.map { Math.round(map.timeToBeat(played[it].onsetMs) * 4) / 4.0 }).map { round2(it) }.distinct().sorted()
-        if (fallos > admitidos) motivos += (if (sight) "A primera vista se admiten hasta $admitidos fallos: " else if (admitidos == 0) "Es una pieza ${exigencia.etiqueta} y se pide sin fallos: "
+        if (fallos > admitidos) motivos += (if (admitidos == 0) "Es una pieza ${exigencia.etiqueta} y se pide sin fallos: "
             else "Es una pieza ${exigencia.etiqueta} y admite ${exigencia.textoFallos(n)}: ") +
             listOfNotNull(
                 if (w > 0) "$w equivocada${if (w == 1) "" else "s"}" else null,
@@ -484,8 +484,6 @@ object Evaluator {
         }
         for (cr in crit) {
             val v = cr.nota ?: continue
-            // A primera vista solo cuenta el pulso, salvo que casi todo lo largo se haya tocado corto: eso ya es otro ritmo
-            if (sight && cr.id != "pulso" && !(cr.id == "articulacion" && cutShare > 0.5)) continue
             // En una obra, la regularidad del sonido y los matices que la partitura no marca son expresión: se aconseja, no se suspende
             if (kind != EvalKind.TECNICA && (cr.id == "sonido" || cr.id == "dinamica" && !marksDynamics)) continue
             // El pedal no está escrito en la partitura que ve el alumno: también es un consejo
@@ -493,10 +491,11 @@ object Evaluator {
             val r = Math.round(v * 4) / 4.0
             if (r < NOTA_SUPERADO) motivos += "«${cr.nombre}» tiene un ${fmtNota(r)}: cada criterio necesita al menos un ${fmtNota(NOTA_SUPERADO)}."
         }
-        val minTempo = if (sight) TEMPO_MINIMO_PRIMERA_VISTA else TEMPO_MINIMO_SUPERADO
-        if (playedTempo.roundToInt() < (targetTempo * minTempo).roundToInt()) motivos += "Tempo: has tocado a ${playedTempo.roundToInt()} negras/min y necesitas al menos ${(targetTempo * minTempo).roundToInt()}."
-        if (coverage < 0.9) motivos += "Tienes que tocar la pieza completa."
-        val superado = motivos.isEmpty()
+        if (playedTempo.roundToInt() < (targetTempo * TEMPO_MINIMO_SUPERADO).roundToInt()) motivos += "Tempo: has tocado a ${playedTempo.roundToInt()} negras/min y necesitas al menos ${(targetTempo * TEMPO_MINIMO_SUPERADO).roundToInt()}."
+        // La lectura a primera vista es práctica: ni se supera ni se suspende (así tampoco da por superada esa canción en otro ejercicio)
+        if (sight) motivos.clear()
+        if (coverage < 0.9) motivos += if (sight) "No has llegado al final." else "Tienes que tocar la pieza completa."
+        val superado = motivos.isEmpty() && !sight
 
         // ---------- 10. Comentarios ----------
         problemas += measureProblems(score, exp, played, wrong, missedIdx, extraIdx, map)
@@ -577,7 +576,7 @@ object Evaluator {
             tempoTocado = round2(playedTempo), tempoObjetivo = targetTempo, cobertura = round2(coverage), estadoNotas = status,
             desfases = desfases, tocadas = tocadas, motivosNoSuperado = motivos, dominada = superado && fallos == 0 && !finalCortado,
             exigencia = exigencia, fallosAdmitidos = admitidos, fallos = fallos, sitiosFallo = sitiosFallo, perdonadas = forgiven, parones = parones, finalCortado = finalCortado,
-        )
+        ).let { if (sight) it.copy(consejos = SightFeedback.of(it, score).tips) else it }
     }
 
     /** Cuándo suena cada ataque: (posición según [ax], ms). */

@@ -107,11 +107,15 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                 // Ejercicios de oído y «tu canción» de Piano moderno: no tienen partitura propia
                 p?.source is com.pianopro.core.curriculum.PieceSource.Oido -> com.pianopro.app.ui.screens.EarScreen(vm, p, s.itemId)
                 s.pieceId.startsWith("pop-tuya-") -> com.pianopro.app.ui.screens.YourSongScreen(vm, s.itemId)
+                vm.item(s.itemId)?.kind == com.pianopro.core.curriculum.ItemKind.PRIMERA_VISTA -> com.pianopro.app.ui.screens.SightScreen(vm, s.itemId)
                 else -> PieceScreen(vm, s.pieceId, s.itemId)
             }
         }
-        is Screen.EvaluateS -> EvaluateScreen(vm, s.pieceId, s.itemId)
-        is Screen.ResultS -> ResultScreen(vm, s.pieceId, s.itemId)
+        is Screen.EvaluateS -> if (com.pianopro.core.curriculum.SightReading.isReading(s.itemId, s.pieceId)) com.pianopro.app.ui.screens.SightReadScreen(vm, s.pieceId, s.itemId)
+            else EvaluateScreen(vm, s.pieceId, s.itemId)
+        is Screen.ResultS -> if (com.pianopro.core.curriculum.SightReading.isReading(s.itemId, s.pieceId)) com.pianopro.app.ui.screens.SightResultScreen(vm, s.pieceId, s.itemId)
+            else ResultScreen(vm, s.pieceId, s.itemId)
+        is Screen.SightTutorS -> com.pianopro.app.ui.screens.SightTutorScreen(vm, s.itemId)
         Screen.Fun -> FunScreen(vm)
         Screen.Playlist -> com.pianopro.app.ui.screens.PlaylistScreen(vm)
         Screen.Recitals -> com.pianopro.app.ui.screens.RecitalsScreen(vm)

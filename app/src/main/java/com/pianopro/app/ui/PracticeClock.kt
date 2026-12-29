@@ -61,6 +61,7 @@ class PracticeClock(private val vm: MainViewModel) {
         is Screen.PracticeS -> s.pieceId.takeIf { studied(s, s.itemId) }
         is Screen.EvaluateS -> s.pieceId.takeIf { studied(s, s.itemId) }
         is Screen.TutorS -> s.pieceId.takeIf { studied(s, s.itemId) }
+        is Screen.SightTutorS -> vm.item(s.itemId)?.options?.firstOrNull()?.id?.takeIf { studied(s, s.itemId) }
         is Screen.ResultS -> s.pieceId.takeIf { s.itemId != MainViewModel.REC_KEY }
         is Screen.UnitS -> s.stepId.takeIf { LastActivity.owner(s) != null }
         else -> null

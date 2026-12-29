@@ -91,8 +91,13 @@ function shade(json){ shadeSpec = json ? JSON.parse(json) : null; drawShade(); }
 /** Compases elegidos en el menú que sale al dejar pulsado uno (misma forma que el sombreado, en azul). */
 var pickSpec = null;
 function pickBars(json){ pickSpec = json ? JSON.parse(json) : null; drawShade(); }
-function drawShade(){ drawBars('shade', shadeSpec, 'rgba(255,183,0,0.22)'); drawBars('pick', pickSpec, 'rgba(30,136,229,0.25)'); }
-function drawBars(cls, spec, color){
+/** Compases ya tocados que se tapan en la lectura a primera vista, para no mirar atrás. */
+var coverSpec = null;
+function coverBars(json){ coverSpec = json ? JSON.parse(json) : null; drawShade(); }
+function drawShade(){ drawBars('shade', shadeSpec, 'rgba(255,183,0,0.22)'); drawBars('pick', pickSpec, 'rgba(30,136,229,0.25)'); drawBars('cover', coverSpec, 'rgb(226,231,239)', 2); }
+/** [pad] = cuánto sobresale del pentagrama por arriba y por abajo, además de lo normal. */
+function drawBars(cls, spec, color, pad){
+  pad = pad || 0;
   try {
     var old = document.querySelectorAll('.' + cls); for (var i = 0; i < old.length; i++) old[i].remove();
     if (!spec || !osmd || !window.__done || !osmd.GraphicSheet) return;
@@ -106,8 +111,8 @@ function drawBars(cls, spec, color){
         var ps = gm.PositionAndShape, a = ps.AbsolutePosition;
         var d = document.createElement('div'); d.className = cls;
         d.style.cssText = 'position:absolute;pointer-events:none;background:' + color + ';border-radius:3px;' +
-          'left:' + ((a.x + ps.BorderLeft) * u) + 'px;top:' + ((a.y - 1.5) * u) + 'px;' +
-          'width:' + ((ps.BorderRight - ps.BorderLeft) * u) + 'px;height:' + (7 * u) + 'px;';
+          'left:' + ((a.x + ps.BorderLeft) * u) + 'px;top:' + ((a.y - 1.5 - pad) * u) + 'px;' +
+          'width:' + ((ps.BorderRight - ps.BorderLeft) * u) + 'px;height:' + ((7 + 2 * pad) * u) + 'px;';
         root.appendChild(d);
       });
     });

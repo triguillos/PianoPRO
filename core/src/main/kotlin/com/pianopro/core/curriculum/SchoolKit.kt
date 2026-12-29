@@ -60,8 +60,8 @@ internal class SchoolKit(private val p: String, private val courseName: String) 
             rhythms, tempo, beats, key, bars, leap, focus)
     }
 
-    fun lectura(unit: Int, k: Int, r: Reading, hands: ReadingHands, vista: Boolean = false): Piece {
-        val seed = 7000 + unit * 100 + k + (if (vista) 50 else 0) + p.hashCode() % 1000
+    fun lectura(unit: Int, k: Int, r: Reading, hands: ReadingHands, vista: Boolean = false, otra: Int = 0): Piece {
+        val seed = 7000 + unit * 100 + k + (if (vista) 50 else 0) + p.hashCode() % 1000 + otra * 10_000
         val minor = r.key.endsWith("m")
         val base = ReadingGenerator.generate(seed, hands, r.rh, r.lh, r.rhythms, r.beats, r.bars, r.tempo, fifths(r.key), minor, r.leap, r.focus)
         // Matices, ligaduras y staccato escritos, como en cualquier partitura (a primera vista bastan las notas y el ritmo).
@@ -76,7 +76,7 @@ internal class SchoolKit(private val p: String, private val courseName: String) 
         val id = if (vista) "$p-vista-$unit-$k" else "$p-lec-$unit-$k"
         val title = (if (vista) "Primera vista" else "Lectura") + " ${unit / 10}.${unit % 10}.$k · ${r.pos} · ${hands.label}" + if (r.beats == 3) " · 3/4" else ""
         return Piece(id, title, school, PieceSource.Escrita(spec), r.tempo,
-            if (vista) "Sin ensayar: lee un minuto en silencio (clave, armadura, compás, dónde cambia la mano) y tócala una vez sin pararte." else null)
+            if (vista) "Para practicar cómo se lee algo nuevo: mírala lo que necesites (clave, armadura, compás, dónde cambia la mano) y tócala despacio, sin pararte." else null)
     }
 
     fun UnitBuilder.lecturas(unit: Int, r: Reading): List<(String) -> Item> {
@@ -87,7 +87,7 @@ internal class SchoolKit(private val p: String, private val courseName: String) 
     }
 
     fun UnitBuilder.vista(unit: Int, r: Reading, hands: ReadingHands = r.hands.first()) =
-        piece(ItemKind.PRIMERA_VISTA, lectura(unit, 1, r.copy(bars = maxOf(8, r.bars)), hands, vista = true))
+        sight(SightReading.written { n -> lectura(unit, 1, r.copy(bars = maxOf(8, r.bars)), hands, vista = true, otra = n) })
 
     // ------------------------------------------------------------------ técnica, obras y oído
     fun tec(unit: Int, k: Int, type: TechniqueType, key: String, hands: TechniqueHands, tempo: Double, octaves: Int = 1, value: Double = 1.0,
@@ -135,7 +135,7 @@ internal class SchoolKit(private val p: String, private val courseName: String) 
 
     /**
      * Una unidad con el orden de una clase: técnica (calentamiento que vuelve en la rutina), tres lecturas (y opcionales), oído,
-     * un estudio y las obras por escalones de tempo (60, 80 y 100 %), una prueba a primera vista y obras opcionales.
+     * un estudio y las obras por escalones de tempo (60, 80 y 100 %), una lectura a primera vista (opcional) y más obras.
      */
     /** Unidad del curso dedicada a los matices (sus lecturas los comprueban); desde ella se usan los reguladores. */
     var matices = 0
@@ -161,7 +161,7 @@ internal class SchoolKit(private val p: String, private val courseName: String) 
         unit(n, title, summary, lesson, minutes, *items.toTypedArray())
     }
 
-    /** Examen trimestral: técnica, un estudio, dos obras de estilos distintos, primera vista y oído. */
+    /** Examen trimestral: técnica, un estudio, dos obras de estilos distintos y oído. */
     fun UnitBuilder.examen(n: Int, title: String, summary: String, lesson: Lesson, minutes: Int, tecnica: List<Piece>, estudios: List<Piece>,
                            obras: List<Piece>, r: Reading, oido: Piece) {
         val items = mutableListOf<(String) -> Item>()
@@ -170,7 +170,7 @@ internal class SchoolKit(private val p: String, private val courseName: String) 
         tecnica.forEach { items += piece(ItemKind.TECNICA, it) }
         items += exam("Estudio", estudios.map(::asInUnit), 1, "Uno, a tempo y sin pararte.")
         items += exam("Obras", obras.map(::asInUnit), 2, "Dos de estilos distintos (por ejemplo, una barroca y una romántica), como en una audición.")
-        items += vista(n, r)
+        items += antes(vista(n, r))
         items += ear(oido)
         unit(n, title, summary, lesson, minutes, *items.toTypedArray())
     }

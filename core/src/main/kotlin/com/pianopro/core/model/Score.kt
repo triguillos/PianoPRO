@@ -93,6 +93,9 @@ data class Score(
 
     val endBeat: Double get() = notes.maxOfOrNull { it.startBeat + it.durationBeats } ?: 0.0
 
+    /** La misma partitura a [bpm] negras por minuto (los cambios de tempo, en proporción). */
+    fun atTempo(bpm: Double): Score = if (bpm == baseTempo) this else copy(tempos = tempos.map { it.copy(bpm = it.bpm * bpm / baseTempo) })
+
     val hasLeftHand: Boolean get() = notes.any { it.hand == Hand.LEFT }
     val hasRightHand: Boolean get() = notes.any { it.hand == Hand.RIGHT }
 

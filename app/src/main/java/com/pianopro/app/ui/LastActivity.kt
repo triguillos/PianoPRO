@@ -45,6 +45,7 @@ object LastActivity {
         is Screen.PracticeS -> "pieza|${s.pieceId}|${s.itemId}"
         is Screen.EvaluateS -> "pieza|${s.pieceId}|${s.itemId}"
         is Screen.TutorS -> "pieza|${s.pieceId}|${s.itemId}"
+        is Screen.SightTutorS -> runCatching { com.pianopro.core.curriculum.CurriculumData.item(s.itemId) }.getOrNull()?.options?.firstOrNull()?.let { "pieza|${it.id}|${s.itemId}" }
         else -> null
     }
 
@@ -74,6 +75,7 @@ object LastActivity {
         is Screen.PracticeS -> ownerOfItem(s.itemId)
         is Screen.EvaluateS -> ownerOfItem(s.itemId)
         is Screen.TutorS -> ownerOfItem(s.itemId)
+        is Screen.SightTutorS -> ownerOfItem(s.itemId)
         else -> null
     }
 

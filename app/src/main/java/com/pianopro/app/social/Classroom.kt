@@ -379,7 +379,7 @@ object ClassSync {
 
     /** Compases fallados en una evaluación, si la partitura está en la tablet (no se descarga nada para esto). */
     private suspend fun barsOf(app: PianoProApp, user: UserProfile, r: EvalRecord): List<Int> = runCatching {
-        val piece = CurriculumData.allPieces[r.pieceId]
+        val piece = CurriculumData.allPieces[r.pieceId] ?: com.pianopro.core.curriculum.SightReading.piece(r.pieceId)
             ?: user.funPieces.firstOrNull { "fun-${it.id}" == r.pieceId }?.let { Piece(r.pieceId, it.title, "", PieceSource.Importada(it.fileName, null)) }
             ?: return emptyList()
         if (!app.scores.isCached(piece)) return emptyList()

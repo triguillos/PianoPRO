@@ -66,7 +66,7 @@ internal class UnitBuilder(private val courseId: String) {
     fun unit(n: Int, title: String, summary: String, lesson: Lesson, minutes: Int = 15, vararg items: (String) -> Item) {
         val stepId = "$courseId-p$n"
         val keys = "abcdefghijklmnopqrstuvwx"
-        current += StudyUnit(Step(courseId, n, title, summary, items.mapIndexed { i, f -> f("$stepId-${keys[i]}") }), lesson, minutes)
+        current += StudyUnit(Step(courseId, n, title, summary, items.mapIndexed { i, f -> f("$stepId-${keys[i]}") }.filterNot { it.kind == ItemKind.PRIMERA_VISTA && it.required == 0 }), lesson, minutes)
     }
 
     fun exercise(piece: Piece, note: String? = null): (String) -> Item = { id -> Item(id, ItemKind.ACORDES, piece.title, listOf(piece), note = note ?: piece.note) }
@@ -96,9 +96,15 @@ internal class UnitBuilder(private val courseId: String) {
     fun ear(piece: Piece): (String) -> Item = { id -> Item(id, ItemKind.OIDO, piece.title, listOf(piece), note = piece.note) }
 
     fun sight(piece: Piece): (String) -> Item = { id ->
-        Item(id, ItemKind.PRIMERA_VISTA, piece.title, listOf(piece),
-            note = "Léela antes en silencio (cifrado, ritmo, dónde cambia la mano) y evalúala sin ensayarla: así se entrena la lectura. ${piece.note ?: ""}".trim())
+        SightReading.register(piece)
+        Item(id, ItemKind.PRIMERA_VISTA, piece.title, listOf(piece), optional = true, note = SightReading.NOTE)
     }
+
+    /**
+     * El sitio que ocupaba en un examen la prueba a primera vista: ya no se examina, pero los demás ejercicios conservan su id (y el alumno,
+     * su progreso) y las grabaciones de quien la hizo se siguen pudiendo abrir.
+     */
+    fun antes(sight: (String) -> Item): (String) -> Item = { id -> sight(id).copy(required = 0) }
 
     /** Aplicar la unidad a una canción propia del modo diversión, en el estilo [piece] (vale cualquier canción tuya superada con ese estilo). */
     fun yourSong(piece: Piece): (String) -> Item = { id -> Item(id, ItemKind.TU_CANCION, piece.title, listOf(piece), optional = true, note = piece.note) }

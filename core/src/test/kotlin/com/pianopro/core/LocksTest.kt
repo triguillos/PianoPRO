@@ -136,10 +136,10 @@ class LocksTest {
         val req = m.lessons[0].items.filter { Lessons.counts(it) }
         if (req.size > 1) assertNotNull(locks.itemLock(req[1], m.lessons[0]))
         assertNotNull(locks.lessonLock(CurriculumData.courses.first().steps[1]))
-        // Al siguiente no pasa por los opcionales
+        // Al siguiente no pasa por los opcionales, salvo la lectura a primera vista, que se propone sin cerrar nada
         for (s in UnitCourses.allSteps) for (i in s.items.filter { Lessons.counts(it) }) {
             val nx = LessonNav.next(i.id, i.options.last().id)
-            if (nx is LessonNav.Next.NextItem) assertTrue(!nx.item.optional, "${i.id} -> ${nx.item.id}")
+            if (nx is LessonNav.Next.NextItem) assertTrue(!nx.item.optional || nx.item.kind == com.pianopro.core.curriculum.ItemKind.PRIMERA_VISTA, "${i.id} -> ${nx.item.id}")
         }
     }
 

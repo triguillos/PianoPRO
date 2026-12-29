@@ -73,7 +73,12 @@ object FunPrefs {
 
     fun init(ctx: android.content.Context) {
         if (prefs != null) return
-        val pr = ctx.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
+        read(ctx.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE))
+    }
+    /** Vuelve a leerlo todo cuando llega algo de otro dispositivo (ver CloudSync). */
+    fun reload() { val p = prefs ?: return; lists.clear(); lastSongs.clear(); pins.clear(); read(p) }
+
+    private fun read(pr: android.content.SharedPreferences) {
         prefs = pr
         order = pr.getString("diversion_orden", null).let { c -> Order.entries.firstOrNull { it.code == c } } ?: Order.DATE
         restSeconds = pr.getInt("playlist_descanso", 5)

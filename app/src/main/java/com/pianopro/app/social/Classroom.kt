@@ -167,6 +167,12 @@ class Classroom(private val app: PianoProApp, private val social: Social) {
         }
     }
 
+    /** Han llegado datos de otro dispositivo (ver CloudSync): intentos de los deberes y qué usuario se comparte. */
+    fun reload() {
+        val uid = social.me.value?.uid ?: return
+        _shared.value = ClassSync.sharedUser(app, uid); _sharesTakes.value = ClassSync.sharesTakes(app, uid); _logs.value = HomeworkStore.all(app, uid)
+    }
+
     private fun me() = social.me.value ?: error("Inicia sesión primero.")
 
     // ------------------------------------------------------------------ como alumno
@@ -326,8 +332,11 @@ object ClassSync {
     /**
      * Sube el resumen si hay algún profesor con permiso y algo ha cambiado. Sin ningún profesor no se sube nada, y lo que
      * hubiera se borra del servidor.
+     *
+     * Si el progreso se comparte entre varios dispositivos, antes se junta lo de los demás: uno atrasado no puede pisar el resumen que
+     * mandó otro. Mientras no se pueda juntar (sin internet, o a mitad de una obra) no se sube nada. [synced] = se acaba de hacer.
      */
-    suspend fun publish(app: PianoProApp, force: Boolean = false) = lock.withLock {
+    suspend fun publish(app: PianoProApp, force: Boolean = false, synced: Boolean = false) = lock.withLock {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return@withLock
         val p = prefs(app)
         val db = FirebaseDatabase.getInstance(Social.DB_URL).reference
@@ -340,6 +349,8 @@ object ClassSync {
             if (force || p.contains("subido_$uid")) { ref.removeValue().await(); p.edit().remove("subido_$uid").apply() }
             return@withLock
         }
+        if (sharedUser(app, uid) == null) return@withLock
+        if (!synced && !com.pianopro.app.data.CloudSync.upToDate(app)) error("Falta juntar lo de otro dispositivo.")
         val localId = sharedUser(app, uid) ?: return@withLock
         val user = app.store.data.value.users.firstOrNull { it.id == localId } ?: return@withLock
         val base = build(app, user).withHomework(withContext(Dispatchers.IO) { HomeworkStore.all(app, uid) }.values, sound = sharesTakes(app, uid))

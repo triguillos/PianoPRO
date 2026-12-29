@@ -8,9 +8,12 @@ import com.pianopro.core.curriculum.StudyTime
 import com.pianopro.core.model.Score
 import kotlinx.serialization.Serializable
 
-/** Tiempo de estudio de verdad en una pieza (o en la clase de una unidad, con su id) un día; [start] = cuándo empezó. */
+/**
+ * Tiempo de estudio de verdad en una pieza (o en la clase de una unidad, con su id) un día; [start] = cuándo empezó y [device] = en qué
+ * dispositivo (null en lo anterior a la 0.40.0): cada uno suma solo a lo suyo, y así al juntarlos no se pierde tiempo.
+ */
 @Serializable
-data class PracticeEntry(val pieceId: String, val start: Long, val seconds: Int)
+data class PracticeEntry(val pieceId: String, val start: Long, val seconds: Int, val device: String? = null)
 
 /** Minutos de estudio previstos de una pieza: aprenderla ([learn]) y tocarla entera una vez ([play]). */
 data class PieceMinutes(val learn: Double, val play: Double, /** Tramos nuevos que tiene (0 = se aprende de una vez). */ val tramos: Int = 0) {
@@ -98,9 +101,9 @@ object PracticeTime {
         SessionTimes(pieces, pace(user, pieces, startOfDay), spent(user, 0, startOfDay))
 
     /** Suma [seconds] a lo de hoy en esa pieza. */
-    fun add(list: List<PracticeEntry>, pieceId: String, start: Long, seconds: Int, startOfDay: Long): List<PracticeEntry> {
-        val i = list.indexOfLast { it.pieceId == pieceId && it.start >= startOfDay }
-        return if (i < 0) list + PracticeEntry(pieceId, start, seconds) else list.toMutableList().also { it[i] = it[i].copy(seconds = it[i].seconds + seconds) }
+    fun add(list: List<PracticeEntry>, pieceId: String, start: Long, seconds: Int, startOfDay: Long, device: String? = null): List<PracticeEntry> {
+        val i = list.indexOfLast { it.pieceId == pieceId && it.start >= startOfDay && it.device == device }
+        return if (i < 0) list + PracticeEntry(pieceId, start, seconds, device) else list.toMutableList().also { it[i] = it[i].copy(seconds = it[i].seconds + seconds) }
     }
 
     /** Une dos copias del mismo alumno: la misma anotación se queda con el tiempo mayor. */

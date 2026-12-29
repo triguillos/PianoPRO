@@ -21,7 +21,10 @@ class PianoProApp : Application() {
     /** Cuenta de Google y amigos (se crea al usarse: sin conexión la app arranca igual). */
     val social by lazy { com.pianopro.app.social.Social(this) }
     /** Modo profesor: alumnos, profesores y deberes. */
-    val classroom by lazy { com.pianopro.app.social.Classroom(this, social) }
+    private val classroomLazy = lazy { com.pianopro.app.social.Classroom(this, social) }
+    val classroom by classroomLazy
+    /** El modo profesor, si ya está en marcha (sin crearlo). */
+    val classroomOrNull get() = if (classroomLazy.isInitialized()) classroom else null
     /** Tocar a distancia con un amigo (modo escucha y 4 manos). */
     private val liveLazy = lazy { com.pianopro.app.social.LiveSessions(this, social, midi, synth, player) }
     val live by liveLazy

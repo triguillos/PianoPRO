@@ -21,6 +21,8 @@ object AwayStore {
         prefs = ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         keyNames = prefs!!.getBoolean("nombres_teclas", false)
     }
+    /** Han llegado datos de otro dispositivo (ver CloudSync). */
+    fun reload() { version++ }
     fun get(uid: String): AwayState = AwayState.decode(prefs?.getString("estado_$uid", null))
     fun save(uid: String, s: AwayState) { prefs?.edit()?.putString("estado_$uid", s.encode())?.apply(); version++ }
     fun changeKeyNames(v: Boolean) { keyNames = v; prefs?.edit()?.putBoolean("nombres_teclas", v)?.apply() }

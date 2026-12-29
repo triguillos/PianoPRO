@@ -18,7 +18,12 @@ object Recitals {
 
     fun init(ctx: Context) {
         if (prefs != null) return
-        val p = ctx.applicationContext.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
+        read(ctx.applicationContext.getSharedPreferences("ajustes", Context.MODE_PRIVATE))
+    }
+    /** Vuelve a leerlos cuando llega algo de otro dispositivo (ver CloudSync). */
+    fun reload() { val p = prefs ?: return; lists.clear(); read(p) }
+
+    private fun read(p: SharedPreferences) {
         prefs = p
         for ((k, v) in p.all) if (k.startsWith(KEY) && v is String) lists[k.removePrefix(KEY)] = runCatching { Recital.decode(v) }.getOrDefault(emptyList())
     }

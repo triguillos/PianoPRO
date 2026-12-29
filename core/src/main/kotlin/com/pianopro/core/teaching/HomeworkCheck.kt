@@ -46,6 +46,13 @@ data class HomeworkLog(val id: String, val tries: Int = 0, val passedAt: Long? =
         return copy(tries = tries + 1, passedAt = passedAt ?: a.at.takeIf { a.passed }, best = if (better) a else b, last = a)
     }
 
+    /** Los mismos deberes tocados en dos dispositivos: la mejor toma y la última de entre las de los dos. */
+    fun join(o: HomeworkLog): HomeworkLog {
+        val all = listOfNotNull(best, last, o.best, o.last).distinctBy { it.at }
+        val top = all.maxWithOrNull(compareBy<HomeworkAttempt>({ it.passed }, { it.nota }, { it.at }))
+        return copy(tries = maxOf(tries, o.tries), passedAt = listOfNotNull(passedAt, o.passedAt).minOrNull(), best = top, last = all.maxByOrNull { it.at })
+    }
+
     /** Marcados a mano ([doneAt]) y comprobados por la app más tarde. La holgura cubre la diferencia entre la hora de la tablet y la del servidor. */
     fun checkedLater(doneAt: Long): Boolean = passedAt != null && passedAt > doneAt + 5 * 60_000L
 

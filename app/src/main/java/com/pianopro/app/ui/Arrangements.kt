@@ -45,8 +45,10 @@ object Arrangements {
     fun init(ctx: android.content.Context) {
         if (prefs != null) return
         prefs = ctx.getSharedPreferences("arreglos", android.content.Context.MODE_PRIVATE)
-        for ((k, v) in prefs!!.all) parse(v as? String)?.let { arrs[k] = it }
+        reload()
     }
+    /** Lee lo guardado; también cuando llega algo de otro dispositivo (ver CloudSync). */
+    fun reload() { val p = prefs ?: return; arrs.clear(); for ((k, v) in p.all) parse(v as? String)?.let { arrs[k] = it } }
 
     /** "DERECHA,IZQUIERDA,tonalidad[,difíciles]" o, de la 0.13.21, el nombre del grado general. */
     private fun parse(v: String?): Arr? {

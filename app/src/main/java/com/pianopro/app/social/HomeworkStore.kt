@@ -31,6 +31,9 @@ object HomeworkStore {
         save(ctx, uid, all(ctx, uid) + (id to log.copy(passedAt = null)))
     }
 
+    /** Lo que queda al juntarlo con otro dispositivo (ver CloudSync). */
+    @Synchronized fun replace(ctx: Context, uid: String, logs: List<HomeworkLog>) = save(ctx, uid, logs.associateBy { it.id })
+
     private fun save(ctx: Context, uid: String, logs: Map<String, HomeworkLog>) {
         val keep = logs.values.sortedByDescending { it.last?.at ?: 0 }.take(MAX)
         memo[uid] = keep.associateBy { it.id }

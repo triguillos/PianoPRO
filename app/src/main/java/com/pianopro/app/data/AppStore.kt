@@ -74,7 +74,7 @@ class AppStore(private val ctx: Context) {
     fun forgetRecitalTakes(userId: String, files: Set<String>) = updateUser(userId) { it.copy(recitalTakes = it.recitalTakes.filter { t -> t.grabacion !in files }) }
     /** Suma tiempo de estudio de una pieza al día de hoy. */
     fun addPractice(userId: String, pieceId: String, start: Long, seconds: Int, startOfDay: Long) = updateUser(userId) {
-        it.copy(practice = com.pianopro.core.progress.PracticeTime.add(it.practice, pieceId, start, seconds, startOfDay)) }
+        it.copy(practice = com.pianopro.core.progress.PracticeTime.add(it.practice, pieceId, start, seconds, startOfDay, CloudBackup.deviceId(ctx))) }
     fun setChoice(itemId: String, pieceIds: List<String>) = updateCurrent { it.copy(choices = it.choices + (itemId to pieceIds)) }
 
     // ---------------- modo diversión
@@ -112,6 +112,9 @@ class AppStore(private val ctx: Context) {
         fun hashOf(bytes: ByteArray): String =
             java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
+
+    /** Cambia los datos de golpe con lo que llega de otro dispositivo o de una copia (ver [CloudSync]). */
+    fun replace(f: (AppData) -> AppData) = update(f)
 
     /** Combina con los datos de una copia de la nube: usuarios nuevos se añaden, los que ya hay combinan su historial. */
     fun mergeData(incoming: AppData): String {

@@ -26,6 +26,9 @@ object LastActivity {
         if (prefs == null) prefs = ctx.applicationContext.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
     }
 
+    /** Han llegado datos de otro dispositivo (ver CloudSync): lo que se ve se vuelve a leer. */
+    fun reload() { version++ }
+
     private fun key(uid: String) = "ultima_actividad_$uid"
 
     /** Una actividad guardada: la pantalla y cuándo. */

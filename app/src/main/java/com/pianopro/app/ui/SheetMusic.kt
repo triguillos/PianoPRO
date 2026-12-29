@@ -373,6 +373,8 @@ object FingerOverrides {
     fun init(ctx: android.content.Context) {
         if (prefs == null) prefs = ctx.getSharedPreferences("dedos_corregidos", android.content.Context.MODE_PRIVATE)
     }
+    /** Han llegado datos de otro dispositivo (ver CloudSync). */
+    fun reload() { version++ }
 
     private fun handKey(score: Score, hand: com.pianopro.core.model.Hand): String =
         hand.name + ":" + Integer.toHexString(score.notes.filter { it.hand == hand }

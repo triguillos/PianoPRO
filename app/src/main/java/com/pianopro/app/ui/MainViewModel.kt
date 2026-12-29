@@ -127,6 +127,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------- navegación
     val stack = mutableStateListOf<Screen>(Screen.Home)
     val current: Screen get() = stack.last()
+    // Lo de otros dispositivos solo se pone con Inicio delante: en una obra o un curso cambiaría lo que se está usando
+    private val atHome: () -> Boolean = { stack.size == 1 }
+    init {
+        com.pianopro.app.data.CloudSync.ready = atHome
+        viewModelScope.launch { androidx.compose.runtime.snapshotFlow { stack.size == 1 }.collect { if (it) com.pianopro.app.data.CloudSync.request(pp) } }
+    }
     fun go(s: Screen) {
         // Lo bloqueado no se abre: se avisa de qué hay que superar antes
         lockOf(s)?.let { toast = "🔒 " + it.reason; return }
@@ -838,7 +844,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return ids
     }
 
-    override fun onCleared() { clock.stop(); stage.stop(); playlist.stop(); player.stop(); metronome.stop(); super.onCleared() }
+    override fun onCleared() { if (com.pianopro.app.data.CloudSync.ready === atHome) com.pianopro.app.data.CloudSync.ready = null; clock.stop(); stage.stop(); playlist.stop(); player.stop(); metronome.stop(); super.onCleared() }
 
     companion object { const val FUN_ITEM = "fun"; const val REC_KEY = "grabacion" }
 }

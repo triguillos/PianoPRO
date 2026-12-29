@@ -11,6 +11,8 @@ import com.google.firebase.database.ServerValue
 import com.pianopro.app.PianoProApp
 import com.pianopro.app.social.Social
 import com.pianopro.core.progress.ProgressJson
+import com.pianopro.core.sync.Sync
+import com.pianopro.core.sync.SyncState
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -50,9 +52,9 @@ import java.util.zip.GZIPOutputStream
 object CloudBackup {
     private const val PREFS = "nube"
     /** Preferencias que viajan en la copia (las de avisos, actualizaciones y la propia nube son de cada aparato). */
-    private val PREF_FILES = listOf("ajustes", "arreglos", "ensayo_guiado", "dedos_corregidos", "profesor_fallos", "a_medida", "sin_piano", "tutor")
+    private val PREF_FILES = listOf("ajustes", "arreglos", "ensayo_guiado", "dedos_corregidos", "profesor_fallos", "profesor_tropiezos", "a_medida", "sin_piano", "tutor")
     /** Carpetas de ficheros que viajan en la copia. */
-    private val DIRS = listOf("fun", "grabaciones", "pdfs", "pdf", "registro")
+    private val DIRS = listOf("fun", "grabaciones", "pdfs", "pdf", "registro", "deberes")
     /** Un fichero más grande no se copia (la base de datos admite textos de hasta 10 MB y el base64 crece un 33 %). */
     const val MAX_FILE = 6 * 1024 * 1024
 
@@ -69,6 +71,11 @@ object CloudBackup {
 
     fun deviceId(ctx: Context): String {
         val p = prefs(ctx)
+        // Android puede copiar los datos de la app a un aparato nuevo, también este número: los dos creerían ser el mismo y se pisarían
+        val android = android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: ""
+        val known = p.getString("aparato_android", null)
+        if (known == null) p.edit().putString("aparato_android", android).apply()
+        else if (known != android) p.edit().putString("aparato_android", android).remove("aparato").apply()
         val id = p.getString("aparato", null) ?: UUID.randomUUID().toString().replace("-", "").also { p.edit().putString("aparato", it).apply() }
         myDeviceId = id
         return id
@@ -177,9 +184,9 @@ object CloudBackup {
     } }
 
     /**
-     * Recupera la copia de [device] en esta tablet y reinicia la app. Los usuarios que ya hay aquí se conservan
-     * (si es el mismo usuario se combinan los historiales); las canciones y grabaciones que falten se añaden,
-     * y los ajustes y playlists pasan a ser los de la copia.
+     * Recupera la copia de [device] en esta tablet y reinicia la app. Los usuarios que ya hay aquí se conservan; si es el mismo usuario
+     * se junta todo lo suyo y, en lo que sea distinto, vale lo de quien estudió más tarde (ver [Sync]). Las canciones y grabaciones que
+     * falten se añaden. Los ajustes solo se cogen de la copia si aquí aún no había nadie.
      */
     suspend fun restore(ctx: Context, device: String): String = lock.withLock { withContext(Dispatchers.IO) {
         val uid = uid() ?: error("Entra primero con tu cuenta de Google.")
@@ -199,12 +206,21 @@ object CloudBackup {
             tmp.writeBytes(gunzip(Base64.decode(enc, Base64.DEFAULT))); tmp.renameTo(f)
             added++
         }
-        // Ajustes y playlists
-        payload.optJSONObject("prefs")?.let { pj -> for (n in pj.keys()) if (n in PREF_FILES) jsonToPrefs(ctx, n, pj.getJSONObject(n)) }
-        // Usuarios
         val incoming = ProgressJson.decode(payload.getString("app"))
         val app = ctx.applicationContext as PianoProApp
-        val n = app.store.mergeData(incoming)
+        val prefs = payload.optJSONObject("prefs")
+        val here = app.store.data.value.users
+        val n = if (here.isEmpty()) {
+            prefs?.let { pj -> for (n in pj.keys()) if (n in PREF_FILES) jsonToPrefs(ctx, n, pj.getJSONObject(n)) }
+            app.store.mergeData(incoming)
+        } else {
+            val maps = prefs?.let { pj -> pj.keys().asSequence().filter { it in PREF_FILES }.associateWith { jsonToMap(pj.getJSONObject(it)) } }.orEmpty()
+            val local = CloudSync.read(app)
+            val copy = SyncState(incoming, maps, emptyMap(), list.keys().asSequence().filter { it.startsWith("grabaciones/") }.map { it.removePrefix("grabaciones/") }.toSet())
+            CloudSync.write(app, local, local.restore(copy))
+            val new = incoming.users.count { u -> here.none { it.id == u.id } }
+            listOfNotNull("$new usuario(s) nuevo(s)".takeIf { new > 0 }, "${incoming.users.size - new} combinado(s)".takeIf { incoming.users.size > new }).joinToString(", ").ifEmpty { "sin usuarios" }
+        }
         // La copia de esta tablet se subirá entera en su próxima copia
         prefs(ctx).edit().remove("subidos").remove("huella").apply()
         "Recuperado: $n. $added fichero(s) añadidos."
@@ -219,12 +235,12 @@ object CloudBackup {
 
     // ------------------------------------------------------------------ utilidades
     /** Las claves de Firebase no admiten . / # $ [ ] */
-    private fun key(path: String) = path.replace("/", "|").replace(".", ",").replace(Regex("[#$\\[\\]]"), "_")
-    private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
-    private fun gzip(b: ByteArray): ByteArray = ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(b) } }.toByteArray()
-    private fun gunzip(b: ByteArray): ByteArray = GZIPInputStream(b.inputStream()).use { it.readBytes() }
+    internal fun key(path: String) = path.replace("/", "|").replace(".", ",").replace(Regex("[#$\\[\\]]"), "_")
+    internal fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
+    internal fun gzip(b: ByteArray): ByteArray = ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(b) } }.toByteArray()
+    internal fun gunzip(b: ByteArray): ByteArray = GZIPInputStream(b.inputStream()).use { it.readBytes() }
 
-    private fun prefsToJson(ctx: Context, name: String): JSONObject {
+    internal fun prefsToJson(ctx: Context, name: String): JSONObject {
         val o = JSONObject()
         for ((k, v) in ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all) {
             val e = when (v) {
@@ -241,18 +257,33 @@ object CloudBackup {
         return o
     }
 
-    private fun jsonToPrefs(ctx: Context, name: String, o: JSONObject) {
+    internal fun jsonToMap(o: JSONObject): Map<String, Any?> = o.keys().asSequence().associateWith { k ->
+        val e = o.getJSONObject(k)
+        when (e.getString("t")) {
+            "b" -> e.getBoolean("v")
+            "i" -> e.getInt("v")
+            "l" -> e.getLong("v")
+            "f" -> e.getDouble("v").toFloat()
+            "s" -> e.getString("v")
+            "set" -> e.getJSONArray("v").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+            else -> null
+        }
+    }.filterValues { it != null }
+
+    private fun jsonToPrefs(ctx: Context, name: String, o: JSONObject) = writePrefs(ctx, name, emptyMap(), jsonToMap(o))
+
+    /** Deja las preferencias [name] como [now]: solo toca lo que cambia respecto a [before]. */
+    internal fun writePrefs(ctx: Context, name: String, before: Map<String, Any?>, now: Map<String, Any?>) {
+        if (before == now) return
         val ed = ctx.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
-        for (k in o.keys()) {
-            val e = o.getJSONObject(k)
-            when (e.getString("t")) {
-                "b" -> ed.putBoolean(k, e.getBoolean("v"))
-                "i" -> ed.putInt(k, e.getInt("v"))
-                "l" -> ed.putLong(k, e.getLong("v"))
-                "f" -> ed.putFloat(k, e.getDouble("v").toFloat())
-                "s" -> ed.putString(k, e.getString("v"))
-                "set" -> { val a = e.getJSONArray("v"); ed.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }
-            }
+        for (k in before.keys - now.keys) ed.remove(k)
+        for ((k, v) in now) if (before[k] != v) when (v) {
+            is Boolean -> ed.putBoolean(k, v)
+            is Int -> ed.putInt(k, v)
+            is Long -> ed.putLong(k, v)
+            is Float -> ed.putFloat(k, v)
+            is String -> ed.putString(k, v)
+            is Set<*> -> ed.putStringSet(k, v.map { it.toString() }.toSet())
         }
         ed.commit()
     }

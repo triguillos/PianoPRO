@@ -46,6 +46,8 @@ object TutorProgress {
         prefs(ctx).edit().putStringSet(key(uid, piece) + "|hechos", marks).putString(key(uid, piece) + "|fallos", bars.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
         version++
     }
+    /** Han llegado datos de otro dispositivo (ver CloudSync). */
+    fun reload() { version++ }
     fun last(ctx: Context, uid: String?, piece: String): String? = prefs(ctx).getString(key(uid, piece) + "|paso", null)
     fun setLast(ctx: Context, uid: String?, piece: String, step: String) { prefs(ctx).edit().putString(key(uid, piece) + "|paso", step).apply() }
 

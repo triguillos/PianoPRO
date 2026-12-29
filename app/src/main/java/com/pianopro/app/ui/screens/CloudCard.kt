@@ -119,10 +119,13 @@ fun CloudCard(vm: MainViewModel, welcome: Boolean = false) {
         if (!welcome) TextButton(onClick = { app.social.signOut(); copies = null }) { Text("Salir de la cuenta") }
     }
 
+    if (!welcome && me != null) SyncCard(vm)
+
     confirm?.let { c ->
         AlertDialog(onDismissRequest = { confirm = null }, title = { Text("¿Recuperar esta copia?") },
             text = { Text("Se añadirán a esta tablet los usuarios de la copia (${c.users.joinToString(", ")}) con su progreso, sus canciones y playlists. " +
-                "Si un usuario ya está aquí, se combina su historial; no se borra nada de lo que ya hay. Los ajustes pasan a ser los de la copia. La app se reiniciará al terminar.") },
+                (if (welcome) "Los ajustes serán los de la copia. " else "Si un usuario ya está aquí, se junta todo lo suyo: no se borra nada y, en lo que sea distinto, vale lo más reciente. Los ajustes de esta tablet no cambian. ") +
+                "La app se reiniciará al terminar.") },
             confirmButton = { TextButton(onClick = {
                 confirm = null; busy = "Recuperando…"
                 scope.launch {

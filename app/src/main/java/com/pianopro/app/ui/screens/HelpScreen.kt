@@ -139,6 +139,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.41.4" to "Ejercicios de oído: si giras la tablet a mitad, sigues en la misma pregunta y con los mismos aciertos.",
     "0.41.3" to "Ejercicios de oído: en cuanto llegas a los aciertos que hacen falta, quedan superados y guardados, y tú eliges si seguir hasta la última pregunta para subir la nota. Mientras suena, los botones de respuesta se ven apagados. Tras un fallo, «Siguiente» está siempre a la vista, abajo.",
     "0.41.2" to "Tutor: al terminar la lección con pasos sin superar, el botón principal es «Seguir con lo que falta», y se ve que cada paso de la lista se puede tocar para abrirlo. Evaluar la obra sigue disponible cuando quieras. Arriba se lee cuántos pasos te quedan por superar.",
     "0.41.1" to "Si giras la tablet mientras tocas con la banda, la banda sigue sonando.",

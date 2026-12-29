@@ -1,8 +1,12 @@
 package com.pianopro.core
 
 import com.pianopro.core.ear.EarKind
+import com.pianopro.core.ear.EarQuestion
 import com.pianopro.core.ear.EarSession
 import com.pianopro.core.ear.EarSpec
+import com.pianopro.core.ear.EarTraining
+import kotlinx.serialization.json.Json
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -60,6 +64,21 @@ class EarSessionTest {
             assertEquals(hits >= 8, s.passed)
             assertEquals(hits.toDouble(), s.nota)
             assertEquals(s, s.answer(true).next())
+        }
+    }
+
+    /** Al girar la tablet, la tanda y la pregunta se guardan como texto y se recuperan. */
+    @Test fun survivesBeingSavedAsText() {
+        val s = EarSession(spec).answer(true).next().answer(false, "V" to "I")
+        val back = Json.decodeFromString<EarSession>(Json.encodeToString(s))
+        assertEquals(s, back)
+        assertEquals(1, back.correct); assertEquals(1, back.round); assertEquals(false, back.answered)
+        val options = mapOf(EarKind.CALIDAD to listOf("", "m"), EarKind.GRADOS to listOf("I", "V"), EarKind.RITMO to listOf("h", "q", "e", "rq"),
+            EarKind.MELODIA to listOf("C4", "D4", "E4"), EarKind.INTERVALO to listOf("3M", "5J"))
+        for (kind in EarKind.entries) {
+            val q = EarTraining.question(EarSpec(kind, options.getValue(kind), length = 3), Random(7))
+            assertTrue(q.notes.isNotEmpty())
+            assertEquals(q, Json.decodeFromString<EarQuestion>(Json.encodeToString(q)))
         }
     }
 }

@@ -35,8 +35,10 @@ data class EarSpec(
 )
 
 /** Lo que suena en una pregunta: notas (en pulsos, a [EarSpec.tempo]) y la respuesta correcta. */
+@Serializable
 data class EarNote(val pitch: Int, val beat: Double, val beats: Double)
 
+@Serializable
 data class EarQuestion(
     /** Lo que suena antes (cadencia de referencia o claqueta de entrada). */
     val intro: List<EarNote>,

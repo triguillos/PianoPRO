@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +63,10 @@ import kotlin.random.Random
 
 private val NOTE_ES = arrayOf("Do", "Do#", "Re", "Mi♭", "Mi", "Fa", "Fa#", "Sol", "La♭", "La", "Si♭", "Si")
 
+/** Guarda un estado como texto para que sobreviva al giro de la tablet. */
+private inline fun <reified T : Any> jsonSaver() = androidx.compose.runtime.saveable.Saver<T, String>(
+    save = { kotlinx.serialization.json.Json.encodeToString(it) }, restore = { kotlinx.serialization.json.Json.decodeFromString<T>(it) })
+
 /**
  * Ejercicio de oído y ritmo de «Piano moderno»: la app hace sonar algo y el alumno responde
  * (con botones, o tocando en el piano en los de ritmo y melodía). Se supera con [EarSpec.pass] aciertos.
@@ -72,10 +77,11 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
     val spec = (piece.source as PieceSource.Oido).spec
     val scope = rememberCoroutineScope()
     val rnd = remember { Random(System.nanoTime()) }
-    var session by remember { mutableStateOf(EarSession(spec)) }
+    // Al girar la tablet la pantalla se crea de nuevo: la tanda sigue por donde iba
+    var session by rememberSaveable(stateSaver = jsonSaver<EarSession>()) { mutableStateOf(EarSession(spec)) }
     val round = session.round; val correct = session.correct; val answered = session.answered; val finished = session.finished
-    var saved by remember { mutableStateOf<Double?>(null) }   // nota ya guardada en esta tanda
-    var question by remember { mutableStateOf(EarTraining.question(spec, rnd)) }
+    var saved by rememberSaveable { mutableStateOf<Double?>(null) }   // nota ya guardada en esta tanda
+    var question by rememberSaveable(stateSaver = jsonSaver<EarQuestion>()) { mutableStateOf(EarTraining.question(spec, rnd)) }
     var playing by remember { mutableStateOf(false) }
     val playId = remember { mutableIntStateOf(0) }         // cuál es la última que se ha puesto a sonar
     var listening by remember { mutableStateOf(false) }     // esperando lo que toque el alumno (ritmo / melodía)
@@ -83,7 +89,7 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
     val keys = remember { mutableStateListOf<Int>() }       // tecla de cada ataque (-1 = el botón)
     val holds = remember { mutableStateListOf<Long>() }     // nanos que se ha mantenido cada uno (0 = sigue pulsado)
     val notes = remember { mutableStateListOf<Int>() }
-    var lastMsg by remember { mutableStateOf("") }
+    var lastMsg by rememberSaveable { mutableStateOf("") }
     val beatNs = 60e9 / spec.tempo
 
     fun toScore(list: List<EarNote>, offset: Double): List<ScoreNote> = list.map { ScoreNote(it.pitch, it.beat + offset, it.beats, if (it.pitch >= 90) 70 else 80) }
@@ -197,7 +203,8 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
                 grade(false, "Faltan golpes: el ritmo tenía ${question.onsets.size} notas y has tocado ${taps.size}.")
         }
     }
-    LaunchedEffect(Unit) { delay(400); ask(question) }
+    // Si ya está contestada (se ha girado la tablet), no se vuelve a preguntar
+    LaunchedEffect(Unit) { delay(400); if (session.answered == null && !session.finished) ask(question) }
     // Al acertar se sigue sola; al fallar, espera a que se lea la corrección. En ritmo y melodía, un poco más: se están soltando las teclas
     LaunchedEffect(session) {
         if (session.answered == true && !session.finished && !session.offer) {

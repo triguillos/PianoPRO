@@ -4,6 +4,7 @@ package com.pianopro.core.ear
  * Una tanda de preguntas de oído. Cada pregunta cuenta una sola vez: después de contestarla se puede volver a oír, pero
  * no a contestar, y solo se pasa a la siguiente cuando está contestada.
  */
+@kotlinx.serialization.Serializable
 data class EarSession(
     val spec: EarSpec,
     /** Pregunta en curso, desde 0. */

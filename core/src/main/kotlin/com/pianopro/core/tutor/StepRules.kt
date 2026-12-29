@@ -77,6 +77,10 @@ object StepRules {
         return (s.firstOrNull { it.id == last } ?: (if (last == null) null else s.firstOrNull { !it.listenOnly && it.id !in done }) ?: s.first()).id
     }
     fun counted(lesson: Lesson) = lesson.steps.filter { !it.listenOnly }
+    /** Lo que falta, para la cabecera. No cuenta los pasos solo de escuchar: por eso no se dice «4 de 8» junto a «paso 11 de 11». */
+    fun remaining(lesson: Lesson, done: Set<String>): String = when (val n = pending(lesson, done).size) {
+        0 -> "todo superado"; 1 -> "te queda 1 por superar"; else -> "te quedan $n por superar"
+    }
     fun pending(lesson: Lesson, done: Set<String>) = counted(lesson).filter { it.id !in done }
 
     // ---- «Donde tropiezas»: el paso de un compás deja de estar superado si se vuelve a tropezar en él

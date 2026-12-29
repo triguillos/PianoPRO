@@ -2,6 +2,7 @@ package com.pianopro.app.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -377,7 +378,7 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, tramos: com.pianopro.c
         Column(Modifier.weight(1f)) {
             Text(chapter.title + " · " + chapter.subtitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
             val bars = step.fromBar?.let { f -> if (step.toBar == null || step.toBar == f) " · compás $f de la obra" else " · compases $f a ${step.toBar} de la obra" } ?: ""
-            Text("Paso ${index + 1} de ${steps.size}" + bars + if (passed > 0) " · $passed de ${counted.size} superados" else "", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            Text("Paso ${index + 1} de ${steps.size}" + bars + if (counted.isNotEmpty()) " · " + StepRules.remaining(lesson, done) else "", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         }
         OutlinedButton(onClick = { outline = true }) { Text("Índice") }
     }
@@ -572,16 +573,25 @@ private fun FinishDialog(lesson: Lesson, done: Set<String>, piano: Boolean, onOp
     val left = remember(lesson, done) { StepRules.pending(lesson, done) }
     val total = remember(lesson) { StepRules.counted(lesson).size }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (left.isEmpty()) "¡Lección completa!" else "Has llegado al final") },
-        confirmButton = { if (piano) Button(onClick = onEvaluate) { Text("Evaluar la obra") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } }, text = {
+        // Mientras quede algo, lo principal es seguir; evaluar se puede siempre, en segundo plano
+        confirmButton = {
+            if (left.isNotEmpty()) Button(onClick = { onOpen(left.first().id) }) { Text("Seguir con lo que falta") }
+            else if (piano) Button(onClick = onEvaluate) { Text("Evaluar la obra") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cerrar") }
+            if (left.isNotEmpty() && piano) TextButton(onClick = onEvaluate) { Text("Evaluar la obra") }
+        }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (left.isEmpty()) "Has superado los $total pasos." else "Has superado ${total - left.size} de $total pasos. " + (if (left.size == 1) "Te queda este:" else "Te quedan estos:"))
+                Text(if (left.isEmpty()) "Has superado los $total pasos." else "Has superado ${total - left.size} de $total pasos. " + (if (left.size == 1) "Te queda este. Tócalo para abrirlo:" else "Te quedan estos. Toca uno para abrirlo:"))
                 if (!piano) Text("Para evaluar la obra, conecta el piano.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                if (left.isNotEmpty()) LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                if (left.isNotEmpty()) LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(left) { s ->
                         val c = lesson.chapters.first { c -> c.steps.any { it.id == s.id } }
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onOpen(s.id) }.heightIn(min = 44.dp).padding(8.dp)) {
-                            Text(s.title); Text(c.title, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                            .clickable { onOpen(s.id) }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) { Text(s.title); Text(c.title, style = MaterialTheme.typography.bodySmall, color = Color.Gray) }
+                            Text("›", fontSize = 24.sp, color = Navy)
                         }
                     }
                 }

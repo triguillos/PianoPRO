@@ -60,6 +60,8 @@ class StepRulesTest {
         val l = Lesson(listOf(Chapter("c", "", "", listOf(st(d("oír", listen = true), id = "e"), st(d("x"), id = "a"), st(d("x"), id = "b")))))
         assertEquals("b", StepRules.resume(l, "fallo-3", setOf("a"))); assertEquals("a", StepRules.resume(l, "a", setOf("a"))); assertEquals("e", StepRules.resume(l, null, emptySet()))
         assertEquals(2, StepRules.counted(l).size)
+        assertEquals("te quedan 2 por superar", StepRules.remaining(l, emptySet())); assertEquals("te queda 1 por superar", StepRules.remaining(l, setOf("a", "e")))
+        assertEquals("todo superado", StepRules.remaining(l, setOf("a", "b")))
     }
 
     @Test fun `un compas superado vuelve si se tropieza otra vez`() {

@@ -17,6 +17,7 @@ import com.pianopro.core.progress.SessionTask
 import com.pianopro.core.progress.UserProfile
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -49,6 +50,33 @@ class LocksTest {
         // Qué es opcional (para el informe)
         val opt = (UnitCourses.allSteps + MethodsData.methods.flatMap { it.lessons } + CurriculumData.courses.flatMap { it.steps }).flatMap { it.items }.filter { it.optional }
         println("opcionales: ${opt.size} · " + opt.groupBy { it.title.substringBefore(" (") }.map { (k, v) -> "$k ×${v.size}" }.joinToString("; "))
+    }
+
+    /** Una obra con un tramo reposando abre el ejercicio siguiente ese día, pero no la unidad siguiente. */
+    @Test fun reposarAbreElSiguiente() {
+        val today = java.time.LocalDate.now(); val d = today.toEpochDay()
+        val start = today.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val u = c.units.first { u -> u.step.items.filter { Lessons.counts(it) }.let { l -> l.size >= 4 && l.indexOfFirst { Lessons.sequential(it) } in 0 until l.lastIndex } }
+        val req = u.step.items.filter { Lessons.counts(it) }; val i = req.indexOfFirst { Lessons.sequential(it) }
+        val before = c.units.takeWhile { it != u }.flatMap { passStep(it.step, start - 3 * day) } + req.take(i).flatMap { x -> x.options.map { pass(x, it.id, start - 3 * day) } }
+        val user = UserProfile("u", "Ana", 0, history = before)
+        assertNotNull(Locks(user).itemLock(req[i + 1], u.step)); assertNull(Locks(user).openedByResting(req[i].id))
+        val rest = user.copy(resting = mapOf(req[i].id to d)); val locks = Locks(rest)
+        assertNull(locks.itemLock(req[i], u.step)); assertNull(locks.itemLock(req[i + 1], u.step)); assertEquals(req[i + 1].id, locks.openedByResting(req[i].id)?.id)
+        req.getOrNull(i + 2)?.let { assertNotNull(locks.itemLock(it, u.step)) }                   // solo el siguiente
+        assertFalse(locks.passable(u.step)); assertNotNull(locks.lessonLock(c.units[c.units.indexOf(u) + 1].step))
+        assertNotNull(Locks(rest, d + 1).itemLock(req[i + 1], u.step))                     // solo hoy
+        assertEquals(0, com.pianopro.core.progress.Postponing(rest).pending.size)            // no es aplazarlo
+        // La sesión sigue por lo siguiente, sin dar la obra por hecha, y no enseña nada de la unidad siguiente
+        val plan = SessionPlanner.plan(rest, c, start + day / 2, start)
+        val t = plan.single { it.resting }; assertEquals(req[i].id, t.itemId); assertFalse(t.done)
+        assertEquals(req[i + 1].id, SessionPlanner.current(plan)!!.itemId)
+        assertTrue(plan.filter { !it.extra }.all { it.stepId == u.id })
+        // Los días que piden los tramos cuentan en la previsión
+        val id = req[i].options.first().id
+        val base = SessionPlanner.unitDays(user, c, start, start, times = com.pianopro.core.progress.SessionTimes(u.step.items.flatMap { it.options }.associate { it.id to com.pianopro.core.progress.PieceMinutes(1.0, 0.1) }))!!
+        val more = SessionPlanner.unitDays(user, c, start, start, times = com.pianopro.core.progress.SessionTimes(u.step.items.flatMap { it.options }.associate { it.id to com.pianopro.core.progress.PieceMinutes(1.0, 0.1) }, tramoDays = mapOf(id to 9)))!!
+        assertEquals(base.day - 1 + 9, more.of); assertTrue(base.of!! < more.of!!)
     }
 
     @Test fun ejerciciosEnOrden() {

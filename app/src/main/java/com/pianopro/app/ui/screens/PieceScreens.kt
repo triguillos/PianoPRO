@@ -801,7 +801,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             val allPhrases = remember(score) { com.pianopro.core.practice.PhraseFinder.find(score) }
             // Por tramos: se aprende uno, reposa y otro día se comprueba. El Tutor comparte ese progreso
             val uid = vm.store.currentUser?.id
-            val tramos = remember(score) { com.pianopro.app.ui.TramoStore.load(ctx, uid, progKey, piece, score, target, allPhrases) }
+            val tramos = remember(score) { com.pianopro.app.ui.TramoStore.load(ctx, uid, progKey, piece, itemId, score, target, allPhrases) }
             var known by remember(score) { mutableStateOf(com.pianopro.app.ui.TramoStore.known(ctx, uid, progKey)) }
             val coach = remember(score) {
                 val stored = GuidedStore.load(guidePrefs, progKey, target, piece.id)
@@ -913,6 +913,8 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 coachMsg = coach.onRound(pct, pr.errorsByBar, pr.steady) + (pr.rhythmNote?.let { " $it" } ?: "")
                 com.pianopro.app.debug.DebugLog.log("guiado", "vuelta $pct % -> frase ${coach.phraseIndex + 1} paso ${coach.stage} tempo ${Math.round(coach.speed * 100)}% listo=${coach.ready}: $coachMsg")
                 saveCoach()
+                // Con un tramo aprendido hoy, el ejercicio siguiente queda abierto mientras este reposa
+                if (itemId != MainViewModel.FUN_ITEM && tramos?.today(com.pianopro.app.ui.TramoStore.today()) != null) vm.store.rest(itemId, com.pianopro.app.ui.TramoStore.today())
                 coachTick++
                 stageChanged = (coach.stage to coach.phraseIndex) != before
                 if (stageChanged) chosenSpeed = null
@@ -957,7 +959,8 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 androidx.compose.material3.AlertDialog(onDismissRequest = { close(false) },
                     title = { Text(if (why == com.pianopro.core.practice.GuidedCoach.Rest.APRENDIDO) "Lo nuevo, por hoy, ya está" else "Déjalo descansar") },
                     text = { Text(if (why == com.pianopro.core.practice.GuidedCoach.Rest.APRENDIDO)
-                        (tramos?.today(day)?.let { t -> "Has ${if (t.slipped) "reparado" else "aprendido"} los ${t.text()}. " } ?: "") + "Aprender más ahora puede borrar parte de lo de hoy. Mañana lo tocas una vez, sin calentar, y si sale empiezas otro tramo."
+                        (tramos?.today(day)?.let { t -> "Has ${if (t.slipped) "reparado" else "aprendido"} los ${t.text()}. " } ?: "") + "Aprender más ahora puede borrar parte de lo de hoy. Mañana lo tocas una vez, sin calentar, y si sale empiezas otro tramo." +
+                            (vm.store.currentUser?.let { u -> runCatching { com.pianopro.core.progress.Locks(u).openedByResting(itemId) }.getOrNull() }?.let { " Mientras reposa, hoy tienes abierto el ejercicio siguiente: «${it.title}»." } ?: "")
                         else if (coach.canMove) "Es el segundo día que este pasaje no mejora. No lo aplaces más: pasa a lo siguiente y vuelve a él cuando tengas más soltura."
                         else (coach.stuckBar?.let { "El compás $it se resiste hoy. " } ?: "Llevas un rato sin mejorar en los compases ${task.fromBar}–${task.toBar}. ") +
                             "Suele salir mejor después de dormir: mañana sigues donde lo dejas. Si mañana tampoco sale, podrás avanzar igual." + (if (coach.stuckBar != null) " También puedes verlo en el Tutor, con ejercicios para esa dificultad." else "")) },

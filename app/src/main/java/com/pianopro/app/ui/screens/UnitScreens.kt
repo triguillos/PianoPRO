@@ -210,6 +210,7 @@ fun UnitScreen(vm: MainViewModel, stepId: String) {
                     }
                     if (its.done) Icon(Icons.Filled.CheckCircle, "Superado", tint = OkGreen)
                     else if (lock != null) Icon(Icons.Filled.Lock, "Bloqueado", tint = Color.Gray)
+                    else if (locks?.resting(its) == true) Text("Reposando", color = Color(0xFF7A4E00), fontWeight = FontWeight.Bold)
                     else if (locks?.waiting(its) != null) com.pianopro.app.ui.WaitingBadge()
                     else GradeBadge(its.bestGrades.values.maxOrNull())
                 }
@@ -260,7 +261,7 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
     PScaffold(vm, "Sesión de hoy") {
         val optional = SessionPlanner.optionalMinutes(tasks)
         val steps = review + path
-        val done = steps.count { it.done }
+        val done = steps.count { it.done || it.resting }
         // Lo estudiado hoy de verdad, según el reloj de la app
         val real = user.practice.filter { it.start >= startOfToday() && !com.pianopro.core.progress.PracticeTime.isFun(it.pieceId) }.sumOf { it.seconds } / 60
         SectionCard(container = Navy) {
@@ -309,7 +310,7 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
         if (review.isNotEmpty() || warmup.isNotEmpty()) com.pianopro.app.ui.GroupTitle("Lo nuevo")
         Text("Es el mismo orden de la unidad: cada paso se abre al superar el anterior, y al terminar uno el botón «Al siguiente» te lleva a lo siguiente de esta lista.",
             style = MaterialTheme.typography.bodySmall)
-        path.forEachIndexed { i, t -> TaskCard(vm, i + 1, t, isNow = t == now, locked = !t.done && t != now) }
+        path.forEachIndexed { i, t -> TaskCard(vm, i + 1, t, isNow = t == now, locked = !t.done && !t.resting && t != now) }
         val waiting = extras.filter { it.kind == com.pianopro.core.progress.SessionKind.APLAZADO }
         if (waiting.isNotEmpty()) {
             com.pianopro.app.ui.GroupTitle("Lo que tienes pendiente")
@@ -345,6 +346,7 @@ private fun TaskCard(vm: MainViewModel, n: Int?, t: SessionTask, isNow: Boolean,
     SectionCard(onClick = { openTask(vm, t) }, container = when {
         t.failed -> Color(0xFFFFF3E0)
         t.done -> Color(0xFFEFF7EF)
+        t.resting -> Color(0xFFFFF1D6)
         isNow -> MaterialTheme.colorScheme.secondaryContainer
         locked -> Color(0xFFF2F2F2)
         else -> Color.White
@@ -358,6 +360,7 @@ private fun TaskCard(vm: MainViewModel, n: Int?, t: SessionTask, isNow: Boolean,
             when {
                 t.failed -> Text("Vuelve mañana", color = Color(0xFFB45309), fontWeight = FontWeight.Bold)
                 t.done -> Icon(Icons.Filled.CheckCircle, "Hecha", tint = OkGreen)
+                t.resting -> Text("Reposando", color = Color(0xFF7A4E00), fontWeight = FontWeight.Bold)
                 isNow -> Text("Ahora", color = Navy, fontWeight = FontWeight.Bold)
                 locked -> Icon(Icons.Filled.Lock, "Después", tint = Color.Gray)
             }

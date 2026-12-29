@@ -126,7 +126,7 @@ fun TutorScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             val (l, ph) = withContext(Dispatchers.Default) { TutorLessons.get(score, target, errors, piece.title, piece.composer, reach) to com.pianopro.core.practice.PhraseFinder.find(score) }
             phrases = ph
             // Lo aprendido en el ensayo guiado ya está superado aquí
-            tramos = com.pianopro.app.ui.TramoStore.load(ctx, uid, progKey, piece, score, target, ph)?.also { com.pianopro.app.ui.TramoStore.toTutor(ctx, uid, progKey, it, l) }
+            tramos = com.pianopro.app.ui.TramoStore.load(ctx, uid, progKey, piece, itemId, score, target, ph)?.also { com.pianopro.app.ui.TramoStore.toTutor(ctx, uid, progKey, it, l) }
             l
         }.onSuccess { lesson = it }.onFailure {
             if (it is kotlinx.coroutines.CancellationException) throw it
@@ -384,8 +384,8 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, tramos: com.pianopro.c
     Progress(passed.toDouble() / maxOf(1, counted.size))
 
     // Antes de algo nuevo: comprobar lo de otro día o, si hoy ya se ha aprendido un tramo, dejarlo reposar. Es un consejo: no cierra nada
-    if (tramos != null && tramo != null && tramo.learned == null && !pr.running) {
-        val due = tramos.due(today).firstOrNull()?.let { tramos.list[it] }; val rest = tramos.today(today)
+    if (tramos != null && tramo != null && tramo.learned == null && !tramos.isCopy(tramos.list.indexOf(tramo)) && !pr.running) {
+        val due = tramos.due(today).firstOrNull()?.let { tramos.list[it] }; val rest = tramos.today(today).takeIf { tramos.full(today) }
         if (due != null || rest != null) SectionCard(container = Color(0xFFFFF1D6)) {
             // En la misma línea: en horizontal, el teclado tiene que caber debajo
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -499,7 +499,7 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, tramos: com.pianopro.c
             Button(onClick = {
                 val next = steps.getOrNull(index + 1)
                 // Al salir de un tramo que ya sale entero, se propone afianzarlo antes de aprender más
-                if (tramo != null && toSettle(tramo) && (next?.toBar ?: next?.fromBar)?.let { it in tramo.bars } != true) settle = tramo
+                if (tramo != null && tramos?.isCopy(tramos.list.indexOf(tramo)) != true && toSettle(tramo) && (next?.toBar ?: next?.fromBar)?.let { it in tramo.bars } != true) settle = tramo
                 else if (index < steps.lastIndex) open(steps[index + 1].id) else { silence(); finish = true } }, modifier = Modifier.weight(1f).height(50.dp)) { Text(if (index < steps.lastIndex) "Siguiente" else "Terminar", maxLines = 1) }
         }
     }

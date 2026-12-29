@@ -33,12 +33,26 @@ object TramoStore {
 
     fun saved(ctx: Context, uid: String?, piece: String): Boolean = prefs(ctx).contains(key(uid, piece) + "|tramos")
     /** null en las piezas cortas, que caben en un tramo, y en los ejercicios técnicos: se aprenden de una vez. */
-    fun load(ctx: Context, uid: String?, progKey: String, piece: Piece, score: Score, target: Double, phrases: List<Phrase>): Tramos? {
+    fun load(ctx: Context, uid: String?, progKey: String, piece: Piece, itemId: String, score: Score, target: Double, phrases: List<Phrase>): Tramos? {
         if (piece.source is PieceSource.Tecnica) return null
-        val t = Tramos.load(prefs(ctx).getString(key(uid, progKey) + "|tramos", null), phrases) ?: Tramos.split(phrases, score, RehearsalTempo(score, target))
+        val t = Tramos.load(prefs(ctx).getString(key(uid, progKey) + "|tramos", null), phrases)?.link(phrases, score) ?: Tramos.split(phrases, score, RehearsalTempo(score, target))
+        t.perDay = Tramos.perDay(com.pianopro.core.curriculum.UnitCourses.courseOfItem(itemId)?.dailyMinutes)
         return t.takeIf { it.list.size > 1 }
     }
-    fun save(ctx: Context, uid: String?, piece: String, t: Tramos) = prefs(ctx).edit().putString(key(uid, piece) + "|tramos", t.save()).apply()
+    fun save(ctx: Context, uid: String?, piece: String, t: Tramos) {
+        val day = today(); val (morning, now) = t.left(day)
+        prefs(ctx).edit().putString(key(uid, piece) + "|tramos", t.save()).putString(key(uid, piece) + "|quedan", "$morning;$now;$day").apply()
+    }
+
+    /** Tramos que quedaban por aprender al empezar el día de hoy; null si la obra no se ha empezado. */
+    fun left(ctx: Context, uid: String?, piece: String): Int? = prefs(ctx).getString(key(uid, piece) + "|quedan", null)?.split(";")
+        ?.let { f -> (if (f.getOrNull(2)?.toLongOrNull() == today()) f[0] else f.getOrNull(1))?.toIntOrNull() }
+
+    /** Evaluación superada: vale como comprobación de los tramos que tocaban hoy. */
+    fun passed(ctx: Context, uid: String?, piece: String) {
+        val t = Tramos.parse(prefs(ctx).getString(key(uid, piece) + "|tramos", null)) ?: return
+        t.passedWhole(today()); prefs(ctx).edit().putString(key(uid, piece) + "|tramos", t.save()).apply()
+    }
 
     /** Lo que se sabe de cada frase por el Tutor; null = aún no se ha mirado. */
     fun known(ctx: Context, uid: String?, piece: String): List<Known>? = prefs(ctx).getString(key(uid, piece) + "|sabe", null)
@@ -57,7 +71,7 @@ object TramoStore {
 
     /** «Olvidar el aprendizaje»: los tramos vuelven a ser nuevos y el ensayo empieza con cada mano. Las marcas del Tutor se quedan. */
     fun forget(ctx: Context, uid: String?, piece: String) {
-        val k = key(uid, piece); prefs(ctx).edit().remove("$k|tramos").remove("$k|pasados").putString("$k|sabe", "").apply()
+        val k = key(uid, piece); prefs(ctx).edit().remove("$k|tramos").remove("$k|pasados").remove("$k|quedan").putString("$k|sabe", "").apply()
     }
 }
 

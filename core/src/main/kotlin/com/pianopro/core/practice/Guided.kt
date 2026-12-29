@@ -59,6 +59,7 @@ data class GuidedTask(
  *  - Con [tramos], la obra se aprende por tramos (ver [Tramos]): al acabar las frases de uno se afianza entero ([SETTLE_ROUNDS] vueltas
  *    limpias y con el pulso firme, otra cosa, y otras tantas) y se recomienda dejar lo nuevo para mañana ([rest]); otro día se comprueba
  *    en frío ([startChecks]) antes de seguir. Cada [Tramos.GROUP] tramos se unen. Lo que ya se sabe por el Tutor ([knownOf]) no se repite.
+ *    Un pasaje igual a otro ya aprendido tampoco se aprende de cero, y un tramo en el que todo se repite se toca una vez y no gasta el día.
  *    Si en un paso con las dos manos se deja de mejorar ([Improvement]), se baja el tempo y, si no basta, se recomienda parar.
  *  - Repaso ([startReview]): lo aprendido otro día se toca una vez, al ritmo y sin ayuda, y se repiten solo las frases que fallen.
  */
@@ -187,7 +188,11 @@ class GuidedCoach(
     private fun tramoOf(phrase: Int): Int? = tramos?.at(phrases[phrase].fromBar)?.takeIf { it >= 0 }
     private fun phrasesOf(t: Int): IntRange = tramos!!.list[t].let { x -> phrases.indexOfFirst { it.fromBar == x.from }..phrases.indexOfFirst { it.toBar == x.to } }
     /** Todo el tramo se ha aprendido ya en el Tutor con las dos manos y a tempo: solo queda afianzarlo. */
-    private fun known(t: Int) = phrasesOf(t).all { knownOf(it) == Known.JUNTAS }
+    private fun known(t: Int) = phrasesOf(t).all { knows(it) == Known.JUNTAS }
+    /** Lo que se sabe de una frase: por el Tutor o porque es igual que otra ya ensayada. */
+    private fun knows(phrase: Int): Known = if (tramos?.repeatOf(phrase)?.let { it < phraseIndex } == true) Known.JUNTAS else knownOf(phrase)
+    /** Todo el tramo repite lo de otros. */
+    private fun copy(t: Int?) = t != null && tramos?.isCopy(t) == true
     /** Los tramos que se unen antes de empezar esta frase. */
     private fun sectionBefore(phrase: Int): IntRange? = tramoOf(phrase)?.takeIf { it > 0 && phrase == phrasesOf(it).first }?.let { tramos!!.group(it - 1) }
 
@@ -214,7 +219,7 @@ class GuidedCoach(
     /** Lo que hay que comprobar hoy en frío antes de seguir (con la obra completa en marcha ya se toca todo seguido). */
     fun due(): List<Int> = if (learned == 0 || tramos == null) emptyList() else tramos.due(today()).filter { phrasesOf(it).last < learned }
     /** Hoy ya se ha aprendido un tramo y lo que toca ahora es nuevo. */
-    fun enoughToday(): Boolean = tramos != null && stage != GuidedStage.DONE && stage != GuidedStage.POLISH && tramos.today(today()) != null && streak == 0 && rounds == 0 &&
+    fun enoughToday(): Boolean = tramos != null && stage != GuidedStage.DONE && stage != GuidedStage.POLISH && !copy(tramoOf(phraseIndex)) && tramos.full(today()) && streak == 0 && rounds == 0 &&
         stage == (if (baseStage == GuidedStage.WHOLE) GuidedStage.WHOLE else order().first())
     /** El alumno sigue aunque se le haya recomendado parar. */
     fun keepGoing() { rest = null; canMove = false; stuckBar = null; improvement.reset(); fixes.clear() }
@@ -357,7 +362,7 @@ class GuidedCoach(
         repairing?.let { tramos!!.learn(it, today()) }
         val fixed = repairing != null
         repairing = null; checks.removeFirst()
-        if (checks.isEmpty()) return leaveReview(intro).also { if (fixed) rest = Rest.APRENDIDO else if (startPending()) return "$intro " + instruction() }
+        if (checks.isEmpty()) return leaveReview(intro).also { if (fixed && tramos!!.full(today())) rest = Rest.APRENDIDO else if (startPending()) return "$intro " + instruction() }
         review.clear(); review.add(phrasesOf(checks.first())); cold = true; speed = plan.goal; streak = 0; rounds = 0
         return "$intro " + instruction()
     }
@@ -428,7 +433,7 @@ class GuidedCoach(
         if (sectionBefore(phraseIndex) != null) l += GuidedStage.SECTION
         // Lo que ya se sabe por el Tutor no se repite
         if (t != null && known(t) && settle) return l + GuidedStage.SETTLE
-        val k = if (t == null) Known.NADA else knownOf(phraseIndex)
+        val k = if (t == null) Known.NADA else knows(phraseIndex)
         if (twoHands && k == Known.NADA) { l += GuidedStage.RIGHT; l += GuidedStage.LEFT }
         if (k != Known.JUNTAS) l += GuidedStage.BOTH_WAIT
         l += GuidedStage.BOTH_TEMPO
@@ -473,7 +478,8 @@ class GuidedCoach(
                 HandSelection.LEFT -> "Ahora el compás ${fixBar} con la izquierda sola, $HAND_ROUNDS veces limpias."
                 else -> "El compás ${fixBar} con las dos manos se resiste: primero la derecha sola, $HAND_ROUNDS veces limpias."
             }
-            GuidedStage.SETTLE -> if (secondSeries) "Vuelve a los $c, al ritmo, al ${pct(speed)} %. Si siguen saliendo después de tocar otra cosa, van bien: $SETTLE_ROUNDS vueltas limpias seguidas."
+            GuidedStage.SETTLE -> if (copy(tramoOf(phraseIndex))) "Los $c repiten lo que ya has aprendido: tócalos una vez de un tirón, al ritmo, al ${pct(speed)} %, y seguimos."
+                else if (secondSeries) "Vuelve a los $c, al ritmo, al ${pct(speed)} %. Si siguen saliendo después de tocar otra cosa, van bien: $SETTLE_ROUNDS vueltas limpias seguidas."
                 else "Ahora los $c de un tirón, al ritmo, al ${pct(speed)} %: $SETTLE_ROUNDS vueltas limpias seguidas, con el pulso firme. Después tocas otra cosa y vuelves."
             GuidedStage.OTHER -> if (twoHands) "Descansa del tramo: una vuelta con la izquierda sola, sin prisa ($c)." else "Descansa del tramo: una vuelta sin prisa ($c)."
             GuidedStage.SECTION -> "Antes de empezar otro tramo, une los últimos: $c seguidos, al ritmo, al ${pct(speed)} % del tempo."
@@ -616,10 +622,18 @@ class GuidedCoach(
         return if (fixHand != null) instruction() else "Ahora el compás $bar con las dos manos."
     }
 
+    /** Lo siguiente es solo tocar una vez un tramo repetido: aún no hay que parar. */
+    private fun nextIsCopy() = stage == GuidedStage.SETTLE && copy(tramoOf(phraseIndex))
+
     private var settleSpeed = 0.0
     private fun onSettleRound(percent: Int, good: Boolean, steady: Boolean): String {
         if (good && steady) {
             streak++
+            if (copy(tramoOf(phraseIndex))) {
+                val t = tramoOf(phraseIndex)!!; tramos!!.learn(t, today()); tramos.solved(-1 - t); advance()
+                if (tramos.full(today()) && !nextIsCopy()) rest = Rest.APRENDIDO
+                return "¡Sale! Era un pasaje repetido, así que no hay que aprenderlo otra vez. " + instruction()
+            }
             if (streak < SETTLE_ROUNDS) return "Limpia: llevas $streak de $SETTLE_ROUNDS seguidas."
             settleSpeed = speed
             if (!secondSeries) {
@@ -631,7 +645,10 @@ class GuidedCoach(
             }
             tramoOf(phraseIndex)!!.let { tramos!!.learn(it, today()); tramos.solved(-1 - it) }
             val done = "¡Tramo aprendido! Mañana lo compruebas a la primera; solo entonces sabremos si se ha quedado."
-            advance(); rest = Rest.APRENDIDO
+            advance()
+            if (nextIsCopy()) return "¡Tramo aprendido! Mañana lo compruebas a la primera. " + instruction()
+            if (!tramos!!.full(today()) && stage != GuidedStage.WHOLE) return "¡Tramo aprendido! Mañana lo compruebas a la primera. Hoy te da tiempo a otro. " + instruction()
+            rest = Rest.APRENDIDO
             return done
         }
         streak = 0

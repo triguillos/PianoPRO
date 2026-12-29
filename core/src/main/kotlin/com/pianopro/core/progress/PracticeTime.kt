@@ -13,16 +13,18 @@ import kotlinx.serialization.Serializable
 data class PracticeEntry(val pieceId: String, val start: Long, val seconds: Int)
 
 /** Minutos de estudio previstos de una pieza: aprenderla ([learn]) y tocarla entera una vez ([play]). */
-data class PieceMinutes(val learn: Double, val play: Double) {
+data class PieceMinutes(val learn: Double, val play: Double, /** Tramos nuevos que tiene (0 = se aprende de una vez). */ val tramos: Int = 0) {
     /** Lo previsto hasta superarla, que son unas tres veces entera además de aprenderla. */
     val total get() = learn + 3 * play
 }
 
 /**
  * Lo que la sesión sabe del tiempo del alumno: [pieces] = lo previsto por la partitura de cada pieza, [pace] = su ritmo (0,7 = tarda el
- * 70 % de lo previsto) y [spent] = minutos que ya ha dedicado otros días a cada pieza. Todo es de antes de hoy: durante el día no cambia.
+ * 70 % de lo previsto), [spent] = minutos que ya ha dedicado otros días a cada pieza y [tramoDays] = días que piden los tramos que le
+ * quedan por aprender de cada una, si los deja reposar. Todo es de antes de hoy: durante el día no cambia.
  */
-data class SessionTimes(val pieces: Map<String, PieceMinutes> = emptyMap(), val pace: Double = 1.0, val spent: Map<String, Double> = emptyMap())
+data class SessionTimes(val pieces: Map<String, PieceMinutes> = emptyMap(), val pace: Double = 1.0, val spent: Map<String, Double> = emptyMap(),
+                        val tramoDays: Map<String, Int> = emptyMap())
 
 object PracticeTime {
     /** Más que esto sin tocar nada ya no es estudiar. */
@@ -44,7 +46,10 @@ object PracticeTime {
             Lessons.sequential(item) && item.options.first().id != piece.id -> 0.0
             else -> StudyTime.learnMinutes(score)
         }
-        return PieceMinutes(learn, play)
+        val works = item.kind in Retention.WORKS && item.kind != ItemKind.EXAMEN && piece.source !is PieceSource.Tecnica
+        val tramos = if (!works) 0 else com.pianopro.core.practice.Tramos.split(com.pianopro.core.practice.PhraseFinder.find(score), score,
+            com.pianopro.core.practice.RehearsalTempo(score, tempo)).let { if (it.list.size > 1) it.fresh() else 0 }
+        return PieceMinutes(learn, play, tramos)
     }
 
     /** Los ejercicios de oído no tienen partitura: lo previsto sale de sus preguntas. */

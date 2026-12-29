@@ -83,6 +83,8 @@ data class UserProfile(
     val starredTakes: Set<String> = emptySet(),
     /** Ejercicios aplazados, también los que después se superaron (ver Postpone.kt). */
     val postponed: List<Postponed> = emptyList(),
+    /** Obras con un tramo reposando: ejercicio y día (epochDay) en que se aprendió. Ese día dejan abrir el ejercicio siguiente (ver [Locks]). */
+    val resting: Map<String, Long> = emptyMap(),
 ) {
     /** Todas las piezas superadas alguna vez, con las nuevas que sustituyen a otras ya superadas (ver Substitutions). */
     fun passedPieceIds(): Set<String> =
@@ -121,6 +123,7 @@ object ProgressJson {
         placedUnits = (a.placedUnits.keys + b.placedUnits.keys).associateWith { maxOf(a.placedUnits[it] ?: 0, b.placedUnits[it] ?: 0) },
         placement = b.placement + a.placement,
         postponed = (a.postponed + b.postponed).distinctBy { it.id }.sortedBy { it.at },
+        resting = (a.resting.keys + b.resting.keys).associateWith { maxOf(a.resting[it] ?: 0, b.resting[it] ?: 0) },
         hands = listOfNotNull(a.hands, b.hands).maxByOrNull { it.updatedAt },
     )
 }

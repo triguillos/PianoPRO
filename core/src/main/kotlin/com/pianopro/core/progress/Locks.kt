@@ -45,8 +45,9 @@ object Lessons {
  * en cuanto su lección está abierta). Lo ya superado siempre se puede volver a abrir.
  * Un ejercicio aplazado (ver Postpone.kt) deja abrir los demás de su lección; si se aplazó porque no sale, la lección siguiente
  * sigue cerrada hasta superarlo.
+ * Una obra con un tramo reposando también deja abrir el ejercicio siguiente, solo ese día ([day]); la lección no se pasa sin superarla.
  */
-class Locks(private val user: UserProfile) {
+class Locks(private val user: UserProfile, private val day: Long = java.time.LocalDate.now().toEpochDay()) {
     private val calc = ProgressCalculator(user)
     private val states = HashMap<String, StepState>()
     private val passedAnywhere: Set<String> by lazy { user.passedPieceIds() }
@@ -58,6 +59,17 @@ class Locks(private val user: UserProfile) {
 
     /** El aplazamiento de un ejercicio que sigue sin superar (null = superado o sin aplazar). */
     fun waiting(s: ItemState): Postponed? = calc.waiting(s)
+
+    /** true si hoy se ha aprendido un tramo de esta obra, que aún no está superada: lo que toca es dejarla reposar. */
+    fun resting(s: ItemState): Boolean = !s.done && user.resting[s.item.id] == day
+
+    /** El ejercicio que abre hoy [itemId] mientras reposa; null si no abre ninguno. */
+    fun openedByResting(itemId: String): Item? {
+        val step = stepOfItem(itemId) ?: return null
+        val i = step.items.indexOfFirst { it.id == itemId }
+        if (!resting(state(step).items[i])) return null
+        return state(step).items.drop(i + 1).firstOrNull { Lessons.counts(it.item) && !it.done && waiting(it) == null }?.item?.takeIf { itemLock(it, step) == null }
+    }
 
     /** true si la lección deja pasar a la siguiente: lo obligatorio, superado o aplazado por un motivo que no cierra el paso. */
     fun passable(step: Step): Boolean = firstMissing(step) == null
@@ -94,7 +106,7 @@ class Locks(private val user: UserProfile) {
         lessonLock(step)?.let { return it }
         if (!Lessons.counts(item)) return null
         val idx = step.items.indexOfFirst { it.id == item.id }
-        val before = state(step).items.take(idx).firstOrNull { Lessons.counts(it.item) && !it.done && waiting(it) == null } ?: return null
+        val before = state(step).items.take(idx).firstOrNull { Lessons.counts(it.item) && !it.done && waiting(it) == null && !resting(it) } ?: return null
         return Lock("Antes supera el ejercicio ${Lessons.exerciseNumber(step, before.item)}, «${before.item.title}».", step, before.item)
     }
 

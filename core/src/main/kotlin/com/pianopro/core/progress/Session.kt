@@ -44,6 +44,8 @@ data class SessionTask(
     val must: Boolean = false,
     /** Repaso hecho hoy que no salió a la primera: cuenta como hecho, pero vuelve mañana. */
     val failed: Boolean = false,
+    /** Obra con un tramo aprendido hoy: por hoy ya está, y se sigue por lo siguiente. */
+    val resting: Boolean = false,
 )
 
 /** Día [day] de unos [of] en una unidad ([of] = null si aún no se puede calcular); [finished] = la ha terminado hoy. */
@@ -86,8 +88,8 @@ object SessionPlanner {
     fun current(tasks: List<SessionTask>): SessionTask? {
         val review = tasks.firstOrNull { it.must && !it.done }
         val path = tasks.filter { !it.extra }
-        val next = path.firstOrNull { !it.done }
-        return if (path.any { it.done && it.itemId != null }) next ?: review else review ?: next
+        val next = path.firstOrNull { !it.done && !it.resting }
+        return if (path.any { (it.done || it.resting) && it.itemId != null }) next ?: review else review ?: next
     }
 
     /**
@@ -130,7 +132,8 @@ object SessionPlanner {
 
     fun plan(user: UserProfile, course: UnitCourse, now: Long, startOfDay: Long, classSeen: Set<String> = emptySet(), study: DailyStudy? = null,
              times: SessionTimes = SessionTimes()): List<SessionTask> {
-        val locks = Locks(user)
+        val day = Math.floorDiv(startOfDay + java.util.TimeZone.getDefault().getOffset(startOfDay), DAY)
+        val locks = Locks(user, day)
         val today = user.history.filter { it.timestamp >= startOfDay }
         // Nuevo de hoy es lo superado hoy por primera vez: repasar una obra ya superada no la vuelve a poner en el camino
         val morning = morning(user, startOfDay)
@@ -150,7 +153,7 @@ object SessionPlanner {
         for (u in course.units) {
             if (closed || full()) break
             val lesson = Lessons.label(u.step).replaceFirstChar { it.uppercase() }
-            val tasks = unitTasks(u, user, locks, before, passedToday, times, onlyWaiting)
+            val tasks = unitTasks(u, user, locks, before, passedToday, times, onlyWaiting, startOfDay)
             if (tasks.isEmpty()) continue
             // La clase, delante de una lección que no se ha empezado antes de hoy
             val startedBefore = user.history.any { it.itemId.startsWith(u.id + "-") && it.timestamp < startOfDay }
@@ -163,7 +166,7 @@ object SessionPlanner {
                 // uno por escalones solo se empieza si cabe al menos la mitad (o si es lo primero del día)
                 if (!t.done && out.lastOrNull()?.itemId != t.itemId) {
                     val whole = tasks.filter { it.itemId == t.itemId }.sumOf { it.minutes }
-                    val tooLong = whole > t.minutes && out.any { it.itemId != null } && used + whole / 2 > budget
+                    val tooLong = whole > t.minutes && out.any { it.itemId != null && !it.resting } && used + whole / 2 > budget
                     if (full() || tooLong) { closed = true; break }
                 }
                 // Una obra que no cabe en un día se reparte en varios: hoy se le da lo que queda, entre todos sus pasos
@@ -174,6 +177,8 @@ object SessionPlanner {
                 else if (steps.first() == t) share = 1.0
                 add(if (share < 1) t.copy(minutes = maxOf(1, (t.minutes * share).toInt()), detail = (if (steps.first() != t) "" else if (whole > budget) LONG else START) + t.detail) else t)
             }
+            // Con una obra reposando, la unidad no está terminada: la siguiente sigue cerrada
+            if (tasks.any { it.resting }) closed = true
         }
         return out + extras + postponed(user, course, locks, startOfDay, times).filter { p -> out.none { it.itemId == p.itemId } }
     }
@@ -202,7 +207,7 @@ object SessionPlanner {
 
     /** Lo que queda de una unidad (y lo superado hoy), en orden: cada paso de un ejercicio por escalones es una tarea. */
     private fun unitTasks(u: StudyUnit, user: UserProfile, locks: Locks, before: Locks, passedToday: Set<String>, times: SessionTimes,
-                          onlyWaiting: Boolean = false): List<SessionTask> {
+                          onlyWaiting: Boolean = false, startOfDay: Long = Long.MAX_VALUE): List<SessionTask> {
         val lesson = Lessons.label(u.step).replaceFirstChar { it.uppercase() }
         val tasks = mutableListOf<SessionTask>()
         val was = before.state(u.step).items.filter { it.done }.map { it.item.id }.toSet()
@@ -212,6 +217,19 @@ object SessionPlanner {
             val item = its.item
             if (!Lessons.counts(item)) continue
             val where = "$lesson, ejercicio ${Lessons.exerciseNumber(u.step, item)}"
+            if (locks.resting(its)) {
+                // Hoy ya se ha aprendido un tramo: de los minutos del día gasta lo que se ha tardado, y lo que sobra es para lo siguiente
+                val ids = item.options.map { it.id }.toSet()
+                val passed = item.options.filter { it.id in its.passedPieces && it.id in passedToday }
+                if (Lessons.sequential(item)) for (p in passed) tasks += SessionTask(SessionKind.NUEVO, p.title, detailOf(item, true), minutesOf(item, listOf(p.id), true, times),
+                    u.id, item.id, p.id, done = true, label = item.kind.etiqueta, where = where)
+                val p = (if (Lessons.sequential(item)) item.options.firstOrNull { it.id !in its.passedPieces } else item.options.singleOrNull()
+                    ?: user.choices[item.id].orEmpty().firstNotNullOfOrNull { c -> item.options.firstOrNull { it.id == c && c !in its.passedPieces } })
+                val real = user.practice.filter { it.start >= startOfDay && it.pieceId in ids }.sumOf { it.seconds } / 60
+                tasks += SessionTask(SessionKind.NUEVO, p?.title ?: item.title, "Hoy ya has aprendido un tramo. Déjalo reposar y sigue con lo siguiente; si te apetece, también puedes continuar con ella.",
+                    maxOf(1, real - passed.sumOf { minutesOf(item, listOf(it.id), true, times) }), u.id, item.id, p?.id, label = item.kind.etiqueta, where = where, resting = true)
+                continue
+            }
             if (Lessons.sequential(item)) {
                 for (p in item.options) {
                     val passed = p.id in its.passedPieces
@@ -252,13 +270,16 @@ object SessionPlanner {
             i.kind != ItemKind.OIDO && i.kind != ItemKind.TU_CANCION && i.options.none { it.id in times.pieces } }
         val perDay = budget(course, extras(user, course, now, startOfDay, study, times))
         val minutes = left.sumOf { it.minutes } + if (before.isEmpty()) CLASS_MINUTES else 0
-        return UnitDays(unit.step, worked + 1, if (blind) null else worked + maxOf(1, Math.ceil(minutes.toDouble() / perDay).toInt()),
+        // Mientras una obra reposa se avanza en otra: manda la que más días pide, no la suma
+        val rests = left.maxOfOrNull { t -> (if (t.pieceId != null) listOf(t.pieceId) else unit.step.items.first { it.id == t.itemId }.options.map { it.id })
+            .minOf { times.tramoDays[it] ?: 0 } } ?: 0
+        return UnitDays(unit.step, worked + 1, if (blind) null else worked + maxOf(1, rests, Math.ceil(minutes.toDouble() / perDay).toInt()),
             Locks(user).passable(unit.step))
     }
 
     /** El alumno tal como estaba al empezar el día. */
     private fun morning(user: UserProfile, startOfDay: Long) = user.copy(history = user.history.filter { it.timestamp < startOfDay },
-        postponed = user.postponed.filter { it.at < startOfDay })
+        postponed = user.postponed.filter { it.at < startOfDay }, resting = emptyMap())
 
     private const val CLASS_MINUTES = 5
 

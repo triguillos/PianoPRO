@@ -258,6 +258,59 @@ class TramosTest {
         assertTrue(l.zipWithNext().all { (a, b) -> b.from == a.to + 1 })
     }
 
+    /** A A' B B' | lo mismo otra vez | dos frases nuevas, una repetida y otra nueva. */
+    private fun rondo(): Score {
+        val a = piece(16, 2, 90.0).notes; val c = piece(48, 2, 90.0).notes.filter { it.startBeat >= 128 && it.startBeat < 192 }.map { it.copy(startBeat = it.startBeat - 128, pitch = it.pitch + 5) }
+        fun at(n: List<ScoreNote>, bar: Int) = n.map { it.copy(startBeat = it.startBeat + (bar - 1) * 4) }
+        val third = c.filter { it.startBeat < 32 } + a.filter { it.startBeat < 16 }.map { it.copy(startBeat = it.startBeat + 32) } + c.filter { it.startBeat >= 48 }
+        return Score("Rondo", (a + at(a, 17) + at(third, 33)).sortedBy { it.startBeat }, listOf(TempoChange(0.0, 90.0)), 4, 4)
+    }
+    private val long = (0 until 12).map { Phrase(it * 4 + 1, it * 4 + 4) }
+    private fun rondoCoach(save: String = "1-16::0:0:0,17-32::0:0:0,33-48::0:0:0") = Tramos.load(save, long)!!.link(long, rondo()).let { t ->
+        GuidedCoach(long, 48, hasLeft = true, hasRight = true, explore = true, alternate = true, tramos = t, today = { day }) }
+
+    @Test fun `un tramo repetido se toca una vez y no gasta el dia`() {
+        val c = rondoCoach(); val t = c.tramos!!
+        assertEquals(listOf(false, true, false), t.list.indices.map { t.isCopy(it) })
+        c.play { t.list[0].learned != null }
+        // Lo repetido viene antes de recomendar el descanso, y sin pasar por cada mano
+        assertNull(c.rest); assertEquals(GuidedStage.SETTLE, c.stage); assertEquals(17..32, c.task.fromBar..c.task.toBar); assertFalse(c.enoughToday())
+        c.onRound(60, mapOf(18 to 5)); assertNull(t.list[1].learned)     // si no sale, se repite
+        c.onRound(96, clean)
+        assertEquals(Tramo.State.APRENDIDO, t.list[1].state); assertEquals(GuidedCoach.Rest.APRENDIDO, c.rest)
+        assertEquals(1..16, t.today(day)!!.bars); assertEquals(8, c.phraseIndex); assertEquals(GuidedStage.RIGHT, c.stage)
+        // Al día siguiente solo se comprueba el original, y el repetido va igual
+        day++; c.keepGoing(); assertEquals(listOf(0), c.due()); assertTrue(c.startChecks())
+        c.onRound(96, clean); assertEquals(Tramo.State.SE_MANTIENE, t.list[1].state); assertTrue(c.due().isEmpty())
+        day += 3; assertTrue(c.startChecks()); c.onRound(50, mapOf(2 to 6))
+        assertEquals(t.list[0].state, t.list[1].state); assertEquals(Tramo.State.REPARADO, t.list[1].state)
+    }
+
+    @Test fun `una frase repetida dentro de un tramo nuevo no empieza de cero`() {
+        val c = rondoCoach("1-16:90:2:95:0,17-32:90:2:95:0,33-48::0:0:0"); c.restore("9;BOTH_TEMPO;0.6")
+        val seen = LinkedHashMap<Int, MutableSet<GuidedStage>>()
+        var n = 0
+        while (c.tramos!!.list[2].learned == null) { assertTrue(n++ < 400); if (c.stage != GuidedStage.REVIEW) seen.getOrPut(c.phraseIndex) { HashSet() } += c.stage; if (c.ready) c.advanceNow() else c.onRound(100, clean) }
+        assertTrue(seen.getValue(10).none { it == GuidedStage.RIGHT || it == GuidedStage.LEFT || it == GuidedStage.BOTH_WAIT }, "$seen")
+        assertTrue(GuidedStage.RIGHT in seen.getValue(11)); assertFalse(c.tramos!!.isCopy(2))
+    }
+
+    @Test fun `en sesiones largas caben mas tramos al dia`() {
+        assertEquals(listOf(1, 1, 1, 2, 3, 4), listOf(null, 20, 45, 60, 90, 120).map { Tramos.perDay(it) })
+        val c = coach(tramos().also { it.perDay = 2 }); val t = c.tramos!!
+        c.play { t.list[0].learned != null }
+        assertNull(c.rest); assertFalse(c.enoughToday()); assertEquals(4 to 3, t.left(day)); assertEquals(3 to 3, t.left(day + 1))
+        c.play { t.list[1].learned != null }
+        assertEquals(GuidedCoach.Rest.APRENDIDO, c.rest); assertTrue(c.enoughToday())
+    }
+
+    @Test fun `superar la obra entera comprueba los tramos que tocaban y solo esos`() {
+        val t = Tramos.parse("1-8:90:1:97:0,9-16:99:0:99:0,17-24:100:0:100:0,25-32::0:0:0")!!
+        t.passedWhole(100)
+        assertEquals(listOf(Tramo.State.ASENTADO, Tramo.State.SE_MANTIENE, Tramo.State.APRENDIDO, Tramo.State.NUEVO), t.list.map { it.state })
+        assertNull(Tramos.parse(null)); assertNull(Tramos.parse("x"))
+    }
+
     @Test fun `un tramo demasiado largo de la 0_38_0 se parte sin perder lo aprendido`() {
         val t = Tramos.load("1-8:90:2:95:0,9-32:99:0:99:0|11:2:99,-2:1:99", phrases)!!
         assertEquals(listOf(1..8, 9..24, 25..32), t.list.map { it.bars })

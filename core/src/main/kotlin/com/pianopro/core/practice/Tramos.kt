@@ -51,9 +51,51 @@ class Tramos(list: List<Tramo>, hard: Map<Int, Stuck> = emptyMap()) {
 
     var list: List<Tramo> = list; private set
 
+    /** Por cada frase, la primera frase igual que sale antes en la obra (null = es nueva). Ver [link]. */
+    private var first: List<Int?> = emptyList()
+    /** Los tramos en los que todo se repite, y de qué tramos vienen. No hay que aprenderlos: van como el que peor va de esos. */
+    private var copies: Map<Int, List<Int>> = emptyMap()
+    fun repeatOf(phrase: Int): Int? = first.getOrNull(phrase)
+    fun isCopy(i: Int): Boolean = i in copies
+    /** Cuántos hay que aprender, sin los repetidos. */
+    fun fresh(): Int = list.indices.count { !isCopy(it) }
+    /** Tramos nuevos que se aconsejan al día en cada obra: según lo que dura la sesión (ver [perDay] en el companion). */
+    var perDay: Int = 1
+    /** Los que se han aprendido o reparado hoy. */
+    private fun doneToday(day: Long): Int = list.withIndex().count { (i, t) -> !isCopy(i) && t.learned == day }
+    /** true si lo nuevo de hoy ya está. */
+    fun full(day: Long): Boolean = doneToday(day) >= perDay
+    /** Los que quedaban por aprender al empezar el día [day], y los que quedan ahora. */
+    fun left(day: Long): Pair<Int, Int> {
+        val now = list.withIndex().count { (i, t) -> !isCopy(i) && t.learned == null }
+        return now + list.withIndex().count { (i, t) -> !isCopy(i) && t.learned == day && !t.slipped } to now
+    }
+    /** La obra entera ha salido en la evaluación: vale como comprobación de los tramos que tocaban. */
+    fun passedWhole(day: Long) { for (i in list.indices) if (list[i].due?.let { it <= day } == true) check(i, true, day) }
+
+    /** Mira qué se repite en la obra. */
+    fun link(phrases: List<Phrase>, score: Score): Tramos = also { link(phrases, repeats(phrases, score)) }
+    internal fun link(phrases: List<Phrase>, first: List<Int?>) {
+        this.first = first
+        copies = list.indices.mapNotNull { i ->
+            val own = phrases.indices.filter { phrases[it].fromBar in list[i].bars }
+            val from = own.map { k -> first[k]?.let { at(phrases[it].fromBar) } }
+            if (own.isEmpty() || from.any { it == null || it < 0 || it >= i }) null else i to from.filterNotNull().distinct()
+        }.toMap()
+        sync()
+    }
+    /** Lo repetido va siempre como lo que repite. Con un compás pendiente propio no llega a asentado. */
+    private fun sync() {
+        for ((i, from) in copies) if (list[i].learned != null) {
+            val worst = from.map { list[it] }.filter { it.learned != null }.minWithOrNull(compareBy({ it.holds }, { -it.learned!! })) ?: continue
+            val top = if (pending.any { it in list[i].bars }) SETTLED - 1 else SETTLED
+            list = list.mapIndexed { k, t -> if (k == i) worst.copy(from = t.from, to = t.to, holds = minOf(worst.holds, top)) else t }
+        }
+    }
+
     fun at(bar: Int): Int = list.indexOfFirst { bar in it.bars }
 
-    private fun change(i: Int, f: (Tramo) -> Tramo) { list = list.mapIndexed { k, t -> if (k == i) f(t) else t } }
+    private fun change(i: Int, f: (Tramo) -> Tramo) { list = list.mapIndexed { k, t -> if (k == i) f(t) else t }; sync() }
 
     /** Aprendido hoy (o reparado hoy): la comprobación, mañana. */
     fun learn(i: Int, day: Long) = change(i) { it.copy(learned = day, holds = 0, last = day) }
@@ -74,6 +116,7 @@ class Tramos(list: List<Tramo>, hard: Map<Int, Stuck> = emptyMap()) {
     internal fun adopt(n: Int, settled: Boolean, day: Long) {
         list = list.mapIndexed { i, t -> if (i >= n) t else if (settled || i < n - 2) t.copy(learned = day - 10, holds = SETTLED, last = day - SECOND_CHECK)
             else t.copy(learned = day - 10, holds = SETTLED - 1, last = day - SECOND_CHECK) }
+        sync()
     }
 
     /** Los [n] primeros se han dejado atrás; el que siga como nuevo (se partió un tramo largo a medio aprender) se comprueba hoy. */
@@ -82,11 +125,11 @@ class Tramos(list: List<Tramo>, hard: Map<Int, Stuck> = emptyMap()) {
     /** Todo vuelve a ser nuevo. */
     internal fun forget() { hard = emptyMap(); list = list.map { Tramo(it.from, it.to) } }
 
-    /** Los que toca comprobar en frío. */
-    fun due(day: Long): List<Int> = list.indices.filter { i -> list[i].due?.let { it <= day } == true }
+    /** Los que toca comprobar en frío. Lo repetido no se comprueba aparte. */
+    fun due(day: Long): List<Int> = list.indices.filter { i -> !isCopy(i) && list[i].due?.let { it <= day } == true }
 
     /** El último tramo que se ha aprendido o reparado hoy: lo nuevo ya puede esperar a mañana. */
-    fun today(day: Long): Tramo? = list.lastOrNull { it.learned == day }
+    fun today(day: Long): Tramo? = list.filterIndexed { i, t -> !isCopy(i) && t.learned == day }.lastOrNull()
 
     /** Al acabar el tramo [i] toca unir los últimos: del primer al último tramo del grupo. Con pocos tramos basta con la obra entera. */
     fun group(i: Int): IntRange? = if ((i + 1) % GROUP == 0 && list.size - (i + 1) >= 2) (i + 1 - GROUP)..i else null
@@ -103,18 +146,19 @@ class Tramos(list: List<Tramo>, hard: Map<Int, Stuck> = emptyMap()) {
         const val PENDING_DAYS = 2
         const val SECOND_CHECK = 3L
         const val GROUP = 3
+        /** Minutos de sesión por cada tramo nuevo del día. Con las partituras de los cursos, aprender uno lleva entre 20 y 35. */
+        private const val MINUTES = 30
+        fun perDay(sessionMinutes: Int?): Int = maxOf(1, (sessionMinutes ?: 0) / MINUTES)
         /** Por debajo de esta velocidad de inicio el pasaje es difícil (cuenta doble); por encima de [EASY], fácil (cuenta la mitad). */
         const val HARD = 0.35
         const val EASY = 0.75
 
         /** Reparte las frases en tramos. Una frase nunca se corta. Las que se repiten no suman trabajo, pero sí compases. */
         fun split(phrases: List<Phrase>, score: Score, tempo: RehearsalTempo): Tramos {
-            val seen = ArrayList<Set<Triple<Int, Int, Any>>>()
+            val first = repeats(phrases, score)
             val out = ArrayList<Tramo>(); var from = -1; var to = -1; var w = 0.0
-            for (p in phrases) {
-                val print = print(score, p)
-                val again = seen.any { alike(it, print) }
-                if (!again) seen += print
+            for ((k, p) in phrases.withIndex()) {
+                val again = first[k] != null
                 val start = tempo.plan(p.fromBar, p.toBar, com.pianopro.core.model.HandSelection.BOTH).start
                 val own = if (again) 0.0 else p.bars * (if (start <= HARD + 1e-6) 2.0 else if (start >= EASY - 1e-6) 0.5 else 1.0)
                 if (from > 0 && (w > 0 && w + own > BARS * 1.25 || p.toBar - from + 1 > MAX_BARS)) { out += Tramo(from, to); from = -1; w = 0.0 }
@@ -122,7 +166,14 @@ class Tramos(list: List<Tramo>, hard: Map<Int, Stuck> = emptyMap()) {
                 to = p.toBar; w += own
             }
             if (from > 0) out += Tramo(from, to)
-            return Tramos(out)
+            return Tramos(out).also { it.link(phrases, first) }
+        }
+        private fun repeats(phrases: List<Phrase>, score: Score): List<Int?> {
+            val seen = ArrayList<Pair<Int, Set<Triple<Int, Int, Any>>>>()
+            return phrases.mapIndexed { i, p ->
+                val print = print(score, p)
+                seen.firstOrNull { alike(it.second, print) }?.first.also { if (it == null) seen += i to print }
+            }
         }
         private fun print(s: Score, p: Phrase): Set<Triple<Int, Int, Any>> {
             val b0 = if (p.fromBar <= 1) 0.0 else s.measureStart(p.fromBar); val b1 = s.measureStart(p.toBar + 1)
@@ -132,16 +183,21 @@ class Tramos(list: List<Tramo>, hard: Map<Int, Stuck> = emptyMap()) {
 
         /** Lo guardado, si sigue encajando con las frases de la obra (al cambiar de arreglo o de partitura puede no hacerlo). */
         fun load(s: String?, phrases: List<Phrase>): Tramos? {
+            val saved = parse(s) ?: return null; val l = saved.list
+            val fits = l.first().from == phrases.first().fromBar && l.last().to == phrases.last().toBar &&
+                l.zipWithNext().all { (a, b) -> b.from == a.to + 1 } && l.all { t -> phrases.any { it.fromBar == t.from } && phrases.any { it.toBar == t.to } }
+            return if (fits) shorten(l, saved.hard, phrases) else null
+        }
+        /** Lo guardado tal cual, sin la partitura delante: no se sabe qué tramos se repiten. */
+        fun parse(s: String?): Tramos? {
             val l = s?.substringBefore("|")?.split(",")?.map { e ->
                 val f = e.split(":"); val b = f[0].split("-").map { it.toIntOrNull() ?: return null }
                 if (f.size < 5 || b.size != 2) return null
                 Tramo(b[0], b[1], f[1].toLongOrNull(), f[2].toIntOrNull() ?: 0, f[3].toLongOrNull() ?: 0, f[4] == "1")
             } ?: return null
-            val fits = l.first().from == phrases.first().fromBar && l.last().to == phrases.last().toBar &&
-                l.zipWithNext().all { (a, b) -> b.from == a.to + 1 } && l.all { t -> phrases.any { it.fromBar == t.from } && phrases.any { it.toBar == t.to } }
             val hard = s.substringAfter("|", "").split(",").mapNotNull { e -> val f = e.split(":").mapNotNull { it.toLongOrNull() }
                 if (f.size == 3) f[0].toInt() to Stuck(f[1].toInt(), f[2]) else null }.toMap()
-            return if (fits) shorten(l, hard, phrases) else null
+            return Tramos(l, hard)
         }
 
         /** En la 0.38.0 un tramo con repeticiones podía pasar de [MAX_BARS]: se parte por sus frases, y cada parte sigue como estaba. */

@@ -79,7 +79,7 @@ data class DayEnd(
             val a = plan(before); val b = plan(after)
             val today = SessionPlanner.current(a) != null && SessionPlanner.current(b) == null
             if (unit == null && !today) return null
-            val left = b.filter { (!it.extra || it.must) && !it.done }
+            val left = b.filter { (!it.extra || it.must) && !it.done && !it.resting }
             return DayEnd(unit, today, ProgressCalculator(after).unitCourseNext(course), left, days?.takeIf { !now.passable(it.unit) },
                 if (today) advice(after, course, b, startOfDay) else null, course, unit?.let { now.waitingIn(it).size } ?: 0)
         }

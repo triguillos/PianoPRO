@@ -225,7 +225,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         pieceMinutes = pieceMinutes + found.mapNotNull { (k, v) -> v?.let { k to it } }
     }
 
-    fun sessionTimes(user: com.pianopro.core.progress.UserProfile) = com.pianopro.core.progress.PracticeTime.times(user, pieceMinutes, startOfToday())
+    fun sessionTimes(user: com.pianopro.core.progress.UserProfile) = com.pianopro.core.progress.PracticeTime.times(user, pieceMinutes, startOfToday()).copy(
+        tramoDays = pieceMinutes.filterValues { it.tramos > 1 }.mapNotNull { (id, m) ->
+            val p = CurriculumData.allPieces[id] ?: return@mapNotNull null
+            val perDay = com.pianopro.core.practice.Tramos.perDay(com.pianopro.core.curriculum.UnitCourses.all.firstOrNull { c -> id.startsWith(c.id + "-") }?.dailyMinutes)
+            id to ((TramoStore.left(getApplication<Application>(), user.id, Arrangements.progressKey(p)) ?: m.tramos) + perDay - 1) / perDay
+        }.toMap())
 
     /** El estudio de hoy: una de las dos cosas que más le cuestan al alumno, por turnos (null si aún no hay datos suyos). */
     fun dailyStudy(courseId: String): com.pianopro.core.progress.DailyStudy? = runCatching {
@@ -694,6 +699,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun addRecord(r: EvalRecord) {
         val before = store.currentUser
         store.addRecord(r)
+        // Tocarla entera y superarla también comprueba sus tramos
+        if (r.superado || r.arregloDominado) runCatching { piece(r.pieceId)?.let { TramoStore.passed(getApplication<Application>(), before?.id, Arrangements.progressKey(it)) } }
         checkDayEnd(before, r)
     }
 

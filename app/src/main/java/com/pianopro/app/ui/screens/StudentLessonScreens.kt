@@ -195,7 +195,7 @@ fun StudentLessonScreen(vm: MainViewModel, uid: String, stepId: String) {
         if (unit != null) {
             SectionCard { Label("Al terminar sabrá"); for (g in unit.lesson.goals) Text("• $g") }
             LessonClass(vm, unit.lesson)
-            unit.lesson.creative?.let { SectionCard { Label("Para ir más allá (no se evalúa)"); Text(it) } }
+            unit.lesson.after?.let { SectionCard { Label("Y después"); Text(it) } }
         }
         val i = v.steps.indexOfFirst { it.id == stepId }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

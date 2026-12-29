@@ -69,7 +69,7 @@ object SchoolEB1 {
                     "La escala de Do en dos octavas con el paso del pulgar"),
                     "Empieza siempre por la técnica, despacio y escuchando. En las obras, marca con lápiz (o en tu cabeza) qué notas van ligadas y cuáles picadas " +
                         "antes de tocar: la articulación es parte del texto, igual que las notas. Trabaja cada obra al 60 % hasta que salga sin errores; solo entonces sube.",
-                    "Toca la misma lectura dos veces: primero todo legato y después todo staccato. ¿Cómo cambia el carácter?",
+                    null,
                     "Legato" to "Ligado: la tecla que sueltas sube exactamente cuando baja la siguiente, como si el peso del brazo pasara de un dedo a otro. " +
                         "En la partitura lo indica la ligadura de expresión, la curva que abarca varias notas distintas (no confundir con la ligadura de prolongación, que une dos notas iguales).",
                     "El nombre completo de los intervalos" to "En los ejercicios de oído, cada intervalo lleva un apellido, porque una misma distancia puede ser algo más grande o más pequeña. La 2.ª " +
@@ -94,7 +94,7 @@ object SchoolEB1 {
                 "Compás binario, acento de la parte fuerte y las danzas a dos tiempos.",
                 L(listOf("Contar y sentir el 2/4", "Acentuar la parte fuerte sin golpear", "Tocar corcheas iguales con las dos manos"),
                     "Cuenta «1 y 2 y» en voz alta. En la gavota de Telemann, el carácter sale del contraste entre notas sueltas y ligadas: exagéralo al principio.",
-                    "Inventa una marcha de ocho compases en 2/4 en posición de Do: la izquierda toca Do-Sol en negras y la derecha improvisa.",
+                    null,
                     "Compases binarios" to "El 2/4 tiene dos pulsos de negra: fuerte-débil. Es el compás de las marchas, las polcas y muchas danzas. " +
                         "Una corchea dura medio pulso: dos corcheas llenan un pulso (se cuentan «1 y»).",
                     "El acento" to "La parte fuerte del compás pesa un poco más, de forma natural, por el peso del brazo; el signo > pide un acento expresamente. " +
@@ -118,7 +118,7 @@ object SchoolEB1 {
                 L(listOf("Leer y tocar con la armadura de un sostenido", "La escala de Sol mayor en dos octavas", "El arpegio de Sol mayor", "Contar tresillos"),
                     "Antes de cada lectura, di en voz alta la armadura («un sostenido: Fa sostenido») y busca los fa en la partitura. " +
                         "En el arpegio, la mano se abre sin estirarse: el pulgar pasa ligero y el codo guía.",
-                    "Toca una canción que conozcas en Do mayor empezando en Sol: tendrás que usar el fa sostenido para que suene bien.",
+                    null,
                     "La armadura" to "Las alteraciones escritas al principio de cada pentagrama valen para toda la pieza y en todas las octavas. " +
                         "Sol mayor tiene un sostenido, Fa♯: es la sensible, el séptimo grado de la escala, que «tira» hacia la tónica, Sol, la nota que da nombre a la tonalidad.",
                     "La escala de Sol mayor" to "Sol-La-Si-Do-Re-Mi-Fa♯-Sol: los mismos tonos y semitonos que la de Do (T-T-S-T-T-T-S). " +
@@ -140,7 +140,7 @@ object SchoolEB1 {
                 "Piano, forte, crescendo y diminuendo; el relativo menor de Sol.",
                 L(listOf("Tocar con tres niveles de sonido: piano, mezzoforte y forte", "Hacer un crescendo y un diminuendo graduales", "La escala de Mi menor armónica"),
                     "Las dinámicas se estudian desde el primer día, no se añaden al final. Toca cada frase de las obras primero piano y luego forte, para notar cuánto peso necesitas.",
-                    "Toca la primera lectura de la unidad con un crescendo hasta la mitad y un diminuendo hasta el final.",
+                    null,
                     "Las dinámicas" to "p (piano, suave), mp (mezzopiano), mf (mezzoforte), f (forte, fuerte). El crescendo (<) y el diminuendo (>) son cambios graduales. " +
                         "El volumen depende de la velocidad con la que baja la tecla, no de la fuerza: más peso y más rapidez, más sonido.",
                     "Tercera mayor, tercera menor y cuarta" to "La 3.ª mayor tiene dos tonos (Do-Mi) y la menor, uno y medio (La-Do): es la que hace que un acorde sea mayor o menor. La 4.ª justa tiene " +
@@ -180,7 +180,7 @@ object SchoolEB1 {
                 L(listOf("Leer con la armadura de un bemol", "La escala de Fa mayor con su digitación", "Mantener el pulso en una pieza a dos voces"),
                     "La escala de Fa es la primera con una digitación distinta en la derecha: apréndela muy despacio, diciendo los números de dedo en voz alta, " +
                         "y no la aceleres hasta que el 4 caiga siempre en el Si♭ sin pensarlo.",
-                    "Busca de oído la canción «Cumpleaños feliz» empezando en Do con la derecha: verás que necesitas el si bemol.",
+                    null,
                     "Fa mayor" to "Un bemol en la armadura, Si♭. Escala: Fa-Sol-La-Si♭-Do-Re-Mi-Fa.",
                     "La digitación" to "Derecha: 1-2-3-4-1-2-3-4 (el 4 en el Si♭, y el pulgar en Do). Izquierda: 5-4-3-2-1-3-2-1 como en Do. " +
                         "La regla general: el pulgar nunca toca una tecla negra en las escalas.",
@@ -203,7 +203,7 @@ object SchoolEB1 {
                 "El modo menor como expresión; la escala de La menor con las dos manos.",
                 L(listOf("Tocar la escala de La menor armónica con las dos manos", "El arpegio de La menor", "Transmitir un carácter triste o melancólico"),
                     "En las obras de esta unidad el sonido es más importante que la velocidad: busca un piano lleno, que no se rompa, y deja que las frases respiren.",
-                    "Toca la misma frase en La mayor y en La menor (cambiando solo el Do por Do♯) y escucha la diferencia de carácter.",
+                    null,
                     "Menor natural, armónica y melódica" to "La menor natural es la de las teclas blancas desde La. La armónica sube el séptimo grado (Sol♯), y la melódica sube el sexto y el séptimo al subir " +
                         "(Fa♯, Sol♯) y los devuelve al bajar. En el conservatorio se estudia sobre todo la armónica.",
                     "Escala con las dos manos" to "Con las dos manos juntas, los pulgares solo coinciden en la tónica (La en La menor, Do en Do mayor); " +
@@ -222,7 +222,7 @@ object SchoolEB1 {
                 "La armadura de dos sostenidos y las danzas barrocas en Re.",
                 L(listOf("Leer con dos sostenidos", "La escala de Re mayor en dos octavas", "Tocar una musette con el bajo pedal"),
                     "En Re mayor, en la derecha, el 3 cae en Fa♯ y el 4 en Do♯: la mano se adelanta un poco hacia las teclas negras. Deja que lo haga, sin forzar la muñeca.",
-                    "Improvisa sobre un bajo de Re y La (quinta) en la izquierda, como una gaita: es la idea de la musette.",
+                    null,
                     "Re mayor" to "Dos sostenidos: Fa♯ y Do♯ (los sostenidos de la armadura siempre aparecen en el mismo orden: Fa, Do, Sol, Re, La, Mi, Si). " +
                         "La digitación de la escala es la misma que en Do y en Sol.",
                     "La sexta mayor" to "Cuatro tonos y medio: de Do a La. Es un tono más grande que la 5.ª justa. En el ejercicio de oído se añade a las que ya conoces.",
@@ -240,7 +240,7 @@ object SchoolEB1 {
                 "Empezar antes del primer tiempo y el ritmo del vals.",
                 L(listOf("Empezar una pieza en anacrusa con el pulso claro", "El acompañamiento de vals: bajo y acorde-acorde", "Ritmo con puntillo en 3/4"),
                     "Antes de empezar cada obra, cuenta un compás entero en voz baja. En el vals, el bajo del primer tiempo pesa; los dos acordes siguientes son ligeros.",
-                    "Toca la progresión I-IV-V-I en Re mayor con el ritmo del vals en la izquierda y busca una melodía por encima.",
+                    null,
                     "La anacrusa" to "Las notas antes del primer compás completo. Se cuentan desde la parte del compás en la que caen; el último compás de la pieza " +
                         "suele estar incompleto para compensarla.",
                     "El vals" to "Danza en 3/4 del siglo XIX. La izquierda toca el bajo en el primer tiempo y el acorde en el segundo y el tercero («um-pa-pa»). " +
@@ -276,7 +276,7 @@ object SchoolEB1 {
                 L(listOf("Tocar ligaduras de dos notas: apoyo y suelto", "La escala y el arpegio de Re menor", "Reconocer la segunda menor"),
                     "Las ligaduras de dos notas son un gesto: la primera nota cae con peso y la segunda se toca más suave levantando la muñeca, como un suspiro. " +
                         "Practícalo primero en la técnica y después búscalo en las obras.",
-                    "Inventa una pregunta y respuesta de dos compases cada una en Re menor, usando ligaduras de dos notas.",
+                    null,
                     "Ligaduras cortas" to "En la música del siglo XVIII las ligaduras de dos o tres notas son muy frecuentes: indican apoyo en la primera y relajación en las siguientes. " +
                         "La última nota de la ligadura se suelta antes de tiempo, dejando un pequeño respiro.",
                     "La segunda menor" to "Un semitono: dos teclas pegadas, como Mi-Fa. La 2.ª mayor es el doble, un tono. La menor suena más apretada: es la que hay entre el Do♯ " +
@@ -296,7 +296,7 @@ object SchoolEB1 {
                 L(listOf("Contar y tocar semicorcheas iguales", "La escala en corcheas con las dos manos", "Mantener el tempo en los pasajes rápidos"),
                     "Las semicorcheas se estudian lentas y con el metrónomo. Una buena forma: tócalas agrupadas por pulsos, deteniéndote un instante en la primera de cada grupo, " +
                         "y luego sin detenerte. Nunca subas el tempo si el grupo no sale igual.",
-                    "Toca la escala de Sol en corcheas y después en semicorcheas al mismo pulso: el doble de notas, la misma tranquilidad.",
+                    null,
                     "La semicorchea" to "Un cuarto de pulso en 2/4, 3/4 y 4/4. Cuatro semicorcheas = una negra; se cuentan «1-e-y-a». " +
                         "Se escriben con dos barras (o dos corchetes).",
                     "Igualdad" to "Que todas las notas suenen con el mismo volumen y la misma duración. Los dedos 4 y 5 tienden a quedarse cortos: dales más atención.",
@@ -316,7 +316,7 @@ object SchoolEB1 {
                 L(listOf("Tocar el bajo Alberti uniforme y suave", "Reconocer de oído los grados I, IV y V", "Equilibrar melodía y acompañamiento"),
                     "Estudia primero el acompañamiento solo, como acordes placados (todas las notas juntas), para que la mano conozca las posiciones; luego, quebrado. " +
                         "El pulgar de la izquierda tiende a sonar fuerte: aligéralo.",
-                    "Toca I-IV-I-V-I en Do mayor con bajo Alberti en la izquierda e improvisa una melodía sencilla en la derecha.",
+                    null,
                     "El bajo Alberti" to "Un acorde quebrado en el orden grave-agudo-medio-agudo (Do-Sol-Mi-Sol). Lo popularizó Domenico Alberti en el siglo XVIII y " +
                         "aparece en casi todas las sonatinas de Clementi, Mozart o Haydn.",
                     "Los grados" to "Los acordes de cada tonalidad se nombran con números romanos según su nota fundamental: I (tónica), IV (subdominante) y V (dominante) " +
@@ -334,7 +334,7 @@ object SchoolEB1 {
                 L(listOf("Reconocer la forma binaria (A-B) y ternaria (A-B-A)", "La escala en movimiento contrario", "Tocar tu primer movimiento de sonatina"),
                     "Antes de estudiar una obra, divídela en secciones con lápiz: ¿dónde se repite el principio? ¿Dónde cambia la tonalidad? " +
                         "Estudiar por secciones, empezando a veces por la última, ahorra mucho tiempo.",
-                    "Escribe una pequeña pieza en forma A-B-A: ocho compases en Do, ocho en La menor y vuelta a los ocho primeros.",
+                    null,
                     "Formas" to "Binaria: dos partes que se repiten (A A B B), típica de las danzas barrocas. Ternaria: A-B-A, con una parte central contrastante (como el minueto con trío). " +
                         "Rondó: A-B-A-C-A, un estribillo que vuelve.",
                     "La sonatina" to "Una sonata pequeña, en varios movimientos de carácter distinto (rápido-lento-rápido). Es el repertorio central de los primeros cursos: " +

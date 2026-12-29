@@ -125,7 +125,7 @@ object SchoolEP1 {
                 L(listOf("Tocar a tres voces con dos manos, oyendo cada voz", "Escalas de cuatro octavas a 80 en corcheas", "Un primer movimiento de sonata clásica completo"),
                     "En el grado medio se estudia de otra manera: primero entender la obra (forma, armonía, frases), luego resolver los pasajes difíciles por separado " +
                         "y solo al final tocarla entera. En la Sinfonía, estudia cada voz sola, luego de dos en dos (soprano y bajo, contralto y bajo) y por último las tres.",
-                    "Toca la Sinfonía cantando una de las voces en lugar de tocarla.",
+                    null,
                     "Las Enseñanzas Profesionales" to "Seis cursos de grado medio con un programa por curso de estudios, obras barrocas, clásicas, románticas y modernas, " +
                         "y una hora diaria de estudio en 1.º que llega a dos o más en los últimos cursos. Este curso sigue ese ritmo.",
                     "Las Sinfonías" to "Bach escribió quince «Sinfonías», hoy llamadas invenciones a tres voces, como continuación de las invenciones a dos voces. Cada voz es una línea melódica " +
@@ -146,7 +146,7 @@ object SchoolEP1 {
                 L(listOf("Hacer cantar una melodía sobre arpegios amplios de la izquierda", "Usar el pedal de resonancia cambiándolo con la armonía", "La escala de Do menor y el arpegio de séptima de Mi♭"),
                     "En un nocturno, la izquierda es amplia (abarca más de una octava) pero tiene que sonar suave: el peso va a la melodía. Estudia la izquierda sola con pedal " +
                         "hasta que suene como un colchón uniforme; después añade la melodía.",
-                    "Improvisa un nocturno: la izquierda con arpegios de I-IV-V-I en Mi♭ y una melodía lenta en la derecha.",
+                    null,
                     "John Field y el nocturno" to "Field, irlandés afincado en Rusia, publicó en 1812 los primeros nocturnos. Chopin los conoció y los llevó mucho más lejos.",
                     "El pedal sincopado" to "El pedal se levanta justo cuando suena el acorde nuevo y se vuelve a bajar inmediatamente después. Así se une el sonido sin mezclar armonías.",
                 ), MIN,
@@ -162,7 +162,7 @@ object SchoolEP1 {
                 "La sonata española para clave y el rondó de Mozart.",
                 L(listOf("Tocar un rondó clásico ligero y claro", "Ornamentar con gusto una sonata de Scarlatti", "Las primeras escalas en octavas"),
                     "En el Rondó de Mozart, la ligereza sale de la mano quieta y los dedos cerca de las teclas; el antebrazo no se mueve. Estudia a mitad de tempo con el mismo toque que tendrá rápido.",
-                    "Toca la melodía de la sonata de Scarlatti con distintos ornamentos (mordentes, trinos cortos) y elige los que mejor suenen.",
+                    null,
                     "Scarlatti en España" to "Domenico Scarlatti vivió casi treinta años en Madrid y Aranjuez, al servicio de la reina Bárbara de Braganza. En sus 555 sonatas " +
                         "se oyen guitarras, castañuelas y cantes populares españoles.",
                     "Las octavas" to "La mano forma un arco con el pulgar y el quinto (o cuarto en las teclas negras). El movimiento sale de la muñeca, flexible, no del brazo rígido.",
@@ -195,7 +195,7 @@ object SchoolEP1 {
                 "La danza polaca y la miniatura romántica.",
                 L(listOf("Tocar una mazurca con su acento y su rubato", "Cantar una melodía con la mano izquierda", "Una segunda Sinfonía de Bach, en 12/8"),
                     "El rubato de Chopin: la mano derecha puede adelantarse o retrasarse ligeramente, pero la izquierda mantiene el pulso. Grábate y escucha si el pulso se pierde.",
-                    "Escucha una mazurca popular polaca (o una de Chopin) y marca con palmas dónde cae el acento de cada compás.",
+                    null,
                     "La mazurca" to "Danza de la región de Mazovia, en 3/4, con acentos en el segundo o tercer tiempo. Chopin escribió casi sesenta: es su música más íntima y polaca.",
                     "El violonchelo de Chopin" to "En el Preludio n.º 6 la izquierda es la cantante: brazo relajado y peso en cada nota de la melodía. La derecha repite acordes casi sin peso. Lo tocaron en el funeral de Chopin.",
                 ), MIN,
@@ -211,7 +211,7 @@ object SchoolEP1 {
                 "Una sonata completa de Beethoven y Schubert.",
                 L(listOf("Tocar una sonata completa de Beethoven (dos movimientos)", "Diferenciar los caracteres de cada movimiento", "Un estudio de velocidad para la mano izquierda"),
                     "Antes de estudiar las notas, marca en la partitura las secciones de cada movimiento: en el Andante, los dos temas y su vuelta; en el Rondó, el estribillo y los episodios.",
-                    "Toca el estribillo del Rondó en Sol menor en lugar de en Sol mayor: así entenderás cómo Beethoven juega con los dos modos.",
+                    null,
                     "El rondó" to "Forma A-B-A-C-A: un estribillo que vuelve, separado por episodios en otras tonalidades. Es la forma más habitual del último movimiento de una sonata clásica.",
                     "Franz Schubert" to "(1797-1828). Sus Momentos musicales e Impromptus son pequeñas piezas de carácter: el piano romántico nace en parte de ellos.",
                 ), MIN,
@@ -227,7 +227,7 @@ object SchoolEP1 {
                 "Color, silencio y ritmo: la música francesa del siglo XX.",
                 L(listOf("Tocar con un sonido muy suave y variado", "Tocar síncopas con precisión rítmica", "Una zarabanda de Bach con ornamentos expresivos"),
                     "En Debussy el pedal y los matices crean el color. Toca muy piano, con los dedos pegados a las teclas, y escucha cómo se mezclan los sonidos con el pedal.",
-                    "Inventa una melodía de flauta como la del pequeño pastor, con silencios largos entre las frases.",
+                    null,
                     "Claude Debussy" to "(1862-1918). Rompió con la armonía tradicional: escalas de tonos enteros, acordes paralelos, modos antiguos. Children's Corner (1908) lo escribió para su hija Chouchou.",
                     "El cakewalk" to "Una danza afroamericana que llegó a París hacia 1900 junto con el ragtime. Debussy la imitó en Le petit nègre y en el Golliwogg's Cakewalk.",
                 ), MIN,
@@ -260,7 +260,7 @@ object SchoolEP1 {
                 L(listOf("Seguir la melodía cuando pasa de una voz a otra", "Una Sinfonía de Bach en 9/8", "Un estudio de articulación (legato y staccato)"),
                     "En «Felicidad completa» la melodía empieza arriba y la recogen otras voces. Márcala con un color en la partitura y tócala sola, cambiando de mano cuando toque; " +
                         "después añade el acompañamiento, muy suave.",
-                    "Escribe un texto (en verso o en prosa) que encaje con la melodía y cántalo mientras tocas el acompañamiento.",
+                    null,
                     "Robert Schumann" to "(1810-1856). Compositor y crítico musical alemán. Quiso ser pianista, pero se lesionó una mano y se dedicó a componer; Clara Wieck, su mujer y una de las grandes pianistas del siglo, dio a conocer su música.",
                     "Los planos sonoros" to "Un pianista tiene que controlar a la vez distintas intensidades en la misma mano. Es la base del sonido romántico.",
                 ), MIN,
@@ -277,7 +277,7 @@ object SchoolEP1 {
                 L(listOf("Llevar el bajo de un vals con seguridad y elegancia", "Tocar una pieza de inspiración popular noruega", "Un vals poético de Granados"),
                     "En el vals, la izquierda salta del bajo al acorde: practica el salto mirando solo el bajo, con los ojos cerrados al final. " +
                         "El rubato de la derecha no debe arrastrar a la izquierda.",
-                    "Toca la izquierda del vals de Granados y canta la melodía.",
+                    null,
                     "Enrique Granados" to "Compositor y pianista catalán (1867-1916), autor de las Goyescas y las Danzas españolas. Sus Valses poéticos son un homenaje al vals romántico con un acento muy personal.",
                     "Música nacional" to "En el siglo XIX muchos compositores (Grieg en Noruega, Chopin en Polonia, Albéniz y Granados en España) llevaron la música popular de su país a la música culta.",
                 ), MIN,
@@ -293,7 +293,7 @@ object SchoolEP1 {
                 "La Suite francesa y un estudio de Farrenc.",
                 L(listOf("Preparar el programa del examen final de memoria", "Tocar una alemanda de Bach con voces independientes", "Un estudio romántico de Louise Farrenc"),
                     "Organiza el estudio de las últimas semanas: cada día, técnica, un repaso rápido de todas las obras del programa y trabajo lento en los pasajes que fallan.",
-                    "Elige tu programa: un estudio, una obra barroca, un movimiento de sonata y una obra romántica o moderna. Tócalo entero en voz alta, como en un concierto.",
+                    null,
                     "La suite" to "Una serie de danzas en la misma tonalidad: alemanda, corrente, zarabanda, (danzas opcionales) y giga. Bach escribió las Suites francesas, inglesas y las Partitas.",
                     "Louise Farrenc" to "Compositora y pianista francesa, fue la única mujer catedrática de piano del Conservatorio de París en el siglo XIX y luchó por cobrar lo mismo que sus colegas.",
                 ), MIN,

@@ -107,7 +107,7 @@ object SchoolEB4 {
                 L(listOf("La escala de Do mayor en cuatro octavas con las dos manos", "Tocar la Invención n.º 1 con cada entrada del motivo clara", "Estudiar la velocidad con el método de los impulsos"),
                     "En las escalas de cuatro octavas, el cuerpo acompaña: inclínate ligeramente hacia el lado al que va la escala, sin mover la banqueta. " +
                         "Para la invención, estudia cada mano por separado con la articulación definitiva antes de juntarlas.",
-                    "Escribe una pequeña invención: toma un motivo de cuatro notas, tócalo en la derecha y repítelo en la izquierda una octava más abajo mientras la derecha sigue.",
+                    null,
                     "Las Invenciones" to "Quince piezas a dos voces que Bach escribió para enseñar a sus alumnos «a tocar limpiamente a dos voces» y a «tener buenas ideas». " +
                         "Son la base de toda la polifonía que vendrá: sinfonías a tres voces, preludios y fugas.",
                     "La prueba de acceso" to "Para pasar a las Enseñanzas Profesionales se interpreta un programa de tres o cuatro obras de distintos estilos (normalmente un estudio, una obra barroca, " +
@@ -126,7 +126,7 @@ object SchoolEB4 {
                 L(listOf("La escala y el arpegio de Si mayor", "Tocar tresillos regulares en un Allegro clásico", "Reconocer los acordes de séptima mayor y menor"),
                     "En los tresillos de la sonata, la primera nota de cada grupo marca el pulso, pero sin acento: piensa en grupos de tres que fluyen. " +
                         "Estudia el desarrollo aparte: es donde cambian las tonalidades y se pierde la orientación.",
-                    "Toca el tema principal de la sonata en otra tonalidad (por ejemplo, en Do mayor): conocerás mejor sus intervalos.",
+                    null,
                     "Si mayor" to "Cinco sostenidos. Es una escala muy cómoda para la mano: el pulgar cae en Si y Mi (derecha) y la mano descansa sobre las negras. " +
                         "Derecha 1-2-3-1-2-3-4; izquierda 4-3-2-1-4-3-2-1.",
                     "Beethoven y las sonatas «fáciles»" to "Las dos sonatas Op. 49 son obras de juventud que se publicaron sin su permiso. Por su tamaño, son la puerta de entrada a las 32 sonatas de Beethoven.",
@@ -144,7 +144,7 @@ object SchoolEB4 {
                 L(listOf("La escala de Sol menor en cuatro octavas", "La escala cromática de dos octavas en corcheas", "Hacer cantar una melodía de barcarola sobre un acompañamiento en 6/8"),
                     "En la barcarola, el acompañamiento de la izquierda es el agua: siempre igual, muy piano, con el pedal cambiando con la armonía. " +
                         "La melodía flota por encima con un sonido redondo, sin golpes.",
-                    "Toca la Invención n.º 8 como un canon: una mano empieza y la otra la persigue. Prueba a tocar solo la izquierda y cantar la derecha.",
+                    null,
                     "La barcarola" to "Canción de los gondoleros venecianos: 6/8 tranquilo y un balanceo constante. Mendelssohn, Chopin, Offenbach y Tchaikovsky escribieron barcarolas célebres.",
                     "Romanzas sin palabras" to "Felix Mendelssohn (1809-1847) escribió 48 Lieder ohne Worte en ocho cuadernos: canciones para piano sin texto. Tres de ellas llevan el título de «Canción de góndola veneciana».",
                     "El canon" to "Una imitación estricta y continua: una voz repite exactamente lo que hace otra, un poco después. La Invención n.º 8 empieza como un canon a la octava.",
@@ -161,7 +161,7 @@ object SchoolEB4 {
                 L(listOf("Tocar un primer movimiento de sonatina con claridad clásica", "El arpegio de séptima de dominante en cuatro octavas", "Reconocer grados con séptimas"),
                     "En el estilo clásico todo se oye: cada nota desigual de una escala, cada bajo Alberti que suena fuerte. Estudia la melodía de la sonatina sola, cantándola, " +
                         "y el bajo Alberti casi sin peso, con los dedos pegados a las teclas.",
-                    "Toca el tema de la sonatina con articulaciones distintas (todo legato, todo staccato, como está escrito) y compara.",
+                    null,
                     "El estilo clásico" to "Claridad, equilibrio y elegancia. Las frases son simétricas, la textura es transparente (melodía y acompañamiento) y la expresión nace del contraste entre temas. " +
                         "El pedal se usa muy poco: la articulación la hacen los dedos.",
                     "Anton Diabelli" to "(1781-1858). Compositor y editor de Viena. Sus sonatinas enseñan en pequeño lo que después pedirán las sonatas de Mozart, que llegan en 1.º de Enseñanzas Profesionales.",
@@ -194,7 +194,7 @@ object SchoolEB4 {
                 L(listOf("La escala y el arpegio de Re♭ mayor", "Mantener una melodía casi inmóvil sobre acordes cambiantes", "Tocar una invención en 3/8 con semicorcheas continuas"),
                     "En el Preludio en Mi menor, la izquierda cambia una sola nota de cada acorde: escucha cada cambio y deja que el pedal lo una sin mezclar. " +
                         "La melodía, aunque casi no se mueve, debe sentirse como una frase larga hasta el clímax.",
-                    "Toca solo los acordes de la izquierda del preludio, muy despacio, y escucha cómo cambia el color en cada compás.",
+                    null,
                     "Re♭ mayor" to "Cinco bemoles. Como Si mayor, es una escala cómoda para la mano: el pulgar en Fa y Do. Derecha: 2-3-1-2-3-4-1-2; izquierda: 3-2-1-4-3-2-1-3.",
                     "Los 24 Preludios" to "Chopin escribió un preludio en cada tonalidad mayor y menor, siguiendo el círculo de quintas, como homenaje al Clave bien temperado de Bach. " +
                         "Algunos duran menos de un minuto: cada uno es un estado de ánimo.",
@@ -210,7 +210,7 @@ object SchoolEB4 {
                 "Melodía, acompañamiento y bajo a la vez, y el último movimiento de la Op. 49 n.º 2.",
                 L(listOf("Separar tres planos: melodía, acompañamiento y bajo", "La escala de Mi mayor en cuatro octavas", "Reconocer los acordes de séptima, también la disminuida"),
                     "Para que la voz de arriba cante, el dedo que la toca baja con más peso y un instante antes que los demás (casi imperceptible). Estudia la melodía sola, luego con un solo acompañamiento, luego completa.",
-                    "Toca un coral de Bach (en el cancionero o en cualquier libro) destacando una voz distinta cada vez: soprano, contralto, tenor, bajo.",
+                    null,
                     "Las Escenas de niños" to "Schumann compuso en 1838 trece piezas breves que recuerdan la infancia desde los ojos de un adulto. La primera, «De países y gentes lejanos», abre el cuaderno con una melodía muy sencilla.",
                     "La séptima disminuida" to "Tres terceras menores superpuestas (Si-Re-Fa-La♭): divide la octava en cuatro partes iguales. Suena muy tensa y se usa en momentos dramáticos.",
                     "La textura coral" to "Cuatro voces que se mueven a la vez en acordes. Para el pianista el reto es el equilibrio: que cada voz suene como un cantante distinto y la melodía por encima.",
@@ -226,7 +226,7 @@ object SchoolEB4 {
                 "La canción noruega y la danza francesa del siglo XVIII.",
                 L(listOf("La escala de La mayor en cuatro octavas", "Acordes con inversiones", "Tocar una melodía popular en acordes y una danza barroca con bajo obstinado"),
                     "En el Tambourin, el bajo es un tamboril: siempre igual, ligero y sin pedal. La melodía, muy articulada, con los mordentes rápidos y precisos.",
-                    "Inventa una danza sobre un bajo obstinado de dos notas (La-Mi) repetido, como en el Tambourin.",
+                    null,
                     "La melodía popular" to "Grieg llevó al piano canciones y danzas de Noruega. En la «Melodía popular» del Op. 12 cada nota de la melodía lleva su acorde: la voz de arriba canta y las demás dan el color.",
                     "Jean-Philippe Rameau" to "Compositor francés (1683-1764), contemporáneo de Bach. Sus piezas para clave tienen títulos descriptivos y mucho color; el Tambourin es una de las más conocidas.",
                     "Inversiones de los acordes" to "Un acorde puede tener en el bajo su fundamental (estado fundamental), su tercera (primera inversión) o su quinta (segunda inversión). Las inversiones permiten pasar de un acorde a otro moviendo poco la mano.",
@@ -244,7 +244,7 @@ object SchoolEB4 {
                 L(listOf("La escala de La menor armónica en cuatro octavas", "La escala cromática en corcheas", "Repetir melodías de ocho notas"),
                     "Analiza la armonía del preludio de Bach escribiendo encima de cada compás el acorde que dibujan las dos voces. " +
                         "Saberlo te ayudará a memorizarla.",
-                    "Toca solo las notas del bajo del preludio y canta la armonía.",
+                    null,
                     "Polifonía armónica" to "En muchas obras de Bach, las voces quebradas dibujan acordes: hay una armonía «escondida» que guía el fraseo. Las progresiones por quintas (La-Re-Sol-Do…) son su columna vertebral.",
                     "Schumann y el teatro" to "«Ecos del teatro» es una pequeña escena de ópera: un tutti orquestal, una voz que canta, un final dramático. Piensa en instrumentos al tocar.",
                 ), MIN,
@@ -275,7 +275,7 @@ object SchoolEB4 {
                 "La canción de mayo y los trinos de la alondra.",
                 L(listOf("Mantener una melodía lenta y cantabile sin pedal excesivo", "La escala de Si♭ mayor en cuatro octavas", "Reconocer los grados ii7 e Imaj7"),
                     "Las piezas lentas son las más difíciles de mantener: piensa en el pulso de corchea aunque la melodía vaya en negras. Que el acompañamiento nunca tape la melodía.",
-                    "Escribe un texto para la melodía de «Mayo, querido mayo» y cántalo mientras tocas.",
+                    null,
                     "El tempo lento" to "Cuanto más lenta es una pieza, más se oye cada nota: en ella se mide la calidad del sonido. Escucha cómo se apaga cada nota larga y entra en la siguiente al mismo nivel.",
                     "Los grados ii7 e Imaj7" to "El ii7 es el acorde del segundo grado con su séptima (Re-Fa-La-Do en Do mayor): prepara el V7. El Imaj7 es el de la tónica con séptima mayor " +
                         "(Do-Mi-Sol-Si): es reposo, pero con un color más suave que el I solo.",
@@ -292,7 +292,7 @@ object SchoolEB4 {
                 "El bajo que camina y los acordes del preludio en Do menor.",
                 L(listOf("La escala de Si menor en cuatro octavas", "Notas dobles (terceras) en la derecha", "Destacar la voz superior de una serie de acordes"),
                     "En el Preludio en Do menor, baja las dos manos a la vez con el peso del brazo y deja que el quinto dedo de la derecha lleve un poco más. En el de Bach, estudia el bajo solo hasta que camine sin acentos.",
-                    "Toca solo la voz de arriba del Preludio en Do menor y canta la frase entera de un aliento.",
+                    null,
                     "Un preludio de trece compases" to "El Preludio Op. 28 n.º 20 de Chopin es una pequeña marcha fúnebre: cada frase baja un escalón de volumen. " +
                         "Rachmaninov escribió sobre él un gran ciclo de variaciones.",
                     "Notas dobles" to "Terceras y sextas en una mano. Los dos dedos bajan a la vez y la mano entera hace el gesto; en las escalas en terceras, el legato solo es posible en la voz superior.",
@@ -308,7 +308,7 @@ object SchoolEB4 {
                 "El sonido amplio de Brahms y la «Canción napolitana» de Tchaikovsky.",
                 L(listOf("La escala de La♭ mayor en cuatro octavas", "Tocar una melodía en terceras y sextas legato", "Reconocer de oído los ocho tipos de acorde"),
                     "En el vals de Brahms, la melodía en terceras y sextas se toca con la voz de arriba ligada y la de abajo lo más ligada posible; el pedal ayuda, pero cambiándolo con cada armonía.",
-                    "Toca la melodía del vals solo con la voz superior y después añade la inferior.",
+                    null,
                     "Johannes Brahms" to "Compositor alemán (1833-1897). Sus 16 valses Op. 39 se escribieron para piano a cuatro manos; él mismo los arregló para piano solo. El n.º 15 es uno de los más populares.",
                     "Todos los acordes" to "De tres notas: mayor, menor, disminuido (dos terceras menores) y aumentado (dos terceras mayores). De cuatro: séptima de dominante, séptima mayor, séptima menor " +
                         "y séptima disminuida. Para reconocerlos, decide primero si el acorde está en reposo o en tensión, y después si es claro u oscuro.",
@@ -324,7 +324,7 @@ object SchoolEB4 {
                 "Una mazurca, la Invención n.º 14 y todo el programa a punto.",
                 L(listOf("Preparar un programa completo de memoria", "La escala cromática de cuatro octavas", "El arpegio de séptima de dominante de Re♭ mayor"),
                     "Ensaya el programa completo al menos dos veces por semana, sin parar, como en una audición. Entre medias, estudia solo los pasajes que fallan en esas pasadas.",
-                    "Organiza una pequeña audición en casa: toca el programa entero delante de alguien.",
+                    null,
                     "El programa" to "Un estudio, una obra barroca, un movimiento de sonata clásica y una obra romántica o moderna. Elige obras que te permitan mostrar sonidos y caracteres distintos.",
                     "El grado iii" to "El acorde del tercer grado: en Do mayor, Mi-Sol-Si, un acorde menor. Comparte dos notas con el I y otras dos con el V, por eso es el más " +
                         "difícil de reconocer. Con él ya están los seis grados mayores y menores.",

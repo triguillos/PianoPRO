@@ -758,6 +758,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (d.unit == null) go(item.options.singleOrNull()?.let { Screen.PieceS(it.id, item.id) } ?: Screen.ItemS(item.id))
     }
 
+    /** «No, pasar a la siguiente lección»: abre la lección siguiente; si de hoy solo quedan repasos, la sesión, que empieza por ellos. */
+    fun skipOptionals() {
+        val d = dayEnd ?: return
+        if (d.onlyReviewsLeft) { keepGoing(); return }
+        dayEnd = null
+        val (step, _) = d.next ?: return
+        NextStep.leaveLesson(this)
+        go(NextStep.lessonScreen(step))
+    }
+
+    /** «Sí, realizar los opcionales»: abre el primero; los demás van saliendo con «Al siguiente». */
+    fun doOptionals() {
+        val d = dayEnd ?: return
+        dayEnd = null
+        val step = d.unit ?: return
+        NextStep.openOptional(this, step, d.optionals.firstOrNull() ?: return)
+    }
+
     /** «Repetir»: abre lo que ha salido justo. */
     fun repeatAdvised() {
         val (item, pieceId) = dayEnd?.advice?.repeat ?: return

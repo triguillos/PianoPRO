@@ -79,8 +79,8 @@ object ModernCourse {
                 (texture?.let { " (" + when (it) { ACORDES -> "tú los acordes"; SOLO_MELODIA -> "tú la melodía"; MELODIA -> "tú todo" } + ")" } ?: "") +
                 ". Puedes dejarla para otro día: no cierra la unidad siguiente.")
 
-    private fun L(goals: List<String>, practice: String, creative: String? = null, action: LessonAction? = null, vararg sections: Pair<String, String>) =
-        Lesson(goals, sections.map { LessonSection(it.first, it.second) }, practice, creative, action)
+    private fun L(goals: List<String>, practice: String, after: String? = null, action: LessonAction? = null, vararg sections: Pair<String, String>) =
+        Lesson(goals, sections.map { LessonSection(it.first, it.second) }, practice, after, action)
 
     // Ejercicios de oído
     private fun ritmo(vararg figs: String, bars: Int = 1, rounds: Int = 8, pass: Int = 6) = EarSpec(EarKind.RITMO, figs.toList(), rounds, bars, 80.0, pass)
@@ -115,7 +115,7 @@ object ModernCourse {
                     "Primero escucha cada pieza con «Escuchar». Después toca el ejercicio despacio, contando en voz alta «1, 2, 3, 4». " +
                         "Cuando te salga sin pararte, pásalo a la canción: tú tocas el acorde y la app toca la melodía; no te pares aunque falles una nota, " +
                         "lo importante es no perder el pulso. Las canciones se superan en tres escalones: al 60 %, al 80 % y a tempo.",
-                    "Toca el acorde de Do en todas las octavas del piano, de grave a agudo. Escucha cómo cambia el color sin dejar de ser «Do».",
+                    null,
                     null,
                     "El mapa del teclado" to "Las teclas negras van en grupos de dos y de tres. La tecla blanca que queda justo a la izquierda de cada grupo de dos negras es un Do. " +
                         "Desde ahí, las blancas siguen: Do, Re, Mi, Fa, Sol, La, Si, y vuelta a empezar. El Do que queda más o menos frente a ti (frente a la marca del piano) es el «Do central».",
@@ -141,13 +141,14 @@ object ModernCourse {
                 staged(cancion("martinillo", ACORDES, BLOQUES, 80.0, inversions = false, chords = "C | C | C | C | C | C | C | C",
                     note = "Toda la canción con el acorde de Do: tú llevas el pulso y la banda canta.")),
                 staged(cancion("pm-campanas", ACORDES, BLOQUES, 72.0, inversions = false)),
+                extra(tec("mas-11", "Subir y bajar en blancas", "C4h D4h | E4h F4h | G4h F4h | E4h D4h | C4w", "C | C | C | C | C", 72.0)),
             )
             unit(12, "Leer el ritmo",
                 "Negras, blancas, redondas y silencios: leer el ritmo antes que las notas.",
                 L(listOf("Leer y contar negras, blancas, redondas y sus silencios", "Mantener el pulso durante los silencios", "Tocar el acorde siguiendo un ritmo escrito"),
                     "Antes de tocar, da palmas al ritmo del ejercicio contando en voz alta. Después tócalo con el acorde de Do. " +
                         "En los silencios, levanta las manos de verdad, pero sigue contando: el silencio también dura.",
-                    "Inventa un ritmo de cuatro compases con negras, blancas y algún silencio, y tócalo con el acorde de Do. Luego intenta escribirlo en un papel.",
+                    null,
                     null,
                     "Figuras y silencios" to "Redonda: 4 pulsos (nota hueca sin plica). Blanca: 2 (hueca con plica). Negra: 1 (rellena con plica). " +
                         "Cada figura tiene su silencio, que dura lo mismo: el de negra parece un rayo, el de blanca un sombrero apoyado en la línea del medio y el de redonda uno colgado.",
@@ -163,13 +164,14 @@ object ModernCourse {
                 staged(cancion("pm-pasos", ACORDES, NEGRAS, 80.0, inversions = false, note = "Una canción hecha para leer ritmo: fíjate en los silencios de la melodía.")),
                 staged(cancion("martinillo", ACORDES, NEGRAS, 96.0, inversions = false, chords = "C | C | C | C | C | C | C | C")),
                 sight(cancion("pv-12", ACORDES, NEGRAS, 80.0, inversions = false)),
+                extra(tec("mas-12", "Otro ritmo en Do", "C4h E4q G4q | G4q rq G4q rq | E4q E4q C4h | rh G4h | C4q E4q G4h | G4q rq E4q rq | C4h rh | C4w", "C | C | C | C | C | C | C | C", 72.0, note = "Negras, blancas y silencios en otro orden. Cuenta en voz alta y no te pares en los silencios.")),
             )
             unit(13, "Sol: el segundo acorde",
                 "El acorde de Sol y el primer cambio de acorde a tiempo.",
                 L(listOf("Tocar el acorde de Sol (G) con las dos manos", "Cambiar de Do a Sol sin perder el pulso", "Leer un cifrado sencillo: C, G", "Distinguir de oído el acorde de reposo (I) del de tensión (V)"),
                     "Practica primero el cambio en silencio: coloca Do, cambia a Sol, vuelve a Do, mirando las teclas. Luego con el ejercicio, muy despacio. " +
                         "El truco de los pianistas: prepara el acorde siguiente durante el último pulso del anterior, para que la mano llegue a tiempo.",
-                    "Inventa un ritmo propio con Do y Sol (por ejemplo, dos negras y una blanca) y repítelo cuatro veces seguidas.",
+                    null,
                     null,
                     "El acorde de Sol" to "Igual que Do, pero empezando en Sol: Sol + Si + Re. Misma forma de mano, dedos 1-3-5, todo un poco más a la derecha. La izquierda toca el Sol grave con el dedo 5. Se escribe «G».",
                     "Cifrado americano" to "Los acordes se nombran con letras: A = La, B = Si, C = Do, D = Re, E = Mi, F = Fa, G = Sol. Una letra sola es un acorde mayor. " +
@@ -196,12 +198,13 @@ object ModernCourse {
                 sight(cancion("bollos", ACORDES, BLOQUES, 88.0, inversions = false)),
                 yourSong(tuya(BLOQUES)),
                 extras(listOf(cancion("luz-luna-corta", ACORDES, BLOQUES, 88.0, inversions = false))),
+                extra(tec("mas-13", "Un ritmo con Do y Sol", "E4q E4q G4h | D4q D4q G4h | E4q G4q E4q G4q | D4h G4h | C4w", "C | G | C | G | C", 72.0, note = "Dos negras y una blanca sobre los acordes de Do y Sol, que pone la banda. La mano no se mueve de la posición de Do.")),
             )
             unit(14, "Fa: tres acordes, mil canciones",
                 "El acorde de Fa y los tres acordes principales de una tonalidad: I, IV y V.",
                 L(listOf("Tocar Fa (F)", "Entender por qué Do, Fa y Sol van juntos", "Acompañar canciones de tres acordes", "Tocar la escala de Do pasando el pulgar"),
                     "Repasa los tres acordes por separado, luego el ejercicio. En las canciones, mira el cifrado un compás por delante de lo que tocas.",
-                    "Busca de oído qué acorde (C, F o G) va mejor debajo de las primeras notas de una canción que conozcas.",
+                    null,
                     null,
                     "El acorde de Fa" to "Fa + La + Do, dedos 1-3-5. La izquierda toca el Fa grave. Se escribe «F».",
                     "La escala de Do" to "Las ocho notas de Do a Do. Con la derecha: 1-2-3 (Do-Re-Mi), el pulgar pasa por debajo hasta Fa y sigue 1-2-3-4-5 hasta el Do de arriba. " +
@@ -221,13 +224,14 @@ object ModernCourse {
                 yourSong(tuya(BLOQUES)),
                 extras(listOf(cancion("granja", ACORDES, BLOQUES, 100.0, inversions = false), cancion("puente-londres", ACORDES, BLOQUES, 96.0, inversions = false),
                     cancion("pm-cometa", ACORDES, BLOQUES, 88.0, inversions = false))),
+                extra(drill("mas-14", "Do–Fa–Do–Sol en negras", "C | F | C | G", NEGRAS, 66.0, inversions = false)),
             )
             unit(15, "La menor: el primer acorde triste",
                 "El acorde de La menor y la diferencia entre mayor y menor.",
                 L(listOf("Tocar La menor (Am)", "Distinguir de oído un acorde mayor de uno menor", "Acompañar canciones que mezclan mayores y menores", "Reconocer el grado vi (La menor)"),
                     "Toca C y luego Am: solo cambia una nota (el Sol sube a La) y el color cambia por completo. Practica el ejercicio despacio y luego las canciones. " +
                         "En el ejercicio de oído, canta mentalmente: el mayor suena «abierto», el menor «a sombra».",
-                    "Toca la progresión Am–F–C–G cuatro veces seguidas, cada vez más suave, como un final de película.",
+                    null,
                     null,
                     "El acorde de La menor" to "La + Do + Mi, dedos 1-3-5. Se escribe «Am»: la «m» minúscula quiere decir menor. Es el acorde menor más fácil: todo teclas blancas.",
                     "Mayor y menor" to "La diferencia está en la nota del medio. Un semitono es el paso de una tecla a la de al lado, contando también las negras. La nota que da nombre al acorde se llama fundamental. En un acorde mayor, la nota del medio está 4 semitonos por encima de la fundamental; en uno menor, 3. " +
@@ -245,13 +249,14 @@ object ModernCourse {
                 staged(cancion("pm-domingo", ACORDES, BLOQUES, 88.0, inversions = false)),
                 sight(cancion("pop-atardecer", ACORDES, BLOQUES, 72.0, inversions = false, suffix = "-v")),
                 yourSong(tuya(BLOQUES)),
+                extra(drill("mas-15", "Am–F–C–G en negras", "Am | F | C | G", NEGRAS, 69.0, inversions = false)),
             )
             unit(16, "Cambiar sin mover la mano: las inversiones",
                 "Tocar los acordes en la posición más cercana para enlazarlos sin saltos.",
                 L(listOf("Tocar Do, Fa y Sol sin desplazar la mano derecha", "Saber qué es una inversión", "Acompañar en negras con cambios fluidos"),
                     "Mira las posiciones nuevas en la partitura y los dedos indicados. Toca el ejercicio en bloque y luego en negras. " +
                         "Observa que de Do a Fa solo se mueven dos dedos y una nota se queda quieta: esa nota común es tu ancla.",
-                    "Toca la progresión C–F–G–C con las tres posiciones distintas de Do como punto de partida. ¿Cuál te suena mejor?",
+                    null,
                     null,
                     "Qué es una inversión" to "Un acorde sigue siendo el mismo aunque cambies el orden de sus notas. Do–Mi–Sol, Mi–Sol–Do y Sol–Do–Mi son todos «C». " +
                         "Si la nota más grave no es la que da nombre al acorde, se llama inversión.",
@@ -269,6 +274,7 @@ object ModernCourse {
                 sight(cancion("juanito", ACORDES, NEGRAS, 96.0)),
                 yourSong(tuya(NEGRAS)),
                 extras(listOf(cancion("oh-susanna", ACORDES, NEGRAS, 100.0), cancion("yankee-doodle", ACORDES, NEGRAS, 112.0))),
+                extra(drill("mas-16", "C–G–F–C con inversiones", "C | G | F | C", NEGRAS, 72.0)),
             )
             unit(19, "Examen del nivel 1",
                 "Dos canciones a tempo y una prueba de oído.",
@@ -295,7 +301,7 @@ object ModernCourse {
                 "Los otros dos acordes menores de Do mayor y cómo se combinan con los mayores.",
                 L(listOf("Tocar Em y Dm", "Distinguir de oído mayor y menor con seguridad", "Enlazar mayores y menores con inversiones"),
                     "Compara cada acorde con su vecino: Dm y F comparten dos notas, Em y G también. Luego el ejercicio y las canciones, siempre en bloque y despacio.",
-                    "Toca D y después Dm, E y después Em: describe con una palabra la diferencia.",
+                    null,
                     null,
                     "Los menores de Do mayor" to "Sin tocar ninguna tecla negra, en Do mayor hay tres acordes menores: Dm (Re-Fa-La), Em (Mi-Sol-Si) y Am (La-Do-Mi). " +
                         "El vi ya lo conoces; los otros son el ii (Re menor, la 2.ª nota de la escala) y el iii (Mi menor, la 3.ª). Con los tres mayores (I, IV, V) completan los seis acordes que más se usan en el pop.",
@@ -313,12 +319,13 @@ object ModernCourse {
                 staged(cancion("marinero", ACORDES, NEGRAS, 104.0)),
                 sight(cancion("pm-nubes", ACORDES, BLOQUES, 76.0)),
                 yourSong(tuya(BLOQUES)),
+                extra(drill("mas-21", "C–Em–F–G en negras", "C | Em | F | G", NEGRAS, 72.0)),
             )
             unit(22, "I–V–vi–IV",
                 "La progresión que suena en cientos de éxitos del pop.",
                 L(listOf("Tocar C–G–Am–F de memoria", "Reconocer la progresión al escucharla", "Acompañar en negras", "Tocar la escala de Sol", "Entender los sostenidos, los bemoles y la armadura"),
                     "Aprende la progresión de memoria: cuatro acordes, cuatro compases. Después, en negras con la banda. Cuando la tengas, cierra los ojos y tócala sin mirar.",
-                    "Pon la radio: en muchas canciones pop oirás esta misma vuelta de cuatro acordes, a veces empezando por otro de ellos (vi–IV–I–V).",
+                    null,
                     null,
                     "La vuelta de cuatro acordes" to "I–V–vi–IV en Do es C–G–Am–F. Combina el reposo (C), la tensión (G), el toque melancólico (Am) y la apertura (F). " +
                         "Funciona igual en cualquier tonalidad, por eso los músicos hablan de números y no de nombres: «uno, cinco, seis menor, cuatro».",
@@ -340,12 +347,13 @@ object ModernCourse {
                 sight(cancion("pv-22", ACORDES, NEGRAS, 76.0)),
                 yourSong(tuya(NEGRAS)),
                 extras(listOf(cancion("korobeiniki", ACORDES, BLOQUES, 100.0, note = "Acordes en bloque · tú los acordes, la banda la melodía. Lleva un acorde nuevo, E (Mi mayor): Mi-Sol♯-Si, con el Sol♯ en la tecla negra."))),
+                extra(drill("mas-22", "Am–F–C–G: la misma vuelta, desde La menor", "Am | F | C | G", NEGRAS, 76.0, note = "Los cuatro acordes de la unidad empezando por otro (vi–IV–I–V), como en muchas canciones pop.")),
             )
             unit(23, "La progresión de los 50 y el canon",
                 "I–vi–IV–V (C–Am–F–G) y la progresión del Canon de Pachelbel.",
                 L(listOf("Tocar I–vi–IV–V de memoria", "Tocar la progresión del Canon", "Leer corcheas en el ritmo de la melodía"),
                     "Primero los arpegios del calentamiento, que te dan la forma de cada acorde. Luego la progresión en negras y las canciones.",
-                    "Toca la progresión del Canon (C–G–Am–Em–F–C–F–G) con los acordes en arpegio lento: así suena en muchas bodas.",
+                    null,
                     null,
                     "I–vi–IV–V" to "C–Am–F–G: la progresión de las baladas de los años 50 (y de muchas canciones de después). Sus acordes son los mismos que I–V–vi–IV, en otro orden: el orden cambia el carácter.",
                     "El Canon de Pachelbel" to "Una obra de hacia 1700 cuya progresión (aquí en Do: C–G–Am–Em–F–C–F–G) ha inspirado infinidad de canciones. " +
@@ -359,12 +367,13 @@ object ModernCourse {
                 staged(cancion("canon", ACORDES, BLOQUES, 72.0)),
                 sight(cancion("pm-luces", ACORDES, BLOQUES, 72.0)),
                 yourSong(tuya(NEGRAS)),
+                extra(drill("mas-23", "La progresión del Canon entera", "C | G | Am | Em | F | C | F | G", NEGRAS, 72.0, repeat = 1)),
             )
             unit(24, "El ritmo pop: corcheas",
                 "Tocar el acorde en corcheas, con acento en el pulso.",
                 L(listOf("Tocar corcheas regulares", "Acentuar el pulso y aligerar el contratiempo", "Mantener el ritmo en los cambios"),
                     "Cuenta «1 y 2 y 3 y 4 y». Muñeca suelta: el acorde rebota, no se aprieta. Empieza al 60 %; la regularidad importa más que la velocidad.",
-                    "Cambia el patrón: acentúa los «y» en vez de los números. Escucha cómo pasa de sonar pop a sonar reggae (lo verás en el nivel 4).",
+                    null,
                     null,
                     "Corcheas en el acompañamiento" to "El ritmo de corcheas constantes en la derecha es el motor de muchas baladas y canciones pop. La izquierda, mientras, toca el bajo en el 1 y en el 3.",
                     "Acento" to "No todas las corcheas suenan igual: las que caen en el pulso (los números) un poco más fuertes, las del «y», que van a contratiempo, más suaves. Así el ritmo respira y no suena a máquina.",
@@ -377,12 +386,13 @@ object ModernCourse {
                 sight(cancion("pv-24", ACORDES, CORCHEAS, 80.0)),
                 yourSong(tuya(CORCHEAS)),
                 extras(listOf(cancion("pm-gramola", ACORDES, CORCHEAS, 88.0), cancion("pm-paseo", ACORDES, CORCHEAS, 84.0))),
+                extra(drill("mas-24", "C–Am–F–G en corcheas", "C | Am | F | G", CORCHEAS, 69.0)),
             )
             unit(25, "Repertorio del nivel 2",
                 "Canciones para consolidar todo lo del nivel, eligiendo tú el patrón.",
                 L(listOf("Acompañar canciones completas sin pararte", "Elegir tú el patrón de acompañamiento", "Tocar la escala de Fa"),
                     "Elige dos canciones. Antes de tocarlas, lee el cifrado entero y señala los cambios más difíciles: practícalos aparte (con «Ensayar» puedes repetir solo esos compases).",
-                    "Toca una de las canciones con otro patrón (bloques, negras o corcheas) en cada vuelta.",
+                    null,
                     null,
                     "La escala de Fa" to "Fa-Sol-La-Si♭-Do-Re-Mi-Fa. Lleva un bemol, Si♭, para sonar igual que la de Do. Su armadura es ese ♭ junto a la clave, el mismo que viste " +
                         "en «El marinero borracho».",
@@ -403,6 +413,7 @@ object ModernCourse {
                 ear(oido("melodia-4", "Repetir melodías de cuatro notas", melodia("C4 D4 E4 F4 G4", 4), "Cuatro notas entre Do y Sol.")),
                 sight(cancion("pv-25", ACORDES, NEGRAS, 96.0)),
                 yourSong(tuya(CORCHEAS)),
+                extra(drill("mas-25", "Am–F–C–G en corcheas", "Am | F | C | G", CORCHEAS, 72.0)),
             )
             unit(29, "Examen del nivel 2",
                 "Dos canciones a tempo y una prueba de oído.",
@@ -427,7 +438,7 @@ object ModernCourse {
                 "Las notas en clave de sol y las figuras: lo justo para leer un cancionero.",
                 L(listOf("Leer las notas de Do4 a Do5 en clave de sol", "Leer negras, blancas, redondas, corcheas y silencios", "Tocar la melodía mientras la banda pone los acordes"),
                     "Antes de tocar, di en voz alta los nombres de las notas del primer renglón. Luego toca la melodía sola, despacio, con la banda. Los dedos están escritos en los cambios de posición.",
-                    "Toca la melodía de «Himno de la alegría» empezando en Sol en vez de Mi: acabas de transportar.",
+                    null,
                     null,
                     "El pentagrama" to "Cinco líneas: cuanto más arriba, más aguda la nota. La clave de sol marca que la segunda línea (empezando por abajo) es Sol. " +
                         "El Do central va en una pequeña línea adicional debajo del pentagrama. A partir de ahí: Do (línea adicional), Re (debajo de la 1.ª línea), Mi (1.ª línea), Fa (1.er espacio), Sol (2.ª línea), " +
@@ -445,13 +456,14 @@ object ModernCourse {
                 yourSong(tuya(BLOQUES, SOLO_MELODIA)),
                 extras(listOf(cancion("martinillo", SOLO_MELODIA, NEGRAS, 96.0), cancion("yankee-doodle", SOLO_MELODIA, NEGRAS, 104.0),
                     cancion("oh-susanna", SOLO_MELODIA, NEGRAS, 96.0))),
+                extra(cancion("himno-alegria", SOLO_MELODIA, BLOQUES, 84.0, transpose = 5, fifths = -1, suffix = "-mas-fa", note = "La misma melodía empezando en La en vez de en Mi: eso es transportar. Tú la melodía, la banda los acordes.")),
             )
             unit(32, "Melodía con acorde en bloque",
                 "La derecha toca la melodía y la izquierda el acorde entero.",
                 L(listOf("Tocar acordes con la izquierda", "Coordinar dos manos que hacen cosas distintas"),
                     "Siempre en este orden: 1) izquierda sola con los cambios de acorde; 2) derecha sola; 3) juntas muy despacio, mirando solo los compases donde cambia el acorde. " +
                         "El ensayo guiado hace exactamente esto por frases.",
-                    "Toca la melodía una octava más aguda y la izquierda una más grave: escucha cómo se abre el sonido.",
+                    null,
                     null,
                     "Los acordes en la izquierda" to "Las mismas formas que ya conoces, ahora con la izquierda cerca del Do3 (debajo del Do central). Dedos 5-3-1 en posición fundamental y en primera inversión, y 5-2-1 en segunda (cuando la cuarta queda abajo). " +
                         "La izquierda busca también la inversión más cercana para no saltar.",
@@ -467,12 +479,13 @@ object ModernCourse {
                 sight(cancion("pv-32", MELODIA, BLOQUES, 84.0)),
                 yourSong(tuya(BLOQUES, MELODIA)),
                 extras(listOf(cancion("oh-susanna", MELODIA, BLOQUES, 92.0), cancion("pm-domingo", MELODIA, BLOQUES, 84.0))),
+                extra(cancion("martinillo", MELODIA, BLOQUES, 84.0, suffix = "-mas")),
             )
             unit(33, "Los bajos de la izquierda",
                 "El bajo alterno (fundamental y quinta) de la música popular, el country y el folk.",
                 L(listOf("Tocar fundamental y quinta alternadas con la izquierda", "Mantener el acorde de la derecha en los pulsos débiles", "Saber qué es la quinta de un acorde"),
                     "Primero la izquierda sola: fundamental en el 1, quinta (más grave) en el 3. Luego añade la derecha en el 2 y el 4. Es el «um-pa» de toda la vida.",
-                    "Toca «Oh! Susanna» con bajo alterno y después en bloques: compara cuál anima más la canción.",
+                    null,
                     null,
                     "La quinta" to "La quinta de un acorde es su nota de arriba en posición fundamental: Sol en C, Do en F, Re en G. " +
                         "Tocada en el bajo, por debajo de la fundamental, da movimiento sin cambiar de acorde.",
@@ -485,12 +498,13 @@ object ModernCourse {
                 sight(cancion("pv-33", ACORDES, BAJO_ALTERNO, 100.0)),
                 yourSong(tuya(BAJO_ALTERNO)),
                 extras(listOf(cancion("pm-cometa", MELODIA, BAJO_ALTERNO, 88.0), cancion("yankee-doodle", ACORDES, BAJO_ALTERNO, 112.0))),
+                extra(drill("mas-33", "Bajo alterno: C–Am–F–G", "C | Am | F | G", BAJO_ALTERNO, 80.0)),
             )
             unit(34, "Melodía, bajo y acorde",
                 "El acompañamiento «bajo-acorde» en la izquierda bajo la melodía.",
                 L(listOf("Tocar bajo en el pulso 1 y acorde en el resto", "Mantener la melodía cantando por encima", "Tocar la escala de La menor armónica"),
                     "Primero la izquierda sola hasta que salga sin pensar (es un patrón que se repite). Después juntas, por frases.",
-                    "Toca «Cuatro acordes» cambiando el patrón de la izquierda en la segunda mitad (de bloques a bajo-acorde).",
+                    null,
                     null,
                     "Bajo y acorde" to "El patrón «um-pa»: la izquierda toca la fundamental grave en el primer pulso y el acorde (más suave) en los demás. " +
                         "Da movimiento y llena el sonido sin que la mano tenga que saltar mucho.",
@@ -503,12 +517,13 @@ object ModernCourse {
                 sight(cancion("auld-lang-syne", MELODIA, NEGRAS, 80.0)),
                 yourSong(tuya(NEGRAS, MELODIA)),
                 extras(listOf(cancion("yankee-doodle", MELODIA, NEGRAS, 104.0), cancion("pm-nubes", MELODIA, NEGRAS, 76.0))),
+                extra(cancion("corderito", MELODIA, NEGRAS, 88.0, suffix = "-mas")),
             )
             unit(35, "Tu primera canción completa",
                 "Una canción entera con melodía y acompañamiento, de principio a fin.",
                 L(listOf("Preparar una canción completa tú solo", "Tocarla de principio a fin sin pararte", "Reconocer los acordes de séptima de oído"),
                     "Divide la canción en frases de 4 compases, apréndelas una a una con el ensayo guiado y encadénalas. Cuando la tengas, evalúala a tempo.",
-                    "Grábate tocándola (el historial guarda la grabación) y escúchate: ¿se entiende la melodía por encima del acompañamiento?",
+                    null,
                     null,
                     "El acorde de séptima" to "Es un acorde de cuatro notas: al mayor se le añade otra por encima, que está dos semitonos por debajo de la fundamental repetida arriba. " +
                         "G7 es Sol-Si-Re-Fa y C7, Do-Mi-Sol-Si♭. En el cifrado se escribe con un 7. Para reconocerlo de oído, compara: el mayor suena abierto y acabado, " +
@@ -528,6 +543,7 @@ object ModernCourse {
                     cancion("pm-gramola", MELODIA, NEGRAS, 84.0)), 1),
                 sight(cancion("pv-35", MELODIA, BLOQUES, 76.0)),
                 yourSong(tuya(BLOQUES, MELODIA)),
+                extra(cancion("pm-domingo", MELODIA, NEGRAS, 84.0, suffix = "-mas")),
             )
             unit(39, "Examen del nivel 3",
                 "Dos canciones completas (melodía y acompañamiento) y una prueba de oído.",
@@ -553,7 +569,7 @@ object ModernCourse {
                 "La izquierda desgrana el acorde y el pedal une el sonido.",
                 L(listOf("Tocar el arpegio de balada (fundamental, quinta, octava)", "Usar el pedal de resonancia y cambiarlo con el acorde"),
                     "Primero la izquierda sola sin pedal. Luego añade el pedal: pisa justo después de tocar el primer bajo de cada acorde y levántalo y vuelve a pisar en el siguiente cambio.",
-                    "Toca «Balada del puerto» con la izquierda en bloques y luego en arpegio: compara el carácter.",
+                    null,
                     null,
                     "El arpegio de balada" to "La octava de una nota es la misma nota, más aguda: de un Do al Do siguiente. La izquierda toca fundamental, quinta, octava y quinta en corcheas: Do-Sol-Do-Sol. La mano se abre, pero no salta.",
                     "El pedal de resonancia" to "El pedal derecho deja sonar las cuerdas al soltar las teclas. Se cambia con cada acorde: al tocar el bajo nuevo, levantas el pie y lo vuelves a bajar enseguida " +
@@ -566,12 +582,13 @@ object ModernCourse {
                 sight(cancion("pv-41", MELODIA, BALADA, 72.0)),
                 yourSong(tuya(BALADA)),
                 extras(listOf(cancion("canon", MELODIA, BALADA, 66.0), cancion("pop-atardecer", MELODIA, BALADA, 70.0))),
+                extra(drill("mas-41", "Am–F–C–G en balada", "Am | F | C | G", BALADA, 66.0)),
             )
             unit(42, "Rock: octavas y síncopa",
                 "Octavas en la izquierda y acordes a contratiempo en la derecha.",
                 L(listOf("Tocar octavas en la izquierda (dedos 5 y 1)", "Tocar la síncopa del rock: 1, 2-y, 4"),
                     "Cuenta en voz alta «1 y 2 y 3 y 4 y». La derecha toca en «1», en el «y» del 2 y en el 4. Primero solo la derecha con las palmas, luego al piano.",
-                    "Toca «Carretera» con el patrón pop de corcheas y luego con el de rock: el mismo cifrado, otra canción.",
+                    null,
                     null,
                     "Octavas" to "La izquierda toca la misma nota en dos alturas: dedo 5 abajo y 1 arriba. Da la fuerza del bajo eléctrico.",
                     "El silencio de corchea" to "Dura medio pulso, como la corchea, y se parece a un 7. En el ejercicio de ritmo aparece en los contratiempos: si cae en el número, no tocas " +
@@ -585,12 +602,13 @@ object ModernCourse {
                 sight(cancion("pv-42", MELODIA, ROCK, 92.0)),
                 yourSong(tuya(ROCK)),
                 extras(listOf(cancion("yankee-doodle", MELODIA, ROCK, 108.0))),
+                extra(drill("mas-42", "C–Am–F–G en rock", "C | Am | F | G", ROCK, 84.0)),
             )
             unit(43, "Blues de 12 compases",
                 "La forma del blues, los acordes de séptima y el «boogie» de la izquierda.",
                 L(listOf("Tocar la forma de 12 compases de memoria", "Tocar el patrón 5-6 de la izquierda", "Usar acordes de séptima (C7, F7, G7)", "Tocar la escala de blues"),
                     "Aprende la forma: C7, F7 y dos compases de C7; dos de F7 y dos de C7; y G7, F7, C7, G7. Luego el patrón de la izquierda solo, y después juntas.",
-                    "Improvisa sobre la forma con la escala de blues: pocas notas, frases cortas y silencios.",
+                    null,
                     null,
                     "La forma" to "C7 F7 C7 C7 | F7 F7 C7 C7 | G7 F7 C7 G7. Doce compases que se repiten: la base de cientos de blues, rock and roll y jazz. " +
                         "El F7 del segundo compás se llama «cambio rápido»; en muchos blues no está y los cuatro primeros son de C7.",
@@ -607,12 +625,13 @@ object ModernCourse {
                 staged(cancion("pm-blues-noche", MELODIA, BLUES, 80.0)),
                 sight(cancion("pv-43", MELODIA, BLUES, 96.0)),
                 yourSong(tuya(BLUES)),
+                extra(drill("mas-43", "Blues de 12 compases, la forma sencilla", "C7 | C7 | C7 | C7 | F7 | F7 | C7 | C7 | G7 | F7 | C7 | C7", BLUES, 84.0, repeat = 1, note = "Sin el cambio a F7 en el segundo compás: cuatro compases seguidos de C7 al empezar.")),
             )
             unit(44, "Vals y compás de 3/4",
                 "Bajo en el primer pulso y acorde en los otros dos.",
                 L(listOf("Sentir el compás de 3 pulsos", "Tocar el patrón de vals", "Tocar melodías en 3/4 con anacrusa"),
                     "Cuenta «1, 2, 3» marcando el 1. La izquierda (o el bajo) en el 1; el acorde más suave en el 2 y el 3.",
-                    "Toca «Cuatro acordes» en 3/4: cambia cada compás de cuatro pulsos por uno de tres. Suena a otra canción.",
+                    null,
                     null,
                     "Los acordes D7 y E7" to "En las canciones opcionales de esta unidad salen dos acordes de séptima nuevos: D7 (Re-Fa♯-La-Do) y E7 (Mi-Sol♯-Si-Re). " +
                         "Los dos crean tensión: D7 lleva a G, y E7, a Am. El E7 lo tocarás también en la habanera de la unidad siguiente.",
@@ -630,12 +649,13 @@ object ModernCourse {
                 yourSong(tuya(VALS)),
                 extras(listOf(cancion("amazing-grace", MELODIA, VALS, 84.0, suffix = "-n4"), cancion("navidad", MELODIA, VALS, 112.0),
                     cancion("greensleeves", MELODIA, VALS, 96.0), cancion("pm-vals-otono", MELODIA, VALS, 120.0))),
+                extra(drill("mas-44", "C–Am–F–G en vals", "C | Am | F | G", VALS, 100.0, note = "La vuelta de cuatro acordes en 3/4: suena a otra canción.")),
             )
             unit(45, "Reggae, habanera, intros y finales",
                 "Dos ritmos del mundo y cómo empezar y acabar una canción como un músico.",
                 L(listOf("Tocar el «skank» del reggae (acorde en el 2 y el 4)", "Tocar el bajo de habanera", "Añadir una introducción y un final a cualquier canción"),
                     "Cada ritmo, primero con palmas y contando. Luego el ejercicio, y al final la canción. Para la intro y el final, aprende primero los compases nuevos solos.",
-                    "Ponle intro y final a «Cuatro acordes»: dos compases antes y una cadencia IV–V–I al acabar.",
+                    null,
                     null,
                     "Reggae" to "El acorde no va en el pulso, sino en el 2 y el 4, corto («skank»), mientras el bajo marca el 1 y el 3. Suena relajado justo porque deja huecos.",
                     "Habanera" to "El ritmo que llegó de Cuba a España y a Argentina: negra con puntillo, corchea y dos negras en el bajo. Está en el tango, en la ópera «Carmen» y en mucha música latina.",
@@ -652,6 +672,7 @@ object ModernCourse {
                 sight(cancion("pv-45", MELODIA, REGGAE, 96.0)),
                 yourSong(tuya(REGGAE)),
                 extras(listOf(cancion("pm-isla", MELODIA, REGGAE, 80.0), cancion("korobeiniki", MELODIA, HABANERA, 100.0))),
+                extra(drill("mas-45", "C–Am–F–G en reggae", "C | Am | F | G", REGGAE, 80.0)),
             )
             unit(49, "Examen del nivel 4",
                 "Dos canciones en estilos distintos y una prueba de oído.",
@@ -677,7 +698,7 @@ object ModernCourse {
                 "Cmaj7, Am7, Dm7, G7, sus2 y sus4: el color del jazz y la canción moderna.",
                 L(listOf("Tocar acordes de cuatro notas", "Reconocer el sonido de maj7, m7 y 7", "Usar el sus4 antes de un acorde mayor"),
                     "Toca cada acorde despacio, primero en posición fundamental, y escucha su color. Luego los ejercicios con inversiones (los dedos 1-2-3-5 están escritos).",
-                    "Cambia los acordes de «Cuatro acordes» por sus versiones de séptima (Cmaj7, G7, Am7, Fmaj7): la misma canción, más sofisticada.",
+                    null,
                     null,
                     "Tres sabores de séptima" to "maj7 (Do-Mi-Sol-Si): suave, de canción romántica. m7 (Re-Fa-La-Do): cálido. 7 (Sol-Si-Re-Fa): tensión que pide resolver.",
                     "Suspendidos" to "En sus4 la nota del medio sube a la cuarta (Do-Fa-Sol); en sus2 baja a la segunda (Do-Re-Sol). No son ni mayores ni menores: suenan abiertos, " +
@@ -691,12 +712,13 @@ object ModernCourse {
                 staged(cancion("pm-bossa", MELODIA, BLOQUES, 84.0)),
                 sight(cancion("pv-51", ACORDES, ARPEGIO, 72.0)),
                 yourSong(tuya(ARPEGIO)),
+                extra(drill("mas-51", "Cmaj7–G7–Am7–Fmaj7", "Cmaj7 | G7 | Am7 | Fmaj7", NEGRAS, 69.0, note = "Los acordes de «Cuatro acordes» en su versión de séptima.")),
             )
             unit(52, "ii–V–I",
                 "La progresión más importante del jazz, en tres tonalidades.",
                 L(listOf("Tocar ii–V–I en Do, Fa y Sol", "Reconocer la progresión de oído", "Tocar una canción de jazz sencilla"),
                     "El ejercicio pasa por tres tonalidades: fíjate en que la forma de la mano es la misma, solo cambia el sitio. Después la canción.",
-                    "Toca la progresión en Do muy lenta y canta encima la nota de arriba de cada acorde: es una melodía en sí misma.",
+                    null,
                     null,
                     "ii–V–I" to "Dm7–G7–Cmaj7: el acorde de Re menor prepara al de Sol, que resuelve en Do. Es la «frase hecha» del jazz, del bolero y de muchas canciones.",
                     "Los grados con séptima" to "Cuando el acorde lleva séptima, se añade a su número: ii7 es Dm7, V7 es G7 e Imaj7 es Cmaj7. En el ejercicio de oído, el ii7 suena a salida, " +
@@ -712,12 +734,13 @@ object ModernCourse {
                 staged(cancion("pm-bossa", ACORDES, ARPEGIO, 84.0)),
                 sight(cancion("pv-52", MELODIA, NEGRAS, 76.0)),
                 yourSong(tuya(ARPEGIO, MELODIA)),
+                extra(drill("mas-52", "ii–V–I en Do, en negras", "Dm7 | G7 | Cmaj7 | Cmaj7", NEGRAS, 76.0)),
             )
             unit(53, "Otras tonalidades",
                 "Tocar en Sol, Fa y Re mayor: la armadura y el transporte.",
                 L(listOf("Tocar I–V–vi–IV en Sol (G–D–Em–C)", "Entender la armadura", "Tocar canciones en Sol, Fa y Re"),
                     "Toca primero la progresión en Sol, fijándote en el Fa# del acorde de D. Después las canciones, una en cada tonalidad.",
-                    "Toca «Cuatro acordes» en Fa mayor (F–C–Dm–B♭) buscando tú las posiciones.",
+                    null,
                     null,
                     "Transportar" to "Tocar una canción más aguda o más grave (por ejemplo, para que encaje con tu voz). Si piensas en números (I–V–vi–IV) en vez de nombres, " +
                         "solo tienes que encontrar los mismos grados en la nueva tonalidad.",
@@ -735,13 +758,14 @@ object ModernCourse {
                 sight(cancion("pm-camino", MELODIA, BLOQUES, 84.0)),
                 yourSong(tuya(NEGRAS, MELODIA)),
                 extras(listOf(cancion("minueto-sol", SOLO_MELODIA, BLOQUES, 96.0), cancion("minueto-sol", MELODIA, VALS, 92.0))),
+                extra(drill("mas-53", "I–V–vi–IV en Fa", "C | G | Am | F", NEGRAS, 72.0, transpose = 5, fifths = -1, note = "La progresión de «Cuatro acordes» en Fa mayor: F–C–Dm–B♭.")),
             )
             unit(54, "Leer un cancionero: melodía y cifrado",
                 "Tocar desde un «lead sheet»: la melodía escrita y los acordes en cifrado, y el acompañamiento lo pones tú.",
                 L(listOf("Tocar la melodía escrita y acompañar con la izquierda leyendo solo el cifrado", "Elegir el patrón de acompañamiento que pide cada canción"),
                     "Lee primero la melodía sola. Después decide el patrón de la izquierda (bloques, bajo-acorde, bajo alterno, arpegio…) y practica solo la izquierda leyendo el cifrado. " +
                         "Por último, juntas. La app evalúa la melodía y no tiene en cuenta lo que toques por debajo de ella: el acompañamiento es tuyo.",
-                    "Toca la misma canción con tres patrones distintos de izquierda y quédate con el que más te guste.",
+                    null,
                     null,
                     "El lead sheet" to "Así vienen las canciones en los cancioneros profesionales («Real Book») y en muchas webs: una sola línea de melodía con los acordes encima. " +
                         "El pianista decide el acompañamiento. Es la habilidad que te permitirá tocar casi cualquier canción.",
@@ -756,12 +780,13 @@ object ModernCourse {
                     cancion("aura-lee", MELODIA, BLOQUES, 76.0, suffix = "-lead", lead = true)), 2),
                 sight(cancion("pv-54", MELODIA, BLOQUES, 88.0, lead = true)),
                 yourSong(tuya(BLOQUES, SOLO_MELODIA)),
+                extra(cancion("santos", MELODIA, BLOQUES, 88.0, suffix = "-mas-lead", lead = true)),
             )
             unit(55, "Improvisar y tocar de oído",
                 "La escala pentatónica y la de blues, y cómo sacar una melodía de oído.",
                 L(listOf("Tocar la pentatónica de Do y la de La menor", "Improvisar frases cortas sobre un acompañamiento", "Sacar una melodía sencilla de oído"),
                     "Toca las escalas con la banda hasta que los dedos las encuentren solos. Luego abre el acompañador: tú improvisas con la derecha y la app te sigue.",
-                    "Escoge una canción que sepas cantar y búscala en el teclado empezando en Do: canta una nota, búscala, y sigue. Después ponle acordes C, F, G o Am.",
+                    null,
                     LessonAction.ACOMPANADOR,
                     "La pentatónica" to "Cinco notas: Do-Re-Mi-Sol-La. No tiene notas que «choquen», así que casi cualquier combinación suena bien sobre C, F, G y Am. Es la escala de la improvisación.",
                     "La pentatónica menor" to "Las mismas cinco notas empezando en La: La-Do-Re-Mi-Sol. Sobre Am suena a rock y a blues.",
@@ -776,6 +801,7 @@ object ModernCourse {
                 staged(cancion("korobeiniki", MELODIA, NEGRAS, 108.0)),
                 sight(cancion("pv-55", SOLO_MELODIA, VALS, 96.0)),
                 yourSong(tuya(BALADA, MELODIA)),
+                extra(tec("mas-55", "Pentatónica de Do en corcheas", "C4e D4e E4e G4e A4e G4e E4e D4e | C4e D4e E4e G4e A4q G4q | C5e A4e G4e E4e D4e E4e G4e A4e | G4e E4e D4e C4e D4q E4q | C4w", "C | Am | F | G | C", 72.0)),
             )
             unit(59, "Examen final",
                 "Dos canciones a tempo y una prueba de oído.",

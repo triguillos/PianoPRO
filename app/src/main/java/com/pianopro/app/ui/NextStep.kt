@@ -1,19 +1,32 @@
 package com.pianopro.app.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pianopro.core.curriculum.Item
+import com.pianopro.core.curriculum.ItemKind
 import com.pianopro.core.curriculum.LessonNav
 import com.pianopro.core.curriculum.Step
+import com.pianopro.core.progress.Lessons
+import com.pianopro.core.progress.Optionals
 
 /**
  * Botón «Al siguiente» de una pieza o ejercicio de una lección (unidad, lección de método o trimestre).
@@ -23,10 +36,25 @@ import com.pianopro.core.curriculum.Step
 @Composable
 fun NextStepButton(vm: MainViewModel, pieceId: String, itemId: String, primary: Boolean = true) {
     // Dentro de la sesión de hoy manda su lista; en la prueba de nivel, la prueba
+    val data = vm.store.data.collectAsStateWithLifecycle().value
+    // Un opcional de una lección ya terminada sigue con los demás opcionales, también dentro de la sesión de hoy
+    val owner = if (itemId == MainViewModel.FUN_ITEM) NextStep.yourSongItem(vm) ?: itemId else itemId
+    val step = remember(owner) { LessonNav.stepOfItem(owner) }
+    val item = step?.items?.firstOrNull { it.id == owner }
+    val opt = data.currentUser?.let { u -> remember(u) { Optionals(u) } }
+    if (step != null && item != null && opt != null && opt.walking(item, step)) {
+        val after = remember(opt, owner) { opt.after(item, step) }
+        if (after != null) { NextAction("Al siguiente opcional: ${after.title}", primary) { NextStep.openOptional(vm, step, after) }; return }
+        // Era el último: a la lección siguiente (o, en la sesión de hoy, a lo que toque)
+        if (NextStep.sessionCourse(vm) == null) {
+            val next = remember(owner) { LessonNav.nextLesson(step) }?.let { LessonNav.Next.NextLesson(it, LessonNav.isUnit(it)) } ?: LessonNav.Next.BackToLesson(step, LessonNav.isUnit(step))
+            NextAction(next.label, primary) { NextStep.leaveLesson(vm); vm.go(NextStep.lessonScreen((next as? LessonNav.Next.NextLesson)?.step ?: step)) }
+            return
+        }
+    }
     val session = NextStep.sessionCourse(vm)
     if (session != null) { SessionNextButton(vm, session, pieceId, itemId, primary); return }
     if (NextStep.placementCourse(vm, pieceId, itemId) != null || itemId == MainViewModel.FUN_ITEM) return
-    vm.store.data.collectAsStateWithLifecycle().value
     val next = remember(pieceId, itemId) { runCatching { LessonNav.next(itemId, pieceId) }.getOrNull() } ?: return
     // Si lo siguiente está bloqueado (hay que superar esta pieza antes), el botón lo dice y no deja pasar
     val lock = NextStep.target(next)?.let { vm.lockOf(it) }
@@ -36,9 +64,60 @@ fun NextStepButton(vm: MainViewModel, pieceId: String, itemId: String, primary: 
         }
         return
     }
-    val onClick = { NextStep.go(vm, itemId, next) }
-    if (primary) Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(next.label) }
-    else OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(next.label) }
+    // Lo obligatorio ya está: antes de dejar la lección se pregunta por sus opcionales (la primera vista es uno de ellos)
+    val leaving = when (next) {
+        is LessonNav.Next.PieceInItem -> false
+        is LessonNav.Next.NextItem -> next.item.optional
+        else -> true
+    }
+    val offer = if (leaving && item?.optional == false && step != null && opt != null) remember(opt, owner) { opt.toOffer(step) } else emptyList()
+    if (offer.isNotEmpty()) {
+        val lesson = remember(owner) { LessonNav.nextLesson(step!!) }
+        val label = lesson?.let { LessonNav.Next.NextLesson(it, LessonNav.isUnit(it)) } ?: LessonNav.Next.BackToLesson(step!!, LessonNav.isUnit(step))
+        NextOrOptionals(vm, step!!, offer, label.label, primary) { NextStep.go(vm, owner, label) }
+        return
+    }
+    NextAction(next.label, primary) { NextStep.go(vm, itemId, next) }
+}
+
+@Composable
+private fun NextAction(label: String, primary: Boolean, onClick: () -> Unit) {
+    if (primary) Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(label, maxLines = 2) }
+    else OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(label, maxLines = 2) }
+}
+
+/** «Al siguiente» cuando toca pasar de lección y quedan opcionales: primero pregunta si se quieren hacer. */
+@Composable
+private fun NextOrOptionals(vm: MainViewModel, step: Step, offer: List<Item>, label: String, primary: Boolean, onNext: () -> Unit) {
+    var asking by rememberSaveable(step.id) { mutableStateOf(false) }
+    NextAction(label, primary) { asking = true }
+    if (asking) AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("Antes de seguir") },
+        text = { OptionalsQuestion(step, offer) },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                Button(onClick = { asking = false; NextStep.openOptional(vm, step, offer.first()) }) { Text(YES_OPTIONALS) }
+                OutlinedButton(onClick = { asking = false; onNext() }) { Text(if (LessonNav.nextLesson(step) != null) NO_OPTIONALS else "No, terminar aquí") }
+            }
+        },
+    )
+}
+
+private const val YES_OPTIONALS = "Sí, realizar los opcionales"
+private const val NO_OPTIONALS = "No, pasar a la siguiente lección"
+
+/** La pregunta y la lista de lo que hay: «Te quedan 2 ejercicios opcionales…». */
+@Composable
+private fun OptionalsQuestion(step: Step, items: List<Item>) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val one = items.size == 1
+        val where = "${if (Lessons.article(step) == "el") "del" else "de la"} ${Lessons.label(step)}"
+        Text(if (one) "Te queda un ejercicio opcional $where:" else "Te quedan ${items.size} ejercicios opcionales $where:")
+        items.forEach { Text("• ${it.kind.etiqueta}: ${it.title}") }
+        val it = if (one) "hacerlo" else "hacerlos"
+        Text(if (LessonNav.nextLesson(step) != null) "¿Quieres $it antes de pasar a la siguiente lección?" else "¿Quieres $it ahora?", fontWeight = FontWeight.Bold)
+    }
 }
 
 /** «Al siguiente» cuando se ha entrado desde «Sesión de hoy»: lo que toca según su lista y, si ya está todo, volver a ella. */
@@ -55,16 +134,36 @@ private fun SessionNextButton(vm: MainViewModel, courseId: String, pieceId: Stri
         }
         return
     }
+    // Con la lección recién terminada, antes de seguir con lo de hoy se pregunta por sus opcionales. En un repaso de otro día, no
+    val step = LessonNav.stepOfItem(itemId)
+    val offer = if (step == null || now?.stepId == step.id || now?.must == true || tasks.any { it.must && it.itemId == itemId } ||
+        step.items.first { it.id == itemId }.optional) emptyList() else remember(user, itemId) { Optionals(user).toOffer(step) }
     val label = now?.let { "Al siguiente de hoy: ${it.title}" } ?: "Volver a la sesión de hoy"
     val onClick = {
         while (vm.current != Screen.SessionS(courseId)) if (!vm.back()) break
         if (now != null) com.pianopro.app.ui.screens.openTask(vm, now)
     }
-    if (primary) Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(label, maxLines = 2) }
-    else OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(label, maxLines = 2) }
+    if (offer.isNotEmpty()) NextOrOptionals(vm, step!!, offer, label, primary) { onClick() }
+    else NextAction(label, primary) { onClick() }
 }
 
 object NextStep {
+    /** El ejercicio «Tu canción» desde el que se ha abierto la canción que se está tocando (null si se ha abierto desde otro sitio). */
+    fun yourSongItem(vm: MainViewModel): String? = vm.stack.filterIsInstance<Screen.PieceS>()
+        .lastOrNull { it.itemId != MainViewModel.FUN_ITEM }?.itemId?.takeIf { id -> vm.item(id)?.kind == ItemKind.TU_CANCION }
+
+    /** Quita de la pila todo lo que haya encima de Inicio, de la sesión de hoy o de la lista del curso o método. */
+    fun leaveLesson(vm: MainViewModel) {
+        while (vm.stack.size > 1 && vm.current.let { isExercise(it) || it is Screen.MySongS || it is Screen.UnitS || it is Screen.StepS }) if (!vm.back()) break
+    }
+
+    /** Abre un opcional de [step] con la lección debajo, para que «Atrás» vuelva a ella. Si se viene de la sesión de hoy, esta sigue detrás. */
+    fun openOptional(vm: MainViewModel, step: Step, item: Item) {
+        leaveLesson(vm)
+        vm.go(lessonScreen(step))
+        target(LessonNav.Next.NextItem(item))?.let { vm.go(it) }
+    }
+
     /** Curso de la sesión de hoy desde la que se ha llegado aquí (null si se ha entrado por el curso o por otro sitio). */
     fun sessionCourse(vm: MainViewModel): String? {
         val at = vm.stack.indexOfLast { it is Screen.SessionS }
@@ -141,14 +240,23 @@ fun DayEndDialog(vm: MainViewModel) {
         text = {
             androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                 d.lines.forEach { Text(it) }
-                if (d.left.isEmpty()) d.nextLabel?.let { Text("Lo siguiente: $it", fontWeight = bold) }
+                val unit = d.unit
+                if (unit != null && d.optionals.isNotEmpty()) OptionalsQuestion(unit, d.optionals)
+                else if (d.left.isEmpty()) d.nextLabel?.let { Text("Lo siguiente: $it", fontWeight = bold) }
             }
         },
         confirmButton = {
             androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
                 val repeat = d.advice?.repeat
-                if (repeat != null) Button(onClick = { vm.repeatAdvised() }) { Text("Repetir «${d.advice?.repeatTitle}»", maxLines = 2) }
-                val label = if (d.left.isNotEmpty()) "Seguir con lo de hoy" else if (d.next != null) "Seguir avanzando" else null
+                if (repeat != null) {
+                    val again = @Composable { Text("Repetir «${d.advice?.repeatTitle}»", maxLines = 2) }
+                    if (d.optionals.isEmpty()) Button(onClick = { vm.repeatAdvised() }) { again() } else OutlinedButton(onClick = { vm.repeatAdvised() }) { again() }
+                }
+                if (d.optionals.isNotEmpty()) {
+                    Button(onClick = { vm.doOptionals() }) { Text(YES_OPTIONALS) }
+                    if (d.left.isNotEmpty() || d.next != null) OutlinedButton(onClick = { vm.skipOptionals() }) { Text(if (d.onlyReviewsLeft) "No, seguir con los repasos de hoy" else NO_OPTIONALS) }
+                }
+                val label = if (d.optionals.isNotEmpty()) null else if (d.left.isNotEmpty()) "Seguir con lo de hoy" else if (d.next != null) "Seguir avanzando" else null
                 if (label != null) {
                     if (repeat == null) Button(onClick = { vm.keepGoing() }) { Text(label) }
                     else OutlinedButton(onClick = { vm.keepGoing() }) { Text(label) }

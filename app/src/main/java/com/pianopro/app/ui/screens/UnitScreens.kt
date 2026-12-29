@@ -219,9 +219,9 @@ fun UnitScreen(vm: MainViewModel, stepId: String) {
                 locks?.waiting(its)?.let { com.pianopro.app.ui.WaitingLine(it) }
             }
         }
-        lesson.creative?.let {
+        lesson.after?.let {
             SectionCard {
-                Label("Para ir más allá (no se evalúa)")
+                Label("Y después")
                 Text(it)
             }
         }

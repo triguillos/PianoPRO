@@ -64,5 +64,8 @@ fun YourSongScreen(vm: MainViewModel, itemId: String) {
             Text(p.composer, style = MaterialTheme.typography.bodySmall)
         }
         if (!done) Button(onClick = { vm.back() }, modifier = Modifier.fillMaxWidth()) { Text("Dejarlo para otro día") }
+        // Si se están haciendo los opcionales de una unidad terminada, lo que sigue
+        val step = LessonNav.stepOfItem(itemId)
+        if (step != null && com.pianopro.core.progress.Optionals(user).walking(item, step)) com.pianopro.app.ui.NextStepButton(vm, item.options.first().id, itemId, primary = false)
     }
 }

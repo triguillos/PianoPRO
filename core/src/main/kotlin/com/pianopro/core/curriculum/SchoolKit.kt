@@ -130,8 +130,8 @@ internal class SchoolKit(private val p: String, private val courseName: String) 
 
     fun UnitBuilder.oido(unit: Int, title: String, spec: EarSpec, note: String) = ear(ear(unit, title, spec, note))
 
-    fun L(goals: List<String>, practice: String, creative: String?, vararg sections: Pair<String, String>) =
-        Lesson(goals, sections.map { LessonSection(it.first, it.second) }, practice, creative)
+    fun L(goals: List<String>, practice: String, after: String?, vararg sections: Pair<String, String>) =
+        Lesson(goals, sections.map { LessonSection(it.first, it.second) }, practice, after)
 
     /**
      * Una unidad con el orden de una clase: técnica (calentamiento que vuelve en la rutina), tres lecturas (y opcionales), oído,

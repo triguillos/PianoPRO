@@ -17,8 +17,8 @@ data class Lesson(
     val sections: List<LessonSection>,
     /** Cómo estudiar la unidad (orden, tempo, en qué fijarse). */
     val practice: String,
-    /** Tarea para ir más allá (no se evalúa). */
-    val creative: String? = null,
+    /** Con qué se sigue después; solo en los exámenes finales. Las unidades no llevan propuestas de texto: lo que piden se practica en la app. */
+    val after: String? = null,
     val action: LessonAction? = null,
 )
 
@@ -66,7 +66,11 @@ internal class UnitBuilder(private val courseId: String) {
     fun unit(n: Int, title: String, summary: String, lesson: Lesson, minutes: Int = 15, vararg items: (String) -> Item) {
         val stepId = "$courseId-p$n"
         val keys = "abcdefghijklmnopqrstuvwx"
-        current += StudyUnit(Step(courseId, n, title, summary, items.mapIndexed { i, f -> f("$stepId-${keys[i]}") }.filterNot { it.kind == ItemKind.PRIMERA_VISTA && it.required == 0 }), lesson, minutes)
+        val all = items.mapIndexed { i, f -> f("$stepId-${keys[i]}") }.filterNot { it.kind == ItemKind.PRIMERA_VISTA && it.required == 0 }
+        // Al final, para que los demás ejercicios conserven su id (y el alumno, su progreso)
+        val more = if (courseId == ModernCourse.ID || all.any { it.kind == ItemKind.EXAMEN }) null
+            else Extras.technique(courseId, n, all)?.let { warmup(it)("$stepId-${keys[items.size]}").copy(optional = true) }
+        current += StudyUnit(Step(courseId, n, title, summary, all + listOfNotNull(more)), lesson, minutes)
     }
 
     fun exercise(piece: Piece, note: String? = null): (String) -> Item = { id -> Item(id, ItemKind.ACORDES, piece.title, listOf(piece), note = note ?: piece.note) }
@@ -79,6 +83,11 @@ internal class UnitBuilder(private val courseId: String) {
     /** Elementos opcionales de cualquier tipo. */
     fun optional(kind: ItemKind, title: String, options: List<Piece>, note: String? = null): (String) -> Item = { id ->
         Item(id, kind, title, options, 1, optional = true, note = note ?: "Opcionales: no hace falta tocarlas para pasar de unidad.")
+    }
+    /** Un ejercicio más, opcional, con lo mismo que enseña la unidad. */
+    fun extra(piece: Piece): (String) -> Item = { id ->
+        Item(id, if ("-tec-" in piece.id) ItemKind.TECNICA else if (piece.id.startsWith("pop-mas-")) ItemKind.ACORDES else ItemKind.CANCION, piece.title, listOf(piece), optional = true,
+            note = listOfNotNull(piece.note, "Es opcional: no hace falta para pasar de unidad.").joinToString(" "))
     }
     fun song(piece: Piece, note: String? = null): (String) -> Item = { id -> Item(id, ItemKind.CANCION, piece.title, listOf(piece), note = note ?: piece.note) }
     fun choose(kind: ItemKind, title: String, options: List<Piece>, required: Int, note: String? = null): (String) -> Item = { id ->

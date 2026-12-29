@@ -115,7 +115,7 @@ fun UnitTheoryDialog(vm: MainViewModel, unit: StudyUnit, onDismiss: () -> Unit) 
                             Label("Cómo estudiarla")
                             Text(lesson.practice)
                         }
-                        lesson.creative?.let { SectionCard { Label("Para ir más allá (no se evalúa)"); Text(it) } }
+                        lesson.after?.let { SectionCard { Label("Y después"); Text(it) } }
                     }
                 }
             }

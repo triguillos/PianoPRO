@@ -67,7 +67,7 @@ object SchoolEB2 {
                 L(listOf("Tocar la escala de Sol mayor con las dos manos en dos octavas", "Mantener la igualdad cuando los pulgares no coinciden", "Leer en Sol mayor con semicorcheas"),
                     "Estudia la escala con las dos manos en cuatro fases: manos separadas, juntas solo la primera octava, juntas las dos octavas muy despacio y, al final, " +
                         "con el metrónomo subiendo de cuatro en cuatro. Escucha que las dos manos suenen exactamente a la vez.",
-                    "Toca la escala de Sol mayor en terceras (la izquierda empieza en Sol y la derecha en Si): un ejercicio de coordinación muy bonito.",
+                    null,
                     "Coordinación" to "En la escala con las dos manos, los pasos del pulgar no coinciden: en Sol mayor, la derecha pasa después de Si y de Fa♯; la izquierda cruza después de Re y de Sol. " +
                         "Localiza esos puntos, porque ahí suele romperse la igualdad.",
                     "Las sextas" to "La 6.ª mayor tiene cuatro tonos y medio (Do-La) y la menor, cuatro (Mi-Do). La menor está solo un semitono por encima de la 5.ª justa y " +
@@ -86,7 +86,7 @@ object SchoolEB2 {
                 "Arpegios de dos octavas, el paso del pulgar en los saltos y los acordes disminuidos.",
                 L(listOf("El arpegio de Re mayor en dos octavas", "Abrir la mano sin tensión", "Reconocer el acorde disminuido"),
                     "En el arpegio, el pulgar se prepara antes de tiempo: mientras tocan 2 y 3, el pulgar ya viaja por debajo. El codo dibuja un movimiento horizontal continuo, sin saltos.",
-                    "Toca los arpegios de Do, Sol y Re mayor seguidos, sin parar entre ellos.",
+                    null,
                     "El arpegio de dos octavas" to "Digitación de la derecha en Do, Sol y Re mayor: 1-2-3-1-2-3-5 (el 5 solo arriba). La izquierda: 5-4-2-1-4-2-1 (en Re mayor, 5-3-2-1-3-2-1, por la tecla negra). " +
                         "La mano se abre en el intervalo de cuarta o quinta, nunca se estira hasta doler: si duele, la muñeca está baja o rígida.",
                     "El acorde disminuido" to "Dos terceras menores superpuestas (Si-Re-Fa): suena tenso e inestable. Es el acorde del séptimo grado en mayor y pide resolver en la tónica.",
@@ -104,7 +104,7 @@ object SchoolEB2 {
                 L(listOf("Contar y tocar síncopas sin adelantarse", "La escala de La mayor con las dos manos", "El staccato de una marcha"),
                     "Las síncopas se estudian contando las subdivisiones en voz alta («1 y 2 y»): la nota sincopada empieza en el «y» y se mantiene sobre el pulso siguiente. " +
                         "No la acortes ni la acentúes de más.",
-                    "Da palmas a un ritmo con síncopas mientras marcas el pulso con el pie.",
+                    null,
                     "La síncopa" to "Una nota que empieza en una parte débil y se prolonga sobre la fuerte: el acento se desplaza. Es la base del ragtime, el jazz y de muchas danzas populares; " +
                         "Bartók la usa en sus danzas campesinas.",
                     "La mayor" to "Tres sostenidos: Fa♯, Do♯ y Sol♯. Digitación de la escala, como en Do. Relativo menor: Fa♯ menor.",
@@ -124,7 +124,7 @@ object SchoolEB2 {
                 L(listOf("Entender la forma sonata en miniatura", "Escalas en movimiento contrario", "Reconocer el grado vi"),
                     "En la sonatina de Clementi, las escalas rápidas son la parte que más se nota: estúdialas aparte, como técnica, con la digitación escrita. " +
                         "El bajo Alberti, siempre por debajo de la melodía.",
-                    "Escribe en un papel la forma de la sonatina: dónde empieza el segundo tema, dónde vuelve el primero.",
+                    null,
                     "La forma sonata" to "Exposición (un primer tema en la tonalidad principal y un segundo tema en la dominante), desarrollo (los temas se transforman y pasan por otras tonalidades) " +
                         "y reexposición (vuelven los dos temas, ya en la tonalidad principal). En una sonatina todo esto ocupa apenas una o dos páginas.",
                     "El grado vi" to "El acorde del sexto grado: en Do mayor, La-Do-Mi, un acorde menor. Comparte dos notas con el I y a veces ocupa su lugar: el oído espera " +
@@ -159,7 +159,7 @@ object SchoolEB2 {
                 "Las tonalidades menores con sostenidos y el carácter del estudio romántico.",
                 L(listOf("Las escalas de Mi y Si menor armónicas", "Tocar semicorcheas ligeras en la derecha y acordes en la izquierda", "Reconocer la séptima menor"),
                     "En «L'arabesque», el problema es la ligereza: dedos cerca de las teclas, muñeca suelta y el peso justo. Estudia primero cada grupo de semicorcheas como un acorde.",
-                    "Toca la escala de Si menor armónica y busca una melodía oriental con la segunda aumentada (Sol-La♯).",
+                    null,
                     "Si menor" to "Relativo de Re mayor: dos sostenidos. En la armónica aparece La♯. Entre el sexto y el séptimo grado (Sol-La♯) hay una segunda aumentada, el intervalo que da el color «oriental» a la escala armónica.",
                     "La séptima menor" to "Cinco tonos: de Sol a Fa. Es un tono más pequeña que la octava, y suena a tensión que quiere resolver: es la que hay en el acorde de séptima " +
                         "de dominante, que verás en 3.º.",
@@ -177,7 +177,7 @@ object SchoolEB2 {
                 "La tonalidad de dos bemoles y su digitación.",
                 L(listOf("La escala de Si♭ mayor con su digitación", "Tocar una sonatina barroca", "Reconocer acordes mayores, menores y disminuidos"),
                     "La digitación de Si♭ mayor se aprende de memoria antes de tocar deprisa: el 4 de la derecha siempre en Si♭ y el 3 en Mi♭. En la izquierda, el 4 en Mi♭ y el 3 en Si♭.",
-                    "Toca la escala de Si♭ mayor diciendo en voz alta el dedo que cae en cada tecla negra.",
+                    null,
                     "Si♭ mayor" to "Dos bemoles: Si♭ y Mi♭ (los bemoles aparecen en el orden Si, Mi, La, Re, Sol, Do, Fa, el inverso de los sostenidos). " +
                         "Derecha: 2-1-2-3-1-2-3-4 (el 4 siempre en Si♭ y el 3 en Mi♭); izquierda: 3-2-1-4-3-2-1-3.",
                     "Händel" to "Georg Friedrich Händel (1685-1759), contemporáneo de Bach, escribió para el clave piezas cortas y brillantes. Su sonatina en Si♭ es una de las primeras obras «de verdad» del repertorio barroco.",
@@ -194,7 +194,7 @@ object SchoolEB2 {
                 "Los compases compuestos: el pulso con puntillo.",
                 L(listOf("Contar y sentir el 6/8 en dos pulsos", "La escala de Fa mayor con las dos manos", "Tocar una pastoral"),
                     "Cuenta el 6/8 primero en seis («1-2-3-4-5-6») despacio, y después en dos grandes pulsos. A tempo, el 6/8 se siente en dos, como un balanceo.",
-                    "Improvisa una melodía en 6/8 sobre un bajo de Fa y Do («la-ra-ra la-ra-ra»), como una canción de cuna.",
+                    null,
                     "Compases compuestos" to "En el 6/8, el pulso es una negra con puntillo, dividida en tres corcheas. Hay dos pulsos por compás. " +
                         "Es el compás de las pastorales, las gigas, las barcarolas y las tarantelas.",
                     "La pastoral" to "Una pieza que evoca el campo y a los pastores: 6/8 tranquilo, bordones en el bajo (imitan la gaita) y melodías sencillas.",
@@ -211,7 +211,7 @@ object SchoolEB2 {
                 "La música polifónica: dos melodías a la vez.",
                 L(listOf("Tocar dos voces independientes, cada una con su articulación", "La escala de Sol menor", "Repetir melodías de seis notas"),
                     "Estudia cada voz por separado hasta poder cantarla. Después, toca una voz y canta la otra. Solo entonces, las dos juntas, escuchando la que en cada momento tiene el motivo.",
-                    "Toca la primera lectura de la unidad con la derecha y canta encima una nota larga: ya son dos voces.",
+                    null,
                     "Polifonía" to "Varias voces independientes que suenan a la vez, cada una con su propio dibujo. En el Barroco es la forma normal de escribir: " +
                         "la izquierda no «acompaña», es otra voz tan importante como la derecha.",
                     "El motivo" to "Una pequeña idea musical (tres o cuatro notas) que pasa de una voz a otra. Reconocerlo en la partitura ayuda a darle relieve cada vez que aparece.",
@@ -246,7 +246,7 @@ object SchoolEB2 {
                 L(listOf("Pisar el pedal después de tocar (pedal sincopado)", "Cambiar el pedal con cada armonía", "Reconocer el grado ii"),
                     "Ensaya el pedal fuera de la obra: toca un acorde, pisa el pedal justo después, suelta las manos; toca el siguiente acorde, levanta el pie a la vez que bajan los dedos " +
                         "y vuelve a pisar enseguida. Escucha que no quede ningún hueco ni ninguna mezcla.",
-                    "Toca Do-Fa-Sol-Do en acordes de blancas con pedal sincopado, sin que se mezclen ni se corten.",
+                    null,
                     "El pedal derecho" to "Levanta todos los apagadores: las cuerdas siguen sonando y resuenan las demás. Se usa para unir lo que los dedos no pueden y para dar color. " +
                         "En la partitura: «Ped.» y un asterisco, o una línea con muescas.",
                     "El grado ii" to "El acorde del segundo grado: en Do mayor, Re-Fa-La, un acorde menor. Comparte dos notas con el IV (Fa-La-Do) y suele ir en su mismo sitio, " +
@@ -266,7 +266,7 @@ object SchoolEB2 {
                 "Todos los semitonos y su digitación.",
                 L(listOf("La escala cromática de una octava con su digitación", "La escala de La mayor en corcheas", "Reconocer todos los intervalos hasta la octava", "Leer la corchea con puntillo y semicorchea"),
                     "La cromática se toca con el 3 en las teclas negras y el 1 en las blancas (con el 2 en Fa y en Do en la derecha). La mano se mantiene adelantada, cerca de las negras.",
-                    "Toca la cromática desde cualquier tecla, subiendo y bajando, sin mirar.",
+                    null,
                     "La escala cromática" to "Doce semitonos seguidos. Digitación clásica de la derecha: 1 en las blancas, 3 en las negras, y 1-2 en Mi-Fa y Si-Do. " +
                         "La izquierda es simétrica. Sirve para los pasajes rápidos de Burgmüller, Chopin o Liszt.",
                     "Los doce intervalos" to "Contados en semitonos: 2.ª menor 1, 2.ª mayor 2, 3.ª menor 3, 3.ª mayor 4, 4.ª justa 5, tritono 6, 5.ª justa 7, 6.ª menor 8, 6.ª mayor 9, " +
@@ -288,7 +288,7 @@ object SchoolEB2 {
                 "La tonalidad de tres bemoles y el último movimiento de la sonatina de Clementi.",
                 L(listOf("La escala de Mi♭ mayor", "Tocar un movimiento rápido en 3/8, a un pulso por compás", "Ritmos con corchea con puntillo y semicorchea"),
                     "En el Vivace de Clementi, estudia primero las escalas de la derecha por grupos de tres corcheas, parando en la primera de cada compás. Cuando estén seguras, une compases de dos en dos: el pulso es uno por compás.",
-                    "Toca la cadencia I-IV-V-I en Mi♭ mayor en compás de tres.",
+                    null,
                     "Mi♭ mayor" to "Tres bemoles: Si♭, Mi♭ y La♭. Derecha: 3-1-2-3-4-1-2-3; izquierda: 3-2-1-4-3-2-1-3. Una tonalidad cálida y muy pianística.",
                     "El final de una sonatina" to "Las sonatinas suelen tener tres movimientos: rápido, lento y rápido. El último es el más ligero y brillante. Con el Spiritoso del primer trimestre y este Vivace " +
                         "ya tocas los dos movimientos rápidos de la Sonatina Op. 36 n.º 1.",
@@ -305,7 +305,7 @@ object SchoolEB2 {
                 "Preparar varias obras de estilos distintos y el acorde aumentado.",
                 L(listOf("Tocar seguidas obras de estilos distintos", "La escala de Re menor con las dos manos y el arpegio de Do en dos octavas", "Reconocer el acorde aumentado"),
                     "Ensaya el paso de una obra a otra: termina una, respira, piensa el carácter de la siguiente y empieza. Es lo que harás en el examen y en cualquier audición.",
-                    "Grábate tocando las dos obras de la unidad seguidas, como en un concierto.",
+                    null,
                     "Los estilos" to "Barroco (Bach, Händel): articulación clara, voces independientes, poco pedal. Clasicismo (Haydn, Mozart, Clementi): equilibrio, frases simétricas, bajo Alberti. " +
                         "Romanticismo (Schumann, Tchaikovsky, Burgmüller): cantabile, pedal y expresión.",
                     "El acorde aumentado" to "Dos terceras mayores superpuestas (Do-Mi-Sol♯): suena suspendido, como una pregunta.",

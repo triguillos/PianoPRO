@@ -115,8 +115,8 @@ object SchoolCourse {
     private fun ritmo(vararg f: String, bars: Int = 1) = EarSpec(EarKind.RITMO, f.toList(), 8, bars, 72.0, 6)
     private fun ear(unit: Int, title: String, spec: EarSpec, note: String) = Piece("esc-oido-$unit", title, "Oído y ritmo", PieceSource.Oido(spec), null, note)
 
-    private fun L(goals: List<String>, practice: String, creative: String?, vararg sections: Pair<String, String>) =
-        Lesson(goals, sections.map { LessonSection(it.first, it.second) }, practice, creative)
+    private fun L(goals: List<String>, practice: String, after: String?, vararg sections: Pair<String, String>) =
+        Lesson(goals, sections.map { LessonSection(it.first, it.second) }, practice, after)
 
     private val cd = CurriculumData
     private val beyer38 = mover(cd.beyer38, l = -12)
@@ -159,7 +159,7 @@ object SchoolCourse {
                     "Empieza cada sesión con el calentamiento de cinco dedos, muy despacio, escuchando que todas las notas suenen igual. " +
                         "Antes de cada lectura, di en voz alta el nombre de las notas y cuenta «1, 2, 3, 4» dando palmas. Las obras se trabajan " +
                         "por escalones: primero al 60 % del tempo, luego al 80 % y por fin a tempo. Que no te importe ir lento: es lo que hacen los profesionales.",
-                    "Toca la posición de Do en todos los Do del piano, de grave a agudo, y escucha cómo cambia el color del sonido.",
+                    null,
                     "La postura" to "Siéntate en la mitad delantera de la banqueta, con los pies apoyados en el suelo y la espalda recta pero sin rigidez. " +
                         "La altura correcta es la que deja los antebrazos paralelos al suelo, con el codo un poco por delante del cuerpo. " +
                         "Los hombros caen sueltos; la muñeca, a la altura de las teclas, ni hundida ni levantada.",
@@ -187,7 +187,7 @@ object SchoolCourse {
                 L(listOf("Leer en clave de sol las notas de Do a Sol", "Entender el compás de 4/4 y las barras de compás", "Leer por grados: si la nota sube o baja"),
                     "Primero nombra las notas de cada lectura sin tocar, señalándolas. Después tócalas contando. Si dudas de una nota, no adivines: " +
                         "cuenta líneas y espacios desde una nota que conozcas (el Do central o el Sol de la clave).",
-                    "Escribe en un papel pautado (o en una hoja con cinco líneas) las notas de Do a Sol y nómbralas en voz alta.",
+                    null,
                     "El pentagrama" to "Cinco líneas y cuatro espacios. Cuanto más arriba, más aguda la nota. Las notas van sobre las líneas (la línea las atraviesa) " +
                         "o en los espacios (entre dos líneas). Se cuentan de abajo arriba.",
                     "La clave de sol" to "El símbolo del principio dice qué nota hay en cada línea. La clave de sol se enrosca en la segunda línea: esa línea es Sol (el Sol que está encima del Do central). " +
@@ -212,7 +212,7 @@ object SchoolCourse {
                 L(listOf("Leer en clave de fa las notas de Do a Sol graves", "Tocar con la izquierda con la misma calidad que con la derecha"),
                     "La izquierda suele ir por detrás: dale los primeros minutos de la sesión, cuando estás fresco. Nombra las notas antes de tocar " +
                         "y fíjate en que la digitación va al revés que en la derecha: el meñique en Do y el pulgar en Sol.",
-                    "Toca las lecturas de la unidad anterior con la izquierda, una octava más grave: ¿cómo cambia el carácter?",
+                    null,
                     "La clave de fa" to "Se escribe en la cuarta línea (sus dos puntos la rodean): esa línea es Fa, el Fa de debajo del Do central. " +
                         "Desde ahí: Sol en el cuarto espacio, La en la quinta línea… y hacia abajo Mi en el tercer espacio, Re en la tercera línea, Do en el segundo espacio.",
                     "La izquierda en posición de Do" to "Meñique (5) en el Do de una octava por debajo del central, y un dedo por tecla hasta el Sol con el pulgar (1). " +
@@ -234,7 +234,7 @@ object SchoolCourse {
                 L(listOf("Leer el sistema de dos pentagramas", "Pasar de una mano a otra sin perder el pulso"),
                     "En cada lectura, antes de tocar, marca con el dedo dónde cambia de mano la melodía. La mano que descansa se queda preparada sobre su posición, " +
                         "sin levantarse: así el cambio es instantáneo.",
-                    "Inventa una «conversación»: dos compases con la derecha y la izquierda le contesta con los mismos dos compases, una octava más grave.",
+                    null,
                     "El sistema" to "La música de piano se escribe en dos pentagramas unidos por una llave: arriba la clave de sol (normalmente la derecha) y abajo la de fa (la izquierda). " +
                         "Todo lo que está alineado en vertical suena a la vez.",
                     "El Do central, en medio" to "El Do central se escribe en una rayita añadida: debajo del pentagrama de sol o encima del de fa. Es la misma tecla. " +
@@ -256,7 +256,7 @@ object SchoolCourse {
                 L(listOf("Contar y sentir el compás de 3/4", "Leer la blanca con puntillo", "Tocar piano (suave) y forte (fuerte) a voluntad"),
                     "Cuenta «1, 2, 3» marcando el 1. Las lecturas de esta unidad llevan escritos los matices (p y f) y la app los comprueba: exagera la diferencia, " +
                         "que desde fuera se oye menos de lo que parece. El fuerte sale del peso del brazo, no de dar un golpe, y sin correr: fuerte no es rápido.",
-                    "Toca la misma lectura dos veces: una toda piano y otra toda forte. Después alterna: frase en forte, respuesta en piano (efecto eco).",
+                    null,
                     "3/4" to "Tres pulsos de negra por compás: el primero fuerte y los otros dos débiles. Es el compás del vals y del minueto. " +
                         "También hay compases de dos pulsos, 2/4 (uno fuerte y uno débil, como una marcha): el número de arriba dice siempre cuántos pulsos hay.",
                     "El puntillo" to "Un puntillo a la derecha de una nota le añade la mitad de su valor. Blanca con puntillo = 2 + 1 = 3 pulsos: ocupa un compás entero de 3/4.",
@@ -279,7 +279,7 @@ object SchoolCourse {
                 L(listOf("Tocar con las dos manos a la vez notas distintas", "Mantener la melodía más fuerte que el bajo", "Distinguir de oído el reposo (I) de la tensión (V)"),
                     "Siempre: 1) cada mano sola hasta que salga sin pensar; 2) juntas, muy despacio, parando solo donde cambia la izquierda; 3) subir el tempo. " +
                         "El ensayo guiado hace esto frase a frase. Si se te mezclan las manos, vuelve a manos separadas unos minutos: no es retroceder.",
-                    "Toca una lectura de la unidad 12 y añade tú en la izquierda un Do largo en cada compás.",
+                    null,
                     "Coordinación" to "Tocar con las dos manos a la vez es lo más nuevo de esta unidad: el cerebro tiene que aprender a mandar órdenes distintas a cada mano. " +
                         "Se consigue con repeticiones lentas y correctas, no con muchas rápidas y torpes. Cuando falles, no vuelvas al principio: para en ese sitio, " +
                         "toca solo ese compás más despacio hasta que salga bien tres veces seguidas y entonces únelo con lo de antes.",
@@ -326,7 +326,7 @@ object SchoolCourse {
                 L(listOf("Leer y respetar los silencios", "Levantar la mano en el silencio sin perder el pulso"),
                     "En un silencio la mano se levanta de verdad (si no, la nota sigue sonando), pero se queda cerca y preparada. Cuenta en voz alta: " +
                         "el error típico es acortar los silencios.",
-                    "Toca una lectura convirtiendo en silencio la última nota de cada compás: ¿cómo cambia el carácter?",
+                    null,
                     "Los silencios" to "Cada figura tiene su silencio, que dura lo mismo: el de negra parece un rayo; el de blanca, un rectángulo apoyado sobre la tercera línea (como un sombrero); " +
                         "el de redonda, un rectángulo colgado de la cuarta.",
                     "Respirar" to "Los silencios separan las frases como las comas y los puntos en un texto. Un pianista que respeta los silencios «respira» con la música.",
@@ -345,7 +345,7 @@ object SchoolCourse {
                 L(listOf("Tocar legato (ligado) y staccato (picado)", "Reconocer las frases y respirar al final de cada una"),
                     "Legato: la tecla anterior se levanta justo cuando baja la siguiente, como pasar el peso de un pie al otro al andar. " +
                         "Staccato: la mano rebota desde la muñeca, sin golpe. Practica el calentamiento de las dos maneras.",
-                    "Toca una de las lecturas primero toda ligada y luego toda picada. Después elige tú qué compases ligar y cuáles picar.",
+                    null,
                     "Legato" to "La ligadura de expresión (una curva sobre varias notas distintas) indica que se tocan unidas, sin cortes. Al final de la ligadura se suelta la mano: es el final de la frase.",
                     "Staccato" to "Un punto encima o debajo de la nota: se toca corta, separada. El staccato da ligereza; no quiere decir fuerte.",
                     "La frase" to "Las melodías se dividen en frases, normalmente de cuatro compases: una «pregunta» que queda abierta y una «respuesta» que cierra. " +
@@ -365,7 +365,7 @@ object SchoolCourse {
                 "Trasladar las manos a una nueva posición y leer las notas nuevas.",
                 L(listOf("Tocar en posición de Sol con las dos manos", "Leer las notas de Sol a Re en clave de sol y de Sol a Re en clave de fa"),
                     "Antes de tocar, coloca las manos y nombra la nota de cada dedo. Lee por grados desde la primera nota: así la posición nueva no te despista.",
-                    "Toca una lectura de la unidad 16 empezando en Sol: acabas de transportar.",
+                    null,
                     "Cambiar de posición" to "Una posición de cinco dedos es un «sitio» de la mano: el 1 de la derecha en Sol (encima del Do central), y el 5 de la izquierda en el Sol grave. " +
                         "La forma de la mano no cambia; solo el sitio.",
                     "Notas nuevas" to "En clave de sol: La (segundo espacio), Si (tercera línea), Do (tercer espacio), Re (cuarta línea). " +
@@ -390,7 +390,7 @@ object SchoolCourse {
                 "Segundas, terceras, cuartas y quintas: leer por distancias y tocar dos notas a la vez.",
                 L(listOf("Reconocer en la partitura segundas, terceras, cuartas y quintas", "Tocar quintas con la izquierda"),
                     "Antes de cada lectura, busca los saltos y di qué intervalo es. En las obras con quintas en la izquierda, prepara la forma de la mano (dedos 5 y 1) antes de llegar.",
-                    "Toca quintas (Do-Sol) con la izquierda en redondas y, encima, improvisa con la derecha en posición de Do.",
+                    null,
                     "Qué es un intervalo" to "La distancia entre dos notas. Se cuenta incluyendo las dos: de Do a Mi hay una tercera (Do, Re, Mi). " +
                         "En el papel: segunda = de línea a espacio vecino; tercera = de línea a línea (o espacio a espacio) saltando una; cuarta y quinta, más lejos.",
                     "Intervalos melódicos y armónicos" to "Si las notas suenan una tras otra el intervalo es melódico; si suenan juntas, armónico. " +
@@ -410,7 +410,7 @@ object SchoolCourse {
                 "La corchea: dos notas por pulso. Contar «1 y 2 y».",
                 L(listOf("Leer y contar corcheas", "Tocar corcheas regulares con las dos manos"),
                     "Cuenta «1 y 2 y 3 y 4 y» en voz alta: la nota del número cae en el pulso, la del «y» justo en medio. Empieza al 60 %: lo importante es que las corcheas sean iguales.",
-                    "Toca la escala de cinco notas en corcheas con el metrónomo a 60, luego a 72 y a 84.",
+                    null,
                     "La corchea" to "Media negra: dos corcheas ocupan un pulso. Sola lleva una banderita; en grupos, se unen con una barra. Su silencio parece un 7.",
                     "Contar subdividiendo" to "Para tocar corcheas iguales hay que sentir el pulso dividido en dos. Contar «1 y 2 y» es la herramienta más útil que tendrás nunca para el ritmo.",
                     "La ligadura de prolongación" to "Una curva entre dos notas iguales y seguidas: se toca solo la primera y se mantiene lo que duran las dos juntas. " +
@@ -450,7 +450,7 @@ object SchoolCourse {
                 "Las teclas negras en la partitura y la posición de Re.",
                 L(listOf("Leer sostenidos, bemoles y becuadros", "Tocar en posición de Re con el Fa sostenido"),
                     "Antes de tocar, busca todas las alteraciones y marca la tecla negra con la mirada. Recuerda: una alteración vale para todo el compás.",
-                    "Toca la posición de Do y luego la de Re: escucha que la forma «suena» igual (mayor) gracias al Fa sostenido.",
+                    null,
                     "Alteraciones" to "El sostenido (♯) sube la nota un semitono: la tecla de al lado hacia la derecha, normalmente negra. El bemol (♭) la baja un semitono. " +
                         "El becuadro (♮) anula la alteración. Una alteración escrita delante de una nota vale hasta el final del compás; si está al principio, junto a la clave, vale para toda la pieza.",
                     "Semitono y tono" to "El semitono es la distancia más pequeña del piano: dos teclas pegadas (Mi-Fa, Si-Do, o una blanca y la negra de al lado). Un tono son dos semitonos.",
@@ -475,7 +475,7 @@ object SchoolCourse {
                 L(listOf("Tocar la escala de Do de una octava con cada mano", "Leer melodías de más de cinco notas"),
                     "El paso del pulgar se prepara: mientras tocas el 3, el pulgar ya viaja por debajo de la mano hacia su tecla. El codo acompaña, sin girar la muñeca. " +
                         "Despacio y escuchando que no haya «golpe» en el pulgar.",
-                    "Toca la escala de Do con los ojos cerrados, primero la derecha y luego la izquierda.",
+                    null,
                     "La escala" to "Ocho notas seguidas de Do a Do. Para tocarlas con cinco dedos, la mano se «traslada» en mitad de la escala sin cortar el sonido: el paso del pulgar.",
                     "Digitación de Do mayor" to "Derecha, subiendo: 1-2-3, pasa el 1 a Fa, 1-2-3-4-5. Bajando: 5-4-3-2-1, el 3 cruza por encima a Mi, 3-2-1. " +
                         "Izquierda, subiendo: 5-4-3-2-1, el 3 cruza a La, 3-2-1. Bajando al revés.",
@@ -496,7 +496,7 @@ object SchoolCourse {
                 "Tonos y semitonos de la escala mayor; Sol mayor y Fa mayor; transportar.",
                 L(listOf("Construir una escala mayor (T-T-S-T-T-T-S)", "Leer la armadura de Sol y de Fa mayor", "Tocar una pieza en otra tonalidad"),
                     "Antes de tocar mira la armadura y di en voz alta qué notas cambian. Toca las escalas despacio, comprobando que suenan «igual» que la de Do.",
-                    "Toca «Estrellita» en Do y luego en Fa, buscando tú las notas.",
+                    null,
                     "La receta de la escala mayor" to "Tono, tono, semitono, tono, tono, tono, semitono. En Do sale con teclas blancas. Si empiezas en Sol, para cumplir la receta " +
                         "el Fa tiene que ser sostenido; si empiezas en Fa, el Si tiene que ser bemol.",
                     "La armadura" to "En lugar de escribir el ♯ o el ♭ cada vez, se escriben una sola vez al principio de cada pentagrama: es la armadura. Vale para toda la pieza y en todas las octavas. " +
@@ -518,7 +518,7 @@ object SchoolCourse {
                 "Las tríadas y los tres acordes principales: acompañar una melodía.",
                 L(listOf("Construir tríadas mayores y menores", "Tocar I-IV-I-V-I en Do", "Acompañar con bajo y acorde"),
                     "Toca primero los acordes de la izquierda solos, enlazándolos con la nota común (la que no se mueve). Después, juntas despacio.",
-                    "Pon acordes de Do, Fa y Sol a una canción que sepas, eligiendo de oído cuál suena mejor en cada compás.",
+                    null,
                     "La tríada" to "Tres notas por terceras: fundamental, tercera y quinta. Do-Mi-Sol es el acorde de Do mayor. Si la tercera está un semitono más baja (Do-Mi♭-Sol), es menor.",
                     "I, IV y V" to "En Do mayor, los acordes construidos sobre la 1.ª, 4.ª y 5.ª nota (Do, Fa, Sol) son los principales. El I es el reposo, el IV se aleja y el V crea tensión que pide volver al I. " +
                         "Con ellos se armoniza casi cualquier melodía sencilla.",
@@ -546,7 +546,7 @@ object SchoolCourse {
                 "El ritmo con puntillo y las piezas que empiezan antes del primer tiempo.",
                 L(listOf("Contar y tocar negra con puntillo + corchea", "Empezar una pieza en anacrusa"),
                     "Cuenta «1 y 2 y»: la negra con puntillo dura «1 y 2», la corchea cae en el «y» del 2. Da palmas al ritmo antes de tocar.",
-                    "El Himno de la alegría que tocaste estaba simplificado: donde había dos negras, el original lleva negra con puntillo y corchea. Tócalo ahora con su ritmo verdadero (está en las opcionales).",
+                    null,
                     "Negra con puntillo" to "Negra (1) + puntillo (½) = 1 pulso y medio. Casi siempre va seguida de una corchea que completa los dos pulsos: es el ritmo «largo-corto» del Himno de la alegría.",
                     "La anacrusa" to "Muchas melodías empiezan con una o varias notas antes del primer tiempo fuerte, como quien toma impulso. " +
                         "Hay que contar el compás completo y entrar en su sitio; el último compás de la pieza suele completar lo que le faltaba al primero.",
@@ -566,7 +566,7 @@ object SchoolCourse {
                 "La menor: la escala menor, su sonido y su relación con Do mayor.",
                 L(listOf("Tocar en posición de La menor", "Reconocer de oído mayor y menor", "Tocar la escala de La menor armónica"),
                     "Toca la posición de Do y la de La menor seguidas y escucha el cambio de color. En la escala armónica, prepara el Sol♯: es la nota que da el carácter.",
-                    "Toca una lectura en Do mayor y luego la misma empezando en La (sin alteraciones): escucha cómo se vuelve melancólica.",
+                    null,
                     "Mayor y menor" to "La diferencia está en la tercera: en el acorde menor la nota del medio está un semitono más baja. La menor = La-Do-Mi.",
                     "El relativo menor" to "La menor usa las mismas teclas blancas que Do mayor y no tiene armadura: son tonalidades relativas. " +
                         "Para saber si una pieza sin armadura está en Do o en La menor, mira la nota final y si aparece el Sol♯.",
@@ -587,7 +587,7 @@ object SchoolCourse {
                 "Técnica, dos obras y oído: el nivel para empezar 1.º de Enseñanzas Básicas.",
                 L(listOf("Demostrar todo lo del curso"),
                     "Elige dos obras de estilos distintos y prepáralas como para una audición: una de memoria si puedes, con matices, articulación y a tempo.",
-                    "Después del examen: sigue con 1.º de Enseñanzas Básicas en el Programa (y pronto en la Escuela).",
+                    "Al aprobar, sigue con 1.º de Enseñanzas Básicas.",
                     "Cómo es el examen" to "Una escala, dos obras de repertorio y una prueba de oído. Al aprobarlo terminas la Iniciación.",
                 ), 25,
                 piece(ItemKind.TECNICA, tec(39, 1, TechniqueType.ESCALA, "C", TechniqueHands.MJ, 72.0)),

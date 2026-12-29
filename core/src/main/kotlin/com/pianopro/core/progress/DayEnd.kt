@@ -28,7 +28,13 @@ data class DayEnd(
     val course: UnitCourse? = null,
     /** Ejercicios de [unit] que se han quedado aplazados. */
     val pending: Int = 0,
+    /** Opcionales de [unit] sin hacer: se pregunta si se quieren hacer antes de pasar a la siguiente (ver [Optionals]). */
+    val optionals: List<Item> = emptyList(),
 ) {
+    /** true si de la sesión de hoy solo quedan repasos: antes de la lección siguiente van ellos. */
+    val onlyReviewsLeft get() = left.isNotEmpty() && left.all { it.must }
+
+
     /** «¡Unidad 1.4 completada!» o «¡Sesión de hoy terminada!». */
     val title get() = unit?.let { if (pending > 0) "${name(it)}: ya puedes pasar a lo siguiente" else "¡${name(it)} ${if (Lessons.article(it) == "el") "completado" else "completada"}!" } ?: "¡Sesión de hoy terminada!"
 
@@ -65,7 +71,7 @@ data class DayEnd(
             if (UnitCourses.courseOfStep(step.id) != null || Locks(before).passable(step) || !Locks(after).passable(step)) return null
             val calc = ProgressCalculator(after)
             return DayEnd(step, false, MethodsData.methods.firstOrNull { m -> m.lessons.any { it.id == step.id } }?.let { calc.methodNext(it) } ?: calc.nextItem(),
-                pending = Locks(after).waitingIn(step).size)
+                pending = Locks(after).waitingIn(step).size, optionals = Optionals(after).toOffer(step))
         }
 
         /**
@@ -81,7 +87,8 @@ data class DayEnd(
             if (unit == null && !today) return null
             val left = b.filter { (!it.extra || it.must) && !it.done && !it.resting }
             return DayEnd(unit, today, ProgressCalculator(after).unitCourseNext(course), left, days?.takeIf { !now.passable(it.unit) },
-                if (today) advice(after, course, b, startOfDay) else null, course, unit?.let { now.waitingIn(it).size } ?: 0)
+                if (today) advice(after, course, b, startOfDay) else null, course, unit?.let { now.waitingIn(it).size } ?: 0,
+                unit?.let { Optionals(after).toOffer(it) }.orEmpty())
         }
 
         /**

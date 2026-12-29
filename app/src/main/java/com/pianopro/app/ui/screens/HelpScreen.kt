@@ -139,6 +139,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.42.0" to "Al terminar una lección que tiene ejercicios opcionales, la app te pregunta si quieres hacerlos antes de pasar a la siguiente. Si dices que sí, los abre uno detrás de otro con «Al siguiente opcional»; si dices que no, pasas a la lección siguiente y los opcionales siguen en su lista para cuando quieras. Además, se han quitado de todos los cursos las propuestas de «Para ir más allá», que eran solo un texto; en su lugar, cada unidad tiene un ejercicio opcional más que sí se escucha, se ensaya y se evalúa en la app.",
     "0.41.4" to "Ejercicios de oído: si giras la tablet a mitad, sigues en la misma pregunta y con los mismos aciertos.",
     "0.41.3" to "Ejercicios de oído: en cuanto llegas a los aciertos que hacen falta, quedan superados y guardados, y tú eliges si seguir hasta la última pregunta para subir la nota. Mientras suena, los botones de respuesta se ven apagados. Tras un fallo, «Siguiente» está siempre a la vista, abajo.",
     "0.41.2" to "Tutor: al terminar la lección con pasos sin superar, el botón principal es «Seguir con lo que falta», y se ve que cada paso de la lista se puede tocar para abrirlo. Evaluar la obra sigue disponible cuando quieras. Arriba se lee cuántos pasos te quedan por superar.",

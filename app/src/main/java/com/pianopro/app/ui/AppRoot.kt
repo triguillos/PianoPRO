@@ -105,7 +105,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             val p = vm.piece(s.pieceId)
             when {
                 // Ejercicios de oído y «tu canción» de Piano moderno: no tienen partitura propia
-                p?.source is com.pianopro.core.curriculum.PieceSource.Oido -> com.pianopro.app.ui.screens.EarScreen(vm, p, s.itemId)
+                p?.source is com.pianopro.core.curriculum.PieceSource.Oido -> androidx.compose.runtime.key(p.id, s.itemId) { com.pianopro.app.ui.screens.EarScreen(vm, p, s.itemId) }   // pasar de uno de oído a otro empieza de cero
                 s.pieceId.startsWith("pop-tuya-") -> com.pianopro.app.ui.screens.YourSongScreen(vm, s.itemId)
                 vm.item(s.itemId)?.kind == com.pianopro.core.curriculum.ItemKind.PRIMERA_VISTA -> com.pianopro.app.ui.screens.SightScreen(vm, s.itemId)
                 else -> PieceScreen(vm, s.pieceId, s.itemId)

@@ -197,7 +197,11 @@ fun SightReadScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             DisposableEffect(clicks) { val was = vm.metronomeOn; vm.metronomeOn = clicks; onDispose { vm.metronomeOn = was } }
             SightClicks(vm, clicks && score.backing.isEmpty() && (rec is RecState.Waiting || rec is RecState.Recording), bpm, score.beatsPerMeasureNum)
             // Empieza a escuchar en cuanto está la partitura; al cambiar la velocidad antes de entrar, la cuenta vuelve a empezar con la nueva
-            LaunchedEffect(slow) { vm.hands = HandSelection.BOTH; vm.fromMemory = false; vm.startRecording(piece, itemId, slow) }
+            // Al girar la tablet en plena lectura no se empieza de nuevo: se perdería lo ya tocado
+            LaunchedEffect(slow) {
+                if (vm.rec is RecState.Recording || vm.rec == RecState.Analyzing) return@LaunchedEffect
+                vm.hands = HandSelection.BOTH; vm.fromMemory = false; vm.startRecording(piece, itemId, slow)
+            }
             when (rec) {
                 RecState.Analyzing -> { BigStatus("Ya está", "Mirando cómo has llevado el pulso…") { CircularProgressIndicator() }; return@WithScore }
                 is RecState.Recording -> BigStatus("Sigue, sin pararte", "Si se te escapa una nota, déjala ir: lo que importa es no perder el pulso.") {

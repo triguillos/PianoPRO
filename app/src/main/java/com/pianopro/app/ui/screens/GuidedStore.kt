@@ -49,8 +49,10 @@ internal object GuidedStore {
     fun newDay(p: SharedPreferences, key: String, c: GuidedCoach): Boolean {
         val today = java.time.LocalDate.now().toEpochDay()
         val last = p.getString("$key.dia", null)?.split(";")
+        // Un tramo que toca comprobar en frío se comprueba aunque hoy ya se haya abierto el ensayo
+        if (c.startChecks() || c.startPending()) { if (last?.getOrNull(0)?.toLongOrNull() != today) p.edit().putString("$key.dia", "$today;${c.phraseIndex}").apply(); return true }
         if (last?.getOrNull(0)?.toLongOrNull() == today) return false
         p.edit().putString("$key.dia", "$today;${c.phraseIndex}").apply()
-        return c.startReview(last?.getOrNull(1)?.toIntOrNull() ?: (c.learned - 2))
+        return c.startDay(last?.getOrNull(1)?.toIntOrNull() ?: (c.learned - 2))
     }
 }

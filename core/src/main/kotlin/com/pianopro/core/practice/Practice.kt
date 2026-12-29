@@ -228,19 +228,25 @@ data class TimedResult(val expected: Int, val hits: Int, val extra: Int, val err
      * Aviso si el ritmo no es preciso aunque las notas estén bien ([beatMs] = lo que dura una negra). El límite es el 8 % de pulso
      * de desvío típico, que es donde la evaluación deja de dar un 7 en pulso y ritmo.
      */
-    fun rhythmAdvice(beatMs: Double): String? {
+    fun rhythmAdvice(beatMs: Double): String? = rhythm(beatMs)?.first
+
+    /** Sin trompicones ni acelerones. Ir siempre igual de adelantado o retrasado no rompe el pulso. */
+    fun steady(beatMs: Double): Boolean = rhythm(beatMs)?.second ?: true
+
+    /** Aviso, y si aun así el pulso es firme. */
+    private fun rhythm(beatMs: Double): Pair<String, Boolean>? {
         if (offsets.size < 6 || beatMs <= 0) return null
         fun median(l: List<Double>) = l.sorted().let { it[it.size / 2] }
         val mid = median(offsets.map { it.second })
         val dev = offsets.map { it.first to (it.second - mid) }
         if (median(dev.map { abs(it.second) }) > 0.08 * beatMs) {
             val bar = dev.groupBy({ it.first }, { abs(it.second) }).filterValues { it.size >= 2 }.maxByOrNull { it.value.average() }?.key
-            return "Las notas están, pero el ritmo no es preciso" + (if (bar != null) ", sobre todo en el compás $bar" else "") + ". Escucha el metrónomo y cuenta en voz alta."
+            return "Las notas están, pero el ritmo no es preciso" + (if (bar != null) ", sobre todo en el compás $bar" else "") + ". Escucha el metrónomo y cuenta en voz alta." to false
         }
         // Correr o frenar poco a poco: la primera mitad frente a la segunda
         val drift = median(dev.drop(dev.size / 2).map { it.second }) - median(dev.take(dev.size / 2).map { it.second })
-        if (abs(drift) > 0.12 * beatMs) return (if (drift < 0) "Vas corriendo poco a poco" else "Vas frenando poco a poco") + ": apóyate en el metrónomo."
-        if (abs(mid) > 0.12 * beatMs && abs(mid) > 60) return if (mid < 0) "Vas siempre un poco adelantado: espera al pulso." else "Vas siempre un poco retrasado: prepara la mano antes."
+        if (abs(drift) > 0.12 * beatMs) return (if (drift < 0) "Vas corriendo poco a poco" else "Vas frenando poco a poco") + ": apóyate en el metrónomo." to false
+        if (abs(mid) > 0.12 * beatMs && abs(mid) > 60) return (if (mid < 0) "Vas siempre un poco adelantado: espera al pulso." else "Vas siempre un poco retrasado: prepara la mano antes.") to true
         return null
     }
 

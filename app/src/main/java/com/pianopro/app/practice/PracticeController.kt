@@ -52,6 +52,8 @@ class PracticeController(
     var message by mutableStateOf<String?>(null); private set
     /** Aviso sobre el ritmo de la última vuelta «Al ritmo» (null si va bien o si no hay bastantes notas). */
     var rhythmNote by mutableStateOf<String?>(null); private set
+    /** La última vuelta al ritmo ha ido con el pulso firme (esperando tus notas no hay pulso que mirar). */
+    var steady = true; private set
     /** Fallos acumulados por compás en esta sesión de ensayo. */
     var errorsByBar by mutableStateOf<Map<Int, Int>>(emptyMap()); private set
     /** Velocidad del ensayo, en proporción del tempo objetivo (0.3-1.2). */
@@ -91,7 +93,7 @@ class PracticeController(
         // Se parte de tu fuerza del ensayo anterior (o de un mezzoforte) y se ajusta con tus primeras notas.
         level = com.pianopro.core.practice.AutoLevel(level.player)
         accompRef = com.pianopro.core.practice.AutoLevel.reference(plan.accompaniment.map { it.velocity })
-        correct = 0; wrong = 0; loops = 0; lastPercent = null; message = null; rhythmNote = null; errorsByBar = emptyMap()
+        correct = 0; wrong = 0; loops = 0; lastPercent = null; message = null; rhythmNote = null; steady = true; errorsByBar = emptyMap()
         D("start", "modo=$mode mano=${plan.practiced} compases=${plan.fromBar}-${plan.toBar} pasos=${plan.steps.size} acomp=$accompany bucle=$loop seguir=$continueOnError tempo=${Math.round(speed * 100)}% salida=$output")
         val ch = Channel<TimedNote>(Channel.UNLIMITED)
         val l: (MidiIn) -> Unit = { ev ->
@@ -494,6 +496,7 @@ class PracticeController(
             addErrors(r.errorsByBar); passes += r.pass
             loops++
             rhythmNote = if (r.percent >= 70) r.rhythmAdvice(clickMs / beatLen) else null
+            steady = r.steady(clickMs / beatLen)
             lastPercent = r.percent
             D("vuelta", "ritmo: vuelta $loops terminada, ${r.percent} % (aciertos=${r.hits}/${r.expected}, de más=${r.extra}) tempo=${Math.round(speed * 100)}% fallosPorCompás=${r.errorsByBar}")
             var note = "Vuelta $loops: ${r.percent} % de acierto (${r.hits} de ${r.expected} notas" + (if (r.extra > 0) ", ${r.extra} de más" else "") + ")."

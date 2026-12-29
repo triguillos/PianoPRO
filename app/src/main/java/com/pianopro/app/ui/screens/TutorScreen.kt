@@ -83,6 +83,7 @@ import com.pianopro.app.ui.TutorKeyboard
 import com.pianopro.app.ui.TutorLessons
 import com.pianopro.app.ui.TutorProgress
 import com.pianopro.app.ui.TutorVoice
+import com.pianopro.app.ui.text
 import com.pianopro.core.model.HandSelection
 import com.pianopro.core.notation.ScoreWindow
 import com.pianopro.core.practice.PracticePlan
@@ -108,6 +109,8 @@ fun TutorScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     val progKey = Arrangements.progressKey(piece)
     var lesson by remember(progKey) { mutableStateOf<Lesson?>(null) }
     var error by remember(progKey) { mutableStateOf<String?>(null) }
+    var tramos by remember(progKey) { mutableStateOf<com.pianopro.core.practice.Tramos?>(null) }
+    var phrases by remember(progKey) { mutableStateOf(emptyList<com.pianopro.core.practice.Phrase>()) }
     var attempt by remember { mutableIntStateOf(0) }
     // Al cambiar dedos desde la partitura, la lección se rehace con ellos sin dejar de verse la de antes
     var fingers by remember { mutableIntStateOf(com.pianopro.app.ui.FingerOverrides.version) }
@@ -119,7 +122,12 @@ fun TutorScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             val errors = TeacherErrors.get(ctx, progKey)
             TutorProgress.recheck(ctx, vm.store.currentUser?.id, progKey, errors)
             val reach = com.pianopro.core.tutor.Reach.of(vm.store.currentUser?.hands)
-            withContext(Dispatchers.Default) { TutorLessons.get(score, target, errors, piece.title, piece.composer, reach) }
+            val uid = vm.store.currentUser?.id
+            val (l, ph) = withContext(Dispatchers.Default) { TutorLessons.get(score, target, errors, piece.title, piece.composer, reach) to com.pianopro.core.practice.PhraseFinder.find(score) }
+            phrases = ph
+            // Lo aprendido en el ensayo guiado ya está superado aquí
+            tramos = com.pianopro.app.ui.TramoStore.load(ctx, uid, progKey, piece, score, target, ph)?.also { com.pianopro.app.ui.TramoStore.toTutor(ctx, uid, progKey, it, l) }
+            l
         }.onSuccess { lesson = it }.onFailure {
             if (it is kotlinx.coroutines.CancellationException) throw it
             error = it.message ?: it.toString(); com.pianopro.app.debug.DebugLog.log("tutor", "no se pudo preparar la lección: $it")
@@ -136,14 +144,14 @@ fun TutorScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 CircularProgressIndicator(Modifier.size(24.dp)); Text("Preparando la lección de «${piece.title}»…")
             }
             l.steps.isEmpty() -> Text("Esta partitura no tiene notas de piano que enseñar.")
-            else -> LessonView(vm, l, progKey, pieceId, itemId, onFingers = { fingers = com.pianopro.app.ui.FingerOverrides.version }) { vm.go(com.pianopro.app.ui.Screen.EvaluateS(pieceId, itemId)) }
+            else -> LessonView(vm, l, tramos, phrases, progKey, pieceId, itemId, onFingers = { fingers = com.pianopro.app.ui.FingerOverrides.version }) { vm.go(com.pianopro.app.ui.Screen.EvaluateS(pieceId, itemId)) }
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String, pieceId: String, itemId: String, onFingers: () -> Unit, onEvaluate: () -> Unit) {
+private fun LessonView(vm: MainViewModel, lesson: Lesson, tramos: com.pianopro.core.practice.Tramos?, phrases: List<com.pianopro.core.practice.Phrase>, progKey: String, pieceId: String, itemId: String, onFingers: () -> Unit, onEvaluate: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val uid = vm.store.currentUser?.id
@@ -163,6 +171,19 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String, piece
     val step = steps[index]
     val chapter = lesson.chapters.first { c -> c.steps.any { it.id == step.id } }
     val done = remember(TutorProgress.version, progKey) { TutorProgress.done(ctx, uid, progKey) }
+
+    // Lo que se aprende aquí lo sabe el ensayo guiado, que sigue desde ahí
+    val known = remember(done, lesson, phrases) { com.pianopro.core.tutor.LessonKnown.of(lesson, done, phrases) }
+    var shared by remember(progKey) { mutableStateOf(known) }
+    LaunchedEffect(known) {
+        if (known != shared || com.pianopro.app.ui.TramoStore.known(ctx, uid, progKey) == null) com.pianopro.app.ui.TramoStore.saveKnown(ctx, uid, progKey, known)
+        shared = known
+    }
+    val today = remember(step.id) { com.pianopro.app.ui.TramoStore.today() }
+    val tramo = tramos?.let { t -> (step.toBar ?: step.fromBar)?.let { b -> t.list.getOrNull(t.at(b)) } }
+    /** Todas las frases del tramo salen ya con las dos manos y a tempo, y falta afianzarlo ensayando. */
+    fun toSettle(t: com.pianopro.core.practice.Tramo) = t.learned == null && phrases.withIndex().filter { (_, p) -> p.fromBar >= t.from && p.toBar <= t.to }.all { (i, _) -> known.getOrNull(i) == com.pianopro.core.practice.Known.JUNTAS }
+    var settle by remember { mutableStateOf<com.pianopro.core.practice.Tramo?>(null) }
 
     var drillIdx by rememberSaveable(step.id) { mutableIntStateOf(0) }
     val drill = step.drills[drillIdx.coerceIn(0, step.drills.lastIndex)]
@@ -193,6 +214,9 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String, piece
     var finish by remember { mutableStateOf(false) }
     var seenOk by remember { mutableIntStateOf(0) }
     var seenWrong by remember { mutableIntStateOf(0) }
+    var seenErrors by remember { mutableStateOf(emptyMap<Int, Int>()) }
+    /** Para no dar por buenas vueltas que fallan siempre en el mismo compás; al alternar, cada pasaje lleva su cuenta. */
+    val same = remember(step.id, counting) { HashMap<Int, com.pianopro.core.practice.SameBar>() }
     var result by remember(step.id, counting) { mutableStateOf<String?>(null) }
 
     val voice = remember { TutorVoice.open(ctx) }
@@ -245,9 +269,9 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String, piece
     fun practice(how: PracticeMode) {
         silence(); mode = how; peeked = peek
         val with = listOf(how, speed, hand)
-        if (with != playedWith) { clean = 0; playedWith = with }
+        if (with != playedWith) { clean = 0; same.clear(); playedWith = with }
         if (!step.rotate) result = null
-        seenOk = 0; seenWrong = 0
+        seenOk = 0; seenWrong = 0; seenErrors = emptyMap()
         pr.speed = speed; pr.waitSpeed = speed
         val plan = PracticePlan(score, hand, 1, score.totalMeasures(), ease)
         pr.start(plan, how, accompany = hand != HandSelection.BOTH, loop = true, ramp = false, clicks = true, output = output(),
@@ -287,13 +311,17 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String, piece
         val both = twoHands && hand == HandSelection.BOTH
         val why = StepRules.notCounted(step, drill, RoundPlayed(pct, speed, mode == PracticeMode.TEMPO, !twoHands || both, peeked))
         peeked = peek
-        val needed = StepRules.roundsFor(step); val ok90 = pct >= StepRules.CLEAN
+        val needed = StepRules.roundsFor(step)
+        val failed = pr.errorsByBar.mapValues { (b, n) -> n - (seenErrors[b] ?: 0) }.filterValues { it > 0 }; seenErrors = pr.errorsByBar
+        val again = same.getOrPut(drillIdx) { com.pianopro.core.practice.SameBar() }.lap(failed)
+        val ok90 = pct >= StepRules.CLEAN && again == null
         if (!ok90) clean = 0 else if (why == null) clean++
         val made = clean >= needed && ok90 && why == null
         val marks = if (made) StepRules.marks(step, drill, done) else emptySet()
         if (made) TutorProgress.setDone(ctx, uid, progKey, marks, true)
         val now = done + marks
         result = "Vuelta con un $pct %. " + when {
+            pct >= StepRules.CLEAN && again != null -> "Pero siempre tropiezas en el compás ${(drill.sourceBar ?: 1) + again - 1}: no cuenta hasta que lo corrijas. Déjalo pulsado en la partitura y elige «Ensayar» para tocarlo suelto."
             !ok90 -> StepRules.advice(mode == PracticeMode.TEMPO, speed, both)
             why != null -> why
             made && step.id in marks -> "¡Paso superado!"
@@ -328,6 +356,11 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String, piece
         else { screenKeys.up(p)?.let { vm.player.noteOffTo(it, p) }; vm.midi.inject(MidiIn.NoteOff(p, System.nanoTime())) }
     }
 
+    fun rehearse() { silence(); com.pianopro.app.ui.TeacherLink.pendingGuided = pieceId; vm.go(com.pianopro.app.ui.Screen.PracticeS(pieceId, itemId)) }
+    settle?.let { t -> AlertDialog(onDismissRequest = { settle = null }, title = { Text("Ya tocas los ${t.text()}") },
+        text = { Text("Ahora toca afianzarlos en «Ensayar», que empieza ya con las dos manos. Después, déjalos reposar: mañana compruebas si salen a la primera y empiezas lo siguiente." + if (pianoName == null) " Para ensayar hace falta el piano conectado." else "") },
+        confirmButton = { Button(onClick = { settle = null; rehearse() }) { Text("Ir a Ensayar") } },
+        dismissButton = { TextButton(onClick = { settle = null; if (index < steps.lastIndex) open(steps[index + 1].id) else finish = true }) { Text("Seguir de todos modos") } }) }
     if (outline) OutlineDialog(lesson, step.id, done, onOpen = { outline = false; open(it) }) { outline = false }
     if (finish) FinishDialog(lesson, done, pianoName != null, onOpen = { finish = false; open(it) }, onEvaluate = { finish = false; silence(); onEvaluate() }) { finish = false }
     technique?.let { t ->
@@ -349,6 +382,18 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String, piece
         OutlinedButton(onClick = { outline = true }) { Text("Índice") }
     }
     Progress(passed.toDouble() / maxOf(1, counted.size))
+
+    // Antes de algo nuevo: comprobar lo de otro día o, si hoy ya se ha aprendido un tramo, dejarlo reposar. Es un consejo: no cierra nada
+    if (tramos != null && tramo != null && tramo.learned == null && !pr.running) {
+        val due = tramos.due(today).firstOrNull()?.let { tramos.list[it] }; val rest = tramos.today(today)
+        if (due != null || rest != null) SectionCard(container = Color(0xFFFFF1D6)) {
+            // En la misma línea: en horizontal, el teclado tiene que caber debajo
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (due != null) "Antes de empezar algo nuevo, comprueba en «Ensayar» si los ${due.text()} salen a la primera." else "Hoy ya has aprendido los ${rest!!.text()}. Lo mejor es dejarlos reposar y empezar estos mañana, pero puedes seguir.", modifier = Modifier.weight(1f))
+                if (due != null) TextButton(onClick = { rehearse() }) { Text("Comprobarlo en Ensayar") }
+            }
+        }
+    }
 
     val explain: @Composable () -> Unit = {
         SectionCard {
@@ -451,7 +496,11 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, progKey: String, piece
             }, modifier = Modifier.weight(1f).height(50.dp)) {
                 Text(if (step.id in done) "✓ Superado" else "Ya me sale", maxLines = 1)
             }
-            Button(onClick = { if (index < steps.lastIndex) open(steps[index + 1].id) else { silence(); finish = true } }, modifier = Modifier.weight(1f).height(50.dp)) { Text(if (index < steps.lastIndex) "Siguiente" else "Terminar", maxLines = 1) }
+            Button(onClick = {
+                val next = steps.getOrNull(index + 1)
+                // Al salir de un tramo que ya sale entero, se propone afianzarlo antes de aprender más
+                if (tramo != null && toSettle(tramo) && (next?.toBar ?: next?.fromBar)?.let { it in tramo.bars } != true) settle = tramo
+                else if (index < steps.lastIndex) open(steps[index + 1].id) else { silence(); finish = true } }, modifier = Modifier.weight(1f).height(50.dp)) { Text(if (index < steps.lastIndex) "Siguiente" else "Terminar", maxLines = 1) }
         }
     }
     val play: @Composable (Boolean) -> Unit = { wide ->

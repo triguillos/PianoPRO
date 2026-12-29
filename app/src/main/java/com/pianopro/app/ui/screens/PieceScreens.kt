@@ -88,7 +88,8 @@ internal fun WithScore(vm: MainViewModel, piece: Piece, arranger: Boolean = true
     com.pianopro.app.ui.PlayabilityCard(vm, piece)
     com.pianopro.app.ui.screens.HandFitCard(vm, piece)
     LaunchedEffect(piece.id, attempt, arrangement) {
-        vm.stop()
+        // Al girar la tablet la pantalla se crea otra vez: si se está tocando con la banda, la banda sigue
+        if (vm.rec !is RecState.Waiting && vm.rec !is RecState.Recording) vm.stop()
         error = null
         runCatching { vm.loadScore(piece) }.onSuccess { score = it }.onFailure { error = it.message ?: it.toString() }
     }

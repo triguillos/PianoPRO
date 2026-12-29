@@ -795,6 +795,7 @@ class GuidedCoach(
         speed = p[2].toDoubleOrNull()?.let { if (ratio == 1.0) it else Math.round(it * ratio * 100) / 100.0 }?.coerceIn(if (ratio == 1.0) MIN_SPEED else plan.start, 1.0) ?: plan.start
         streak = 0; rounds = 0; ready = false; perfect = 0; jumped = false
         secondSeries = stage == GuidedStage.SETTLE && p.getOrNull(3) == SERIES_MARK
+        tramos?.let { t -> t.passed(t.list.indices.count { phrasesOf(it).last < phraseIndex }, today()) }
         if (p.size >= 5 && p[3] == JOIN_MARK) {
             val bar = p[4].toIntOrNull()
             joinsIn(stage).firstOrNull { phrases[it].toBar == bar }?.let { joinReturn = stage; join = it; stage = GuidedStage.JOIN }

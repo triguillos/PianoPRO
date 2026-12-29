@@ -76,6 +76,9 @@ class Tramos(list: List<Tramo>, hard: Map<Int, Stuck> = emptyMap()) {
             else t.copy(learned = day - 10, holds = SETTLED - 1, last = day - SECOND_CHECK) }
     }
 
+    /** Los [n] primeros se han dejado atrás; el que siga como nuevo (se partió un tramo largo a medio aprender) se comprueba hoy. */
+    internal fun passed(n: Int, day: Long) { for (i in 0 until n) if (list[i].learned == null) change(i) { it.copy(learned = day - 1, last = day - 1) } }
+
     /** Todo vuelve a ser nuevo. */
     internal fun forget() { hard = emptyMap(); list = list.map { Tramo(it.from, it.to) } }
 
@@ -94,7 +97,7 @@ class Tramos(list: List<Tramo>, hard: Map<Int, Stuck> = emptyMap()) {
     companion object {
         /** Compases nuevos de dificultad media que tiene un tramo, más o menos. */
         const val BARS = 8.0
-        /** Compases nuevos que tiene como mucho, por fáciles que sean. */
+        /** Compases que tiene como mucho, por fáciles que sean y aunque se repitan. Solo lo pasa una frase que sea más larga ella sola. */
         const val MAX_BARS = 16
         const val SETTLED = 2
         const val PENDING_DAYS = 2
@@ -104,19 +107,19 @@ class Tramos(list: List<Tramo>, hard: Map<Int, Stuck> = emptyMap()) {
         const val HARD = 0.35
         const val EASY = 0.75
 
-        /** Reparte las frases en tramos. Una frase nunca se corta, y las que se repiten no cuentan como nuevas. */
+        /** Reparte las frases en tramos. Una frase nunca se corta. Las que se repiten no suman trabajo, pero sí compases. */
         fun split(phrases: List<Phrase>, score: Score, tempo: RehearsalTempo): Tramos {
             val seen = ArrayList<Set<Triple<Int, Int, Any>>>()
-            val out = ArrayList<Tramo>(); var from = -1; var to = -1; var w = 0.0; var fresh = 0
+            val out = ArrayList<Tramo>(); var from = -1; var to = -1; var w = 0.0
             for (p in phrases) {
                 val print = print(score, p)
                 val again = seen.any { alike(it, print) }
                 if (!again) seen += print
                 val start = tempo.plan(p.fromBar, p.toBar, com.pianopro.core.model.HandSelection.BOTH).start
                 val own = if (again) 0.0 else p.bars * (if (start <= HARD + 1e-6) 2.0 else if (start >= EASY - 1e-6) 0.5 else 1.0)
-                if (from > 0 && w > 0 && (w + own > BARS * 1.25 || !again && fresh + p.bars > MAX_BARS)) { out += Tramo(from, to); from = -1; w = 0.0; fresh = 0 }
+                if (from > 0 && (w > 0 && w + own > BARS * 1.25 || p.toBar - from + 1 > MAX_BARS)) { out += Tramo(from, to); from = -1; w = 0.0 }
                 if (from < 0) from = p.fromBar
-                to = p.toBar; w += own; if (!again) fresh += p.bars
+                to = p.toBar; w += own
             }
             if (from > 0) out += Tramo(from, to)
             return Tramos(out)
@@ -138,7 +141,22 @@ class Tramos(list: List<Tramo>, hard: Map<Int, Stuck> = emptyMap()) {
                 l.zipWithNext().all { (a, b) -> b.from == a.to + 1 } && l.all { t -> phrases.any { it.fromBar == t.from } && phrases.any { it.toBar == t.to } }
             val hard = s.substringAfter("|", "").split(",").mapNotNull { e -> val f = e.split(":").mapNotNull { it.toLongOrNull() }
                 if (f.size == 3) f[0].toInt() to Stuck(f[1].toInt(), f[2]) else null }.toMap()
-            return if (fits) Tramos(l, hard) else null
+            return if (fits) shorten(l, hard, phrases) else null
+        }
+
+        /** En la 0.38.0 un tramo con repeticiones podía pasar de [MAX_BARS]: se parte por sus frases, y cada parte sigue como estaba. */
+        private fun shorten(l: List<Tramo>, hard: Map<Int, Stuck>, phrases: List<Phrase>): Tramos {
+            val out = ArrayList<Tramo>(); val stuck = HashMap(hard.filterKeys { it > 0 })
+            l.forEachIndexed { i, t ->
+                val first = out.size; var from = t.from; var to = t.from - 1
+                if (t.bars.count() > MAX_BARS) for (p in phrases) if (p.fromBar in t.bars) {
+                    if (to >= from && p.toBar - from + 1 > MAX_BARS) { out += t.copy(from = from, to = to); from = p.fromBar }
+                    to = p.toBar
+                }
+                out += t.copy(from = from)
+                hard[-1 - i]?.let { s -> for (k in first until out.size) stuck[-1 - k] = s }
+            }
+            return Tramos(out, stuck)
         }
     }
 }

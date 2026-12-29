@@ -250,6 +250,42 @@ class TramosTest {
         for (l in listOf(hard, easy)) { assertEquals(1, l.first().from); assertEquals(32, l.last().to); assertTrue(l.zipWithNext().all { (a, b) -> b.from == a.to + 1 }) }
     }
 
+    @Test fun `las repeticiones no alargan un tramo mas de 16 compases`() {
+        val one = piece(4, 2, 90.0)      // la misma frase ocho veces
+        val s = Score("Rondo", (0 until 8).flatMap { k -> one.notes.map { it.copy(startBeat = it.startBeat + k * 16) } }, listOf(TempoChange(0.0, 90.0)), 4, 4)
+        val l = Tramos.split(phrases, s, RehearsalTempo(s)).list
+        assertTrue(l.all { it.bars.count() <= Tramos.MAX_BARS }, "$l"); assertEquals(1, l.first().from); assertEquals(32, l.last().to)
+        assertTrue(l.zipWithNext().all { (a, b) -> b.from == a.to + 1 })
+    }
+
+    @Test fun `un tramo demasiado largo de la 0_38_0 se parte sin perder lo aprendido`() {
+        val t = Tramos.load("1-8:90:2:95:0,9-32:99:0:99:0|11:2:99,-2:1:99", phrases)!!
+        assertEquals(listOf(1..8, 9..24, 25..32), t.list.map { it.bars })
+        assertEquals(listOf(Tramo.State.ASENTADO, Tramo.State.APRENDIDO, Tramo.State.APRENDIDO), t.list.map { it.state })
+        assertEquals(setOf(11), t.pending); assertEquals(setOf(11, -2, -3), t.hard.keys)
+        assertEquals(t.save(), Tramos.load(t.save(), phrases)!!.save())
+        // A medio aprender: lo que ya se ha dejado atrás no se queda como nuevo, se comprueba en frío
+        val c = coach(Tramos.load("1-8:90:2:95:0,9-32::0:0:0", phrases)!!); c.restore("6;RIGHT;0.6")
+        assertEquals(Tramo.State.APRENDIDO, c.tramos!!.list[1].state); assertEquals(Tramo.State.NUEVO, c.tramos!!.list[2].state)
+        assertEquals(listOf(1), c.due()); assertFalse(c.enoughToday())
+    }
+
+    @Test fun `en todo el repertorio los tramos caben en 16 compases`() {
+        val dir = listOf("../app/src/main/assets", "app/src/main/assets").map { java.io.File(it) }.first { it.exists() }
+        val files = dir.walk().filter { it.extension.lowercase() in setOf("mid", "midi") }.toList()
+        var n = 0
+        for (f in files) {
+            val s = com.pianopro.core.midi.MidiFileReader.read(f.readBytes(), f.name)
+            val ph = com.pianopro.core.practice.PhraseFinder.find(s); if (ph.isEmpty()) continue
+            val l = Tramos.split(ph, s, RehearsalTempo(s)).list
+            for (t in l) assertTrue(t.bars.count() <= Tramos.MAX_BARS || ph.any { it.fromBar == t.from && it.toBar == t.to }, "${f.name}: ${t.bars}")
+            assertEquals(ph.first().fromBar, l.first().from); assertEquals(ph.last().toBar, l.last().to)
+            assertTrue(l.zipWithNext().all { (a, b) -> b.from == a.to + 1 }, f.name)
+            println("TRAMOS ${f.name} ${l.map { it.bars }}"); n++
+        }
+        assertTrue(n > 100, "$n")
+    }
+
     @Test fun `lo superado en el Tutor se conoce en el ensayo, y al reves`() {
         val s = piece(16, 2, 90.0); val l = SongTutor.lesson(s); val ph = com.pianopro.core.practice.PhraseFinder.find(s)
         assertTrue(LessonKnown.of(l, emptySet(), ph).all { it == Known.NADA })

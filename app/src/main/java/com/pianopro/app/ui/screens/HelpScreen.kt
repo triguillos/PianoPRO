@@ -139,6 +139,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.41.3" to "Ejercicios de oído: en cuanto llegas a los aciertos que hacen falta, quedan superados y guardados, y tú eliges si seguir hasta la última pregunta para subir la nota. Mientras suena, los botones de respuesta se ven apagados. Tras un fallo, «Siguiente» está siempre a la vista, abajo.",
     "0.41.2" to "Tutor: al terminar la lección con pasos sin superar, el botón principal es «Seguir con lo que falta», y se ve que cada paso de la lista se puede tocar para abrirlo. Evaluar la obra sigue disponible cuando quieras. Arriba se lee cuántos pasos te quedan por superar.",
     "0.41.1" to "Si giras la tablet mientras tocas con la banda, la banda sigue sonando.",
     "0.41.0" to "Leer a primera vista, sin agobios. Ya no se examina ni cierra el paso: es una práctica opcional de cada unidad, sin nota. La pantalla explica por qué no se ensaya, puedes mirarla el tiempo que quieras y cada vez sale una pieza nueva del mismo nivel; las que ya has leído se pueden escuchar y ensayar. El Tutor te enseña a leer algo nuevo con otra pieza corta: qué mirar primero, marcar el ritmo, preparar las manos y tocar sin pararte. Se empieza al 60 % de la velocidad, y −5 y +5 cambian también la cuenta y la banda; ir despacio no resta. Al acabar te dice cómo has llevado el pulso y qué mirar mejor la próxima vez. En las canciones con banda que sí se evalúan, la pantalla explica que la velocidad del paso es fija.",

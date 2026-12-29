@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -72,6 +74,7 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
     val rnd = remember { Random(System.nanoTime()) }
     var session by remember { mutableStateOf(EarSession(spec)) }
     val round = session.round; val correct = session.correct; val answered = session.answered; val finished = session.finished
+    var saved by remember { mutableStateOf<Double?>(null) }   // nota ya guardada en esta tanda
     var question by remember { mutableStateOf(EarTraining.question(spec, rnd)) }
     var playing by remember { mutableStateOf(false) }
     val playId = remember { mutableIntStateOf(0) }         // cuál es la última que se ha puesto a sonar
@@ -110,21 +113,27 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
         play(q) { if (spec.kind == EarKind.RITMO || spec.kind == EarKind.MELODIA) startListening() }
     }
 
+    /** Se guarda en cuanto está superado: salir antes de la última pregunta no lo pierde. */
+    fun save() {
+        if (!session.shouldSave(saved)) return
+        saved = session.nota
+        val asked = session.round + 1
+        vm.addRecord(EvalRecord(itemId, piece.id, piece.title, System.currentTimeMillis(), session.nota, session.passed, 0.0, 0.0, "—",
+            listOf("Oído: ${session.correct} de $asked aciertos", EarTraining.confusions(spec.kind, session.misses)).filter { it.isNotEmpty() }.joinToString(" · ")))
+    }
+
     fun grade(ok: Boolean, msg: String, miss: Pair<String, String>? = null) {
         listening = false
         if (session.answered != null) return
         session = session.answer(ok, miss)
         lastMsg = msg
+        save()
     }
 
     fun next() {
         if (session.answered == null || session.finished) return
         session = session.next()
-        if (session.finished) {
-            vm.addRecord(EvalRecord(itemId, piece.id, piece.title, System.currentTimeMillis(), session.nota, session.passed, 0.0, 0.0, "—",
-                listOf("Oído: ${session.correct} de ${spec.rounds} aciertos", EarTraining.confusions(spec.kind, session.misses)).filter { it.isNotEmpty() }.joinToString(" · ")))
-            return
-        }
+        if (session.finished) { save(); return }
         question = EarTraining.question(spec, rnd, question)
         ask(question)
     }
@@ -191,13 +200,18 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
     LaunchedEffect(Unit) { delay(400); ask(question) }
     // Al acertar se sigue sola; al fallar, espera a que se lea la corrección. En ritmo y melodía, un poco más: se están soltando las teclas
     LaunchedEffect(session) {
-        if (session.answered == true && !session.finished) {
+        if (session.answered == true && !session.finished && !session.offer) {
             delay(if (spec.kind == EarKind.RITMO || spec.kind == EarKind.MELODIA) 1600 else 1000)
             next()
         }
     }
 
-    PScaffold(vm, spec.kind.label) {
+    // Tras un fallo, «Siguiente» va fijo abajo: siempre a la vista
+    PScaffold(vm, spec.kind.label, bottomBar = {
+        if (answered == false && !finished) androidx.compose.material3.Surface(shadowElevation = 8.dp) {
+            Button(onClick = { next() }, modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp).height(52.dp)) { Text(if (session.last) "Ver resultado" else "Siguiente") }
+        }
+    }) {
         Text(piece.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
         piece.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         com.pianopro.app.ui.ExerciseBrief(vm, piece, itemId)
@@ -209,14 +223,28 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
                 if (!passed) Text("El oído mejora con unos minutos cada día: vuelve a intentarlo mañana, o ahora si te apetece.", style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { session = EarSession(spec); question = EarTraining.question(spec, rnd); ask(question) }, modifier = Modifier.weight(1f)) { Text("Otra vez") }
+                Button(onClick = { session = EarSession(spec); saved = null; question = EarTraining.question(spec, rnd); ask(question) }, modifier = Modifier.weight(1f)) { Text("Otra vez") }
                 OutlinedButton(onClick = { vm.back() }, modifier = Modifier.weight(1f)) { Text("Volver") }
             }
             com.pianopro.app.ui.NextStepButton(vm, piece.id, itemId)
             com.pianopro.app.ui.PostponeButton(vm, itemId, piece.id)
             return@PScaffold
         }
-        Label("Pregunta ${round + 1} de ${spec.rounds} · aciertos: $correct " + if (session.passed) "(ya tienes los ${spec.pass} que hacen falta: termina las preguntas y queda superado)" else "(necesitas ${spec.pass})")
+        if (session.offer) {
+            SectionCard(container = Color(0xFFEFF7EF)) {
+                Text("¡Superado!", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = OkGreen)
+                Text("Ya tienes los ${spec.pass} aciertos que hacían falta y queda guardado.")
+                val left = spec.rounds - round - 1
+                Text(if (left == 1) "Si quieres, haz la pregunta que queda para subir la nota." else "Si quieres, haz las $left preguntas que quedan para subir la nota.", style = MaterialTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { next() }, modifier = Modifier.weight(1f)) { Text("Seguir hasta la ${spec.rounds}") }
+                OutlinedButton(onClick = { vm.back() }, modifier = Modifier.weight(1f)) { Text("Volver") }
+            }
+            com.pianopro.app.ui.NextStepButton(vm, piece.id, itemId)
+            return@PScaffold
+        }
+        Label("Pregunta ${round + 1} de ${spec.rounds} · aciertos: $correct " + if (session.passed) "(superado y guardado)" else "(necesitas ${spec.pass})")
         val howTo = when (spec.kind) {
             EarKind.CALIDAD -> "Escucha el acorde (primero nota a nota, luego junto) y elige qué tipo es."
             EarKind.INTERVALO -> "Suenan dos notas, primero una tras otra y luego juntas. ¿Qué intervalo forman? Cántalo por dentro: la distancia se reconoce mejor cantando."
@@ -239,7 +267,8 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
                             grade(o == question.answer,
                                 if (o == question.answer) "¡Bien!" else "Era ${EarTraining.label(spec.kind, question.answer)}. Pulsa «Repetir» para volver a oírlo.", question.answer to o)
                         }
-                    }, colors = if (isAnswer) ButtonDefaults.buttonColors(containerColor = OkGreen) else ButtonDefaults.buttonColors()) {
+                    }, enabled = !playing && answered == null,   // apagados mientras suena y una vez contestada; la buena, en verde
+                        colors = if (isAnswer) ButtonDefaults.buttonColors(disabledContainerColor = OkGreen, disabledContentColor = Color.White) else ButtonDefaults.buttonColors()) {
                         Text(EarTraining.label(spec.kind, o))
                     }
                 }
@@ -258,7 +287,6 @@ fun EarScreen(vm: MainViewModel, piece: Piece, itemId: String) {
             SectionCard(container = if (answered == true) Color(0xFFEFF7EF) else Color(0xFFFFEBEE)) {
                 Text(lastMsg, fontWeight = FontWeight.Bold, color = if (answered == true) OkGreen else Color(0xFFC62828))
             }
-            if (answered == false) Button(onClick = { next() }, modifier = Modifier.fillMaxWidth()) { Text(if (session.last) "Ver resultado" else "Siguiente") }
         }
         com.pianopro.app.ui.PostponeButton(vm, itemId, piece.id)
     }

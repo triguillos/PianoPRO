@@ -86,6 +86,57 @@ class TakesTest {
         assertEquals(setOf("x", "y"), m.starredTakes)
     }
 
+    /** Una evaluación de un paso (60, 80 o 100 %) de una obra a 100 negras/min, tocada a [bpm]. */
+    private fun step(day: String, pct: Int, nota: Double, bpm: Double = pct.toDouble()) =
+        rec(day, nota, if (pct == 100) "a" else "a-t$pct").let { it.copy(tempoObjetivo = pct.toDouble(), tempoTocado = bpm, superado = nota >= 7 && bpm >= pct * 0.85,
+            pieceTitle = if (pct == 100) "Obra · a tempo (100 %)" else "Obra · al $pct %") }
+    private fun sent(vararg r: EvalRecord) = Takes.share(Takes.of(user(*r)), 250_000) { perf(50) }
+
+    @Test fun `un 10 al 60 no gana a un 9 a tempo`() {
+        val s = sent(step("2027-01-01", 60, 10.0), step("2027-01-02", 80, 9.5), step("2027-01-03", 100, 9.0), step("2027-01-04", 100, 8.0, 97.0), step("2027-01-05", 60, 10.0))
+        assertEquals(listOf("la mejor" to 9.0, "la última" to 8.0, "la primera" to 10.0), s.map { it.role to it.nota })
+        assertEquals(listOf("al 100 % · 100 negras/min", "al 100 % · 97 negras/min", "al 60 % · 60 negras/min"), s.map { it.speed })
+        assertEquals(setOf("Obra"), s.map { it.title }.toSet())
+    }
+
+    @Test fun `si aun no la toca a tempo, la velocidad mas alta superada`() {
+        assertEquals(listOf(80, 60), sent(step("2027-01-01", 60, 10.0), step("2027-01-02", 80, 8.0), step("2027-01-03", 60, 10.0)).map { it.percent })
+        // El 80 % sin superar no quita el sitio al 60 % superado
+        assertEquals(listOf<Pair<Int?, String>>(60 to ""), sent(step("2027-01-01", 60, 8.0), step("2027-01-02", 80, 4.0)).map { it.percent to it.role })
+        // Tocar despacio la obra entera no es tocarla a tempo, y se dice la velocidad de verdad
+        val s = sent(step("2027-01-01", 80, 9.0), step("2027-01-02", 100, 5.0, 55.0))
+        assertEquals(listOf(80), s.map { it.percent })
+        assertEquals(listOf(55), sent(step("2027-01-02", 100, 5.0, 55.0)).map { it.percent })
+    }
+
+    @Test fun `la mejor y la ultima a tempo no se borran nunca`() {
+        val best = step("2026-10-02", 100, 9.0); val last = step("2026-10-20", 100, 8.0)
+        val u = user(step("2026-10-01", 60, 10.0), best, step("2026-10-10", 100, 7.5), last, step("2026-10-25", 60, 10.0), step("2026-11-01", 60, 10.0))
+        assertEquals(setOf(u.history[2].grabacion, u.history[4].grabacion), gone(u))
+    }
+
+    @Test fun `ahora es la ultima a tempo y no un repaso lento`() {
+        val a = step("2027-01-01", 60, 10.0); val b = step("2027-01-02", 100, 8.0); val c = step("2027-01-03", 60, 10.0)
+        assertEquals(a.timestamp to b.timestamp, Takes.beforeAndNow(Takes.of(user(a, b, c)))!!.let { it.first.at to it.second.at })
+        assertEquals(b.timestamp to c.timestamp, Takes.beforeAndNow(Takes.of(user(b, c)))!!.let { it.first.at to it.second.at })
+        assertEquals(b.timestamp, Takes.top(Takes.of(user(a, b, c)))!!.at)
+    }
+
+    @Test fun `si falta sitio, antes la mejor de cada obra que la primera de una`() {
+        val u = user(step("2027-01-01", 60, 9.0), step("2027-01-02", 100, 8.0), rec("2027-02-01", 5.0, "b"), rec("2027-02-02", 7.0, "b"))
+        assertEquals(listOf("b", "a", "b", "a"), Takes.share(Takes.of(u), 250_000) { perf(50) }.map { it.work })
+    }
+
+    @Test fun `las tomas de versiones anteriores dicen su velocidad por el titulo`() {
+        assertEquals("al 60 %", SharedTake(1, "a", "Obra · al 60 %", 9.0, data = "").speed)
+        assertEquals("", SharedTake(1, "a", "Obra", 9.0, data = "").speed)
+    }
+
+    @Test fun `el titulo de los pasos se limpia`() {
+        for (p in com.pianopro.core.curriculum.CurriculumData.allSteps.flatMap { it.items }.filter { it.required == 3 && it.options.firstOrNull()?.id.orEmpty().endsWith("-t60") })
+            assertEquals(1, p.options.map { com.pianopro.core.curriculum.stageTitle(it.title) }.toSet().size, p.title)
+    }
+
     private fun perf(n: Int, seed: Int = 1): Performance {
         val r = Random(seed); var t = 0.0
         return Performance(List(n) { t += r.nextDouble(0.0, 400.0); PlayedNote(r.nextInt(21, 109), t, t + r.nextDouble(40.0, 900.0), r.nextInt(1, 128)) },
@@ -114,7 +165,7 @@ class TakesTest {
         assertEquals("Mano derecha", s[0].how); assertEquals("", s[1].how)
         assertNotNull(s[0].performance())
         val one = s[0].data.length
-        assertEquals(1, Takes.share(Takes.of(u), one + 300) { perf(300) }.size)
+        assertEquals(1, Takes.share(Takes.of(u), one + 400) { perf(300) }.size)
         assertEquals(0, Takes.share(Takes.of(u), 0) { perf(300) }.size)
         assertEquals(0, Takes.share(Takes.of(u), 250_000) { null }.size)
     }

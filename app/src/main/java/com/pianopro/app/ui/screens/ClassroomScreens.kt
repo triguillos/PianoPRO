@@ -490,22 +490,28 @@ private fun PiecesCard(r: StudentReport, onOpen: (com.pianopro.core.teaching.Pie
     }
 }
 
-/** Lo que el alumno deja oír: de cada obra, con qué empezó, la mejor y la última. */
+/** Lo que el alumno deja oír: de cada obra, la mejor y la última a tempo y con qué empezó. */
 @Composable
 private fun TakesCard(vm: MainViewModel, r: StudentReport) {
     if (r.takes.isEmpty()) return
     var all by remember { mutableStateOf(false) }
     val state by vm.player.state.collectAsStateWithLifecycle()
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.stopTakes() } }
-    val works = remember(r) { r.takes.groupBy { it.work }.values.map { l -> l.sortedBy { it.at } } }
+    val works = remember(r) { r.takes.groupBy { it.work }.values.map { l ->
+        // En el orden en que llegan: la mejor, la última y la primera. Las de versiones anteriores no lo dicen: la más reciente, delante
+        if (l.all { it.role.isEmpty() }) l.sortedByDescending { it.at } else l
+    } }
     SectionCard {
         Label("Escuchar cómo toca")
         for (w in if (all) works else works.take(4)) {
-            Text(w.first().title, fontWeight = FontWeight.Bold)
+            Text(com.pianopro.core.curriculum.stageTitle(w.first().title), fontWeight = FontWeight.Bold)
             for (t in w) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val key = "alumno-${t.at}"
                 val on = state.playing && state.pieceKey == key
-                Text(listOf(LastActivity.whenLabel(t.at), t.how).filter { it.isNotBlank() }.joinToString(" · "), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Column(Modifier.weight(1f)) {
+                    Text(listOf(t.role, t.speed).filter { it.isNotBlank() }.joinToString(" · ").replaceFirstChar { it.uppercase() }.ifEmpty { "Grabación" }, style = MaterialTheme.typography.bodyMedium)
+                    Text(listOf(LastActivity.whenLabel(t.at), t.how).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Soft)
+                }
                 GradeBadge(t.nota)
                 TextButton(onClick = {
                     vm.stopTakes()

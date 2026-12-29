@@ -1,6 +1,8 @@
 package com.pianopro.core.progress
 
 import com.pianopro.core.curriculum.stageBase
+import com.pianopro.core.curriculum.stageTempo
+import com.pianopro.core.curriculum.stageTitle
 import com.pianopro.core.eval.PedalEvent
 import com.pianopro.core.eval.Performance
 import com.pianopro.core.eval.PlayedNote
@@ -52,6 +54,32 @@ data class Take(
     val version: Pair<String, String?> get() = manos to arreglo
     /** La obra entera: las dos manos y sin arreglo. */
     val complete: Boolean get() = manos == HandSelection.BOTH.etiqueta && arreglo == null
+
+    /** El tempo tocado respecto al que se pedía en ese paso; null si no se sabe (un recital). */
+    private val ratio: Double? get() = eval?.takeIf { it.tempoObjetivo > 0 && it.tempoTocado > 0 }?.let { it.tempoTocado / it.tempoObjetivo }
+
+    /**
+     * A qué velocidad cuenta: 100 = a tempo, 80 y 60 = los pasos lentos, 0 = más despacio de lo que pide la obra. La nota se pone según
+     * lo que pide cada paso, así que solo se comparan notas del mismo nivel: un 10 al 60 % no es mejor que un 9 a tempo.
+     */
+    val level: Int get() {
+        val stage = Math.round(stageTempo(pieceId) * 100).toInt()
+        return if (stage < 100 || eval?.superado == true || (ratio ?: 1.0) >= A_TEMPO) stage else 0
+    }
+
+    /** El tempo tocado, en % del de la obra; si se queda a un paso del que se pedía, ese. null si no se sabe. */
+    val percent: Int? get() {
+        val stage = stageTempo(pieceId) * 100
+        val real = Math.round((ratio ?: return null) * stage).toInt()
+        return if (Math.abs(real - stage) <= 5) Math.round(stage).toInt() else real
+    }
+    val bpm: Int? get() = eval?.tempoTocado?.takeIf { it > 0 }?.let { Math.round(it).toInt() }
+
+    companion object {
+        private const val A_TEMPO = 0.9
+        /** «al 100 % · 76 negras/min»; vacío si no se sabe. */
+        fun speedText(percent: Int?, bpm: Int?): String = listOfNotNull(percent?.let { "al $it %" }, bpm?.let { "$it negras/min" }).joinToString(" · ")
+    }
 }
 
 /** Las grabaciones del alumno: cuáles hay, cuáles se conservan y qué dos se comparan. */
@@ -72,7 +100,7 @@ object Takes {
 
     /**
      * Las que ya no hace falta guardar. De cada obra (y de cada forma de tocarla: manos y arreglo) se quedan siempre la primera, la
-     * mejor, la última y la mejor de cada mes, además de las que tienen estrella y de todo lo de los últimos [KEEP_MONTHS] meses.
+     * última, la mejor y la última de las que van a tempo (ver [focus]) y la mejor de cada mes, además de las que tienen estrella y de todo lo de los últimos [KEEP_MONTHS] meses.
      * [takes] = solo las que siguen en la tablet: así, si falta alguna, su sitio lo ocupa otra que sí se puede oír.
      */
     fun expired(takes: List<Take>, now: Long, zone: ZoneId): List<Take> {
@@ -81,56 +109,94 @@ object Takes {
         for (group in takes.groupBy { it.work to it.version }.values) {
             keep += group.minBy { it.at }.file
             keep += group.maxBy { it.at }.file
-            best(group)?.let { keep += it.file }
+            val top = focus(group)
+            keep += top.maxBy { it.at }.file
+            best(top)?.let { keep += it.file }
             for (month in group.groupBy { YearMonth.from(Instant.ofEpochMilli(it.at).atZone(zone)) }.values)
-                keep += (best(month) ?: month.maxBy { it.at }).file
+                keep += focus(month).let { best(it) ?: it.maxBy { t -> t.at } }.file
         }
         return takes.filter { it.at < limit && !it.starred && it.file !in keep }
     }
+
+    /**
+     * Las tomas que dicen cómo toca hoy la obra: las que van a tempo. Si aún no hay ninguna, las de la velocidad más alta que haya
+     * superado y, si no ha superado ninguna, las de la más alta que haya tocado.
+     */
+    fun focus(takes: List<Take>): List<Take> {
+        val levels = takes.groupBy { it.level }
+        val level = 100.takeIf { it in levels }
+            ?: levels.filterValues { l -> l.any { it.eval?.superado == true || it.eval?.arregloDominado == true } }.keys.maxOrNull() ?: levels.keys.maxOrNull()
+        return levels[level].orEmpty()
+    }
+
+    /** Las tomas de la obra entera; si solo se ha tocado con una mano o con un arreglo, las hechas como la última. */
+    fun main(takes: List<Take>): List<Take> = takes.filter { it.complete }.ifEmpty { takes.maxByOrNull { it.at }?.let { l -> takes.filter { it.version == l.version } }.orEmpty() }
+
+    /** La mejor de una obra: entre las que van a tempo, tocadas igual. */
+    fun top(takes: List<Take>): Take? = best(focus(main(takes)))
 
     /** La de mejor nota y, entre iguales, la más reciente; null si ninguna tiene nota. */
     fun best(takes: List<Take>): Take? = takes.filter { it.nota != null }.maxWithOrNull(compareBy({ it.nota }, { it.at }))
 
     /**
-     * «Antes y ahora»: la primera y la última toma de una obra tocadas igual. Se prefiere la obra entera; si solo se ha repetido con
+     * «Antes y ahora»: la primera toma de una obra y la última a tempo (ver [focus]), tocadas igual. Se prefiere la obra entera; si solo se ha repetido con
      * una mano o con un arreglo, se compara eso. null si todavía no hay dos.
      */
     fun beforeAndNow(takes: List<Take>): Pair<Take, Take>? {
         val groups = takes.groupBy { it.version }.values.filter { it.size >= 2 }
         val g = groups.firstOrNull { it.first().complete } ?: groups.maxByOrNull { l -> l.maxOf { it.at } } ?: return null
-        return g.minBy { it.at } to g.maxBy { it.at }
+        val first = g.minBy { it.at }
+        return first to (focus(g).maxBy { it.at }.takeIf { it != first } ?: g.maxBy { it.at })
     }
 
     /** Por obras, primero la última que se ha tocado. */
     fun works(takes: List<Take>): List<List<Take>> = takes.groupBy { it.work }.values.sortedByDescending { l -> l.maxOf { it.at } }
 
     /**
-     * Lo que oye el profesor de cada obra: con qué empezó, la mejor y la última. Empieza por las obras más recientes y para al llenar
-     * [budget] caracteres. [load] = lo tocado en esa toma, o null si no se puede leer.
+     * Lo que oye el profesor de cada obra: la mejor y la última a tempo (ver [focus]) y la primera, para comparar. Van por orden de
+     * importancia (la mejor de cada obra, la última de cada una y, al final, las primeras), con las obras más recientes delante, y para
+     * al llenar [budget] caracteres. [load] = lo tocado en esa toma, o null si no se puede leer.
      */
     fun share(takes: List<Take>, budget: Int, load: (Take) -> Performance?): List<SharedTake> {
+        val works = works(takes).map { work ->
+            val same = main(work)
+            val top = focus(same)
+            val last = top.maxBy { it.at }
+            Triple(best(top) ?: last, last, same.minBy { it.at })
+        }
         val out = ArrayList<SharedTake>()
         var left = budget
-        for (work in works(takes)) {
-            val pair = beforeAndNow(work)
-            val chosen = listOfNotNull(work.maxBy { it.at }, pair?.second, pair?.first, best(work)).distinctBy { it.file }
-            for (t in chosen) {
-                val data = TakeCodec.encode(load(t) ?: continue)
-                left -= data.length + SharedTake.OVERHEAD
-                if (left < 0) return out
-                out += SharedTake(t.at, t.work, t.title, t.nota, listOfNotNull(t.manos.takeIf { !t.complete && it != HandSelection.BOTH.etiqueta },
-                    "con arreglo".takeIf { t.arreglo != null }, t.recital?.let { "recital" }).joinToString(" · "), data)
-            }
+        for (t in (works.map { it.first } + works.map { it.second } + works.map { it.third }).distinctBy { it.file }) {
+            val (best, last, first) = works.first { it.first.work == t.work }
+            val data = TakeCodec.encode(load(t) ?: continue)
+            left -= data.length + SharedTake.OVERHEAD
+            if (left < 0) return out
+            val role = listOfNotNull("la mejor".takeIf { t.file == best.file && t.nota != null }, "la última".takeIf { t.file == last.file }, "la primera".takeIf { t.file == first.file })
+            out += SharedTake(t.at, t.work, stageTitle(t.title), t.nota, listOfNotNull(t.manos.takeIf { !t.complete && it != HandSelection.BOTH.etiqueta },
+                "con arreglo".takeIf { t.arreglo != null }, t.recital?.let { "recital" }).joinToString(" · "), data, t.percent, t.bpm,
+                // Una sola toma no necesita apellidos
+                if (best.file == first.file && last.file == first.file) "" else role.joinToString(" y "))
         }
         return out
     }
 }
 
-/** Una grabación en el resumen que recibe el profesor. [how] = cómo la tocó, si no es la obra entera («Mano derecha», «recital»). */
+/**
+ * Una grabación en el resumen que recibe el profesor. [how] = cómo la tocó, si no es la obra entera («Mano derecha», «recital»);
+ * [percent] y [bpm] = a qué velocidad; [role] = «la mejor», «la última», «la primera» (los tres, desde la 0.39.1).
+ */
 @Serializable
-data class SharedTake(val at: Long, val work: String, val title: String, val nota: Double?, val how: String = "", val data: String) {
+data class SharedTake(val at: Long, val work: String, val title: String, val nota: Double?, val how: String = "", val data: String,
+                      val percent: Int? = null, val bpm: Int? = null, val role: String = "") {
     fun performance(): Performance? = TakeCodec.decode(data)
-    internal companion object { const val OVERHEAD = 250 }
+    /** «al 100 % · 76 negras/min». En las tomas de versiones anteriores la velocidad solo consta en el título del paso. */
+    val speed: String get() = Take.speedText(percent ?: when {
+        title.endsWith(" · al 60 %") -> 60
+        title.endsWith(" · al 80 %") -> 80
+        title.endsWith(" · a tempo (100 %)") -> 100
+        else -> null
+    }, bpm)
+    internal companion object { const val OVERHEAD = 330 }
 }
 
 /** Lo tocado en muy poco sitio, para mandarlo por internet: tiempos al milisegundo, comprimido y en texto. */

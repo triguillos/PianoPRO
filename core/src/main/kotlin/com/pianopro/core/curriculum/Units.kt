@@ -138,6 +138,9 @@ fun stageBase(pieceId: String) = pieceId.removeSuffix("-t60").removeSuffix("-t80
 /** Escalón de tempo de la pieza: 0.6, 0.8 o 1. */
 fun stageTempo(pieceId: String) = when { pieceId.endsWith("-t60") -> 0.6; pieceId.endsWith("-t80") -> 0.8; else -> 1.0 }
 
+/** El título de la obra, sin el escalón de tempo que lleva cada paso (ver [stagedPieces]). */
+fun stageTitle(title: String) = title.removeSuffix(" · al 60 %").removeSuffix(" · al 80 %").removeSuffix(" · a tempo (100 %)")
+
 /** true si es un paso lento (60 u 80 %) de una canción por escalones. */
 fun isSlowStage(pieceId: String) = pieceId.endsWith("-t60") || pieceId.endsWith("-t80")
 

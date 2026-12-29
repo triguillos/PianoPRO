@@ -47,6 +47,7 @@ import com.pianopro.app.ui.SectionCard
 import com.pianopro.app.ui.fmtGrade
 import com.pianopro.app.ui.gradeColor
 import com.pianopro.core.curriculum.stageBase
+import com.pianopro.core.curriculum.stageTitle
 import com.pianopro.core.progress.Take
 import com.pianopro.core.progress.Takes
 import kotlinx.coroutines.Dispatchers
@@ -93,16 +94,16 @@ fun EvolutionScreen(vm: MainViewModel, work: String?) {
         for (l in Takes.works(all)) SectionCard(onClick = { vm.go(Screen.EvolutionS(l.first().work)) }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(l.last().title, fontWeight = FontWeight.Bold)
+                    Text(stageTitle(l.last().title), fontWeight = FontWeight.Bold)
                     Text(if (l.size == 1) day(l[0].at) else "${count(l.size)} · del ${day(l.first().at)} al ${day(l.last().at)}", style = MaterialTheme.typography.bodySmall)
                 }
-                GradeBadge(Takes.best(l)?.nota)
+                GradeBadge(Takes.top(l)?.nota)
             }
         }
         Rules()
     } else {
         val takes = all?.filter { it.work == work }
-        PScaffold(vm, takes?.lastOrNull()?.title ?: vm.piece(work)?.title ?: "Tu evolución") {
+        PScaffold(vm, (takes?.lastOrNull()?.title ?: vm.piece(work)?.title)?.let { stageTitle(it) } ?: "Tu evolución") {
             if (takes == null) return@PScaffold
             if (takes.isEmpty()) { Text("Ya no hay grabaciones de esta obra."); return@PScaffold }
             val state by vm.player.state.collectAsStateWithLifecycle()
@@ -110,7 +111,7 @@ fun EvolutionScreen(vm: MainViewModel, work: String?) {
             BeforeAndNow(vm, takes, playing)
             OutputChips(vm)
             Label("Tus tomas")
-            val best = Takes.best(takes)
+            val best = Takes.top(takes)
             Column {
                 takes.asReversed().forEachIndexed { i, t ->
                     TakeRow(vm, t, listOfNotNull("la mejor".takeIf { takes.size > 1 && t === best }, "la primera".takeIf { takes.size > 1 && i == takes.lastIndex }), playing === t, first = i == 0, last = i == takes.lastIndex)
@@ -133,6 +134,8 @@ private fun BeforeAndNow(vm: MainViewModel, takes: List<Take>, playing: Take?) {
                 val on = playing?.file == t.file
                 Text((if (on) "♪ " else "") + name, color = if (on) Gold else Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(day(t.at) + (t.nota?.let { " · ${fmtGrade(it)}" } ?: ""), color = Color(0xFFDCE3EE))
+                val speed = Take.speedText(t.percent, t.bpm)
+                if (speed.isNotEmpty()) Text(speed.replaceFirstChar { it.uppercase() }, color = Color(0xFFDCE3EE), style = MaterialTheme.typography.bodySmall)
             }
         }
         if (!a.complete) Text(how(a).replaceFirstChar { it.uppercase() }, color = Color(0xFFDCE3EE), style = MaterialTheme.typography.bodySmall)
@@ -173,7 +176,7 @@ private fun TakeRow(vm: MainViewModel, t: Take, tags: List<String>, on: Boolean,
                 Column(Modifier.weight(1f)) {
                     Text(SimpleDateFormat("d MMM yyyy, HH:mm", ES).format(Date(t.at)), fontWeight = FontWeight.Bold)
                     val detail = (tags + listOfNotNull(how(t).ifBlank { null }, t.recital?.let { if (it.isBlank()) "recital" else "recital «$it»" },
-                        t.eval?.let { "${Math.round(it.tempoTocado)} negras/min" })).joinToString(" · ")
+                        Take.speedText(t.percent, t.bpm).ifEmpty { null })).joinToString(" · ")
                     if (detail.isNotBlank()) Text(detail.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = Soft)
                 }
                 if (t.nota != null) GradeBadge(t.nota)
@@ -191,5 +194,5 @@ private fun TakeRow(vm: MainViewModel, t: Take, tags: List<String>, on: Boolean,
 }
 
 @Composable
-private fun Rules() = Text("De cada obra se guardan siempre la primera toma, la mejor, la última y una de cada mes. Las demás se borran a los ${Takes.KEEP_MONTHS} meses, salvo las que marques con ☆.",
+private fun Rules() = Text("De cada obra se guardan siempre la primera toma, la última, la mejor y la última a tempo, y una de cada mes. Las demás se borran a los ${Takes.KEEP_MONTHS} meses, salvo las que marques con ☆.",
     style = MaterialTheme.typography.bodySmall, color = Soft)

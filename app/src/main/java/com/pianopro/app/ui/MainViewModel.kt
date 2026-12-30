@@ -316,22 +316,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         else -> EvalKind.PIEZA
     }
 
-    /** Una canción del modo diversión tocada en «Piano moderno» (id "mysong~<canción>~<textura>~<estilo>~<s|f>"). */
+    /** Una canción del modo diversión tocada en «Piano moderno» (id "mysong~<canción>~<textura>~<estilo>~<s|f>[semitonos][r]"; r = sin inversiones). */
     private fun mySongPiece(id: String): Piece? {
         val parts = id.split('~')
         if (parts.size != 5 || parts[0] != "mysong") return null
         val fp = store.currentUser?.funPieces?.firstOrNull { it.id == parts[1] } ?: return null
         val texture = runCatching { com.pianopro.core.notation.PopTexture.valueOf(parts[2]) }.getOrNull() ?: return null
         val style = runCatching { com.pianopro.core.notation.PopStyle.valueOf(parts[3]) }.getOrNull() ?: return null
-        val simple = parts[4] == "s"
+        val how = Regex("([sf])(-?\\d+)?(r)?").matchEntire(parts[4]) ?: return null
+        val simple = how.groupValues[1] == "s"
+        val transpose = how.groupValues[2].toIntOrNull() ?: 0
         val what = when (texture) {
             com.pianopro.core.notation.PopTexture.ACORDES -> "Tú tocas los acordes y la banda la melodía."
             com.pianopro.core.notation.PopTexture.SOLO_MELODIA -> "Tú tocas la melodía y la banda los acordes."
             com.pianopro.core.notation.PopTexture.MELODIA -> "Tú tocas melodía y acompañamiento."
         }
         return Piece(id, "${fp.title} · ${style.label}", "Tu canción, con acordes",
-            PieceSource.Pop(com.pianopro.core.notation.PopSpec(style, texture, fp.chords ?: "", funFile = fp.fileName, simple = simple)),
-            null, what + if (simple) " Acordes simplificados." else "")
+            PieceSource.Pop(com.pianopro.core.notation.PopSpec(style, texture, fp.chords ?: "", funFile = fp.fileName, simple = simple,
+                transpose = transpose, inversions = how.groupValues[3].isEmpty())),
+            null, what + (if (simple) " Acordes simplificados." else "") + if (transpose != 0) " En otro tono: ${com.pianopro.app.ui.screens.transposeText(transpose)}." else "")
     }
 
     /** Melodía y cifrado que la app saca de una canción importada (para revisarlos antes de tocarla). */
@@ -347,8 +350,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         scores.forget("mysong~$funId~")
     }
 
-    fun mySongId(funId: String, texture: com.pianopro.core.notation.PopTexture, style: com.pianopro.core.notation.PopStyle, simple: Boolean) =
-        "mysong~$funId~${texture.name}~${style.name}~${if (simple) "s" else "f"}"
+    fun mySongId(funId: String, texture: com.pianopro.core.notation.PopTexture, style: com.pianopro.core.notation.PopStyle, simple: Boolean, transpose: Int = 0, inversions: Boolean = true) =
+        "mysong~$funId~${texture.name}~${style.name}~${if (simple) "s" else "f"}${if (transpose != 0) "$transpose" else ""}${if (inversions) "" else "r"}"
+
+    /** Cifrado y tiempos por compás de una canción importada, para saber si el alumno ya puede tocarla. Se guarda: sacarlos de cada fichero tarda. */
+    suspend fun songOutline(fp: com.pianopro.core.progress.FunPiece): Pair<String, Int>? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val saved = getApplication<Application>().getSharedPreferences("tu_cancion_1", android.content.Context.MODE_PRIVATE)
+        val (beats, chords) = (saved.getString(fp.fileName, null) ?: runCatching { extractSong(fp.id) }.getOrNull()?.let { ex ->
+            "${ex.beatsPerBar};${ex.chords}".also { saved.edit().putString(fp.fileName, it).apply() } } ?: return@withContext null).split(";", limit = 2)
+        (fp.chords ?: chords) to beats.toInt()
+    }
 
     private fun funPiece(id: String): Piece? {
         val fp = store.currentUser?.funPieces?.firstOrNull { "fun-${it.id}" == id } ?: return null

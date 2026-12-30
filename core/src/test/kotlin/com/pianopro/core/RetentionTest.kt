@@ -27,7 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Maduración: lo superado vuelve otro día, en frío, y lo que no sale empieza de nuevo. */
+/** Maduración: lo superado vuelve otro día, en frío, y un mal día no quita nada. */
 class RetentionTest {
     private val day = 24L * 3600 * 1000
     private val start = 1_800_000_000_000L
@@ -51,17 +51,43 @@ class RetentionTest {
         assertEquals(full.id, SessionPlanner.current(t)!!.pieceId)
     }
 
-    @Test fun siNoSaleEnFrioVuelveManana() {
+    @Test fun unMalDiaNoQuitaNada() {
         val s = state(rec(0, true), rec(1, true), rec(4, false))
-        assertEquals(0, s.level); assertTrue(s.slipped); assertEquals(5, s.due)
-        // Arreglarla ese mismo día no cuenta como haberla tocado en frío
-        assertEquals(s.copy(), state(rec(0, true), rec(1, true), rec(4, false), rec(4, true, 19)))
-        // Un desliz suelto (un 7 a buen tempo) no es haberla olvidado; un 7 muy lento, sí
+        assertEquals(1, s.level); assertEquals(1, s.rough); assertEquals(6, s.due); assertFalse(s.struggling)
+        // Vale el mejor intento del día
+        assertEquals(state(rec(0, true), rec(1, true), rec(4, true)), state(rec(0, true), rec(1, true), rec(4, false), rec(4, true, 19)))
+        // Los días buenos no tienen que ser seguidos
+        assertTrue(state(rec(0, true), rec(1, true), rec(4, false), rec(6, true), rec(13, true)).settled)
+        // Tocarla mal antes de tiempo no la retrasa
+        assertEquals(11, state(rec(0, true), rec(1, true), rec(4, true), rec(10, false)).due)
         assertEquals(1, state(rec(0, true), rec(1, false, nota = 7.5)).level)
         assertEquals(0, state(rec(0, true), rec(1, false, nota = 7.5, tempo = 50.0)).level)
         // Hoy cuenta como hecha, salga como salga
         val done = SessionPlanner.plan(user(rec(-1, true), rec(0, false)), c, start + 20 * 3600_000L, start).single { it.kind == SessionKind.REPASO }
-        assertTrue(done.done)
+        assertTrue(done.done && done.rough)
+    }
+
+    @Test fun laQueSeResisteVaMasDespacioYDescansaMas() {
+        val hard = arrayOf(rec(-10, true), rec(-9, false), rec(-3, false))
+        val s = state(*hard)
+        assertTrue(s.struggling); assertEquals(0, s.due); assertEquals("${full.id}-t80", s.play.id)
+        fun task(vararg r: EvalRecord) = SessionPlanner.plan(user(*r), c, start + 20 * 3600_000L, start).single { it.kind == SessionKind.REPASO }
+        assertEquals("${full.id}-t80", task(*hard).pieceId); assertFalse(task(*hard).done)
+        val slow = rec(0, true).copy(pieceId = "${full.id}-t80")
+        assertTrue(task(*hard, slow).let { it.done && !it.rough })
+        assertTrue(task(*hard, rec(0, true)).done)
+        // Si sale despacio, la próxima vez vuelve a su tempo, y no suma como día bueno
+        state(*hard, slow).let { assertEquals(0, it.rough); assertEquals(0, it.level); assertEquals(2, it.due); assertEquals(full.id, it.play.id) }
+        // Tocar un escalón sin que toque no cambia nada
+        assertEquals(state(rec(0, true)), state(rec(0, true), slow.copy(timestamp = start + 2 * day)))
+    }
+
+    @Test fun soloUnaQueSeResistePorSesion() {
+        val works = c.units.flatMap { it.step.items }.filter { Lessons.sequential(it) }.distinctBy { Retention.work(it.options.last()) }.take(3)
+        val h = works.flatMap { i -> val p = i.options.last()
+            listOf(-10 to true, -9 to false, -3 to false).map { (d, ok) -> rec(d, ok).copy(itemId = i.id, pieceId = p.id) } }
+        assertEquals(3, Retention.of(user(*h.toTypedArray()), c, start).count { it.struggling && it.due <= 0 })
+        assertEquals(1, Retention.dueToday(user(*h.toTypedArray()), c, start).size)
     }
 
     @Test fun repetirlaAntesDeTiempoNoAdelanta() {

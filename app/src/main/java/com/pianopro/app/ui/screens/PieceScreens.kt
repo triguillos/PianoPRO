@@ -160,10 +160,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             // Superada otro día y sin tocar hoy: lo que toca es repasarla evaluándola una vez
             val today = if (testing) Retention.Today.NEW else Retention.today(history, startOfDay)
             val review = wasPassed && today == Retention.Today.PENDING
-            // Un repaso que hoy no ha salido sigue superado, pero lo que toca es ensayar lo que ha fallado
-            val slipped = today == Retention.Today.FAILED
-            val passed = wasPassed && !review && !slipped
-            val tomorrow = if (Retention.comesBack(itemId, piece.id)) " Mañana vuelve a intentarlo." else ""
+            val passed = wasPassed && !review
             val pianoOn = vm.midi.connected.collectAsStateWithLifecycle().value != null
             var listenOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
             val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
@@ -172,14 +169,13 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 val rehearse = { vm.go(Screen.PracticeS(piece.id, itemId)) }
                 if (!pianoOn && testing) Text("Para hacer la prueba de nivel, conecta el piano por USB.")
                 else if (!pianoOn) NoPianoButtons(vm, piece.id, itemId)
-                else if (slipped) Button(onClick = rehearse, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Ensayar", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                 else if (!passed) Button(onClick = if (ready || review) evaluate else rehearse, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                    Text(if (review) "Repasar: evaluarla una vez" else if (ready) "Evaluar" else "Ensayar", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                    Text(if (review) "Tocarla" else if (ready) "Evaluar" else "Ensayar", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                 Text(when {
-                    slipped -> "Hoy no ha salido. Ensaya lo que ha fallado." + tomorrow
-                    today == Retention.Today.RECOVERED -> "Hoy ha salido, pero no a la primera." + tomorrow
+                    today == Retention.Today.ROUGH -> "Ya la has tocado hoy. Ha costado un poco más, y es normal. Puedes repetirla, ensayar un trozo o seguir con lo siguiente."
+                    passed && today == Retention.Today.HELD -> "Ya la has tocado hoy, y ha salido. Puedes repetirla o pasar a lo siguiente."
                     passed -> "Ya la tienes superada. Puedes seguir puliéndola o pasar a lo siguiente."
-                    review -> "Ya la superaste. Tócala una vez de principio a fin para que no se te olvide."
+                    review -> "Ya es tuya. Tócala de principio a fin para que no se te olvide: con eso ya cuenta, y vale la mejor del día."
                     testing -> if (tried) "Prueba de nivel: ya la has evaluado. Sigue con la prueba." else "Prueba de nivel: evalúala cuando quieras."
                     ready -> "Ya puedes evaluarla."
                     else -> "La app te lleva paso a paso. Cuando la tengas, este botón será «Evaluar»."
@@ -191,8 +187,8 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                             vm.play(piece, s)
                         }
                     }, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text(if (playing) "■ Parar" else "▶ Escuchar", maxLines = 1) }
-                    if ((ready || review || passed || !pianoOn) && !(slipped && pianoOn)) OutlinedButton(onClick = rehearse, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text("Ensayar", maxLines = 1) }
-                    if ((!ready && !review) || passed || slipped || !pianoOn) OutlinedButton(onClick = evaluate, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text("Evaluar", maxLines = 1) }
+                    if (ready || review || passed || !pianoOn) OutlinedButton(onClick = rehearse, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text("Ensayar", maxLines = 1) }
+                    if ((!ready && !review) || passed || !pianoOn) OutlinedButton(onClick = evaluate, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text("Evaluar", maxLines = 1) }
                 }
                 if (placement != null && tried) Button(onClick = { com.pianopro.app.ui.NextStep.backToPlacement(vm, placement) }, modifier = Modifier.fillMaxWidth()) { Text("Seguir con la prueba") }
                 if (pianoOn) Button(onClick = { vm.go(Screen.TutorS(piece.id, itemId)) }, modifier = Modifier.fillMaxWidth().height(50.dp),
@@ -322,6 +318,9 @@ fun EvaluateScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             SectionCard { NoPianoButtons(vm, piece.id, itemId) }
             return@PScaffold
         }
+        // Una obra que ya superó otro día: tocarla ya cuenta, sin aprobado ni suspenso
+        val review = com.pianopro.app.ui.NextStep.placementCourse(vm, piece.id, itemId) == null && itemId != MainViewModel.FUN_ITEM &&
+            Retention.today(vm.store.currentUser?.history.orEmpty().filter { it.pieceId == pieceId }, com.pianopro.app.ui.startOfToday()) != Retention.Today.NEW
         WithScore(vm, piece) { score ->
             val target = vm.scores.targetTempo(piece, score)
             SectionCard { if (score.backing.isEmpty()) MetronomeBar(vm, piece.id, target, score.beatsPerMeasureNum) else BandMetronome(vm, piece.id, score) }
@@ -354,7 +353,8 @@ fun EvaluateScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("La toco de memoria (sin partitura)", modifier = Modifier.weight(1f)); Switch(vm.fromMemory, { vm.fromMemory = it })
                             }
-                            Text("Para superarla: nota de 7 o más, ${mistakesRule(score.filterHands(vm.hands))}, sin parones, cada criterio con al menos un 7 y tempo de al menos ${(target * 0.8).roundToInt()} negras/min (el 80 % de ${target.roundToInt()}). Toca la pieza sin repeticiones.",
+                            if (review) Text("Ya la tienes superada: con tocarla entera cuenta como hecha, salga como salga. Si la repites, vale la mejor del día.", style = MaterialTheme.typography.bodySmall)
+                            else Text("Para superarla: nota de 7 o más, ${mistakesRule(score.filterHands(vm.hands))}, sin parones, cada criterio con al menos un 7 y tempo de al menos ${(target * 0.8).roundToInt()} negras/min (el 80 % de ${target.roundToInt()}). Toca la pieza sin repeticiones.",
                                 style = MaterialTheme.typography.bodySmall)
                         }
                         Button(onClick = { vm.startRecording(piece, itemId, score) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Estoy listo", fontSize = 17.sp) }
@@ -494,25 +494,48 @@ fun ResultScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     val reviewed = history.maxByOrNull { it.timestamp }
     // Solo se habla de avanzar en lo que es de un curso o método: en Diversión no hay nivel que subir
     val place = when { itemId == MainViewModel.FUN_ITEM -> null; com.pianopro.core.curriculum.MethodsData.isMethodItem(itemId) -> "el método"; else -> "el curso" }
-    PScaffold(vm, "Resultado") {
+    // Lo que ya era suyo se cuenta de otra manera: primero lo que va bien, una cosa que pulir y, plegado, la nota con todo el detalle
+    val note = remember(r, pieceId) { if (place == null || today == Retention.Today.NEW || r.criterios.isEmpty()) null else com.pianopro.core.progress.ReviewNote.of(r, vm.lastEvalScore,
+        history.filter { it !== reviewed }, reviewed?.manos ?: vm.hands.etiqueta, today, Retention.comesBack(itemId, com.pianopro.core.curriculum.stageBase(pieceId))) }
+    var details by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    PScaffold(vm, if (note == null) "Resultado" else "Repaso") {
         Text(piece.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (note != null) {
+            SectionCard(container = Navy) { Text(note.headline, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+            SectionCard {
+                Label("Lo que va bien", OkGreen)
+                note.good.forEach { Text("• $it") }
+            }
+            note.polish?.let { p -> SectionCard {
+                Text(p)
+                note.bars?.let { b -> OutlinedButton(onClick = {
+                    com.pianopro.app.ui.TeacherLink.pending = com.pianopro.app.ui.TeacherLink.Passage(piece.id, b.first, b.last, null)
+                    vm.back(); vm.go(Screen.PracticeS(piece.id, itemId))
+                }) { Text("Practicar este trocito") } }
+            } }
+            com.pianopro.app.ui.ResultVoice(vm, r, note.spoken, written = false)
+            HomeworkResultCard(vm, pieceId)
+            Fold("La nota y el detalle", "y los fallos sobre la partitura, para cuando quieras verlos", details, { details = it }) {}
+        }
+        if (note == null || details) {
         SectionCard(container = gradeColor(r.nota)) {
             Text(fmtGrade(r.nota), fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             Text(r.calificacion, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium)
             Text(when {
                 placement != null -> if (reviewed?.let(com.pianopro.core.progress.Placement::passes) == true) "Vale para la prueba de nivel." else "Para la prueba de nivel hace falta un 7, con las dos manos y al 80 % del tempo."
-                !r.superado && today != Retention.Today.NEW -> if (reviewed?.let(Retention::holds) == true) "Ha salido: la sigues teniendo superada."
-                    else "Hoy no ha salido. La sigues teniendo superada" + if (Retention.comesBack(itemId, pieceId)) ". Mañana vuelve a intentarlo." else "."
+                !r.superado && today != Retention.Today.NEW -> "La sigues teniendo superada."
                 r.dominada -> "¡Dominada! Superada sin un solo fallo."
                 r.superado -> (if (place == null || today != Retention.Today.NEW) "¡Superada!" else "¡Superada! Cuenta para avanzar en $place.") + if (r.fallos > 0) " Has tenido ${r.textoFallos()} y se admitía${if (r.fallosAdmitidos == 1) "" else "n"} ${r.fallosAdmitidos}: tócala limpia para dominarla." else ""
                 r.aprobado -> if (place == null) "Casi: todavía no está superada." else "Casi: todavía no cuenta para avanzar."
                 else -> "Aún no está lista. ¡Sigue practicando!"
             }, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
-        com.pianopro.app.ui.ResultVoice(vm, r)
-        HomeworkResultCard(vm, pieceId)
+        if (note == null) {
+            com.pianopro.app.ui.ResultVoice(vm, r)
+            HomeworkResultCard(vm, pieceId)
+        }
         if (!r.superado && r.motivosNoSuperado.isNotEmpty()) SectionCard {
-            Label(if (today == Retention.Today.NEW) "Para superarla te falta" else "Qué ha fallado hoy", BadRed)
+            Label(if (today == Retention.Today.NEW) "Para superarla te falta" else "Qué se puede pulir", BadRed)
             r.motivosNoSuperado.forEach { Text("• $it") }
         }
         if (r.criterios.isNotEmpty()) SectionCard {
@@ -559,6 +582,7 @@ fun ResultScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 }
                 EvolutionButton(vm, pieceId, atLeast = 2)
             }
+        }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { vm.back(); vm.go(Screen.EvaluateS(pieceId, itemId)) }, modifier = Modifier.weight(1f)) { Text("Repetir") }

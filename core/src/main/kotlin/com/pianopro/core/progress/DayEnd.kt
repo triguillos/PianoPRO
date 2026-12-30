@@ -104,15 +104,14 @@ data class DayEnd(
             val early = spare >= SPARE
             val time = if (early) "Has tardado $real ${if (real == 1) "minuto" else "minutos"}, y la sesión es de unos ${course.dailyMinutes}. " else ""
             fun item(t: SessionTask) = CurriculumData.item(t.itemId!!)
-            // Un repaso que hoy no ha salido
+            // Un repaso que hoy ha costado
             for (t in tasks.filter { it.must && it.done }) {
-                val r = today.firstOrNull { it.pieceId == t.pieceId } ?: continue
-                if (!Retention.holds(r)) return Advice(time + if (early) "«${t.title}» no ha salido a la primera: ensaya ahora solo el trozo que falló. Mañana vuelve."
-                    else "«${t.title}» no ha salido a la primera, y no pasa nada: mañana vuelve.", (item(t) to t.pieceId!!).takeIf { early }, t.title)
+                if (t.rough) return Advice(time + if (early) "«${t.title}» hoy ha costado un poco más, y es normal. Si te apetece, tócala un rato más, sin prisa; la volvemos a tocar en unos días."
+                    else "«${t.title}» hoy ha costado un poco más, y es normal: la volvemos a tocar en unos días.", (item(t) to t.pieceId!!).takeIf { early }, t.title)
             }
             // En una unidad de repaso basta con haberlo tocado, pero se dice qué ha fallado
-            tasks.firstOrNull { it.once && it.failed }?.let { t -> return Advice(time + if (early) "«${t.title}» no ha salido hoy: ensaya ahora solo el trozo que falló, y volverá en otro repaso."
-                else "«${t.title}» no ha salido hoy, y no pasa nada: volverá en otro repaso.", (item(t) to t.pieceId!!).takeIf { early }, t.title) }
+            tasks.firstOrNull { it.once && it.rough }?.let { t -> return Advice(time + if (early) "«${t.title}» hoy ha costado un poco más, y es normal. Si te apetece, tócala un rato más, sin prisa; la volvemos a tocar otro día."
+                else "«${t.title}» hoy ha costado un poco más, y es normal: la volvemos a tocar otro día.", (item(t) to t.pieceId!!).takeIf { early }, t.title) }
             // Lo nuevo que ha salido justo: por poca nota o tras varios intentos. De una canción por escalones cuenta el último paso
             val passed = tasks.filter { !it.extra && it.done && it.itemId != null && it.pieceId != null }.groupBy { if (it.once) it.pieceId else it.itemId }.map { (_, l) -> l.last() }
                 .filter { item(it).kind !in setOf(ItemKind.OIDO, ItemKind.PRIMERA_VISTA, ItemKind.TU_CANCION) }

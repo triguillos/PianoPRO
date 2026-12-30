@@ -21,6 +21,24 @@ class SpokenTest {
     private val score = Score("obra", (0 until 64).map { i -> ScoreNote(60 + (i * 2 + i / 8 * 3) % 11, i.toDouble(), 1.0) } +
         (0 until 32).map { i -> ScoreNote(43 + (i * 3 + i / 4) % 8, i * 2.0, 2.0, hand = Hand.LEFT) }, listOf(TempoChange(0.0, 80.0)))
 
+    /** Lo que se dice tras un repaso: primero lo bueno, después una sola cosa, y nada que suene a suspenso. */
+    @Test fun unRepasoEmpiezaPorLoBueno() {
+        fun eval(bad: Set<Double>, until: Double = 999.0) = Evaluator.evaluate(score, Performance(score.notes.filter { it.startBeat < until }.map { n ->
+            PlayedNote(n.pitch + if (n.hand == Hand.RIGHT && n.startBeat in bad) 1 else 0, 500 + score.beatToMs(n.startBeat), 500 + score.beatToMs(n.startBeat) + n.durationBeats * 700, 74) }.sortedBy { it.onsetMs }), targetTempo = 80.0)
+        fun rec(at: Long, nota: Double, ok: Boolean, tempo: Double, fallos: List<Double> = emptyList()) =
+            com.pianopro.core.progress.EvalRecord("i", "p", "p", at, nota, ok, tempo, 80.0, "Ambas manos", fallos = fallos)
+        fun note(r: com.pianopro.core.eval.EvaluationResult, today: com.pianopro.core.progress.Retention.Today, vararg b: com.pianopro.core.progress.EvalRecord) =
+            com.pianopro.core.progress.ReviewNote.of(r, score, b.toList(), "Ambas manos", today, true).also { n -> println(n)
+                assertTrue(n.good.isNotEmpty()); assertFalse(listOf("suspen", "mañana", "no ha salido", "no cuenta", "que cuente").any { it in n.spoken + n.good }, n.spoken) }
+        val rough = com.pianopro.core.progress.Retention.Today.ROUGH; val held = com.pianopro.core.progress.Retention.Today.HELD
+        val n = note(eval(setOf(20.0, 21.0, 34.0)), rough, rec(1, 7.2, true, 64.0), rec(2, 6.0, false, 80.0, listOf(8.0)))
+        assertEquals(5..7, n.bars); assertTrue("el compás 6" in n.polish!!, n.polish)
+        assertTrue(n.good.any { "El compás 3, que la última vez falló" in it }, n.good.toString()); assertTrue(n.good.any { "14 de 16 compases" in it }, n.good.toString())
+        note(eval(emptySet()), held, rec(1, 7.0, true, 60.0)).let { assertEquals(null, it.polish); assertTrue("sin un solo fallo" in it.good[0]) }
+        // A medias no se presume de compases limpios
+        note(eval(emptySet(), 20.0), rough, rec(1, 9.0, true, 80.0)).let { x -> assertEquals(null, x.bars); assertTrue("hasta el final" in x.polish!!); assertFalse(x.good.any { "compases" in it }) }
+    }
+
     private fun say(bad: Set<Double> = emptySet(), speed: Double = 1.0, pauseAt: Double? = null, until: Double = 999.0, jitter: (Double) -> Double = { 0.0 }): String {
         val perf = Performance(score.notes.filter { it.startBeat < until }.map { n ->
             val right = n.hand == Hand.RIGHT

@@ -74,7 +74,7 @@ internal fun ReviewDays(vm: MainViewModel, stepId: String) {
             Text("Puedes empezarlo ahora o dejarlo para mañana, que descansado se nota mejor lo que ha quedado.", style = MaterialTheme.typography.bodySmall)
             Button(onClick = { vm.store.startReview(stepId) }, modifier = Modifier.fillMaxWidth()) { Text("Empezar el repaso") }
         } else if (day.done && !done) {
-            Text("El día ${day.n + 1} te espera mañana en la sesión de hoy" + (if (day.n + 1 > rev.base) ", solo con lo que no ha salido." else "."), style = MaterialTheme.typography.bodySmall)
+            Text("El día ${day.n + 1} te espera mañana en la sesión de hoy" + (if (day.n + 1 > rev.base) ", para tocar con calma lo que más ha costado." else "."), style = MaterialTheme.typography.bodySmall)
             Button(onClick = { vm.store.startReview(stepId) }, modifier = Modifier.fillMaxWidth()) { Text("Adelantar el día ${day.n + 1}") }
         }
         DayCard(vm, day, "Día ${day.n} de ${maxOf(day.n, rev.needed)} · " + when {
@@ -87,7 +87,7 @@ internal fun ReviewDays(vm: MainViewModel, stepId: String) {
             vm.go(Screen.PieceS(l.piece.id, l.item.id))
         }
     }
-    if (done) Text("Repaso completado. Lo que no haya salido volverá en tus repasos de cada día.", fontWeight = FontWeight.Bold, color = Navy)
+    if (done) Text("Repaso completado. Las obras que más cuestan volverán en tus repasos de cada día.", fontWeight = FontWeight.Bold, color = Navy)
     rev.days.asReversed().filter { it.n != day?.n }.forEach { d -> DayCard(vm, rev.view(d), "Día ${d.n} · hecho") { l -> vm.go(Screen.PieceS(l.piece.id, l.item.id)) } }
 }
 
@@ -95,7 +95,7 @@ internal fun ReviewDays(vm: MainViewModel, stepId: String) {
 private fun DayCard(vm: MainViewModel, day: ReviewDayView, title: String, onOpen: (ReviewLine) -> Unit) = SectionCard {
     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
     val next = day.next
-    if (!day.done) Text("Evalúa cada una una vez, salga como salga.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+    if (!day.done) Text("Toca cada una entera, salga como salga. Puedes repetirlas: vale la mejor.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
     for (l in day.lines) LineRow(l, now = l == next) { onOpen(l) }
 }
 
@@ -108,7 +108,6 @@ private fun LineRow(l: ReviewLine, now: Boolean, onClick: () -> Unit) {
             Text(l.title, fontWeight = if (now) FontWeight.Bold else FontWeight.Normal)
         }
         when {
-            l.held == false -> Text("Volverá", color = Color(0xFFB45309), fontWeight = FontWeight.Bold)
             l.done -> Icon(Icons.Filled.CheckCircle, "Hecha", tint = OkGreen)
             now -> Icon(Icons.Filled.PlayArrow, "Ahora", tint = Navy)
         }

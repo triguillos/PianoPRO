@@ -156,6 +156,6 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         is Screen.AwayRunS -> com.pianopro.app.ui.screens.AwayRunScreen(vm, s.block, s.pieceId)
         is Screen.AwayPieceS -> com.pianopro.app.ui.screens.AwayPieceScreen(vm, s.pieceId)
         is Screen.MySongS -> com.pianopro.app.ui.screens.MySongScreen(vm, s.funId,
-            s.itemId?.let { vm.item(it) }?.options?.firstOrNull()?.source.let { it as? com.pianopro.core.curriculum.PieceSource.Pop }?.spec)
+            s.itemId?.let { vm.item(it) }?.options?.firstOrNull()?.source.let { it as? com.pianopro.core.curriculum.PieceSource.Pop }?.spec, s.itemId)
     }
 }

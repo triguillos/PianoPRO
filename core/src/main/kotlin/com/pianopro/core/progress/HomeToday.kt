@@ -4,7 +4,7 @@ import com.pianopro.core.curriculum.stageTitle
 
 /** Una línea de la tarjeta «Sesión de hoy» de Inicio: una tarea, o los pasos (60, 80 y 100 %) de una misma canción juntos. */
 data class TodayRow(val title: String, val minutes: Int, val state: State) {
-    enum class State { AHORA, DESPUES, HECHA, REPOSA, NO_SALIO }
+    enum class State { AHORA, DESPUES, HECHA, REPOSA }
 }
 
 /**
@@ -59,7 +59,6 @@ data class HomeToday(
                 TodayRow(stageTitle(g[0].title), (left.ifEmpty { g }).sumOf { it.minutes }, when {
                     now != null && now in g -> TodayRow.State.AHORA
                     left.isNotEmpty() -> TodayRow.State.DESPUES
-                    g.any { it.failed } -> TodayRow.State.NO_SALIO
                     g.any { it.resting } -> TodayRow.State.REPOSA
                     else -> TodayRow.State.HECHA
                 })

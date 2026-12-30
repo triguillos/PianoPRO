@@ -38,7 +38,7 @@ import com.pianopro.core.notation.PopTexture
 /** Una canción del modo diversión llevada a «Piano moderno»: revisar el cifrado y tocarla al nivel de cada uno. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MySongScreen(vm: MainViewModel, funId: String, asked: com.pianopro.core.notation.PopSpec? = null) {
+fun MySongScreen(vm: MainViewModel, funId: String, asked: com.pianopro.core.notation.PopSpec? = null, itemId: String? = null) {
     val data by vm.store.data.collectAsStateWithLifecycle()
     val fp = data.currentUser?.funPieces?.firstOrNull { it.id == funId }
     var ex by remember(funId) { mutableStateOf<ExtractedSong?>(null) }
@@ -72,6 +72,11 @@ fun MySongScreen(vm: MainViewModel, funId: String, asked: com.pianopro.core.nota
         if (asked != null) Text(if (asked.style == PopStyle.VALS && song.beatsPerBar != 3) "La unidad pide un vals y esta canción no lleva tres tiempos por compás: elige otra para que cuente."
             else "Ya está puesto lo que pide la unidad: ${asked.style.label.lowercase()}. Si cambias de estilo, no contará para ese ejercicio.",
             fontWeight = FontWeight.Bold, color = com.pianopro.app.ui.Navy)
+        // Desde el ejercicio de una unidad: en el tono en el que todos los acordes son conocidos y sin inversiones hasta que se enseñan
+        val user = data.currentUser
+        val guide = remember(itemId, user?.history?.size) { itemId?.let { vm.item(it) }?.let { i -> user?.let { com.pianopro.core.progress.ChordGuide(it, i) } } }
+        val fit = remember(guide, fp.chords, song) { guide?.let { g -> runCatching { g.fit(fp.chords ?: song.chords) }.getOrNull() } }
+        if (asked != null && fit != null) Text(fitText(fit), color = if (fit is com.pianopro.core.progress.SongFit.Now) com.pianopro.app.ui.OkGreen else Color(0xFF7A4E00))
         Text("Tócala a tu nivel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         var texture by remember { mutableStateOf(asked?.texture ?: PopTexture.ACORDES) }
         var style by remember { mutableStateOf(asked?.style?.takeIf { song.beatsPerBar == 3 || it != PopStyle.VALS } ?: if (song.beatsPerBar == 3) PopStyle.VALS else PopStyle.BLOQUES) }
@@ -91,7 +96,7 @@ fun MySongScreen(vm: MainViewModel, funId: String, asked: com.pianopro.core.nota
             Text("Acordes simplificados (sin séptimas)", Modifier.weight(1f))
             Switch(simple, { simple = it })
         }
-        Button(onClick = { vm.go(Screen.PieceS(vm.mySongId(funId, texture, style, simple), MainViewModel.FUN_ITEM)) }, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = { vm.go(Screen.PieceS(vm.mySongId(funId, texture, style, simple, (fit as? com.pianopro.core.progress.SongFit.Now)?.transpose ?: 0, guide?.inversions ?: true), MainViewModel.FUN_ITEM)) }, modifier = Modifier.fillMaxWidth()) {
             Text("Tocar «${fp.title}»")
         }
         OutlinedButton(onClick = { vm.go(Screen.UnitCourseS("pop")) }, modifier = Modifier.fillMaxWidth()) { Text("Ir al curso Piano moderno") }

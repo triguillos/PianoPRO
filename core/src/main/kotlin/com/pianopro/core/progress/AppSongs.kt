@@ -17,13 +17,15 @@ object AppSongs {
     const val PREFIX = "cancionapp~"
     private const val HOW_MANY = 5
 
-    /** Las propuestas para el ejercicio [item]: las últimas canciones estudiadas que tienen el compás del estilo, la más reciente primero. */
-    fun suggestions(item: Item): List<Piece> {
+    /** Las propuestas para el ejercicio [item]: las últimas canciones estudiadas que tienen el compás del estilo, la más reciente primero. Con [guide], solo las que llevan acordes que el alumno ya conoce. */
+    fun suggestions(item: Item, guide: ChordGuide? = null): List<Piece> {
         val want = (item.options.firstOrNull()?.source as? PieceSource.Pop)?.spec ?: return emptyList()
         val course = UnitCourses.courseOfItem(item.id) ?: return emptyList()
         val at = course.units.indexOfFirst { u -> u.step.items.any { it.id == item.id } }
         val seen = course.units.take(at + 1).flatMap { it.step.items }.filter { it.id != item.id }.flatMap { it.options }
             .filter { p -> (p.source as? PieceSource.Pop)?.spec.let { s -> s?.songId != null && !s.lead && fits(s.songId, want.style) } }
+            .let { l -> if (guide == null) l else l.filter { p -> val s = (p.source as PieceSource.Pop).spec
+                (guide.fit(s.chords.ifBlank { PopSongs.song(s.songId!!).chords }) as? SongFit.Now)?.transpose == 0 } }
         fun spec(p: Piece) = (p.source as PieceSource.Pop).spec
         // Mejor una que no se haya tocado ya igual en el curso
         val other = seen.filter { p -> seen.none { spec(it).songId == spec(p).songId && spec(it).style == want.style && spec(it).texture == want.texture } }

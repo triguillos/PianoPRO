@@ -222,7 +222,7 @@ private fun Better(s: WeekSummary, now: Boolean) {
     }
     if (s.settled.isNotEmpty()) SectionCard {
         Label("Ya asentado", OkGreen)
-        Text("Ha vuelto a salir a la primera varios días después de aprenderlo.", style = MaterialTheme.typography.bodySmall, color = Soft)
+        Text("Ha vuelto a salir varios días después de aprenderlo.", style = MaterialTheme.typography.bodySmall, color = Soft)
         s.settled.take(SHOWN).forEach { PieceRow(it) }
         More(s.settled.size)
     }

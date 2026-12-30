@@ -31,7 +31,7 @@ data class ReviewDay(val stepId: String, val n: Int, val at: Long, val picks: Li
     }
 }
 
-/** Una línea del día: qué es, si ya se ha tocado y si salió a la primera (null = sin tocar o es algo nuevo). */
+/** Una línea del día: qué es, si ya se ha tocado y si ha salido en algún intento (null = sin tocar o es algo nuevo). */
 data class ReviewLine(val pick: ReviewPick, val item: Item, val piece: Piece, val doneAt: Long?, val held: Boolean?) {
     val done get() = doneAt != null
     val title get() = stageTitle(piece.title)

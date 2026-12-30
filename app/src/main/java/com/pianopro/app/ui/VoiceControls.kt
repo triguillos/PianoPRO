@@ -85,7 +85,7 @@ private fun NoVoice() = Text("Este aparato no tiene voz en español. Se instala 
 /** Comentario hablado del resultado: suena solo al terminar de evaluar y se puede callar, repetir o apagar para siempre. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ResultVoice(vm: MainViewModel, r: EvaluationResult, says: String? = null) {
+fun ResultVoice(vm: MainViewModel, r: EvaluationResult, says: String? = null, written: Boolean = true) {
     val ctx = LocalContext.current
     val voice = rememberVoice()
     val text = remember(r, vm.lastEvalScore, says) { says ?: SpokenResult.of(r, vm.lastEvalScore) }
@@ -97,7 +97,7 @@ fun ResultVoice(vm: MainViewModel, r: EvaluationResult, says: String? = null) {
         if (vm.sayResult) { vm.sayResult = false; if (on) voice.say(text) }
     }
     SectionCard {
-        Text(text)
+        if (written) Text(text)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(selected = on, onClick = {
                 on = !on; TutorProgress.setResultVoice(ctx, on)

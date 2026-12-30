@@ -131,7 +131,7 @@ private fun SessionNextButton(vm: MainViewModel, courseId: String, pieceId: Stri
     // Sigue tocando esto mismo: primero hay que superarlo (o, si es un repaso, evaluarlo una vez)
     if (now != null && now.itemId == itemId && (now.pieceId == null || now.pieceId == pieceId)) {
         OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Lock, null); Text(if (now.must || now.once) " Para seguir con la sesión, evalúala una vez" else " Para pasar al siguiente, supera antes esta pieza", maxLines = 3)
+            Icon(Icons.Filled.Lock, null); Text(if (now.must || now.once) " Para seguir con la sesión, tócala entera una vez" else " Para pasar al siguiente, supera antes esta pieza", maxLines = 3)
         }
         return
     }
@@ -155,7 +155,7 @@ private fun ReviewNextButton(vm: MainViewModel, stepId: String, pieceId: String,
     val day = remember(user, stepId) { com.pianopro.core.progress.Reviews.of(user, stepId)?.today(startOfToday()) }
     if (day?.lines?.any { it.piece.id == pieceId && !it.done } == true) {
         OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Lock, null); Text(" Para seguir con el repaso, evalúala una vez", maxLines = 3)
+            Icon(Icons.Filled.Lock, null); Text(" Para seguir con el repaso, tócala entera una vez", maxLines = 3)
         }
         return
     }

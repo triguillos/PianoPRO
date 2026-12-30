@@ -18,8 +18,8 @@ import kotlin.test.assertTrue
 
 /** La tarjeta «Sesión de hoy» de Inicio: qué enseña y qué abre su único botón en cada momento del día. */
 class HomeTodayTest {
-    private fun review(id: String, done: Boolean = false, failed: Boolean = false) =
-        SessionTask(SessionKind.REPASO, id, "", 2, "u0", "i-$id", id, done = done, failed = failed, extra = true, must = true)
+    private fun review(id: String, done: Boolean = false, rough: Boolean = false) =
+        SessionTask(SessionKind.REPASO, id, "", 2, "u0", "i-$id", id, done = done, rough = rough, extra = true, must = true)
     private fun fresh(item: String, title: String, done: Boolean = false, resting: Boolean = false) =
         SessionTask(SessionKind.NUEVO, title, "", 4, "u1", item, title, done = done, resting = resting)
     private val steps = listOf(60, 80).map { fresh("song", "Estrellita · al $it %") } + fresh("song", "Estrellita · a tempo (100 %)")
@@ -50,7 +50,7 @@ class HomeTodayTest {
         assertEquals("Repaso corto, para el final", HomeToday.of(listOf(ear) + review("a"), at = "ear").reviewTitle)
         // Hecho antes que lo nuevo, que es lo normal: no queda nada para el final
         assertFalse(HomeToday.of(listOf(ear) + review("a", done = true), at = "ear").reviewLast)
-        assertFalse(HomeToday.of(listOf(ear) + review("a", done = true, failed = true)).reviewLast)
+        assertFalse(HomeToday.of(listOf(ear) + review("a", done = true, rough = true)).reviewLast)
         assertTrue(HomeToday.of(listOf(ear) + review("a", done = true) + review("b"), at = "ear").reviewLast)
     }
 
@@ -64,10 +64,10 @@ class HomeTodayTest {
     }
 
     @Test fun terminadaDejaSeguirAvanzando() {
-        val h = HomeToday.of(listOf(fresh("ear", "Oído", done = true), fresh("song", "Obra", resting = true), review("a", done = true, failed = true)))
+        val h = HomeToday.of(listOf(fresh("ear", "Oído", done = true), fresh("song", "Obra", resting = true), review("a", done = true, rough = true)))
         assertNull(h.now); assertEquals("Seguir avanzando", h.button); assertEquals(0, h.minutesLeft)
         assertEquals(listOf(TodayRow.State.HECHA, TodayRow.State.REPOSA), h.fresh.map { it.state })
-        assertEquals(TodayRow.State.NO_SALIO, h.review.single().state)
+        assertEquals(TodayRow.State.HECHA, h.review.single().state)
     }
 
     @Test fun conUnCursoDeVerdad() {

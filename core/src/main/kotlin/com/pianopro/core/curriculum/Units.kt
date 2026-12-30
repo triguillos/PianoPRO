@@ -85,15 +85,15 @@ internal class UnitBuilder(private val courseId: String) {
     fun repaso(n: Int, title: String, scope: String, days: Int, minutes: Int, after: String? = null, tip: String? = null) {
         val stepId = "$courseId-p$n"
         val lesson = Lesson(
-            listOf("Volver a tocar lo que peor te salió de este $scope, para que quede", "Repasar técnica, lectura y oído", "Probar algo nuevo con lo que ya sabes"),
+            listOf("Volver a tocar las obras de este $scope, para que queden", "Repasar técnica, lectura y oído", "Probar algo nuevo con lo que ya sabes"),
             listOfNotNull(
                 LessonSection("Cómo va", "Son unos $days días. Cada día hay una lista corta: obras que ya superaste, empezando por las que más flojean o llevan más tiempo sin tocarse; " +
                     "técnica, lectura y oído de este $scope, y algo que no has tocado, con lo mismo que has aprendido."),
                 LessonSection("Sin nota de examen", "Para avanzar basta con hacer los días: toca cada cosa de la lista y evalúala una vez, salga como salga. " +
-                    "Si al acabarlos algo no ha vuelto a salir, se añade un día solo con eso, hasta cinco en total. Lo que se resista no te cierra el paso: volverá en tus repasos."),
+                    "Si algo cuesta todavía, se añade un día más para tocarlo con calma, hasta cinco en total. Nada de esto te cierra el paso: lo que se resista vuelve otros días."),
                 tip?.let { LessonSection("Un consejo", it) },
             ),
-            "Toca cada obra entera, a la primera y sin ensayarla antes: así se ve si de verdad ha quedado. Si falla un trozo, ensaya solo ese y vuelve a probar.", after)
+            "Toca cada obra entera, las veces que quieras: vale la mejor. Si un trozo cuesta, ensaya solo ese un rato. Que un día salga peor que otro es normal.", after)
         val item = Item("$stepId-r", ItemKind.REPASO_UNIDAD, title, emptyList(), days)
         current += StudyUnit(Step(courseId, n, title, "Unos $days días para afianzar lo aprendido en este $scope antes de seguir. Sin examen ni nota.", listOf(item)), lesson, minutes)
     }

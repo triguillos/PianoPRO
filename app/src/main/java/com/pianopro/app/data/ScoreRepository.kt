@@ -33,7 +33,8 @@ class ScoreRepository(private val ctx: Context) {
                 val orig = parseFile(File(File(ctx.filesDir, "fun"), file).readBytes(), file, piece.title)
                 val ex = com.pianopro.core.notation.SongExtractor.extract(orig)
                 val chords = src.spec.chords.ifBlank { ex.chords }.let { if (src.spec.simple) com.pianopro.core.notation.SongExtractor.simplify(it) else it }
-                com.pianopro.core.notation.PopArranger.buildWith(src.spec, piece.title, ex.melody, ex.beatsPerBar, chords, ex.tempo, ex.keyFifths)
+                com.pianopro.core.notation.PopArranger.buildWith(src.spec, piece.title, ex.melody, ex.beatsPerBar, chords, ex.tempo,
+                    src.spec.transpose.let { t -> if (t == 0) ex.keyFifths else com.pianopro.core.progress.KnownChords.fifths(ex.keyFifths, t, com.pianopro.core.progress.KnownChords.of(chords).map { it.up(t) }) })
             } ?: com.pianopro.core.notation.PopArranger.build(src.spec, piece.title)
             is PieceSource.Mutopia -> {
                 val f = File(cacheDir, "${src.id}.mid")

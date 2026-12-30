@@ -123,7 +123,7 @@ class ReviewsTest {
         val bad = Reviews.of(user, u.id)!!.today(at(0, 0))!!.lines.first { it.item.kind in Retention.WORKS }.piece.id
         // Sale el tercer día: un día más, solo con eso
         var ok = user.playDay(pop, 0, setOf(bad))
-        assertTrue(plan(ok, pop, 0).single { it.pieceId == bad && it.once }.failed)
+        assertTrue(plan(ok, pop, 0).single { it.pieceId == bad && it.once }.rough)
         ok = ok.playDay(pop, 1, setOf(bad))
         assertEquals(3, Reviews.of(ok, u.id)!!.needed); assertFalse(Locks(ok).passable(u.step))
         assertEquals(listOf(bad), plan(ok, pop, 2).filter { it.once }.map { it.pieceId })

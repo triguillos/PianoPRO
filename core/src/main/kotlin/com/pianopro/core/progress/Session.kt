@@ -44,8 +44,8 @@ data class SessionTask(
     val extra: Boolean = false,
     /** Repaso obligatorio: la sesión empieza por él y no se da por hecha sin él (no cierra ningún ejercicio del curso). */
     val must: Boolean = false,
-    /** Repaso hecho hoy que no salió a la primera: cuenta como hecho, pero vuelve mañana. */
-    val failed: Boolean = false,
+    /** Repaso hecho hoy que ha costado: cuenta como hecho igual, y vuelve en unos días. */
+    val rough: Boolean = false,
     /** Obra con un tramo aprendido hoy: por hoy ya está, y se sigue por lo siguiente. */
     val resting: Boolean = false,
     /** De una unidad de repaso: basta con evaluarla una vez, salga como salga. */
@@ -81,6 +81,8 @@ data class DailyStudy(val pieceId: String, val title: String, val why: String)
 object SessionPlanner {
     /** Obras que se comprueban en frío cada día: dos; tres en los cursos de una hora o más (se aprenden más a la semana) o si se van acumulando. */
     private fun reviewsToday(course: UnitCourse, due: List<Settled>) = due.take(if (course.dailyMinutes >= 60 || due.size >= 5) 3 else 2)
+        // Se empieza por lo que sale mejor
+        .sortedBy { it.rough }
     private const val DAY = 24L * 3600 * 1000
     private const val LONG = "Es larga y te llevará varios días: hoy trabaja solo un trozo. "
     private const val START = "Hoy puede que no te dé tiempo a terminarla: empiézala y mañana sigues. "
@@ -128,7 +130,7 @@ object SessionPlanner {
         ItemKind.OIDO -> item.note ?: "Escucha y responde."
         ItemKind.LECTURA -> "Antes de tocar, nombra las notas del primer compás de cada mano y busca lo que se repite. Despacio y sin pararte."
         ItemKind.PRIMERA_VISTA -> "Mírala el tiempo que quieras y tócala despacio, sin pararte. No lleva nota."
-        ItemKind.TU_CANCION -> "Lo de la unidad, en una canción tuya o en una de la app."
+        ItemKind.TU_CANCION -> "Lo de la unidad, en una canción tuya o en una de la app, con los acordes que ya conoces."
         ItemKind.EXAMEN -> "Elige las obras y tócalas como en la prueba: de principio a fin y sin pararte."
         else -> when {
             stage -> "Paso a paso: primero al 60 %, luego al 80 % y por fin a tempo. Ensaya con el ensayo guiado y evalúa cuando te salga."
@@ -206,10 +208,10 @@ object SessionPlanner {
             SessionTask(if (l.pick.fresh) SessionKind.NUEVO else SessionKind.REPASO, l.title, when {
                 l.pick.fresh -> "No la has tocado nunca, y todo lo que lleva ya lo sabes. Ensáyala solo este rato y evalúala una vez, salga como salga."
                 l.item.kind == ItemKind.OIDO -> "Ya lo superaste. Escucha y responde, a ver si sigue saliendo."
-                else -> "Ya la superaste. Tócala entera, a la primera; si falla un trozo, ensáyalo y prueba otra vez."
+                else -> "Ya la superaste. Vuelve a tocarla entera; si te apetece, repítela."
             }, if (l.pick.fresh) minOf(minutesOf(l.item, listOf(l.piece.id), false, times), maxOf(5, course.dailyMinutes / 4)) else reviewMinutes(l, times), u.id, l.item.id, l.piece.id, done = l.done,
                 label = if (l.pick.fresh) "Algo nuevo" else l.item.kind.etiqueta, where = "Repaso, de ${Lessons.article(from)} ${Lessons.label(from)}".replace("de el ", "del "),
-                failed = l.held == false, once = true)
+                rough = l.held == false, once = true)
         }
 
     private fun reviewMinutes(l: ReviewLine, times: SessionTimes): Int =
@@ -357,19 +359,21 @@ object SessionPlanner {
             }
         }
 
-        // Maduración: obras superadas otro día que hoy toca comprobar en frío (ver Retention)
+        // Maduración: obras superadas otro día que hoy toca volver a tocar (ver Retention)
         // En una unidad de repaso ya entran en la lista de cada día
         if (unit?.isReview != true) for (r in reviewsToday(course, Retention.dueToday(user, course, startOfDay))) {
             val step = UnitCourses.unit(r.unitId)!!.step
             val c = UnitCourses.courseOfStep(r.unitId)!!
             out += SessionTask(SessionKind.REPASO, r.piece.title.removeSuffix(" · a tempo (100 %)"), when {
-                r.slipped -> "La última vez no salió del todo. Tócala entera; si vuelve a fallar, ensaya solo ese trozo y mañana la pruebas otra vez."
-                r.level == 0 -> "Recién aprendida: ¿sigue saliendo hoy, a la primera y sin ensayarla? Así se sabe si de verdad ha quedado."
-                r.level < Retention.SETTLED -> "Ya ha salido ${r.level} ${if (r.level == 1) "vez" else "veces"} otro día. A las ${Retention.SETTLED} queda asentada. Tócala entera, a la primera."
+                r.struggling && r.play.id != r.piece.id -> "Hoy, más despacio: al 80 % y sin prisa. Otro día vuelves a su tempo."
+                r.struggling -> "Esta va poco a poco. Si te apetece, ensaya antes un trozo; después tócala entera, a la velocidad que te resulte cómoda."
+                r.rough > 0 -> "Vuelve a tocarla entera, con calma. Puedes repetirla las veces que quieras."
+                r.level == 0 -> "La aprendiste hace poco. Tócala entera para que no se te olvide; puedes repetirla las veces que quieras."
+                r.level < Retention.SETTLED -> "Ya lleva ${r.level} ${if (r.level == 1) "día bueno" else "días buenos"}. Con ${Retention.SETTLED} queda asentada."
                 else -> "Asentada: de vez en cuando se toca para no perderla."
-            }, times.pieces[r.piece.id]?.let { maxOf(2, Math.ceil(it.play + 1).toInt()) } ?: maxOf(3, course.dailyMinutes / 12), r.unitId, r.item.id, r.piece.id, done = user.history.any { h -> h.pieceId == r.piece.id && h.timestamp >= startOfDay },
+            }, times.pieces[r.piece.id]?.let { maxOf(2, Math.ceil(it.play + 1).toInt()) } ?: maxOf(3, course.dailyMinutes / 12), r.unitId, r.item.id, r.play.id, done = user.history.any { h -> (h.pieceId == r.piece.id || h.pieceId == r.play.id) && h.timestamp >= startOfDay },
                 where = (if (c.id != course.id) c.title.substringAfter("· ") + ", " else "") + Lessons.label(step), extra = true, must = true,
-                failed = Retention.today(user.history.filter { h -> h.pieceId == r.piece.id }, startOfDay).let { it == Retention.Today.FAILED || it == Retention.Today.RECOVERED })
+                rough = Retention.today(user.history.filter { h -> h.pieceId == r.piece.id || h.pieceId == r.play.id }, startOfDay) == Retention.Today.ROUGH)
         }
         if (study != null && unit != null) out += SessionTask(SessionKind.A_MEDIDA, study.title, study.why, 4, unit.id, null, study.pieceId,
             done = user.history.any { it.pieceId == study.pieceId && it.timestamp >= startOfDay }, extra = true)

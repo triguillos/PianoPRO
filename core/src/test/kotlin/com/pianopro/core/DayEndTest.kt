@@ -151,7 +151,7 @@ class DayEndTest {
     @Test fun consejoAlTerminarAntes() {
         val c = SchoolCourse.course; val item = required(c.units[0].step).first { !Lessons.sequential(it) && it.kind != ItemKind.OIDO && it.options.size == 1 }
         val p = item.options.single()
-        fun task(must: Boolean = false) = SessionTask(if (must) SessionKind.REPASO else SessionKind.NUEVO, p.title, "", 5, c.units[0].id, item.id, p.id, done = true, extra = must, must = must)
+        fun task(must: Boolean = false) = SessionTask(if (must) SessionKind.REPASO else SessionKind.NUEVO, p.title, "", 5, c.units[0].id, item.id, p.id, done = true, extra = must, must = must, rough = must)
         fun advice(min: Int, t: SessionTask, vararg r: EvalRecord) =
             DayEnd.advice(UserProfile("u", "Ana", 0, history = r.toList(), practice = listOf(PracticeEntry(p.id, start, min * 60))), c, listOf(t), start)
         val ok = pass(item, p.id, now)
@@ -162,7 +162,7 @@ class DayEndTest {
         advice(8, task(), bad, bad, ok.copy(nota = 9.0)).let { assertEquals(p.id, it.repeat?.second); assertTrue("al intento 3" in it.text, it.text) }
         // Ya la repitió bien: a otra cosa
         assertNull(advice(8, task(), bad, bad, ok.copy(nota = 9.0), ok.copy(nota = 9.0)).repeat)
-        advice(8, task(true), bad).let { assertEquals(p.id, it.repeat?.second); assertTrue("Mañana vuelve" in it.text, it.text) }
+        advice(8, task(true), bad).let { assertEquals(p.id, it.repeat?.second); assertTrue("en unos días" in it.text, it.text) }
         // Con los minutos cumplidos no se manda más trabajo, y sin tiempo medido no se inventa
         assertTrue("dejarlo aquí" in advice(25, task(), ok.copy(nota = 9.5)).text)
         assertFalse("minutos" in advice(0, task(), ok.copy(nota = 9.5)).text)

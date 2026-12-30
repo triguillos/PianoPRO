@@ -89,7 +89,9 @@ class WeekSummaryTest {
 
     @Test fun enQueCentrarse() {
         val stuck = (0..2).map { rec(it, 5.0, id = "fun-x") }
-        val slip = listOf(rec(-5, 9.0, id = full.id, itemId = item.id), rec(1, 4.0, id = full.id, itemId = item.id))
+        val slip = listOf(rec(-5, 9.0, id = full.id, itemId = item.id), rec(1, 4.0, id = full.id, itemId = item.id), rec(3, 4.0, id = full.id, itemId = item.id))
+        // Un solo día malo no es para preocuparse
+        assertFalse(of(slip.take(2)).focus.any { it.kind == FocusKind.REPASAR })
         val s = of(slip + stuck, skill = Skill.SALTOS)
         assertEquals(listOf(FocusKind.ATASCADA, FocusKind.REPASAR, FocusKind.SEGUIR), s.focus.map { it.kind })
         assertEquals(3, s.focus[0].attempts.size)

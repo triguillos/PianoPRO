@@ -165,9 +165,9 @@ data class WeekSummary(
                     out += WeekFocus(FocusKind.ATASCADA, title(r), "La has evaluado ${l.size} veces en la semana y todavía no sale. Antes de volver a evaluarla, ensaya despacio solo lo que falla.",
                         r.pieceId, r.itemId, l)
                 }
-            // Lo que ya se sabía y ha dejado de salir
-            works.filter { it.slipped }.maxByOrNull { s -> user.history.last { it.pieceId == s.piece.id }.timestamp }?.let {
-                out += WeekFocus(FocusKind.REPASAR, it.piece.title.removeSuffix(STAGE), "Ya la tenías superada, pero la última vez no salió a la primera. Repásala antes de que se olvide más.", it.piece.id, it.item.id)
+            // Lo que ya se sabía y se está resistiendo
+            works.filter { it.struggling }.maxByOrNull { s -> user.history.last { it.pieceId == s.piece.id }.timestamp }?.let {
+                out += WeekFocus(FocusKind.REPASAR, it.piece.title.removeSuffix(STAGE), "Lleva unos días costando, y es normal que lo aprendido vaya y venga. Tócala despacio o por trozos, sin prisa.", it.piece.id, it.item.id)
             }
             // Todo en uno o dos días cunde menos que repartido
             if (over && days in 1..2 && minutes >= 40) out += WeekFocus(FocusKind.REPARTIR, "Reparte el tiempo en más días",

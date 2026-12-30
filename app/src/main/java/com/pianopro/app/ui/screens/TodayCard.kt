@@ -98,7 +98,7 @@ private fun SessionToday(vm: MainViewModel, user: UserProfile, calc: ProgressCal
             second = today.skipTo?.let { t -> "Empezar por lo nuevo" to { open(t) } }, links = links) {
             val review = @Composable { if (today.review.isNotEmpty()) Rows(today.reviewTitle, today.review) }
             if (!today.reviewLast) review()
-            if (today.fresh.isNotEmpty()) tasks.any { it.once }.let { rep -> Rows(if (rep) "Repaso" else "Lo nuevo", today.fresh, if (rep) "Volverá" else "Vuelve mañana") }
+            if (today.fresh.isNotEmpty()) Rows(if (tasks.any { it.once }) "Repaso" else "Lo nuevo", today.fresh)
             if (today.reviewLast) review()
         }
         return
@@ -152,7 +152,7 @@ private fun TodayFrame(
 private const val MAX_ROWS = 5
 
 @Composable
-private fun Rows(title: String, rows: List<TodayRow>, back: String = "Vuelve mañana") {
+private fun Rows(title: String, rows: List<TodayRow>) {
     Text(title, style = MaterialTheme.typography.bodySmall, color = Dim, modifier = Modifier.padding(top = 4.dp))
     // Con muchas, lo ya hecho deja sitio a lo que toca
     val from = (rows.indexOfFirst { it.state == TodayRow.State.AHORA } - 1).coerceIn(0, maxOf(0, rows.size - MAX_ROWS))
@@ -168,7 +168,7 @@ private fun Rows(title: String, rows: List<TodayRow>, back: String = "Vuelve ma�
                 else -> Icon(Icons.Filled.Check, "Hecha", tint = GoldOnNavy, modifier = Modifier.width(20.dp))
             }
             Text(r.title, color = if (open) Color.White else Dim, fontWeight = if (now) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(when (r.state) { TodayRow.State.NO_SALIO -> back; TodayRow.State.REPOSA -> "Reposando"; TodayRow.State.HECHA -> ""; else -> "${r.minutes} min" }, color = Dim, style = MaterialTheme.typography.bodyMedium)
+            Text(when (r.state) { TodayRow.State.REPOSA -> "Reposando"; TodayRow.State.HECHA -> ""; else -> "${r.minutes} min" }, color = Dim, style = MaterialTheme.typography.bodyMedium)
         }
     }
     if (rows.size > shown.size) Text("y ${rows.size - shown.size} más", color = Dim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 36.dp))

@@ -43,18 +43,18 @@ class DayFlowTest {
         assertEquals(Retention.Today.NEW, today(rec(start + 1, true)))
         assertEquals(Retention.Today.PENDING, today(old))
         assertEquals(Retention.Today.HELD, today(old, rec(start + 1, true), rec(start + 2, false)))
-        assertEquals(Retention.Today.FAILED, today(old, rec(start + 1, false)))
-        assertEquals(Retention.Today.RECOVERED, today(old, rec(start + 1, false), rec(start + 2, true)))
+        assertEquals(Retention.Today.ROUGH, today(old, rec(start + 1, false)))
+        assertEquals(Retention.Today.HELD, today(old, rec(start + 1, false), rec(start + 2, true)))
         assertTrue(Retention.comesBack(item.id, full.id))
         assertFalse(Retention.comesBack("fun", full.id))
     }
 
-    @Test fun elRepasoFalladoNoSaleComoHechoSinMas() {
+    @Test fun elRepasoTocadoCuentaSalgaComoSalga() {
         fun task(vararg r: EvalRecord) = SessionPlanner.plan(user(r.toList()), esc, start + 1000, start).first { it.pieceId == full.id && it.must }
         val old = rec(start - day, true)
-        assertFalse(task(old).done || task(old).failed)
-        task(old, rec(start + 1, false)).let { assertTrue(it.done && it.failed) }
-        task(old, rec(start + 1, true)).let { assertTrue(it.done && !it.failed) }
+        assertFalse(task(old).done || task(old).rough)
+        task(old, rec(start + 1, false)).let { assertTrue(it.done && it.rough) }
+        task(old, rec(start + 1, true)).let { assertTrue(it.done && !it.rough) }
     }
 
     @Test fun tuCancionNoCierraElPaso() {

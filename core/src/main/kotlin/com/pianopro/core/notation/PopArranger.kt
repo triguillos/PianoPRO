@@ -238,7 +238,7 @@ object PopArranger {
 
     private fun arrange(spec: PopSpec, title: String, meter: Int, allBars: List<List<String>>, melody: List<ScoreNote>, progText: String, keyFifths: Int): Score {
         val bar = meter.toDouble()
-        val flats = keyFifths < 0 || Regex("[A-G]b").containsMatchIn(progText)
+        val flats = keyFifths < 0 || spec.transpose == 0 && Regex("[A-G]b").containsMatchIn(progText)
 
         val notes = mutableListOf<ScoreNote>()
         val accomp = mutableListOf<ScoreNote>()      // acompañamiento generado (lo toca el alumno o la banda)

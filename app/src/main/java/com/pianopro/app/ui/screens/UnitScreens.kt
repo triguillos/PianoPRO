@@ -307,15 +307,15 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
         val home = com.pianopro.core.progress.HomeToday.of(tasks, com.pianopro.app.ui.LastActivity.itemToday(user.id))
         val reviews = @Composable { if (review.isNotEmpty()) {
             com.pianopro.app.ui.GroupTitle(home.reviewTitle)
-            Text("Obras que ya superaste, para ver si de verdad han quedado. Evalúa cada una una vez, sin ensayarla antes y salga como salga" + (if (home.reviewLast) ". " else ", y sigue con lo nuevo. ") +
-                "Vuelven al día siguiente, a los 3 días y a la semana; si alguna no sale, vuelve mañana.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            Text("Canciones y obras que ya son tuyas. Tócalas enteras y ya cuentan, salgan como salgan; si te apetece, repítelas" + (if (home.reviewLast) ". " else ", y sigue con lo nuevo. ") +
+                "Vuelven de vez en cuando para que no se te olviden.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             review.forEach { t -> TaskCard(vm, null, t, isNow = t == now, locked = false) }
         } }
         if (!home.reviewLast) reviews()
         val reviewing = path.any { it.once }
         if (reviewing) com.pianopro.app.ui.GroupTitle(days?.unit?.title ?: "Repaso")
         else if (review.isNotEmpty() || warmup.isNotEmpty()) com.pianopro.app.ui.GroupTitle("Lo nuevo")
-        Text(if (reviewing) "Toca cada cosa entera y evalúala una vez, salga como salga. No hay nota de examen: el día está hecho cuando has pasado por todo. Puedes cambiar el orden."
+        Text(if (reviewing) "Toca cada cosa entera, salga como salga, y repite lo que te apetezca. No hay nota de examen: el día está hecho cuando has pasado por todo. Puedes cambiar el orden."
             else "Es el mismo orden de la unidad: cada paso se abre al superar el anterior, y al terminar uno el botón «Al siguiente» te lleva a lo siguiente de esta lista.",
             style = MaterialTheme.typography.bodySmall)
         path.forEachIndexed { i, t -> TaskCard(vm, i + 1, t, isNow = t == now, locked = !t.once && !t.done && !t.resting && t != now) }
@@ -346,7 +346,7 @@ private fun SettledCard(user: com.pianopro.core.progress.UserProfile, c: com.pia
     SectionCard {
         Text("Obras asentadas: $ok de ${works.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Navy)
         Progress(ok.toDouble() / works.size)
-        Text("Una obra superada queda asentada cuando vuelve a salir a la primera tres días distintos, el último pasada una semana. Es aparte de superarla: no bloquea nada.",
+        Text("Una obra superada queda asentada cuando vuelve a salir tres días distintos. Un mal día no quita ninguno. Es aparte de superarla: no bloquea nada.",
             style = MaterialTheme.typography.bodySmall, color = Color.Gray)
     }
 }
@@ -354,7 +354,6 @@ private fun SettledCard(user: com.pianopro.core.progress.UserProfile, c: com.pia
 @Composable
 private fun TaskCard(vm: MainViewModel, n: Int?, t: SessionTask, isNow: Boolean, locked: Boolean) {
     SectionCard(onClick = { openTask(vm, t) }, container = when {
-        t.failed -> Color(0xFFFFF3E0)
         t.done -> Color(0xFFEFF7EF)
         t.resting -> Color(0xFFFFF1D6)
         isNow -> MaterialTheme.colorScheme.secondaryContainer
@@ -365,10 +364,9 @@ private fun TaskCard(vm: MainViewModel, n: Int?, t: SessionTask, isNow: Boolean,
             Column(Modifier.weight(1f)) {
                 Label((n?.let { "$it. " } ?: "") + "${t.label} · ${t.minutes} min" + if (t.where.isNotEmpty()) " · ${t.where}" else "")
                 Text(t.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (locked) Color.Gray else Color.Unspecified)
-                Text(if (t.failed && t.once) "Hoy no ha salido. No pasa nada: volverá en otro repaso." else if (t.failed) "Hoy no ha salido a la primera. Mañana vuelve a intentarlo." else t.detail, style = MaterialTheme.typography.bodySmall)
+                Text(if (t.rough) "Tocada. Hoy ha costado un poco más, es normal: la volvemos a tocar en unos días." else if (t.done && t.kind == com.pianopro.core.progress.SessionKind.REPASO) "Tocada, y ha salido." else t.detail, style = MaterialTheme.typography.bodySmall)
             }
             when {
-                t.failed -> Text(if (t.once) "Volverá" else "Vuelve mañana", color = Color(0xFFB45309), fontWeight = FontWeight.Bold)
                 t.done -> Icon(Icons.Filled.CheckCircle, "Hecha", tint = OkGreen)
                 t.resting -> Text("Reposando", color = Color(0xFF7A4E00), fontWeight = FontWeight.Bold)
                 isNow -> Text("Ahora", color = Navy, fontWeight = FontWeight.Bold)

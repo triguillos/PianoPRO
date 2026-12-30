@@ -69,7 +69,7 @@ fun ExerciseBrief(vm: MainViewModel, piece: Piece, itemId: String, review: Boole
         }
         if (open) {
             if (fresh) Text("Es lo nuevo de tu repaso: ensáyala un rato y evalúala una vez, salga como salga.")
-            if (review) Text("Es un repaso: tócala una vez de principio a fin, sin ensayarla antes, para ver si sigue saliendo.")
+            if (review) Text("Ya es tuya: tócala de principio a fin para que no se te olvide. Con tocarla ya cuenta, salga como salga.")
             else for (line in ExerciseHints.lines(item, piece)) ExerciseHints.inReview(line, fresh)?.let { Text(it) }
             if (!review) unit?.lesson?.goals?.takeIf { it.isNotEmpty() }?.let { goals ->
                 Text("En esta unidad: " + goals.joinToString("; ") { it.replaceFirstChar { c -> c.lowercase() } } + ".",

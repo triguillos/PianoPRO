@@ -44,6 +44,16 @@ class HomeTodayTest {
         assertEquals("a", after.now?.pieceId); assertEquals("Seguir con a", after.button)
     }
 
+    @Test fun elRepasoSoloVaAlFinalSiFaltaPorHacer() {
+        val ear = fresh("ear", "Oído")
+        assertEquals("Primero, un repaso corto", HomeToday.of(listOf(ear) + review("a")).reviewTitle)
+        assertEquals("Repaso corto, para el final", HomeToday.of(listOf(ear) + review("a"), at = "ear").reviewTitle)
+        // Hecho antes que lo nuevo, que es lo normal: no queda nada para el final
+        assertFalse(HomeToday.of(listOf(ear) + review("a", done = true), at = "ear").reviewLast)
+        assertFalse(HomeToday.of(listOf(ear) + review("a", done = true, failed = true)).reviewLast)
+        assertTrue(HomeToday.of(listOf(ear) + review("a", done = true) + review("b"), at = "ear").reviewLast)
+    }
+
     @Test fun aMediasSigueLaMismaCancion() {
         val tasks = listOf(steps[0].copy(done = true)) + steps.drop(1) + review("a", done = true)
         val h = HomeToday.of(tasks, at = "song")

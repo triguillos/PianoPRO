@@ -139,6 +139,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.43.1" to "Si eliges «Empezar por lo nuevo», «Ver la sesión entera» también pone el repaso al final, igual que Inicio. Y cuando ya has hecho el repaso, Inicio deja de decir que queda para el final.",
     "0.43.0" to "Inicio más claro: un solo botón para estudiar. Antes, «Continuar donde lo dejaste» y «Sesión de hoy» llevaban a la misma lección, pero el primero se saltaba los repasos. Ahora hay una sola tarjeta, «Sesión de hoy», con lo que toca (el repaso y lo nuevo, por separado) y un botón que empieza, sigue por donde lo dejaste o te deja seguir avanzando si ya has terminado. Con «Empezar por lo nuevo», el repaso queda para el final. Si llevas varios cursos, sale el último que has usado y los demás están justo debajo.",
     "0.42.0" to "Al terminar una lección que tiene ejercicios opcionales, la app te pregunta si quieres hacerlos antes de pasar a la siguiente. Si dices que sí, los abre uno detrás de otro con «Al siguiente opcional»; si dices que no, pasas a la lección siguiente y los opcionales siguen en su lista para cuando quieras. Además, se han quitado de todos los cursos las propuestas de «Para ir más allá», que eran solo un texto; en su lugar, cada unidad tiene un ejercicio opcional más que sí se escucha, se ensaya y se evalúa en la app.",
     "0.41.4" to "Ejercicios de oído: si giras la tablet a mitad, sigues en la misma pregunta y con los mismos aciertos.",

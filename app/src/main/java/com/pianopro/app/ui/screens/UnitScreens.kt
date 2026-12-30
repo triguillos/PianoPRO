@@ -301,16 +301,20 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
             com.pianopro.app.ui.GroupTitle("Para calentar")
             warmup.forEach { t -> TaskCard(vm, null, t, isNow = false, locked = false) }
         }
-        if (review.isNotEmpty()) {
-            com.pianopro.app.ui.GroupTitle(if (warmup.isEmpty()) "Primero, un repaso corto" else "Un repaso corto")
-            Text("Obras que ya superaste, para ver si de verdad han quedado. Evalúa cada una una vez, sin ensayarla antes y salga como salga, y sigue con lo nuevo. " +
+        // Igual que en Inicio: si se ha empezado por lo nuevo, el repaso que falta va detrás
+        val home = com.pianopro.core.progress.HomeToday.of(tasks, com.pianopro.app.ui.LastActivity.itemToday(user.id))
+        val reviews = @Composable { if (review.isNotEmpty()) {
+            com.pianopro.app.ui.GroupTitle(home.reviewTitle)
+            Text("Obras que ya superaste, para ver si de verdad han quedado. Evalúa cada una una vez, sin ensayarla antes y salga como salga" + (if (home.reviewLast) ". " else ", y sigue con lo nuevo. ") +
                 "Vuelven al día siguiente, a los 3 días y a la semana; si alguna no sale, vuelve mañana.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             review.forEach { t -> TaskCard(vm, null, t, isNow = t == now, locked = false) }
-        }
+        } }
+        if (!home.reviewLast) reviews()
         if (review.isNotEmpty() || warmup.isNotEmpty()) com.pianopro.app.ui.GroupTitle("Lo nuevo")
         Text("Es el mismo orden de la unidad: cada paso se abre al superar el anterior, y al terminar uno el botón «Al siguiente» te lleva a lo siguiente de esta lista.",
             style = MaterialTheme.typography.bodySmall)
         path.forEachIndexed { i, t -> TaskCard(vm, i + 1, t, isNow = t == now, locked = !t.done && !t.resting && t != now) }
+        if (home.reviewLast) reviews()
         val waiting = extras.filter { it.kind == com.pianopro.core.progress.SessionKind.APLAZADO }
         if (waiting.isNotEmpty()) {
             com.pianopro.app.ui.GroupTitle("Lo que tienes pendiente")

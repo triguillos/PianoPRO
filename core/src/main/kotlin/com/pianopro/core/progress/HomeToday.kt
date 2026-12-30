@@ -22,8 +22,11 @@ data class HomeToday(
     val minutes: Int,
     val minutesLeft: Int,
 ) {
-    /** El repaso va detrás cuando se ha empezado por lo nuevo. */
-    val reviewLast get() = now != null && !now.must
+    /** El repaso va detrás cuando se ha empezado por lo nuevo y aún falta por hacer. */
+    val reviewLast get() = now != null && !now.must && review.any { it.state == TodayRow.State.DESPUES }
+
+    /** Título del repaso, el mismo en Inicio y en «Sesión de hoy». */
+    val reviewTitle get() = if (reviewLast) "Repaso corto, para el final" else "Primero, un repaso corto"
 
     val button get() = when {
         now == null -> "Seguir avanzando"

@@ -96,7 +96,7 @@ private fun SessionToday(vm: MainViewModel, user: UserProfile, calc: ProgressCal
     if (now != null) {
         TodayFrame(label, "Sesión de hoy · " + if (today.begun) "te quedan ${today.minutesLeft} min" else "${today.minutes} min", today.button, { open(now) },
             second = today.skipTo?.let { t -> "Empezar por lo nuevo" to { open(t) } }, links = links) {
-            val review = @Composable { if (today.review.isNotEmpty()) Rows(if (today.reviewLast) "Repaso corto, para el final" else "Primero, un repaso corto", today.review) }
+            val review = @Composable { if (today.review.isNotEmpty()) Rows(today.reviewTitle, today.review) }
             if (!today.reviewLast) review()
             if (today.fresh.isNotEmpty()) Rows("Lo nuevo", today.fresh)
             if (today.reviewLast) review()

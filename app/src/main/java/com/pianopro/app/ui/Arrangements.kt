@@ -53,11 +53,7 @@ object Arrangements {
     /** "DERECHA,IZQUIERDA,tonalidad[,difíciles]" o, de la 0.13.21, el nombre del grado general. */
     private fun parse(v: String?): Arr? {
         if (v == null) return null
-        val p = v.split(',')
-        if (p.size >= 3) return Arr(
-            RightLevel.entries.firstOrNull { it.name == p[0] } ?: RightLevel.ORIGINAL,
-            LeftLevel.entries.firstOrNull { it.name == p[1] } ?: LeftLevel.ORIGINAL,
-            p[2] == "1", p.getOrNull(3) == "1")
+        Arr.parse(v)?.let { return it }
         return ArrangePreset.entries.firstOrNull { it.name == v }?.arrangement
     }
 
@@ -71,13 +67,10 @@ object Arrangements {
     /** El arreglo puesto, como se anota en el historial (null = la obra original). */
     fun recordName(p: Piece): String? = if (isArranged(p)) get(p.id).let { if (it.onlyHard) "MANOS" else it.preset?.name ?: "MANOS" } else null
 
-    /** Sin «solo lo difícil» se escribe como siempre: así no se pierde el ensayo guardado de los arreglos. */
-    private fun code(a: Arr) = "${a.right.name},${a.left.name},${if (a.easyKey) 1 else 0}" + if (a.onlyHard) ",1" else ""
-
     fun set(pieceId: String, a: Arr) {
         if (a.isOriginal) arrs.remove(pieceId) else arrs[pieceId] = a
         prefs?.edit()?.apply {
-            if (a.isOriginal) remove(pieceId) else putString(pieceId, code(a))
+            if (a.isOriginal) remove(pieceId) else putString(pieceId, a.code)
         }?.apply()
     }
 
@@ -91,7 +84,7 @@ object Arrangements {
         val id = com.pianopro.core.curriculum.stageBase(p.id)
         if (!isArranged(p)) return id
         val a = get(p.id)
-        return "$id#arreglo:${code(a)}"
+        return "$id#arreglo:${a.code}"
     }
 
     /** «la obra original» o «el arreglo medio», para los textos del modo ensayo. */
@@ -100,11 +93,7 @@ object Arrangements {
     fun apply(p: Piece, score: Score): Score = if (!applies(p)) score else Arranger.arrange(score, get(p.id))
 
     /** Texto corto para la nota de evaluación, p. ej. «medio» o «derecha solo melodía, izquierda original». */
-    fun describe(a: Arr): String = name(a) + if (a.onlyHard) " solo en los compases difíciles" else ""
-
-    private fun name(a: Arr): String = a.preset?.takeIf { it != ArrangePreset.NONE }?.etiqueta
-        ?: if (a.right == RightLevel.ORIGINAL && a.left == LeftLevel.ORIGINAL) "con tonalidad fácil"
-        else "derecha ${a.right.etiqueta}, izquierda ${a.left.etiqueta}"
+    fun describe(a: Arr): String = a.describe
 }
 
 private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }

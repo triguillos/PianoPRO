@@ -128,6 +128,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
         Text(piece.composer + (piece.note?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
         // La obra sustituye a la recomendada, que no se puede incluir: se dice con claridad
         piece.aviso?.let { SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) { Text("ℹ️ $it", style = MaterialTheme.typography.bodyMedium) } }
+        StudyCard(vm, piece.id)
         WithScore(vm, piece, arranger = false) { score ->
             val target = vm.scores.targetTempo(piece, score)
             val playing = playState.playing && playState.pieceKey == piece.id
@@ -200,6 +201,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 }
                 OutlinedButton(onClick = { teacher = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("🎓  Consejos: qué tiene de difícil", maxLines = 1) }
                 if (!review && !testing) Text("Con el Tutor te la enseño paso a paso; en «Ensayar» la practicas, siguiendo donde lo dejaste en el Tutor; en «Consejos» ves qué tiene de difícil.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270))
+                if (!testing) SendWholeButton(vm, piece.id, itemId)
                 // «Al siguiente» de la lección (sale siempre, superada o no)
                 com.pianopro.app.ui.NextStepButton(vm, piece.id, itemId, primary = passed)
             }

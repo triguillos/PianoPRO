@@ -28,8 +28,24 @@ enum class LeftLevel(val etiqueta: String, val explicacion: String) {
 data class Arrangement(val right: RightLevel = RightLevel.ORIGINAL, val left: LeftLevel = LeftLevel.ORIGINAL, val easyKey: Boolean = false,
                        val onlyHard: Boolean = false) {
     val isOriginal: Boolean get() = right == RightLevel.ORIGINAL && left == LeftLevel.ORIGINAL && !easyKey
+    /** Cómo se guarda: «DERECHA,IZQUIERDA,tonalidad[,difíciles]». Sin «solo lo difícil» se escribe como siempre, para no perder el ensayo guardado. */
+    val code: String get() = "${right.name},${left.name},${if (easyKey) 1 else 0}" + if (onlyHard) ",1" else ""
     /** El grado general que corresponde, o null si las manos se han elegido por separado. */
     val preset: ArrangePreset? get() = ArrangePreset.entries.firstOrNull { it.right == right && it.left == left }
+    /** «el arreglo medio», «el arreglo derecha solo melodía, izquierda original solo en los compases difíciles»… sin «el arreglo». */
+    val describe: String get() = (preset?.takeIf { it != ArrangePreset.NONE }?.let { it.etiqueta + if (easyKey) " en tonalidad fácil" else "" }
+        ?: if (right == RightLevel.ORIGINAL && left == LeftLevel.ORIGINAL) "con tonalidad fácil" else "derecha ${right.etiqueta}, izquierda ${left.etiqueta}" + if (easyKey) ", en tonalidad fácil" else "") +
+        if (onlyHard) " solo en los compases difíciles" else ""
+
+    companion object {
+        /** El arreglo guardado con [code]; null si no se entiende (lo escribió una versión más nueva). */
+        fun parse(code: String?): Arrangement? {
+            val p = code?.split(',') ?: return null
+            if (p.size < 3) return null
+            return Arrangement(RightLevel.entries.firstOrNull { it.name == p[0] } ?: return null, LeftLevel.entries.firstOrNull { it.name == p[1] } ?: return null,
+                p[2] == "1", p.getOrNull(3) == "1")
+        }
+    }
 }
 
 /** Grados generales del Arreglador (de más difícil a más fácil). Cada uno fija el grado de las dos manos. */

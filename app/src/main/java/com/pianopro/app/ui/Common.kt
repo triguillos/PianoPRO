@@ -50,6 +50,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** El desplazamiento de la pantalla en la que se está, para moverla desde dentro (al arrastrar el dedo por la partitura). */
+val LocalPageScroll = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.foundation.ScrollState?> { null }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PScaffold(
@@ -109,17 +112,20 @@ fun PScaffold(
             // Las pantallas de menús y textos no se estiran más de ~900 dp (en la tablet en horizontal quedan centradas
             // y se leen mejor); las de partitura usan todo el ancho.
             val wide = vm.current.hasScore
-            if (scroll && !wide) Box(m.verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+            val page = rememberScrollState()
+            androidx.compose.runtime.CompositionLocalProvider(LocalPageScroll provides page.takeIf { scroll }) {
+            if (scroll && !wide) Box(m.verticalScroll(page), contentAlignment = Alignment.TopCenter) {
                 Column(
                     modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     content = content,
                 )
             } else Column(
-                modifier = (if (scroll) m.verticalScroll(rememberScrollState()) else m).padding(16.dp),
+                modifier = (if (scroll) m.verticalScroll(page) else m).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = content,
             )
+            }
         }
     }
 }

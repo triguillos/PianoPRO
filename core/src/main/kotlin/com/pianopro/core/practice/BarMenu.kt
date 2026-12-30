@@ -20,6 +20,8 @@ data class BarPick(val from: Int, val to: Int, val total: Int) {
     fun endEarlier() = if (canEndEarlier) copy(to = to - 1) else this
     fun endLater() = if (canEndLater) copy(to = to + 1) else this
 
+    fun all() = copy(from = 1, to = total)
+
     /** «Compás 5», «Compases 5 a 8». */
     val text: String get() = Bars.text(bars.toList()).replaceFirstChar { it.uppercase() }
 
@@ -28,6 +30,9 @@ data class BarPick(val from: Int, val to: Int, val total: Int) {
             val t = maxOf(1, total); val f = bars.first.coerceIn(1, t)
             return BarPick(f, bars.last.coerceIn(f, t), t)
         }
+
+        /** Arrastrando el dedo desde el compás [start] hasta [at]: todos los de en medio, hacia delante o hacia atrás. */
+        fun dragged(start: Int, at: Int, total: Int): BarPick = of(minOf(start, at)..maxOf(start, at), total)
     }
 }
 
@@ -67,6 +72,17 @@ object BarMenu {
 
     /** Lo que solo existe en esta tablet (un arreglo moderno de una canción mía, un ejercicio de «Consejos») no lo podría abrir el alumno. */
     fun sendable(pieceId: String): Boolean = !pieceId.startsWith("mysong~") && !pieceId.startsWith("tec-profesor-")
+
+    /**
+     * Cuánto avanza la pantalla en cada fotograma al arrastrar el dedo hasta el borde: [y] = dónde está; [top] y [bottom] = lo que se ve de la
+     * partitura. 0 lejos de los bordes (a más de [edge]); más deprisa cuanto más cerca, hasta [max].
+     */
+    fun edgeStep(y: Float, top: Float, bottom: Float, edge: Float, max: Float): Float {
+        // Con poca partitura a la vista, los dos bordes no se pisan
+        val e = minOf(edge, (bottom - top) / 3)
+        if (e <= 0) return 0f
+        return if (y < top + e) -max * ((top + e - y) / e).coerceAtMost(1f) else if (y > bottom - e) max * ((y - bottom + e) / e).coerceAtMost(1f) else 0f
+    }
 
     /** Un trozo de la obra para corregir sus dedos: [score] es lo que se dibuja y [notes], por orden, la nota de la obra que es cada una. */
     class FingerPassage(val score: Score, val notes: List<ScoreNote>)

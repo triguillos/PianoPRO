@@ -56,7 +56,7 @@ internal fun openTask(vm: MainViewModel, t: SessionTask) {
     val item = t.itemId?.let { vm.item(it) }
     when {
         t.kind == com.pianopro.core.progress.SessionKind.IMPROVISAR -> vm.go(Screen.Accompanist)
-        t.kind == com.pianopro.core.progress.SessionKind.A_MEDIDA -> vm.go(Screen.PieceS(t.pieceId!!, MainViewModel.FUN_ITEM))
+        t.kind == com.pianopro.core.progress.SessionKind.A_MEDIDA -> vm.openStudy(t.pieceId!!)
         item == null -> vm.go(Screen.UnitS(t.stepId))
         t.pieceId != null -> vm.go(Screen.PieceS(t.pieceId!!, item.id))
         else -> openItem(vm, item)
@@ -326,6 +326,7 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
             Text("Opcional: hazlo si te queda tiempo. No bloquea nada.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             extras.filter { it.kind != com.pianopro.core.progress.SessionKind.APLAZADO }.forEach { t -> TaskCard(vm, null, t, isNow = false, locked = false) }
         }
+        StudiesLink(vm)
         OutlinedButton(onClick = { vm.go(Screen.UnitCourseS(c.id)) }, modifier = Modifier.fillMaxWidth()) { Text("Ver el curso completo") }
     }
 }

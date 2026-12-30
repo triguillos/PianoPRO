@@ -15,6 +15,7 @@ import com.pianopro.core.progress.PlacementTest
 import com.pianopro.core.progress.Postponed
 import com.pianopro.core.progress.PracticeEntry
 import com.pianopro.core.progress.RecitalTake
+import com.pianopro.core.progress.StudyNote
 import com.pianopro.core.progress.UserProfile
 import com.pianopro.core.teaching.HomeworkLog
 import kotlinx.serialization.Serializable
@@ -37,6 +38,8 @@ enum class SyncKind(val code: String, val forever: Boolean = false, val joins: B
     // Del usuario
     NAME("name"), CREATED("created"), LEVEL("level"), HAND("hand"),
     HISTORY("h", forever = true), PRACTICE("p", forever = true), POSTPONED("pp", forever = true),
+    /** Estudios a medida: no se borran, se apuntan como quitados. */
+    STUDY("es", forever = true),
     CHOICE("c"), SONG("f"), PLACEMENT("pt"), PLACED("pu"), RESTING("rs"),
     RECITAL_TAKE("rt"), STAR("st"),
     /** Fichero de una grabación: existe o se ha borrado (al hacer limpieza). */
@@ -51,6 +54,7 @@ enum class SyncKind(val code: String, val forever: Boolean = false, val joins: B
     /** Junta dos cambios hechos sin conocerse. [new] es el más reciente. */
     internal fun join(old: String, new: String): String = when (this) {
         PRACTICE -> if ((old.substringBefore('|').toIntOrNull() ?: 0) > (new.substringBefore('|').toIntOrNull() ?: 0)) old else new
+        STUDY -> SyncState.json.run { encodeToString(StudyNote.serializer(), decodeFromString(StudyNote.serializer(), old).join(decodeFromString(StudyNote.serializer(), new))) }
         TRAMOS -> SyncState.joinTramos(old, new)
         TUTOR_TEXT -> SyncState.joinKnown(old, new)
         PLAYLIST -> SyncState.joinPlaylist(old, new)
@@ -109,6 +113,7 @@ data class SyncState(
             for (r in u.history) put(SyncKind.HISTORY, "${r.itemId}\t${r.pieceId}\t${r.timestamp}", json.encodeToString(EvalRecord.serializer(), r))
             for (p in u.practice) put(SyncKind.PRACTICE, "${p.pieceId}\t${p.start}", "${p.seconds}|${p.device ?: ""}")
             for (p in u.postponed) put(SyncKind.POSTPONED, p.id, json.encodeToString(Postponed.serializer(), p))
+            for (s in u.studies) put(SyncKind.STUDY, s.id, json.encodeToString(StudyNote.serializer(), s))
             for ((k, v) in u.choices) put(SyncKind.CHOICE, k, json.encodeToString(LIST, v))
             for (f in u.funPieces) if (f.id !in noFile) put(SyncKind.SONG, f.id, json.encodeToString(FunPiece.serializer(), f.copy(pdfUri = null, dataBase64 = null)))
             for ((k, v) in u.placement) put(SyncKind.PLACEMENT, k, json.encodeToString(PlacementTest.serializer(), v))
@@ -281,6 +286,7 @@ data class SyncState(
         private val history = LinkedHashMap(u.history.associateBy { "${it.itemId}\t${it.pieceId}\t${it.timestamp}" })
         private val practice = LinkedHashMap(u.practice.associateBy { "${it.pieceId}\t${it.start}" })
         private val postponed = LinkedHashMap(u.postponed.associateBy { it.id })
+        private val studies = LinkedHashMap(u.studies.associateBy { it.id })
         private val choices = LinkedHashMap(u.choices); private val songs = LinkedHashMap(u.funPieces.associateBy { it.id })
         private val placement = LinkedHashMap(u.placement); private val placed = LinkedHashMap(u.placedUnits); private val resting = LinkedHashMap(u.resting)
         private val takes = LinkedHashMap(u.recitalTakes.associateBy { it.grabacion }); private val stars = LinkedHashSet(u.starredTakes)
@@ -296,6 +302,7 @@ data class SyncState(
                 SyncKind.HISTORY -> history.put(id, v) { json.decodeFromString(EvalRecord.serializer(), it) }
                 SyncKind.PRACTICE -> practice.put(id, v) { PracticeEntry(id.substringBeforeLast('\t'), id.substringAfterLast('\t').toLong(), it.substringBefore('|').toInt(), it.substringAfter('|', "").ifEmpty { null }) }
                 SyncKind.POSTPONED -> postponed.put(id, v) { json.decodeFromString(Postponed.serializer(), it) }
+                SyncKind.STUDY -> studies.put(id, v) { json.decodeFromString(StudyNote.serializer(), it) }
                 SyncKind.CHOICE -> choices.put(id, v) { json.decodeFromString(LIST, it) }
                 // El PDF enlazado es un fichero de este dispositivo: no viaja, y el de aquí se queda
                 SyncKind.SONG -> songs.put(id, v) { json.decodeFromString(FunPiece.serializer(), it).copy(pdfUri = songs[id]?.pdfUri) }
@@ -310,7 +317,7 @@ data class SyncState(
         fun build() = u.copy(name = name, createdAt = created, manualLevel = level, hands = hands,
             history = history.values.sortedBy { it.timestamp }, practice = practice.values.sortedBy { it.start }, postponed = postponed.values.sortedBy { it.at },
             choices = choices, funPieces = songs.values.sortedBy { it.addedAt }, placement = placement, placedUnits = placed, resting = resting,
-            recitalTakes = takes.values.sortedBy { it.timestamp }, starredTakes = stars)
+            recitalTakes = takes.values.sortedBy { it.timestamp }, starredTakes = stars, studies = studies.values.sortedBy { it.at })
     }
 
     companion object {

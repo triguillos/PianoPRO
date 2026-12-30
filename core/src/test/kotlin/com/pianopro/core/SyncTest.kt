@@ -59,7 +59,8 @@ class SyncTest {
         val u = user().copy(manualLevel = LevelRef("esc", 2), hands = HandProfile(), history = listOf(r), choices = mapOf("it" to listOf("x", "y")),
             funPieces = listOf(FunPiece("s1", "Canción \"rara\"", "s1.mid", "mid", null, 7, "C|G7", null, "abc")), placedUnits = mapOf("esc" to 3), resting = mapOf("it" to 20800L),
             practice = PracticeTime.add(emptyList(), "a", 10 * day, 600, 10 * day, "A"), starredTakes = setOf(r.grabacion!!),
-            recitalTakes = listOf(RecitalTake("a", "A", 11, "11.json.gz", 8.0, "Navidad")), postponed = listOf(Postponed("p1", "it", null, "T", "no-sale", "", 12)))
+            recitalTakes = listOf(RecitalTake("a", "A", 11, "11.json.gz", 8.0, "Navidad")), postponed = listOf(Postponed("p1", "it", null, "T", "no-sale", "", 12)),
+            studies = listOf(com.pianopro.core.progress.StudyNote("medida~SALTOS~1~20800", 13, dropped = true)))
         return state(u).copy(takeFiles = setOf(r.grabacion!!, "11.json.gz"),
             homework = mapOf("cuenta" to listOf(HomeworkLog("h1").plus(HomeworkAttempt(5, 80, 80, 0, 10, 7.0, true)))),
             prefs = mapOf(

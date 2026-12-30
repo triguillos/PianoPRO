@@ -137,6 +137,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         Screen.Methods -> com.pianopro.app.ui.screens.MethodsScreen(vm)
         Screen.Conservatory -> com.pianopro.app.ui.screens.ConservatoryScreen(vm)
         Screen.FingerLogS -> com.pianopro.app.ui.screens.FingerLogScreen(vm)
+        Screen.StudiesS -> com.pianopro.app.ui.screens.StudiesScreen(vm)
         Screen.MyHands -> com.pianopro.app.ui.screens.MyHandsScreen(vm)
         Screen.Help -> com.pianopro.app.ui.screens.HelpScreen(vm)
         Screen.Friends -> com.pianopro.app.ui.screens.FriendsScreen(vm)

@@ -77,9 +77,16 @@ fun HomeworkPracticeCard(vm: MainViewModel, piece: Piece, score: Score, playing:
     val shared by room.shared.collectAsStateWithLifecycle()
     val teachers by room.teachers.collectAsStateWithLifecycle()
     val hears by room.sharesTakes.collectAsStateWithLifecycle()
-    val (pending, done) = remember(homework, logs, shared, piece.id) { vm.homeworkOf(piece).partition { HomeworkCheck.pending(it, logs[it.id]) } }
+    val arr = com.pianopro.app.ui.Arrangements.get(piece.id)
+    val (pending, done) = remember(homework, logs, shared, piece.id, arr) { vm.homeworkOf(piece).partition { HomeworkCheck.pending(it, logs[it.id]) } }
     val outcome = vm.homeworkOutcome?.takeIf { it.pieceId == piece.id }
     DisposableEffect(piece.id) { onDispose { vm.homeworkOutcome = null } }
+    // Con otra versión puesta, lo que se toque no cuenta: se dice y se cambia con un botón
+    if (!playing) for (h in remember(homework, logs, shared, piece.id, arr) { vm.homeworkElsewhere(piece) }) SectionCard {
+        Label("Deberes de ${teachers.firstOrNull { it.uid == h.teacher }?.name ?: "tu profesor"}")
+        Text("Son ${versionOf(h.task) ?: "con la obra original"}, y ahora tienes puesta otra versión: lo que toques así no cuenta.")
+        if (h.task.version != null) OutlinedButton(onClick = { useVersionOf(vm, piece.id, h.task) }) { Text("Poner la de los deberes") }
+    }
     for (h in pending) {
         val t = h.task
         val teacher = teachers.firstOrNull { it.uid == h.teacher }?.name ?: "Tu profesor"
@@ -143,7 +150,7 @@ fun HomeworkResultCard(vm: MainViewModel, pieceId: String) {
     }
 }
 
-private fun passageText(t: HomeworkTask) = barsOf(t) ?: "la obra entera"
+private fun passageText(t: HomeworkTask) = (barsOf(t) ?: "la obra entera") + (versionOf(t)?.let { " $it" } ?: "")
 private fun withArticle(bars: String) = when { bars.startsWith("compases") -> "los $bars"; bars.startsWith("compás") -> "el $bars"; else -> bars }
 
 // ------------------------------------------------------------------ el profesor
@@ -192,7 +199,8 @@ fun HomeworkTakeScreen(vm: MainViewModel) {
             val t = take.task
             val piece = t.hash?.let { h -> withContext(Dispatchers.IO) { vm.store.findFunByHash(h) } }?.let { vm.piece("fun-${it.id}") }
                 ?: t.pieceId?.takeIf { !it.startsWith("fun-") }?.let { vm.piece(it) } ?: error("esta canción no está en tu tablet")
-            val score = vm.scores.load(piece)
+            val version = t.version ?: error("lleva un arreglo que tu versión de PianoPRO no conoce")
+            val score = vm.scores.load(piece).let { s -> if (com.pianopro.app.ui.Arrangements.applies(piece)) withContext(Dispatchers.Default) { com.pianopro.core.arrange.Arranger.arrange(s, version) } else s }
             withContext(Dispatchers.Default) {
                 val passage = HomeworkCheck.passage(score, HomeworkCheck.bars(score, t))
                 // Lo que su mano no alcanza se corrigió en su tablet: aquí no se sabe
@@ -213,7 +221,7 @@ fun HomeworkTakeScreen(vm: MainViewModel) {
         }
     }
     PScaffold(vm, "Deberes de ${take.student}") {
-        Text(listOfNotNull(take.task.title, barsOf(take.task)).joinToString(" · "), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Navy)
+        Text(listOfNotNull(take.task.title, barsOf(take.task), versionOf(take.task)).joinToString(" · "), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Navy)
         SectionCard {
             Label("${take.label} · ${LastActivity.whenLabel(a.at)}", if (a.passed) OkGreen else BadRed)
             Text(summary(a).replaceFirstChar { it.uppercase() })

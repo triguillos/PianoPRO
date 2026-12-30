@@ -19,6 +19,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -229,10 +233,33 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
             requester.bringIntoView(Rect(0f, top, 1f, top + span))
         }
     }
+    // Al elegir compases arrastrando: con el dedo cerca del borde de arriba o de abajo la pantalla avanza sola, y lo que pasa por debajo del dedo se marca
+    val scroller = window ?: LocalPageScroll.current
+    val place = remember { arrayOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    val finger = remember { FloatArray(2) }   // dónde está el dedo: x en la partitura (dp) e y en la ventana (px)
+    val dragging = bars?.dragging == true
+    LaunchedEffect(dragging) {
+        if (!dragging || scroller == null) return@LaunchedEffect
+        val edge = with(density) { 72.dp.toPx() }; val speed = with(density) { 420.dp.toPx() }   // por segundo, sea cual sea el refresco de la pantalla
+        var last = 0L
+        while (true) {
+            val now = androidx.compose.runtime.withFrameNanos { it }
+            val secs = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.05f)
+            last = now
+            val c = place[0]?.takeIf { it.isAttached } ?: continue
+            val seen = c.boundsInWindow()
+            val step = com.pianopro.core.practice.BarMenu.edgeStep(finger[1], seen.top, seen.bottom, edge, speed * secs)
+            // Con el principio o el final de la partitura ya a la vista no hay más compases que enseñar: la página no sigue
+            val y0 = c.positionInWindow().y
+            if (step > 0f && y0 + c.size.height <= seen.bottom + 1f || step < 0f && y0 >= seen.top - 1f) continue
+            if (step == 0f || scroller.scrollBy(step) == 0f) continue
+            webRef[0]?.evaluateJavascript("dragTo(${finger[0]}, ${(finger[1] - c.positionInWindow().y) / density.density});", null)
+        }
+    }
     val hDp = if (heightPx > 0) (heightPx + 8).dp else 220.dp
     androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth()) {
     AndroidView(
-        modifier = Modifier.fillMaxWidth().height(hDp).bringIntoViewRequester(requester),
+        modifier = Modifier.fillMaxWidth().height(hDp).bringIntoViewRequester(requester).onGloballyPositioned { place[0] = it },
         factory = { ctx ->
             WebView(ctx).apply {
                 webRef[0] = this
@@ -252,11 +279,17 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
                         val e = editNow
                         if (e == null) tapped = n else if (n != null) e.onNote(n)
                     } }
-                    @JavascriptInterface fun onBarPress(index: Int, x: Int, top: Int, bottom: Int) { post {
+                    private fun tick(kind: Int) { isHapticFeedbackEnabled = true; performHapticFeedback(kind); isHapticFeedbackEnabled = false }
+                    private fun at(x: Float, y: Float) { finger[0] = x; place[0]?.takeIf { it.isAttached }?.let { finger[1] = it.positionInWindow().y + y * resources.displayMetrics.density } }
+                    @JavascriptInterface fun onBarPress(index: Int, x: Float, y: Float) { post {
                         val b = barsNow ?: return@post
-                        isHapticFeedbackEnabled = true; performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); isHapticFeedbackEnabled = false
-                        b.open(index, scoreNow.pickupBeats > 0, x, top, bottom)
+                        at(x, y)
+                        // Mientras se eligen compases, el dedo no desplaza la pantalla
+                        if (b.begin(index, scoreNow.pickupBeats > 0)) { parent?.requestDisallowInterceptTouchEvent(true); tick(android.view.HapticFeedbackConstants.LONG_PRESS) }
                     } }
+                    @JavascriptInterface fun onDragMove(x: Float, y: Float) { post { at(x, y) } }
+                    @JavascriptInterface fun onBarDrag(index: Int) { post { if (barsNow?.drag(index, scoreNow.pickupBeats > 0) == true) tick(android.view.HapticFeedbackConstants.CLOCK_TICK) } }
+                    @JavascriptInterface fun onBarDrop(x: Int, top: Int, bottom: Int) { post { barsNow?.drop(x, top, bottom) } }
                 }, "Android")
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url: String?) { ready = true }

@@ -21,6 +21,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -89,50 +90,70 @@ internal class BarSource(
 
 /** El menú que sale al dejar pulsado un compás. Uno por partitura: ver [rememberBarMenu]. */
 class BarMenuState internal constructor(private val vm: MainViewModel, private val scope: CoroutineScope) {
-    internal class Press(val x: Int, val top: Int, val bottom: Int, val bar: Int)
+    internal class Press(val x: Int, val top: Int, val bottom: Int)
     private enum class Stage { MENU, FINGERS, HOMEWORK, REASON }
 
     internal var source: BarSource? = null
+    /** Compases dibujados en los que se dejó el dedo y al que ha llegado arrastrándolo; null = no hay nada elegido. */
+    private var start by mutableStateOf<Int?>(null)
+    private var reached = 0
+    /** El dedo sigue puesto: aún se están eligiendo compases. */
+    internal var dragging by mutableStateOf(false)
+        private set
     private var press by mutableStateOf<Press?>(null)
     private var pick by mutableStateOf<BarPick?>(null)
     private var full: Score? = null
     private var stage by mutableStateOf(Stage.MENU)
     private var resume: (() -> Unit)? = null
-    private var opening = false
-    /** Fuera del menú y de lo que se abre desde él: la pantalla puede seguir con lo suyo. */
-    val isOpen: Boolean get() = press != null
+    /** Desde que se deja pulsado un compás hasta que se cierra el menú y lo que se abre desde él: la pantalla espera para seguir con lo suyo. */
+    val isOpen: Boolean get() = start != null
     internal val whole: Boolean get() = source?.whole != false
 
-    /** Se ha dejado pulsado el compás dibujado [index]; [x], [top] y [bottom], dónde está dentro de la partitura (en dp). */
-    internal fun open(index: Int, pickup: Boolean, x: Int, top: Int, bottom: Int) {
-        val s = source ?: return
-        if (isOpen || opening) return
-        val shown = BarMenu.barAt(index, pickup)
-        val bars = s.first?.let { f -> (shown + f - 1).let { it..it } } ?: s.around ?: return
-        val piece = vm.piece(s.pieceId) ?: return
-        opening = true
+    /** Se ha dejado pulsado el compás dibujado [index]. El menú sale al levantar el dedo ([drop]). false = no se puede elegir ahora. */
+    internal fun begin(index: Int, pickup: Boolean): Boolean {
+        val s = source ?: return false
+        if (isOpen || s.first == null && s.around == null) return false
+        val piece = vm.piece(s.pieceId) ?: return false
+        start = BarMenu.barAt(index, pickup); reached = start!!; dragging = true
         resume = s.hold()
         scope.launch {
             try {
                 val score = vm.loadScore(piece)
-                full = score; stage = Stage.MENU
-                pick = BarPick.of(bars, score.totalMeasures())
-                press = Press(x, top, bottom, shown)
+                if (!isOpen) return@launch
+                full = score; stage = Stage.MENU; choosing()
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 com.pianopro.app.debug.DebugLog.log("menú compás", "no se pudo abrir: $e"); close()
-            } finally { opening = false }
+            }
         }
+        return true
+    }
+
+    /** El dedo está ahora sobre el compás dibujado [index]. true si cambia lo elegido. */
+    internal fun drag(index: Int, pickup: Boolean): Boolean {
+        val at = BarMenu.barAt(index, pickup)
+        // En un ejercicio inventado se eligen los compases de los que sale: arrastrar por él no dice nada
+        if (!dragging || at == reached || source?.first == null) return false
+        reached = at; choosing()
+        return true
+    }
+
+    /** Se ha levantado el dedo: sale el menú junto al último compás. [x], [top] y [bottom], dónde está dentro de la partitura (en dp). */
+    internal fun drop(x: Int, top: Int, bottom: Int) { if (dragging) { dragging = false; press = Press(x, top, bottom) } }
+
+    private fun choosing() {
+        val s = source ?: return; val a = start ?: return; val total = full?.totalMeasures() ?: return
+        pick = s.first?.let { f -> BarPick.dragged(a + f - 1, reached + f - 1, total) } ?: s.around?.let { BarPick.of(it, total) }
     }
 
     /** Se cierra y sigue lo que estuviera sonando. */
-    internal fun close() { press = null; pick = null; full = null; resume?.invoke(); resume = null }
+    internal fun close() { start = null; dragging = false; press = null; pick = null; full = null; resume?.invoke(); resume = null }
     /** Se cierra; si se ha ido a otra cosa ([gone]), lo que sonaba no sigue. */
     private fun away(gone: Boolean) { if (gone) resume = null; close() }
 
     /** Los compases que se marcan en una partitura que se ve, de [shown] compases. */
     internal fun marked(shown: Int): IntRange? {
-        val p = pick ?: return null; val at = press ?: return null
-        val first = source?.first ?: return at.bar..at.bar
+        val a = start ?: return null; val p = pick ?: return null
+        val first = source?.first ?: return a..a
         return BarMenu.visible(p.bars, first, shown)
     }
 
@@ -178,6 +199,7 @@ class BarMenuState internal constructor(private val vm: MainViewModel, private v
                     Stepper("Del", p.from, p.canStartEarlier, p.canStartLater, "un compás antes", "un compás después", { pick = p.startEarlier() }) { pick = p.startLater() }
                     Stepper("al", p.to, p.canEndEarlier, p.canEndLater, "un compás antes", "un compás después", { pick = p.endEarlier() }) { pick = p.endLater() }
                 }
+                if (s.first != null && p.size < p.total) TextButton(onClick = { pick = p.all() }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Toda la obra (${p.total} compases)") }
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
                 for (o in options) Text(when (o) {
                     BarAction.EDITAR_DIGITOS -> "Editar dígitos"

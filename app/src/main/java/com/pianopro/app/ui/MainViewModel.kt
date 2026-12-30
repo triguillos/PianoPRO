@@ -86,6 +86,8 @@ sealed class Screen {
     object HomeworkTakeS : Screen()
     /** Mi mano: cuánto abarca cada mano. */
     object MyHands : Screen()
+    /** Mis estudios a medida: los que se han abierto, para repetirlos o mandarlos. */
+    object StudiesS : Screen()
     /** Registro de digitación: los dedos cambiados a mano y por qué. */
     object FingerLogS : Screen()
     data class MethodDetail(val methodId: String) : Screen()
@@ -240,24 +242,56 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             id to ((TramoStore.left(getApplication<Application>(), user.id, Arrangements.progressKey(p)) ?: m.tramos) + perDay - 1) / perDay
         }.toMap())
 
-    /** El estudio de hoy: una de las dos cosas que más le cuestan al alumno, por turnos (null si aún no hay datos suyos). */
+    private fun rehearsedStudy(uid: String, id: String): Boolean = getApplication<Application>().getSharedPreferences("ensayo_guiado", android.content.Context.MODE_PRIVATE)
+        .all.keys.any { it.startsWith(id) && it.endsWith(".ensayada.$uid") }
+
+    /** El estudio que toca seguir, si hay alguno empezado o abierto hoy (ver Studies). */
+    fun currentStudy(): String? = store.currentUser?.let { u -> com.pianopro.core.progress.Studies.current(u, startOfToday()) { rehearsedStudy(u.id, it) } }
+    /** Si el alumno lo ha ensayado o evaluado alguna vez. */
+    fun studyStarted(id: String): Boolean = store.currentUser?.let { u -> u.history.any { it.pieceId == id } || rehearsedStudy(u.id, id) } == true
+
+    /**
+     * El estudio de la sesión: el que está empezado, hasta que se supera, o uno nuevo para una de las dos cosas que más le cuestan al
+     * alumno, por turnos (null si aún no hay datos suyos). El que se propone hoy se apunta: no cambia aunque cambie lo que más cuesta.
+     */
     fun dailyStudy(courseId: String): com.pianopro.core.progress.DailyStudy? = runCatching {
         val user = store.currentUser ?: return null
         val today = java.time.LocalDate.now().toEpochDay()
-        // El de hoy no cambia al evaluarlo, aunque cambie lo que más cuesta
-        val done = user.history.lastOrNull { it.pieceId.startsWith("medida~") && it.pieceId.endsWith("~$today") }?.pieceId
-        val profile = composeLab.profile(user.id)
-        val ranked = profile.ranked().take(2)
-        if (ranked.isEmpty() && done == null) return null
         val c = com.pianopro.core.curriculum.UnitCourses.course(courseId) ?: return null
         val unit = calculator()?.currentUnit(c) ?: return null
-        // Dificultad: la del curso (los profesionales empiezan más arriba) y, en los demás, según lo avanzado
-        val diff = when { courseId.startsWith("ep") -> 4; courseId in listOf("esc3", "esc4") -> 3; courseId in listOf("esc1", "esc2") -> 2; else -> 1 + (c.units.indexOf(unit) * 2) / c.units.size }
-        val id = done ?: "medida~${ranked[today.mod(ranked.size)].first.name}~$diff~$today"
+        val going = currentStudy()
+        val prefs = getApplication<Application>().getSharedPreferences(com.pianopro.app.ui.ComposeLab.PREFS, android.content.Context.MODE_PRIVATE)
+        val proposed = prefs.getString("hoy_${user.id}", null)?.takeIf { it.substringBefore('|') == today.toString() }?.substringAfter('|')
+        val id = going ?: proposed?.takeIf { com.pianopro.core.progress.Studies.usable(user, it) } ?: run {
+            // Dificultad: la del curso (los profesionales empiezan más arriba) y, en los demás, según lo avanzado
+            val diff = when { courseId.startsWith("ep") -> 4; courseId in listOf("esc3", "esc4") -> 3; courseId in listOf("esc1", "esc2") -> 2; else -> 1 + (c.units.indexOf(unit) * 2) / c.units.size }
+            com.pianopro.core.progress.Studies.fresh(user, composeLab.profile(user.id).ranked().take(2).map { it.first.name }, diff, today)
+                ?.also { prefs.edit().putString("hoy_${user.id}", "$today|$it").apply() } ?: return null
+        }
         val p = piece(id) ?: return null
-        val skill = com.pianopro.core.compose.Skill.valueOf(id.split('~')[1])
-        com.pianopro.core.progress.DailyStudy(id, p.title, "Ocho compases escritos hoy para lo que más te cuesta: ${skill.focus}.")
+        val focus = com.pianopro.core.compose.Skill.valueOf(id.split('~')[1]).focus
+        val since = user.studies.firstOrNull { it.id == id }?.at?.takeIf { going != null && it < startOfToday() }
+        com.pianopro.core.progress.DailyStudy(id, p.title, if (since == null) "Ocho compases escritos hoy para lo que más te cuesta: $focus."
+            else "Lo empezaste ${LastActivity.whenLabel(since)} y sigue aquí hasta que lo superes. Trabaja $focus.")
     }.getOrNull()
+
+    /** Abre el estudio de la sesión: desde ahora está en «Mis estudios a medida». */
+    fun openStudy(id: String) { store.noteStudy(id); go(Screen.PieceS(id, FUN_ITEM)) }
+
+    /** Cambia el estudio de la sesión, que se está viendo, por otro. El de antes queda en la lista. */
+    fun changeStudy(id: String) {
+        val user = store.currentUser ?: return
+        val course = stack.asReversed().firstNotNullOfOrNull { (it as? Screen.SessionS)?.courseId } ?: calculator()?.let { com.pianopro.app.ui.screens.todayOwner(user.id, it) }
+        store.noteStudy(id) { it.copy(dropped = true) }
+        val next = course?.let { dailyStudy(it) }
+        if (next == null) { toast = "Hecho. Mañana la sesión te propondrá otro."; return }
+        if ((current as? Screen.PieceS)?.pieceId == id) back()
+        openStudy(next.pieceId)
+        toast = "Estudio nuevo. El de antes sigue en «Mis estudios a medida»."
+    }
+
+    /** Quita un estudio de la lista. Si era el de la sesión, la sesión propone otro. */
+    fun deleteStudy(id: String) = store.noteStudy(id) { it.copy(deleted = true) }
 
     /**
      * Dificultad (índice de Exigencia) de lo que el alumno ya toca bien: la tercera más alta de lo que ha superado hace poco, para
@@ -603,9 +637,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     class HomeworkTake(val student: String, val label: String, val task: com.pianopro.core.teaching.HomeworkTask, val attempt: com.pianopro.core.teaching.HomeworkAttempt)
     var homeworkTake by mutableStateOf<HomeworkTake?>(null)
 
-    /** Deberes de esta pieza que la app puede comprobar, pendientes o hechos hace poco. Con un arreglo no: no es lo que mandó el profesor. */
+    /** Deberes de esta pieza que la app puede comprobar, pendientes o hechos hace poco. Solo los del arreglo puesto (o los de la original): tocar otra versión no es lo que mandó el profesor. */
     fun homeworkOf(p: Piece): List<com.pianopro.core.teaching.Homework> {
-        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null || Arrangements.isArranged(p)) return emptyList()
+        val playing = Arrangements.get(p.id)
+        return allHomeworkOf(p).filter { it.task.isFor(playing) }
+    }
+
+    /** Los pendientes de esta pieza que se mandaron con otro arreglo que el que hay puesto: lo que se toque ahora no cuenta para ellos. */
+    fun homeworkElsewhere(p: Piece): List<com.pianopro.core.teaching.Homework> {
+        val playing = Arrangements.get(p.id)
+        return allHomeworkOf(p).filter { isPending(it) && !it.task.isFor(playing) }
+    }
+
+    private fun allHomeworkOf(p: Piece): List<com.pianopro.core.teaching.Homework> {
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) return emptyList()
         val user = store.currentUser ?: return emptyList()
         return pp.classroom.toCheck(user.id, p.id, user.funPieces.firstOrNull { "fun-${it.id}" == p.id }?.hash)
     }

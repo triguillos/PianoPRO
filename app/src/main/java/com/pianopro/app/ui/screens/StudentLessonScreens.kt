@@ -107,6 +107,13 @@ private fun StudentView(vm: MainViewModel, uid: String, title: String, content: 
 private fun lessonsOf(r: StudentReport?, step: Step): StudentLessons =
     StudentLessons(r?.courses?.firstOrNull { c -> StudentLessons.steps(c.id).any { it.id == step.id } } ?: CourseLine(step.courseId, "", "", 0.0))
 
+/** El alumno todavía no puede abrir esa pieza de un curso. */
+internal fun closedFor(r: StudentReport, itemId: String, pieceId: String): Boolean {
+    val step = StudentLessons.stepOf(itemId) ?: return false
+    val item = step.items.firstOrNull { it.id == itemId } ?: return false
+    return lessonsOf(r, step).closed(step, item, pieceId)
+}
+
 /** El aplazamiento de un ejercicio que el alumno sigue sin superar. */
 private fun pendingNotice(r: StudentReport?, itemId: String): ExerciseNotice? = r?.notices?.firstOrNull { it.itemId == itemId && it.resolvedAt == null }
 

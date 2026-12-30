@@ -452,6 +452,7 @@ private fun TailoredTab(vm: MainViewModel, lab: ComposeLab, scope: CoroutineScop
             for (d in 1..5) FilterChip(selected = diff == d, onClick = { lab.exDifficulty = d }, label = { Text("$d" + if (d == levelDiff) " (tu nivel)" else "") })
         }
     }
+    StudiesLink(vm)
     ComposeButton(lab, if (lab.exercises.isEmpty()) "🎯 Escribir mis ejercicios" else "🎯 Escribir otros", {
         lab.exercises = TailoredExercises.make(profile, diff, System.nanoTime(), count = if (lab.exSkill == null) 3 else 2, only = lab.exSkill)
     })

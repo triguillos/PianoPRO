@@ -740,11 +740,29 @@ document.getElementById('score').addEventListener('click', function(ev){
     if (best && bd < 9 && window.Android && Android.onNoteTap) Android.onNoteTap(best.n.halfTone + 12, best.n.getAbsoluteTimestamp().RealValue * 4, best.s);
   } catch(e) { if (window.Android && Android.log) Android.log('error al tocar una nota: ' + e); }
 });
-/** Dejar pulsado un compás: avisa a la app de cuál es (índice en lo dibujado) y dónde está. No estorba a tocar, desplazar ni a dos dedos. */
-var pressEnabled = false, pressTimer = null, pressAt = null, pressed = false;
+/**
+ * Dejar pulsado un compás y, sin levantar el dedo, arrastrar para elegir los siguientes o los anteriores: avisa a la app del compás en el que
+ * empieza, de cada uno al que llega y, al soltar, de dónde está el último. No estorba a tocar, desplazar ni a dos dedos.
+ */
+var pressEnabled = false, pressTimer = null, pressAt = null, pressed = false, dragBar = null;
 var PRESS_MS = 550, PRESS_MOVE = 12;
 function setPressEnabled(v){ pressEnabled = !!v; if (!v) pressStop(); }
 function pressStop(){ if (pressTimer) clearTimeout(pressTimer); pressTimer = null; }
+/** El dedo (o la partitura debajo de él) se ha movido hasta ese punto. */
+function dragTo(x, y){
+  if (!pressed || !dragBar) return;
+  pressAt = { x: x, y: y };
+  var b = null; try { b = barAt(x, y); } catch(e) {}
+  if (!b) return;
+  var same = b.i === dragBar.i; dragBar = b;
+  if (!same && window.Android && Android.onBarDrag) Android.onBarDrag(b.i);
+}
+/** Se ha levantado el dedo. El sitio del compás se mira ahora: la pantalla puede haberse movido. */
+function dragEnd(){
+  if (!pressed) return;
+  pressed = false;
+  if (window.Android && Android.onBarDrop) Android.onBarDrop(Math.round(pressAt.x), Math.round(dragBar.top), Math.round(dragBar.bottom));
+}
 /** El compás que hay en un punto de la pantalla: {i, top, bottom} en píxeles de la ventana, o null si está lejos de los pentagramas. */
 function barAt(cx, cy){
   if (!osmd || !window.__done || !osmd.GraphicSheet) return null;
@@ -762,24 +780,31 @@ function barAt(cx, cy){
 (function(){
   var root = document.getElementById('score');
   root.addEventListener('touchstart', function(ev){
-    pressStop(); pressed = false;
+    pressStop();
+    if (pressed) return;   // un segundo dedo no cambia lo que se está eligiendo
     if (!pressEnabled || ev.touches.length !== 1) return;
     var t = ev.touches[0], b = null;
     try { b = barAt(t.clientX, t.clientY); } catch(e) { if (window.Android && Android.log) Android.log('error al pulsar un compás: ' + e); }
     if (!b) return;
     pressAt = { x: t.clientX, y: t.clientY };
     pressTimer = setTimeout(function(){
-      pressTimer = null; pressed = true;
-      if (window.Android && Android.onBarPress) Android.onBarPress(b.i, Math.round(pressAt.x), Math.round(b.top), Math.round(b.bottom));
+      pressTimer = null; pressed = true; dragBar = b;
+      if (window.Android && Android.onBarPress) Android.onBarPress(b.i, pressAt.x, pressAt.y);
     }, PRESS_MS);
   }, {passive: true});
   root.addEventListener('touchmove', function(ev){
     var t = ev.touches[0];
+    if (pressed) {
+      ev.preventDefault();
+      if (window.Android && Android.onDragMove) Android.onDragMove(t.clientX, t.clientY);
+      dragTo(t.clientX, t.clientY);
+      return;
+    }
     if (pressTimer && (ev.touches.length > 1 || Math.abs(t.clientX - pressAt.x) > PRESS_MOVE || Math.abs(t.clientY - pressAt.y) > PRESS_MOVE)) pressStop();
-  }, {passive: true});
+  }, {passive: false});
   // Si ha salido el menú, soltar el dedo no cuenta además como un toque en la nota
-  root.addEventListener('touchend', function(ev){ pressStop(); if (pressed) { ev.preventDefault(); pressed = false; } });
-  root.addEventListener('touchcancel', function(){ pressStop(); pressed = false; });
+  root.addEventListener('touchend', function(ev){ pressStop(); if (pressed) { ev.preventDefault(); if (!ev.touches.length) dragEnd(); } });
+  root.addEventListener('touchcancel', function(){ pressStop(); dragEnd(); });
 })();
 /* Solo si cambia el ancho: la WebView recibe «resize» sin cambiar de tamaño cada vez que la app recoloca la página
    (p. ej. al bajar al siguiente sistema), y rehacer todo lo de encima de la partitura obligaba a volver a pintarla entera */

@@ -297,7 +297,7 @@ private fun HomeworkCard(vm: MainViewModel, h: Homework, teacher: String?) {
     SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
         Label("Deberes" + (teacher?.let { " de $it" } ?: ""))
         Text(t.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
-        barsOf(t)?.let { Text(it.replaceFirstChar { c -> c.uppercase() }) }
+        listOfNotNull(barsOf(t), versionOf(t)).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it.replaceFirstChar { c -> c.uppercase() }) }
         if (t.note.isNotBlank()) Text(t.note)
         if (t.check) {
             val log = app.classroom.logs.collectAsStateWithLifecycle().value[h.id]
@@ -324,6 +324,19 @@ internal fun barsOf(t: HomeworkTask): String? {
     return Bars.text((from..maxOf(from, t.toBar ?: from)).toList())
 }
 
+/** «con el arreglo medio», o null si es la obra original. */
+internal fun versionOf(t: HomeworkTask): String? = if (t.arrangement == null) null else t.version?.let { "con el arreglo ${it.describe}" } ?: "con un arreglo que tu versión de PianoPRO no conoce"
+
+/** Pone la versión de la obra que mandó el profesor. El ensayo de cada arreglo se guarda aparte: no se pierde nada. */
+internal fun useVersionOf(vm: MainViewModel, pieceId: String, t: HomeworkTask) {
+    val piece = vm.piece(pieceId) ?: return
+    if (!t.check || !com.pianopro.app.ui.Arrangements.applies(piece)) return
+    val v = t.version ?: run { vm.toast = "Estos deberes llevan un arreglo que tu versión de PianoPRO no conoce. Actualízala."; return }
+    if (t.isFor(com.pianopro.app.ui.Arrangements.get(pieceId))) return
+    com.pianopro.app.ui.Arrangements.set(pieceId, v)
+    vm.toast = if (v.isOriginal) "Se ha puesto la obra original, que es lo que te han mandado." else "Se ha puesto el arreglo ${v.describe}, que es lo que te han mandado."
+}
+
 /** Abre la pieza de unos deberes; si es una canción que mandó el profesor y aún no se ha guardado, la guarda antes. */
 private suspend fun openTask(vm: MainViewModel, app: PianoProApp, t: HomeworkTask) {
     var pieceId = t.pieceId
@@ -341,7 +354,10 @@ private suspend fun openTask(vm: MainViewModel, app: PianoProApp, t: HomeworkTas
     val itemId = if (pieceId.startsWith("fun-")) MainViewModel.FUN_ITEM else t.itemId ?: MainViewModel.FUN_ITEM
     val target = if (t.fromBar != null) Screen.PracticeS(pieceId, itemId) else Screen.PieceS(pieceId, itemId)
     // Si la lección está cerrada, «go» lo explica: los compases no se dejan pendientes para otra vez
-    if (vm.lockOf(target) == null) t.fromBar?.let { TeacherLink.pending = TeacherLink.Passage(pieceId, it, maxOf(it, t.toBar ?: it), null) }
+    if (vm.lockOf(target) == null) {
+        useVersionOf(vm, pieceId, t)
+        t.fromBar?.let { TeacherLink.pending = TeacherLink.Passage(pieceId, it, maxOf(it, t.toBar ?: it), null) }
+    }
     vm.go(target)
 }
 
@@ -584,7 +600,7 @@ private fun SentHomework(vm: MainViewModel, student: String, list: List<Homework
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Dot(if (h.done) OkGreen else if (h.late(today())) BadRed else Gold)
             Column(Modifier.weight(1f)) {
-                Text(listOfNotNull(h.task.title, barsOf(h.task)).joinToString(" · "), fontWeight = FontWeight.Bold)
+                Text(listOfNotNull(h.task.title, barsOf(h.task), versionOf(h.task)).joinToString(" · "), fontWeight = FontWeight.Bold)
                 val state = h.doneAt?.let { at -> "Hecho: ${LastActivity.whenLabel(at)}" + when {
                     !h.task.check -> ""
                     log?.checkedLater(at) == true -> ", marcado a mano, y después comprobado por la app"
@@ -619,9 +635,25 @@ internal fun sendHomework(vm: MainViewModel, app: PianoProApp, to: ClassLink, ta
         }
     }
 
-/** Mandar como deberes los compases [bars] de una partitura abierta: primero a quién, luego lo de siempre, y nada sale hasta pulsar «Enviar». */
+/** En la ficha de una obra: mandarla entera a un alumno. Solo sale si hay alguno. */
 @Composable
-internal fun SendPassage(vm: MainViewModel, pieceId: String, itemId: String, bars: IntRange, onDone: () -> Unit) {
+internal fun SendWholeButton(vm: MainViewModel, pieceId: String, itemId: String) {
+    if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null || !com.pianopro.core.practice.BarMenu.sendable(pieceId)) return
+    val app = LocalContext.current.applicationContext as PianoProApp
+    val all by app.classroom.students.collectAsStateWithLifecycle()
+    if (all.none { it.active }) return
+    var sending by androidx.compose.runtime.saveable.rememberSaveable(pieceId) { mutableStateOf(false) }
+    OutlinedButton(onClick = { sending = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Mandar a un alumno", maxLines = 1) }
+    if (sending) SendPassage(vm, pieceId, itemId, null) { sending = false }
+}
+
+/**
+ * Mandar como deberes una partitura abierta, entera o los compases [bars]: primero a quién y con qué arreglo, luego lo de siempre, y nada
+ * sale hasta pulsar «Enviar».
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SendPassage(vm: MainViewModel, pieceId: String, itemId: String, bars: IntRange?, onDone: () -> Unit) {
     val app = LocalContext.current.applicationContext as PianoProApp
     val all by app.classroom.students.collectAsStateWithLifecycle()
     val students = all.filter { it.active }
@@ -629,19 +661,33 @@ internal fun SendPassage(vm: MainViewModel, pieceId: String, itemId: String, bar
     val song = vm.store.currentUser?.funPieces?.firstOrNull { "fun-${it.id}" == pieceId }
     var chosen by remember { mutableStateOf(students.singleOrNull()?.uid) }
     var ready by remember { mutableStateOf(false) }
+    val mine = com.pianopro.app.ui.Arrangements.get(pieceId).takeIf { com.pianopro.app.ui.Arrangements.isArranged(piece) }
+    var arranged by remember { mutableStateOf(mine != null) }
     val to = students.firstOrNull { it.uid == chosen }
-    if (!ready || to == null) AlertDialog(onDismissRequest = onDone, title = { Text("¿A quién se los mandas?") },
+    if (!ready || to == null) AlertDialog(onDismissRequest = onDone, title = { Text(if (bars == null) "¿A quién se la mandas?" else "¿A quién se los mandas?") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${piece.title}, ${Bars.text(bars.toList())}")
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${piece.title}, ${bars?.let { Bars.text(it.toList()) } ?: "la obra entera"}")
                 PickList(students.map { it.uid to it.name }, chosen) { chosen = it }
-                if (com.pianopro.app.ui.Arrangements.isArranged(piece)) Text("Se manda la obra original, sin tu arreglo.", style = MaterialTheme.typography.bodySmall, color = Soft)
+                val report by remember(chosen) { chosen?.let { app.classroom.report(it) } ?: kotlinx.coroutines.flow.flowOf(null) }.collectAsState(null)
+                if (mine != null) {
+                    Text("Tienes puesto un arreglo. ¿Qué le mandas?", style = MaterialTheme.typography.bodyMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = arranged, onClick = { arranged = true }, label = { Text("Con este arreglo (${mine.describe})") })
+                        FilterChip(selected = !arranged, onClick = { arranged = false }, label = { Text("La original") })
+                    }
+                    if (arranged && to != null && report?.knowsArrangements == false) Text("${to.name} tiene una versión de PianoPRO que no sabe abrir arreglos: le saldría la original. Tiene que actualizarla antes.",
+                        style = MaterialTheme.typography.bodySmall, color = BadRed)
+                }
+                val r = report
+                if (to != null && r != null && closedFor(r, itemId, pieceId)) Text("${to.name} todavía no tiene abierto este ejercicio: si se lo mandas, podrá tocarlo cuando llegue a él.",
+                    style = MaterialTheme.typography.bodySmall, color = Soft)
             }
         },
         confirmButton = { Button(enabled = to != null, onClick = { ready = true }) { Text("Siguiente") } },
         dismissButton = { TextButton(onClick = onDone) { Text("Cancelar") } })
     else HomeworkDialog(vm, to.name, null, HomeworkTask(piece.title, pieceId = pieceId.takeIf { song == null }, itemId = itemId.takeIf { song == null && it != MainViewModel.FUN_ITEM },
-        fromBar = bars.first, toBar = bars.last), onDone, song) { task, mine -> sendHomework(vm, app, to, task, mine); onDone() }
+        fromBar = bars?.first, toBar = bars?.last, arrangement = mine?.code?.takeIf { arranged }), onDone, song) { task, fun0 -> sendHomework(vm, app, to, task, fun0); onDone() }
 }
 
 /** Mandar deberes: una pieza suya o de su unidad, una canción mía o un texto, con compases, nota y fecha si hacen falta. */
@@ -676,6 +722,7 @@ internal fun HomeworkDialog(vm: MainViewModel, name: String, r: StudentReport?, 
             Column(Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (preset) {
                     Text(start.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    versionOf(start)?.let { Text(it.replaceFirstChar { c -> c.uppercase() } + ".", style = MaterialTheme.typography.bodyMedium) }
                     if (mine != null) Text("Se le envía la canción junto con los deberes.", style = MaterialTheme.typography.bodySmall)
                 }
                 else {

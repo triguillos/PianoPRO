@@ -1,5 +1,6 @@
 package com.pianopro.core.teaching
 
+import com.pianopro.core.arrange.Arrangement
 import com.pianopro.core.curriculum.CurriculumData
 import com.pianopro.core.curriculum.MethodsData
 import com.pianopro.core.curriculum.Piece
@@ -40,6 +41,9 @@ data class StudentReport(
     /** Versión de la app del alumno (versionCode); null en las anteriores a la 0.34.0. */
     val app: Int? = null,
 ) {
+    /** Su app sabe abrir unos deberes con un arreglo (0.44.0). */
+    val knowsArrangements: Boolean get() = (app ?: 0) >= 201
+
     fun minutes(from: Long, to: Long): Int = days.filter { it.day in from..to }.sumOf { it.minutes }
     fun daysStudied(from: Long, to: Long): Int = days.count { it.day in from..to && it.minutes > 0 }
 
@@ -253,7 +257,14 @@ data class HomeworkTask(
     val check: Boolean = false,
     /** Velocidad mínima para darlo por hecho, en % del tempo de la obra; null = cualquiera. */
     val minTempo: Int? = null,
+    /** El arreglo con el que hay que tocarla (ver Arrangement.code); null = la obra original. Las versiones anteriores a la 0.44.0 no lo conocen. */
+    val arrangement: String? = null,
 ) {
+    /** Con qué versión de la obra se hacen; null si el arreglo es de una versión más nueva de la app. */
+    val version: Arrangement? get() = if (arrangement == null) Arrangement() else Arrangement.parse(arrangement)
+    /** Si se está tocando la versión que se mandó. */
+    fun isFor(playing: Arrangement): Boolean = version?.let { it == playing || it.isOriginal && playing.isOriginal } == true
+
     fun encode(): String = json.encodeToString(serializer(), this)
     companion object {
         private val json = Json { ignoreUnknownKeys = true }

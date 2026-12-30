@@ -66,6 +66,9 @@ class AppStore(private val ctx: Context) {
         it.copy(placement = it.placement - courseId, placedUnits = if (n <= 0) it.placedUnits - courseId else it.placedUnits + (courseId to n)) }
     fun addRecord(r: EvalRecord) = updateCurrent { it.copy(history = it.history + r) }
     fun postpone(p: com.pianopro.core.progress.Postponed) = updateCurrent { it.copy(postponed = it.postponed + p) }
+    /** Apunta algo de un estudio a medida (abrirlo, cambiarlo por otro o quitarlo de la lista). */
+    fun noteStudy(id: String, f: (com.pianopro.core.progress.StudyNote) -> com.pianopro.core.progress.StudyNote = { it }) =
+        updateCurrent { com.pianopro.core.progress.Studies.note(it, id, System.currentTimeMillis(), f) }
     /** Hoy se ha aprendido un tramo de esa obra (ver Locks). Lo de otros días ya no cuenta y se quita. */
     fun rest(itemId: String, day: Long) { if (currentUser?.resting?.get(itemId) != day) updateCurrent { u -> u.copy(resting = u.resting.filterValues { it == day } + (itemId to day)) } }
     fun addRecitalTake(userId: String, t: com.pianopro.core.progress.RecitalTake) = updateUser(userId) { it.copy(recitalTakes = it.recitalTakes + t) }

@@ -83,7 +83,7 @@ class StudentLessonsTest {
         val placed = StudentLessons(line(UserProfile("u", "Ana", 0, history = listOf(rec(steps[3].items[0].id, "x", false)), placedUnits = mapOf("esc" to 3))))
         assertEquals(ExerciseState.PLACED, placed.state(steps[2], steps[2].items.first { Lessons.counts(it) }))
         assertEquals(steps[3].id, placed.current?.id)
-        val end = StudentLessons(line(UserProfile("u", "Ana", 0, history = steps.flatMap { pass(it) })))
+        val end = StudentLessons(line(UserProfile("u", "Ana", 0, history = steps.flatMap { pass(it) }, reviews = doneReviews(com.pianopro.core.curriculum.UnitCourses.course("esc")!!.units))))
         assertTrue(end.finished); assertNull(end.current)
         assertTrue(steps.all { s -> s.items.none { end.state(s, it) == ExerciseState.CLOSED } })
     }

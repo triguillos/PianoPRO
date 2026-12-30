@@ -145,7 +145,8 @@ class PostponeTest {
     }
 
     @Test fun finDelCursoConPendientes() {
-        val all = UserProfile("u", "Ana", 0, history = c.units.filter { it != unit }.flatMap { passStep(it.step) } + req.drop(1).flatMap { pass(it) }, postponed = listOf(put(req[0], FALLA)))
+        val all = UserProfile("u", "Ana", 0, history = c.units.filter { it != unit }.flatMap { passStep(it.step) } + req.drop(1).flatMap { pass(it) }, postponed = listOf(put(req[0], FALLA)),
+            reviews = doneReviews(c.units))
         assertEquals(unit.id, ProgressCalculator(all).currentUnit(c)!!.id, "el curso no está terminado")
         assertEquals(req[0].id, SessionPlanner.plan(all, c, now, now - 1000).first { !it.extra && it.itemId != null }.itemId)
         val done = all.copy(history = all.history + pass(req[0]))

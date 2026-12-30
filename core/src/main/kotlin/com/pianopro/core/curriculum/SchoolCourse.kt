@@ -17,7 +17,7 @@ import com.pianopro.core.technique.TechniqueType
  *
  * Cada unidad sigue el orden de una clase de conservatorio: concepto (la clase), técnica, lectura (tres lecturas graduadas
  * y una a primera vista, opcional), oído y ritmo, y repertorio (dos obras por escalones de tempo: 60, 80 y 100 %),
- * con lecturas y obras opcionales para quien quiera más. Un examen al final de cada bloque, como en las pruebas reales:
+ * con lecturas y obras opcionales para quien quiera más. Un repaso al final de cada bloque:
  * técnica, repertorio y oído.
  * Material: lecturas originales de PianoPRO, canciones populares con arreglo propio y obras reales de dominio público
  * (Beyer, Czerny, Gurlitt, Diabelli, los Mozart, Bartók…: transcripciones del conjunto PDMX incluidas en la app).
@@ -138,8 +138,8 @@ object SchoolCourse {
             "El camino del conservatorio, desde cero",
             "El curso preparatorio de un conservatorio, pensado para un adulto que aprende solo. Cada unidad es una semana " +
                 "(cinco sesiones de unos 25 minutos) y sigue el orden de una clase: el concepto, técnica, lectura, oído y ritmo, " +
-                "y dos obras que se trabajan por escalones de tempo (60, 80 y 100 %). Cada bloque termina con un examen como los de verdad: " +
-                "técnica, repertorio y oído. Son 17 unidades y 3 exámenes: entre cinco y siete meses, según tu ritmo. " +
+                "y dos obras que se trabajan por escalones de tempo (60, 80 y 100 %). Cada bloque termina con un repaso de unos días: " +
+                "obras, técnica, lectura y oído de lo ya aprendido. Son 17 unidades y 3 repasos: entre cinco y siete meses, según tu ritmo. " +
                 "Al terminar leerás en las dos claves, tocarás con las dos manos en varias posiciones, conocerás las escalas y acordes básicos " +
                 "y habrás tocado tus primeras obras reales de Beyer, Czerny, Gurlitt, Diabelli o los Mozart: el nivel para empezar 1.º de Enseñanzas Básicas.",
             "Para adultos que quieren aprender piano «de verdad», leyendo partitura, como en un conservatorio.",
@@ -302,21 +302,7 @@ object SchoolCourse {
                     cancion("himno-alegria", Arrangement.MJ_BAJO, 80.0), cancion("juanito", Arrangement.MJ_BAJO, 84.0),
                     cancion("bollos", Arrangement.MJ_BAJO, 72.0))),
             )
-            unit(19, "Examen del bloque 1",
-                "Técnica, dos obras y oído.",
-                L(listOf("Demostrar que lees en las dos claves y tocas a dos manos en posición de Do"),
-                    "Como en un conservatorio: prepara las obras de principio a fin, a tempo y sin pararte. " +
-                        "Si una parte no sale, vuelve a la unidad que la trabaja y repítela otro día.",
-                    null,
-                    "Cómo es el examen" to "Una escala o estudio de técnica, dos obras de repertorio a tu elección y una prueba de oído. Hay que superar cada parte.",
-                ), 25,
-                piece(ItemKind.TECNICA, tec(19, 1, TechniqueType.ESTUDIO, "C", TechniqueHands.MJ, 72.0, pattern = 2)),
-                exam("Repertorio", listOf(obra(czRec1, 88.0), cancion("estrellita", Arrangement.MJ_BAJO, 92.0), cancion("himno-alegria", Arrangement.MJ_BAJO, 92.0),
-                    obra(cd.beyer10, 84.0), cancion("corderito", Arrangement.MJ_BAJO, 92.0)), 2,
-                    "A tempo y sin pararte."),
-                antes(vista(19, "posición de Do", ReadingHands.BORDON, DO_MD, DO_MI, R1)),
-                ear(ear(19, "Oído: reposo (I) o tensión (V)", EarSpec(EarKind.GRADOS, listOf("I", "V"), 10, pass = 8), "Diez preguntas como las de la unidad 1.6.")),
-            )
+            repaso(19, "Repaso del bloque 1", "bloque", 2, 25)
         }
 
         // ================================================================== BLOQUE 2
@@ -427,21 +413,8 @@ object SchoolCourse {
                     cancion("martinillo", Arrangement.MJ_QUINTAS, 84.0, original = true, note = "Ahora con sus corcheas («suenan las campanas»)."),
                     cancion("bollos", Arrangement.MJ_BAJO, 84.0, original = true), cancion("himno-alegria-completo", Arrangement.MJ_BAJO, 88.0))),
             )
-            unit(29, "Examen del bloque 2",
-                "Técnica, dos obras y oído.",
-                L(listOf("Demostrar silencios, articulación, posición de Sol y corcheas"),
-                    "Prepara las obras como para tocarlas en público: de principio a fin, a tempo, con los matices y la articulación. " +
-                        "Prueba a aprender una de memoria: cuatro compases cada día, primero cada mano sola, y empezando un día por el final.",
-                    null,
-                    "Cómo es el examen" to "Técnica, dos obras a tu elección y oído.",
-                ), 25,
-                piece(ItemKind.TECNICA, tec(29, 1, TechniqueType.ESTUDIO, "G", TechniqueHands.MJ, 76.0, pattern = 6)),
-                exam("Repertorio", listOf(obra(gurlittSonatina, 100.0), obra(czRec2, 92.0), obra(beyer38, 96.0),
-                    cancion("cascabel", Arrangement.MJ_BAJO, 100.0), cancion("santos", Arrangement.MJ_BAJO, 100.0), cancion("largo", Arrangement.MJ_BAJO, 72.0)), 2,
-                    "A tempo y sin pararte. Si puedes, una de memoria."),
-                antes(vista(29, "posición de Sol", ReadingHands.BORDON, SOL_MD, SOL_MI, R3)),
-                ear(ear(29, "Oído: mayor o menor", EarSpec(EarKind.CALIDAD, listOf("", "m"), 12, pass = 10), "Doce acordes; hay que acertar diez.")),
-            )
+            repaso(29, "Repaso del bloque 2", "bloque", 2, 25,
+                tip = "Prueba a aprender una de memoria: cuatro compases cada día, primero cada mano sola, y empezando un día por el final.")
         }
 
         // ================================================================== BLOQUE 3
@@ -583,21 +556,8 @@ object SchoolCourse {
                     obra(sinPedal(cd.bfc2), 66.0, "B. Bartók, Para niños: una canción popular húngara armonizada por Bartók."),
                     obra(cd.lmMinueto, 84.0, "L. Mozart: un minueto en Fa mayor. Un paso más: lo trabajarás también en 1.º."))),
             )
-            unit(39, "Examen final de Iniciación",
-                "Técnica, dos obras y oído: el nivel para empezar 1.º de Enseñanzas Básicas.",
-                L(listOf("Demostrar todo lo del curso"),
-                    "Elige dos obras de estilos distintos y prepáralas como para una audición: una de memoria si puedes, con matices, articulación y a tempo.",
-                    "Al aprobar, sigue con 1.º de Enseñanzas Básicas.",
-                    "Cómo es el examen" to "Una escala, dos obras de repertorio y una prueba de oído. Al aprobarlo terminas la Iniciación.",
-                ), 25,
-                piece(ItemKind.TECNICA, tec(39, 1, TechniqueType.ESCALA, "C", TechniqueHands.MJ, 72.0)),
-                exam("Repertorio final", listOf(obra(czRec3, 100.0), obra(cd.lmBurlesca, 100.0), obra(cd.diabLandler, 112.0), obra(cd.streabbogVals, 120.0),
-                    sinPedal(rep("gurlitt-82-b", "Pequeña pieza en 3/4 (Primeros pasos Op. 82)", "C. Gurlitt", "Gurlitt Die ersten Schritte Op.82", 144.0)),
-                    cancion("korobeiniki", Arrangement.MJ_BAJO, 104.0), obra(cd.hookMinueto, 88.0, "Un reto: un minueto de James Hook, contemporáneo de Mozart.")), 2,
-                    "Dos obras de estilos distintos, a tempo."),
-                antes(vista(39, "escala de Do", ReadingHands.BLANCAS, DO_OCT, DO_MI, R4)),
-                ear(ear(39, "Oído: grados de Do mayor", EarSpec(EarKind.GRADOS, listOf("I", "IV", "V", "vi"), 10, pass = 8), "Diez preguntas.")),
-            )
+            repaso(39, "Repaso final de Iniciación", "bloque", 2, 25,
+                after = "Sigue con 1.º de Enseñanzas Básicas.")
         }
     }
 }

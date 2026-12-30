@@ -94,7 +94,7 @@ class StudentLessons(private val line: CourseLine) {
                 if (!s.done && recs.isEmpty() && s.passedPieces.isEmpty() && step.id != current?.id && i != last) return@mapNotNull null
                 ItemLine(s.item.id, s.done, !s.done && locks.itemLock(s.item, step) == null, recs.size,
                     s.bestGrades.values.maxOrNull(), recs.maxOfOrNull { it.timestamp },
-                    if (s.done || s.item.options.size < 2) emptyList() else s.item.options.map { it.id }.filter { it in s.passedPieces })
+                    if (s.item.kind == com.pianopro.core.curriculum.ItemKind.REPASO_UNIDAD) s.passedPieces.toList() else if (s.done || s.item.options.size < 2) emptyList() else s.item.options.map { it.id }.filter { it in s.passedPieces })
             } }
         }
     }

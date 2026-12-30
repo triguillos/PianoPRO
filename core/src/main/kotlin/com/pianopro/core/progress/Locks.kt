@@ -21,13 +21,13 @@ object Lessons {
 
     /** «unidad 1.1» (cursos por unidades, como en el resto de la app), «lección 3» (métodos) o «trimestre 2» (programa). */
     fun label(step: Step): String = when {
-        UnitCourses.courseOfStep(step.id) != null -> UnitCourses.displayNumber(step)?.let { "unidad $it" } ?: "examen"
+        UnitCourses.courseOfStep(step.id) != null -> UnitCourses.displayNumber(step)?.let { "unidad $it" } ?: if (UnitCourses.isReview(step)) "repaso" else "examen"
         MethodsData.methodOrNull(step.courseId) != null -> "lección ${step.number}"
         else -> "trimestre ${step.number}"
     }
 
-    /** «la» (unidad, lección) o «el» (trimestre). */
-    fun article(step: Step) = if (label(step).let { it.startsWith("trimestre") || it.startsWith("examen") }) "el" else "la"
+    /** «la» (unidad, lección) o «el» (trimestre, repaso, examen). */
+    fun article(step: Step) = if (label(step).let { it.startsWith("trimestre") || it == "examen" || it == "repaso" }) "el" else "la"
 
     /** Número del ejercicio dentro de su lección (1, 2, 3…), el mismo que se ve en la lista de la lección. */
     fun exerciseNumber(step: Step, item: Item): Int = step.items.indexOfFirst { it.id == item.id } + 1
@@ -36,7 +36,7 @@ object Lessons {
     fun sequential(item: Item) = item.options.size > 1 && item.required >= item.options.size
 
     /** true si el elemento hay que superarlo para seguir: no es opcional y se puede tocar (los huecos «próximamente» no cuentan). */
-    fun counts(item: Item) = !item.optional && (item.options.isNotEmpty() || item.kind == ItemKind.REPASO)
+    fun counts(item: Item) = !item.optional && (item.options.isNotEmpty() || item.kind == ItemKind.REPASO || item.kind == ItemKind.REPASO_UNIDAD)
 }
 
 /**
@@ -85,6 +85,7 @@ class Locks(private val user: UserProfile, private val day: Long = java.time.Loc
 
     private fun missingText(step: Step): String {
         val m = firstMissing(step) ?: return ""
+        if (m.item.kind == ItemKind.REPASO_UNIDAD) return m.missing.let { if (it == 1) ": te falta un día" else ": te faltan $it días" }
         if (waiting(m) != null) return ": tienes pendiente el ejercicio ${Lessons.exerciseNumber(step, m.item)}, «${m.item.title}», que aplazaste"
         return ": te falta el ejercicio ${Lessons.exerciseNumber(step, m.item)}, «${m.item.title}»"
     }
@@ -114,7 +115,8 @@ class Locks(private val user: UserProfile, private val day: Long = java.time.Loc
     fun pieceLock(item: Item, step: Step, pieceId: String): Lock? {
         if (pieceId in passedAnywhere) return null
         itemLock(item, step)?.let { return it }
-        if (Lessons.sequential(item)) {
+        // Una unidad que la prueba de nivel dio por superada se puede tocar entera, sin pasar por los escalones
+        if (Lessons.sequential(item) && state(step).items.firstOrNull { it.item.id == item.id }?.convalidated != true) {
             val passed = state(step).items.firstOrNull { it.item.id == item.id }?.passedPieces.orEmpty()
             val i = item.options.indexOfFirst { it.id == pieceId }
             val prev = item.options.take(maxOf(0, i)).firstOrNull { it.id !in passed }

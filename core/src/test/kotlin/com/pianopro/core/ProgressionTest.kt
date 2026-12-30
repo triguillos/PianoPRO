@@ -135,8 +135,6 @@ class ProgressionTest {
         "esc-p33" to listOf("esc-can-estrellita-mj-bajo-tr5-88", "esc-rep-lmozart-minueto-fa-84"),
         "esc-p35" to listOf("esc-can-puente-londres-mj-quintas-92", "esc-rep-duvernoy-3-84"),
         "esc-p36" to listOf("esc-can-korobeiniki-mj-bajo-88", "esc-rep-bartok-pn-02-66"),
-        "esc-p19" to listOf("esc-rep-pop-carnaval-venecia-96", "esc-rep-czerny-recreacion-1-88"),
-        "esc-p29" to listOf("esc-rep-streabbog-karussell-108", "esc-rep-czerny-139-2-92"),
     )
 
     @Test fun loYaPasadoNoSeCierra() {
@@ -144,7 +142,8 @@ class ProgressionTest {
         // Solo Iniciación: el temario de los cursos de conservatorio se rehízo en la 0.31.0, cuando nadie los había empezado
         for (course in listOf(SchoolCourse.course)) {
             val hist = mutableListOf<EvalRecord>()
-            for (u in course.units) {
+            // Los repasos no llevan obras propias
+            for (u in course.units.filter { it.isStudy }) {
                 val old = antes[u.id].orEmpty()
                 hist += old.flatMap { b -> listOf("-t60", "-t80", "").map { rec("${u.id}-x", b + it, t) } }
                 // Lo que no son obras cambiadas, tal como está ahora
@@ -160,8 +159,8 @@ class ProgressionTest {
     /** Obras nuevas (o movidas) de cada unidad: en la prueba no se dan por tocadas. */
     private val CAMBIADAS = mapOf(
         "esc-p14" to listOf("esc-can-bollos", "esc-can-luz-luna"), "esc-p15" to listOf("esc-rep-beyer-10"),
-        "esc-p19" to listOf("esc-can", "esc-rep"), "esc-p21" to listOf("esc-can"), "esc-p22" to listOf("esc-can-largo"), "esc-p23" to listOf("esc-can-himno"),
-        "esc-p24" to listOf("esc-can-juanito"), "esc-p25" to listOf("esc-rep-gurlitt"), "esc-p29" to listOf("esc-can", "esc-rep"),
+        "esc-p21" to listOf("esc-can"), "esc-p22" to listOf("esc-can-largo"), "esc-p23" to listOf("esc-can-himno"),
+        "esc-p24" to listOf("esc-can-juanito"), "esc-p25" to listOf("esc-rep-gurlitt"),
         "esc-p31" to listOf("esc-can"), "esc-p32" to listOf("esc-rep-pop-carnaval"), "esc-p33" to listOf("esc-rep-lmozart"), "esc-p35" to listOf("esc-rep-pop-oh"),
         "esc-p36" to listOf("esc-can-greensleeves"),
     )

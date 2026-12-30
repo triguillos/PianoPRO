@@ -46,25 +46,24 @@ class SightReadingTest {
     private fun rec(item: String, piece: String, ok: Boolean, t: Long = now, nota: Double = if (ok) 8.0 else 4.0) = EvalRecord(item, piece, piece, t, nota, ok, 80.0, 80.0, "Ambas manos")
 
     @Test fun fueraDeLosExamenesYOpcionalEnLasUnidades() {
-        assertEquals(144, sights.size); assertEquals(38, units.count { it.isExam })
+        assertEquals(144, sights.size); assertEquals(listOf("esc4-p39", "ep6-p39"), units.filter { it.isExam }.map { it.id })
         assertTrue(units.filter { it.isExam }.none { u -> u.step.items.any { it.kind == ItemKind.PRIMERA_VISTA } })
         assertTrue(sights.all { it.optional && !Lessons.counts(it) })
         for (u in units.filter { it.isExam }) { val l = u.lesson
-            val t = (l.goals + l.practice + u.step.description).joinToString(" ") + if (u.id == "esc6-p39") "" else l.sections.joinToString(" ") { it.text }
+            val t = (l.goals + l.practice + u.step.description).joinToString(" ") + if (u.id == "ep6-p39") "" else l.sections.joinToString(" ") { it.text }
             assertFalse("rimera vista" in t && "según el conservatorio" !in t, "${u.id}: $t") }
     }
 
     /** El oído va detrás de la primera vista: si su id cambiara, se perdería lo ya superado. */
     @Test fun losDemasEjerciciosConservanSuId() {
         fun ids(u: String) = units.first { it.id == u }.step.items.map { it.id.substringAfterLast('-') to it.kind }
-        assertEquals(listOf("a" to ItemKind.EXAMEN, "c" to ItemKind.OIDO), ids("pop-p19"))
         for (u in units.filter { it.isExam }) { val l = ids(u.id).map { it.first[0] }
             // Falta justo una letra, la que ocupaba la primera vista, y es la de delante del oído
             assertEquals(ItemKind.OIDO, ids(u.id).last().second, u.id); assertEquals(l.size + 1, l.last() - 'a' + 1, u.id); assertEquals(l.last() - 2, l[l.lastIndex - 1], u.id) }
     }
 
-    @Test fun lasPiezasDeLosExamenesDeAntesSeSiguenAbriendo() {
-        for (id in listOf("esc-vista-39-1", "pop-pv-39-melodia-negras", "pop-luz-luna-acordes-negras")) {
+    @Test fun lasPiezasDeLosSimulacrosDeAntesSeSiguenAbriendo() {
+        for (id in listOf("esc4-vista-39-1", "pop-bollos-acordes-bloques")) {
             assertNotNull(SightReading.piece(id), id); assertTrue(SightReading.isSight(id)) }
         assertNull(SightReading.piece("esc-lec-11-1")); assertFalse(SightReading.isSight("pop-santos-acordes-negras-ex"))
     }

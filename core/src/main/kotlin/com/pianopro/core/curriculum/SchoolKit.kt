@@ -161,7 +161,7 @@ internal class SchoolKit(private val p: String, private val courseName: String) 
         unit(n, title, summary, lesson, minutes, *items.toTypedArray())
     }
 
-    /** Examen trimestral: técnica, un estudio, dos obras de estilos distintos y oído. */
+    /** Simulacro de una prueba de acceso: técnica, un estudio, dos obras de estilos distintos y oído. */
     fun UnitBuilder.examen(n: Int, title: String, summary: String, lesson: Lesson, minutes: Int, tecnica: List<Piece>, estudios: List<Piece>,
                            obras: List<Piece>, r: Reading, oido: Piece) {
         val items = mutableListOf<(String) -> Item>()

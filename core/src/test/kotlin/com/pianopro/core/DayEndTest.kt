@@ -126,7 +126,7 @@ class DayEndTest {
                     // Unos repasos salen y otros no: cuentan igual y no cambian la lista
                     val recs = (pid?.let { listOf(it) } ?: cur.pieceId?.let { listOf(it) } ?: i.options.take(i.required).map { it.id })
                         .map { pass(i, it, s0 + 1000L * ++n).let { r -> if (cur.must && ++reviews % 2 == 0) r.copy(superado = false, nota = 5.0) else r } }
-                    val after = user.copy(history = user.history + recs)
+                    val after = recs.fold(user) { x, r -> com.pianopro.core.progress.Reviews.settle(x, r, s0).let { it.copy(history = it.history + r) } }
                     val days = SessionPlanner.unitDays(after, c, s0, s0, null, t)
                     assertEquals(label?.copy(finished = false), days?.copy(finished = false), "${c.id} día $d: el día de la unidad cambia a mitad de la sesión")
                     val e = DayEnd.check(user, after, c, s0, days, ::plan)

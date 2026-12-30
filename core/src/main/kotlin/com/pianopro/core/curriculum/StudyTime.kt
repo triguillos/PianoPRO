@@ -44,6 +44,7 @@ object StudyTime {
                     add(it.kind, (spec?.rounds ?: 10) * 0.4 * 3)
                 }
                 ItemKind.TU_CANCION -> add(it.kind, 20.0)
+                ItemKind.REPASO_UNIDAD -> add(it.kind, it.required * course.dailyMinutes.toDouble())
                 else -> {
                     val staged = it.required > 1 && it.required == it.options.size
                     val chosen = if (staged) it.options else it.options.take(it.required)

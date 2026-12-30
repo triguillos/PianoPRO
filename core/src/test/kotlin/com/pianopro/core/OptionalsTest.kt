@@ -62,7 +62,7 @@ class OptionalsTest {
     /** Las unidades no llevan propuestas de solo texto y todas acaban con un opcional que se practica en la app, distinto de lo obligatorio. */
     @Test fun todoSePuedePracticar() {
         for (c in UnitCourses.all) for (u in c.units) {
-            if (u.isExam) { assertTrue(u.step.items.none { it.optional }, u.id); continue }
+            if (!u.isStudy) { assertTrue(u.step.items.none { it.optional }, u.id); continue }
             assertNull(u.lesson.after, u.id)
             assertTrue(u.step.items.all { it.options.isNotEmpty() }, u.id)
             val last = u.step.items.last()

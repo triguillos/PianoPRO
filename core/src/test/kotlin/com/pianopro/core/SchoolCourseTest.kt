@@ -69,7 +69,7 @@ class SchoolCourseTest {
         report(c, 5 * c.dailyMinutes * 0.85)
         report(ModernCourse.course, 5 * ModernCourse.course.dailyMinutes * 0.85)
         val est = StudyTime.estimate(c) { p -> runCatching { scoreOf(p) }.getOrNull() }
-        for (e in est) assertTrue(e.minutes >= 5 * c.dailyMinutes * 0.85 * 0.9, "${e.unitId} se queda corta: ${e.minutes.toInt()} min")
+        for (e in est.filter { !com.pianopro.core.curriculum.UnitCourses.unit(it.unitId)!!.isReview }) assertTrue(e.minutes >= 5 * c.dailyMinutes * 0.85 * 0.9, "${e.unitId} se queda corta: ${e.minutes.toInt()} min")
     }
 
     @Test fun sesionConRutina() {
@@ -99,7 +99,7 @@ class SchoolCourseTest {
         val u33 = c.units.indexOfFirst { it.id == "esc-p33" }
         val hist = c.units.take(u33).flatMap { u -> u.step.items.filter { !it.optional }.flatMap { it -> it.options.map { o -> EvalRecord(it.id, o.id, o.title, now - 3 * day, 8.0, true, 80.0, 80.0, "Ambas manos") } } } +
             c.units[u33].step.items.filter { it.kind == ItemKind.TECNICA }.flatMap { it -> it.options.map { o -> EvalRecord(it.id, o.id, o.title, now - day, 8.0, true, 80.0, 80.0, "Ambas manos") } }
-        val u = UserProfile("u", "Ana", 0, history = hist)
+        val u = UserProfile("u", "Ana", 0, history = hist, reviews = doneReviews(c.units.take(u33)))
         for (d in 0..3) {
             val r = SessionPlanner.plan(u, c, now + d * day, now + d * day - 1000).filter { it.kind == SessionKind.RUTINA }.map { it.title }
             println("unidad 33, día $d: $r")

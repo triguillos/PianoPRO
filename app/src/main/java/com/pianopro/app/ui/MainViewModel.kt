@@ -220,6 +220,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val from = if (unit == null) c.units.size else c.units.indexOf(unit)
             val wanted = LinkedHashMap<String, Pair<Item, Piece>>()
             for (u in c.units.drop(from).take(4)) for (i in u.step.items) if (com.pianopro.core.progress.Lessons.counts(i)) for (p in i.options) wanted[p.id] = i to p
+            com.pianopro.core.progress.Reviews.active(user, c, today)?.second?.lines?.forEach { wanted[it.piece.id] = it.item to it.piece }
             for (s in com.pianopro.core.progress.Retention.dueToday(user, c, today).take(3)) wanted[s.piece.id] = s.item to s.piece
             for (id in com.pianopro.core.progress.PracticeTime.paceSample(user, today)) {
                 val i = user.history.last { it.pieceId == id }.itemId.let { iid -> runCatching { item(iid) }.getOrNull() } ?: continue

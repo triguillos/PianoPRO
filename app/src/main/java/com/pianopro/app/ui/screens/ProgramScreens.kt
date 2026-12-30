@@ -225,6 +225,7 @@ fun ItemScreen(vm: MainViewModel, itemId: String) {
     val calc = vm.calculator() ?: return
     val item = CurriculumData.item(itemId)
     val step = CurriculumData.allSteps.first { s -> s.items.any { it.id == itemId } }
+    if (item.kind == ItemKind.REPASO_UNIDAD) { ReviewScreen(vm, step); return }
     val st = calc.itemState(item, step)
     val options = calc.optionsFor(item)
     val chosen = data.currentUser?.choices?.get(itemId).orEmpty()

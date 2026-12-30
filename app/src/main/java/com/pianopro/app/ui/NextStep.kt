@@ -35,6 +35,7 @@ import com.pianopro.core.progress.Optionals
  */
 @Composable
 fun NextStepButton(vm: MainViewModel, pieceId: String, itemId: String, primary: Boolean = true) {
+    NextStep.reviewStep(vm)?.let { ReviewNextButton(vm, it, pieceId, primary); return }
     // Dentro de la sesión de hoy manda su lista; en la prueba de nivel, la prueba
     val data = vm.store.data.collectAsStateWithLifecycle().value
     // Un opcional de una lección ya terminada sigue con los demás opcionales, también dentro de la sesión de hoy
@@ -42,7 +43,7 @@ fun NextStepButton(vm: MainViewModel, pieceId: String, itemId: String, primary: 
     val step = remember(owner) { LessonNav.stepOfItem(owner) }
     val item = step?.items?.firstOrNull { it.id == owner }
     val opt = data.currentUser?.let { u -> remember(u) { Optionals(u) } }
-    if (step != null && item != null && opt != null && opt.walking(item, step)) {
+    if (step != null && item != null && opt != null && opt.walking(item, step) && !NextStep.inReview(vm, pieceId)) {
         val after = remember(opt, owner) { opt.after(item, step) }
         if (after != null) { NextAction("Al siguiente opcional: ${after.title}", primary) { NextStep.openOptional(vm, step, after) }; return }
         // Era el último: a la lección siguiente (o, en la sesión de hoy, a lo que toque)
@@ -130,7 +131,7 @@ private fun SessionNextButton(vm: MainViewModel, courseId: String, pieceId: Stri
     // Sigue tocando esto mismo: primero hay que superarlo (o, si es un repaso, evaluarlo una vez)
     if (now != null && now.itemId == itemId && (now.pieceId == null || now.pieceId == pieceId)) {
         OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Lock, null); Text(if (now.must) " Para seguir con la sesión, evalúala una vez" else " Para pasar al siguiente, supera antes esta pieza", maxLines = 3)
+            Icon(Icons.Filled.Lock, null); Text(if (now.must || now.once) " Para seguir con la sesión, evalúala una vez" else " Para pasar al siguiente, supera antes esta pieza", maxLines = 3)
         }
         return
     }
@@ -147,7 +148,52 @@ private fun SessionNextButton(vm: MainViewModel, courseId: String, pieceId: Stri
     else NextAction(label, primary) { onClick() }
 }
 
+/** «Al siguiente» cuando se ha entrado desde la pantalla de un repaso: lo siguiente de la lista del día o, si ya está, volver a ella. */
+@Composable
+private fun ReviewNextButton(vm: MainViewModel, stepId: String, pieceId: String, primary: Boolean) {
+    val user = vm.store.data.collectAsStateWithLifecycle().value.currentUser ?: return
+    val day = remember(user, stepId) { com.pianopro.core.progress.Reviews.of(user, stepId)?.today(startOfToday()) }
+    if (day?.lines?.any { it.piece.id == pieceId && !it.done } == true) {
+        OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Lock, null); Text(" Para seguir con el repaso, evalúala una vez", maxLines = 3)
+        }
+        return
+    }
+    val next = day?.next
+    NextAction(next?.let { "Al siguiente del repaso: ${it.title}" } ?: "Volver al repaso", primary) {
+        while (NextStep.reviewStep(vm) == stepId && !NextStep.isReview(vm.current)) if (!vm.back()) break
+        if (next != null) vm.go(Screen.PieceS(next.piece.id, next.item.id))
+    }
+}
+
 object NextStep {
+    /** true si esa pieza es lo nuevo del repaso de hoy: aunque en su unidad sea opcional, aquí hay que evaluarla. */
+    fun freshToday(vm: MainViewModel, itemId: String, pieceId: String): Boolean {
+        val c = com.pianopro.core.curriculum.UnitCourses.courseOfItem(itemId) ?: return false
+        val user = vm.store.currentUser ?: return false
+        return com.pianopro.core.progress.Reviews.active(user, c, startOfToday())?.second?.lines?.any { it.pick.fresh && it.piece.id == pieceId } == true
+    }
+
+    internal fun isReview(s: Screen): Boolean = reviewOf(s) != null
+    private fun reviewOf(s: Screen): String? = when (s) {
+        is Screen.UnitS -> s.stepId
+        is Screen.ItemS -> LessonNav.stepOfItem(s.itemId)?.id
+        else -> null
+    }?.takeIf { com.pianopro.core.curriculum.UnitCourses.unit(it)?.isReview == true }
+
+    /** La unidad de repaso desde cuya pantalla se ha llegado aquí (null si se ha entrado por la sesión de hoy o por otro sitio). */
+    fun reviewStep(vm: MainViewModel): String? {
+        val at = vm.stack.indexOfLast { it is Screen.SessionS || it is Screen.UnitS || it is Screen.ItemS || it is Screen.UnitCourseS }
+        return vm.stack.getOrNull(at)?.let { reviewOf(it) }
+    }
+
+    /** true si esa pieza es de lo que toca repasar hoy en el curso cuya sesión está abierta. */
+    fun inReview(vm: MainViewModel, pieceId: String): Boolean {
+        val c = sessionCourse(vm)?.let { com.pianopro.core.curriculum.UnitCourses.course(it) } ?: return false
+        val user = vm.store.currentUser ?: return false
+        return com.pianopro.core.progress.Reviews.active(user, c, startOfToday())?.second?.lines?.any { it.piece.id == pieceId } == true
+    }
+
     /** El ejercicio «Tu canción» desde el que se ha abierto la canción que se está tocando (null si se ha abierto desde otro sitio). */
     fun yourSongItem(vm: MainViewModel): String? = vm.stack.filterIsInstance<Screen.PieceS>()
         .lastOrNull { it.itemId != MainViewModel.FUN_ITEM }?.itemId?.takeIf { id -> vm.item(id)?.kind == ItemKind.TU_CANCION }

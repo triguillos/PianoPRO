@@ -189,6 +189,8 @@ fun AwayScreen(vm: MainViewModel) {
     }
 }
 
+private val NOT_AWAY = setOf(ItemKind.TECNICA, ItemKind.ACORDES, ItemKind.OIDO, ItemKind.PRIMERA_VISTA, ItemKind.TU_CANCION)
+
 /** Las piezas que vienen ahora en el curso: las de la unidad en curso sin superar (sin técnica ni oído), y si no hay curso, las últimas canciones importadas. */
 private fun upcoming(vm: MainViewModel): List<Piece> {
     val user = vm.store.currentUser ?: return emptyList()
@@ -198,10 +200,12 @@ private fun upcoming(vm: MainViewModel): List<Piece> {
     val course = AwayProfiles.levelCourse(user, owner)?.let { if (calc.currentUnit(it) != null) it else AwayProfiles.courseOf(user, owner) }
     val out = mutableListOf<Piece>()
     if (course != null) calc.currentUnit(course)?.let { u ->
+        // En un repaso, las obras que tocan hoy
+        com.pianopro.core.progress.Reviews.active(user, course, com.pianopro.app.ui.startOfToday())?.second?.lines?.filter { !it.done && it.item.kind !in NOT_AWAY }?.mapTo(out) { it.piece }
         for (st in calc.stepState(u.step).items) {
             val it = st.item
             // A primera vista no se prepara: perdería su gracia
-            if (st.done || it.optional || it.kind in setOf(ItemKind.TECNICA, ItemKind.ACORDES, ItemKind.OIDO, ItemKind.PRIMERA_VISTA, ItemKind.TU_CANCION)) continue
+            if (st.done || it.optional || it.kind in NOT_AWAY || it.options.isEmpty()) continue
             // De una obra por escalones basta con la versión a tempo; de las que se eligen, la elegida
             val chosen = user.choices[it.id].orEmpty().firstNotNullOfOrNull { c -> it.options.firstOrNull { p -> p.id == c } }
             (if (com.pianopro.core.progress.Lessons.sequential(it)) it.options.last() else chosen ?: it.options.first()).let { p -> if (p.source !is PieceSource.Oido) out += p }

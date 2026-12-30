@@ -45,7 +45,7 @@ object SchoolEP3 {
             ID, "Escuela PianoPRO · 3.º de Enseñanzas Profesionales",
             "Tercer curso de grado medio: El clave bien temperado, Beethoven, Haydn y Chopin",
             "El tercer curso de las Enseñanzas Profesionales, con hora y media de estudio al día. Tres trimestres de tres unidades " +
-                "(unas tres semanas cada una) y un examen al final de cada trimestre. Técnica: escalas en terceras dobles, en décimas y en octavas, " +
+                "(unas tres semanas cada una) y un repaso de unos días al final de cada trimestre. Técnica: escalas en terceras dobles, en décimas y en octavas, " +
                 "arpegios de séptima disminuida en cuatro octavas. Repertorio: Czerny (Op. 740), Scriabin y Debussy; " +
                 "las últimas Sinfonías de Bach y tres preludios y fugas de El clave bien temperado; la Sonata Op. 79 de Beethoven " +
                 "y la Hob. XVI:27 de Haydn, completas; el Nocturno Op. 9 n.º 2, un vals y preludios de Chopin, Liszt y Grieg; Albéniz y Scarlatti; Debussy, Joplin y Rachmaninov.",
@@ -190,19 +190,8 @@ object SchoolEP3 {
                 listOf(ItemKind.CLASICA to h27i, ItemKind.ESPANOLA to rumores, ItemKind.BARROCA to s10),
                 listOf(s8, regreso),
             )
-            examen(19, "Examen del primer trimestre",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "En el grado medio, el tribunal suele pedir un preludio y fuga completo y un movimiento de sonata. Ensáyalos seguidos, de memoria.",
-                    null,
-                    "Cómo es el examen" to "Escalas en terceras y décimas, arpegios, un estudio, dos obras (de memoria) y oído.",
-                ), MIN,
-                listOf(tec(19, 1, ESCALA, "Fm", TMJ, 112.0, octaves = 4, value = 0.5), tec(19, 2, ESCALA_TERCERAS, "C", TMD, 66.0, octaves = 2)),
-                listOf(e5, terceras, scriabin21),
-                listOf(p2, f2, b79i, noct92, b79ii, b79iii, h27i, rumores),
-                rd("Eb", listOf(BLANCAS), Rh.P4, 80.0),
-                ear(19, "Oído: acordes", quality("", "m", "7", "maj7", "m7", "dim", "dim7", "aug", rounds = 18, pass = 15)),
-            )
+            repaso(19, "Repaso del primer trimestre", "trimestre", 3, MIN,
+                tip = "En el grado medio se suele pedir un preludio y fuga completo y un movimiento de sonata. Si te tocan estos días, tócalos seguidos y de memoria.")
         }
         // ================================================================== SEGUNDO TRIMESTRE
         level(2, "Segundo trimestre · Bach, Liszt y el Claro de luna", "Haydn, un preludio y fuga en Mi mayor, Liszt, Chopin y Debussy.", "Semanas 13-24") {
@@ -255,19 +244,7 @@ object SchoolEP3 {
                 listOf(ItemKind.MODERNA to clair, ItemKind.BARROCA to s15, ItemKind.MODERNA to fille),
                 listOf(reverie, arabesca2),
             )
-            examen(29, "Examen del segundo trimestre",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Planifica las tres últimas semanas: la primera, todo despacio y de memoria; la segunda, a tempo por secciones; la tercera, pasadas completas.",
-                    null,
-                    "Cómo es el examen" to "Escalas en octavas y décimas, arpegios de séptima disminuida, un estudio, dos obras (de memoria) y oído.",
-                ), MIN,
-                listOf(tec(29, 1, ESCALA, "Db", TMJ, 116.0, octaves = 4, value = 0.5), tec(29, 2, ESCALA_OCTAVAS, "A", TMJ, 88.0, octaves = 2, staccato = true)),
-                listOf(e4, gradus, e6),
-                listOf(h27ii, h27iii, p9, f9, consol3, vals642, clair, s15),
-                rd("C#m", listOf(BORDON), Rh.P4, 80.0),
-                ear(29, "Oído: grados", degrees("I", "ii", "iii", "IV", "V", "V7", "vi", "ii7", rounds = 18, pass = 14)),
-            )
+            repaso(29, "Repaso del segundo trimestre", "trimestre", 3, MIN)
         }
         // ================================================================== TERCER TRIMESTRE
         level(3, "Tercer trimestre · Chopin, Grieg, Debussy y Rachmaninov", "La gota de agua, la pieza lírica, la arabesca y la elegía rusa.", "Semanas 25-36") {
@@ -320,20 +297,9 @@ object SchoolEP3 {
                 listOf(ItemKind.MODERNA to elegia, ItemKind.MODERNA to maple, ItemKind.ESPANOLA to k466),
                 listOf(arabesca2, s14, bethena),
             )
-            examen(39, "Examen final de 3.º de Enseñanzas Profesionales",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el curso"),
-                    "El programa entero de memoria. La semana anterior, una pasada completa al día; el día antes, descanso.",
-                    "Al aprobar, sigue con 4.º de Enseñanzas Profesionales.",
-                    "Cómo es el examen" to "Escalas en terceras, décimas y octavas, arpegios, un estudio, dos obras (en el examen real, cuatro de estilos distintos) y oído.",
-                ), MIN,
-                listOf(tec(39, 1, ESCALA, "B", TMJ, 120.0, octaves = 4, value = 0.5), tec(39, 2, ARPEGIO_DIS7, "Cm", TMJ, 100.0, octaves = 4, value = 0.5),
-                    tec(39, 3, ESCALA_TERCERAS, "C", TMD, 72.0, octaves = 2)),
-                listOf(e4, pre22, arabesca1),
-                listOf(pre15, p6, f6, troldhaugen, noctPost, elegia, maple, h27i, p2, f2, clair),
-                rd("Ebm", listOf(ALTERNAS), Rh.P4, 80.0),
-                ear(39, "Oído: intervalos", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 20, pass = 17)),
-            )
+            repaso(39, "Repaso final de 3.º de Enseñanzas Profesionales", "trimestre", 3, MIN,
+                after = "Sigue con 4.º de Enseñanzas Profesionales.",
+                tip = "Toca de memoria las obras que puedas, de principio a fin y sin parar, como en un concierto.")
         }
     }
 }

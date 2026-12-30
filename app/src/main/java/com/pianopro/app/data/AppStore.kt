@@ -64,7 +64,13 @@ class AppStore(private val ctx: Context) {
     /** Unidades dadas por superadas por la prueba de nivel (0 = quitar la convalidación); cierra la prueba. */
     fun setPlacedUnits(courseId: String, n: Int) = updateCurrent {
         it.copy(placement = it.placement - courseId, placedUnits = if (n <= 0) it.placedUnits - courseId else it.placedUnits + (courseId to n)) }
-    fun addRecord(r: EvalRecord) = updateCurrent { it.copy(history = it.history + r) }
+    fun addRecord(r: EvalRecord) = updateCurrent { u ->
+        // Lo primero que se toca de un día de repaso lo estrena: su lista queda apuntada
+        val v = runCatching { com.pianopro.core.progress.Reviews.settle(u, r, com.pianopro.app.ui.startOfToday()) }.getOrDefault(u)
+        v.copy(history = v.history + r)
+    }
+    /** Empieza a mano un día de repaso (el primero, el mismo día en que se abre la unidad, o el siguiente sin esperar a mañana). */
+    fun startReview(stepId: String) = updateCurrent { com.pianopro.core.progress.Reviews.start(it, stepId, System.currentTimeMillis(), com.pianopro.app.ui.startOfToday()) }
     fun postpone(p: com.pianopro.core.progress.Postponed) = updateCurrent { it.copy(postponed = it.postponed + p) }
     /** Apunta algo de un estudio a medida (abrirlo, cambiarlo por otro o quitarlo de la lista). */
     fun noteStudy(id: String, f: (com.pianopro.core.progress.StudyNote) -> com.pianopro.core.progress.StudyNote = { it }) =

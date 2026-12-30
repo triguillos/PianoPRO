@@ -24,7 +24,7 @@ import com.pianopro.core.technique.TechniqueType.ESTUDIO
 
 /**
  * Escuela PianoPRO · 1.º de Enseñanzas Básicas.
- * Tres trimestres de cuatro unidades (unas dos semanas cada una) y un examen al final de cada trimestre.
+ * Tres trimestres de cuatro unidades (unas dos semanas cada una) y un repaso de unos días al final de cada trimestre.
  * Contenidos del curso: legato y staccato, fraseo y dinámicas, compases de 2/4, 3/4 y 4/4, corcheas, puntillo y primeras semicorcheas;
  * tonalidades de Do, Sol, Re y Fa mayor y La, Mi y Re menor; escalas de dos octavas con manos separadas y arpegios;
  * estudios y obras que algún conservatorio pone en 1.º (Lemoine, Berens, Czerny Op. 139, Burgmüller n.º 1, Schumann, la Musette, Bartók n.º 2) y otras elegidas
@@ -43,7 +43,7 @@ object SchoolEB1 {
             ID, "Escuela PianoPRO · 1.º de Enseñanzas Básicas",
             "Primer curso de conservatorio: articulación, fraseo y las primeras tonalidades",
             "El primer curso de las Enseñanzas Básicas, para quien ha terminado la Iniciación. Tres trimestres de cuatro unidades " +
-                "(unas dos semanas cada una, en sesiones de unos 30 minutos) y un examen al final de cada trimestre. " +
+                "(unas dos semanas cada una, en sesiones de unos 30 minutos) y un repaso de unos días al final de cada trimestre. " +
                 "Cada unidad sigue el orden de una clase: el concepto, técnica (escalas, arpegios y estudios que pasan a tu rutina diaria), " +
                 "tres lecturas, oído, un estudio y dos obras por escalones de tempo, y una lectura a primera vista para practicar. " +
                 "Trabajarás el legato y el staccato, el fraseo y las dinámicas, los compases de 2/4, 3/4 y 4/4, el puntillo y las primeras semicorcheas, " +
@@ -158,20 +158,7 @@ object SchoolEB1 {
                     ItemKind.MODERNA to obra(cd.satieBerceuse, 92.0, "E. Satie: una canción de cuna que escribió para niños. Muy suave y sin prisa; las notas dobles, a la vez.")),
                 listOf(obra(cd.hookGavota, 92.0)),
             )
-            examen(19, "Examen del primer trimestre",
-                "Escala, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Prepara las obras como para una audición: de principio a fin sin parar, con las dinámicas y la articulación. Si algo falla, sigue: en un examen no se vuelve atrás.",
-                    null,
-                    "Cómo es el examen" to "Como en un conservatorio: una escala, un estudio, dos obras de estilos distintos y una prueba de oído.",
-                ), MIN,
-                listOf(tec(19, 1, ESCALA, "G", TMD, 72.0, octaves = 2)),
-                listOf(obra(cd.duv1, 92.0), obra(cd.lem1, 108.0), obra(cd.duv6, 88.0), obra(cd.duv2, 100.0)),
-                listOf(obra(cd.sch1, 92.0), gavota, obra(cd.lmBurlesca, 100.0), obra(cd.cz139n1, 100.0), obra(cd.sch3, 88.0),
-                    obra(cd.hookMinueto, 100.0), obra(cd.satieBerceuse, 92.0)),
-                rd("G", listOf(BLANCAS), Rh.P4, 66.0),
-                ear(19, "Oído: intervalos", interval("2M", "3m", "3M", "4J", "5J", "8J"), "Doce preguntas; hay que acertar nueve."),
-            )
+            repaso(19, "Repaso del primer trimestre", "trimestre", 3, MIN)
         }
         // ================================================================== SEGUNDO TRIMESTRE
         level(2, "Segundo trimestre · Nuevas tonalidades", "Fa mayor, La menor y Re mayor; la anacrusa y el vals.", "Semanas 10-18") {
@@ -253,21 +240,8 @@ object SchoolEB1 {
                 listOf(ItemKind.ROMANTICA to obra(cd.streabbogVals, 120.0, "L. Streabbog: el vals del tiovivo. El bajo pesa en el primer tiempo y los del segundo y el tercero son ligeros."),
                     ItemKind.ROMANTICA to rep("pop-oh-susana", "Oh, Susana", "S. Foster", "Oh! Susanna Foster", 100.0, "S. Foster: en Re mayor y con anacrusa. Cuenta los dos primeros pulsos antes de entrar.")),
             )
-            examen(29, "Examen del segundo trimestre",
-                "Escalas, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Elige obras de dos épocas distintas. Grábate tocándolas una vez antes del examen y escúchate: oirás lo que mientras tocas se escapa.",
-                    null,
-                    "Cómo es el examen" to "Dos escalas, un estudio, dos obras y una prueba de oído.",
-                ), MIN,
-                listOf(tec(29, 1, ESCALA, "F", TMD, 69.0, octaves = 2), tec(29, 2, ESCALA, "Am", TMJ, 66.0, octaves = 2)),
-                listOf(cd.sinPedal(rep("gurlitt-82-b", "Pequeña pieza en 3/4 (Primeros pasos Op. 82)", "C. Gurlitt", "Gurlitt Die ersten Schritte Op.82", 120.0)), obra(cd.cz139n2, 100.0),
-                    obra(cd.lem2, 112.0), obra(cd.berens, 100.0)),
-                listOf(obra(cd.air131, 80.0), obra(cd.hookGavota, 100.0), obra(cd.sinPedal(cd.bfc2), 74.0), obra(cd.musette, 92.0), obra(cd.streabbogVals, 120.0),
-                    rep("haydn-danza-alemana", "Danza alemana en Re mayor", "J. Haydn", "Haydn Deutsche Tänze", 126.0)),
-                rd("F", listOf(BORDON), Rh.P4, 66.0),
-                ear(29, "Oído: mayor o menor", quality("", "m", rounds = 12, pass = 10), "Doce acordes; hay que acertar diez."),
-            )
+            repaso(29, "Repaso del segundo trimestre", "trimestre", 3, MIN,
+                tip = "Grábate tocando una de las obras y escúchate: oirás lo que mientras tocas se escapa.")
         }
         // ================================================================== TERCER TRIMESTRE
         level(3, "Tercer trimestre · Hacia 2.º", "Re menor, las semicorcheas, el bajo Alberti y la forma de las obras.", "Semanas 19-28") {
@@ -351,20 +325,8 @@ object SchoolEB1 {
                 listOf(ItemKind.CLASICA to obra(cd.attwood, 100.0, "Th. Attwood, alumno de Mozart: tu primer movimiento de sonatina, en Sol mayor. Busca dónde vuelve el principio."),
                     ItemKind.CLASICA to obra(cd.mozartKV1b, 100.0, "W. A. Mozart: una de sus primeras piezas, de cuando tenía cinco años. Son doce compases: di dónde acaba cada parte.")),
             )
-            examen(39, "Examen final de 1.º",
-                "Escalas, un estudio, dos obras y oído: el nivel para pasar a 2.º.",
-                L(listOf("Demostrar todo lo del curso"),
-                    "Prepara un pequeño programa como el de un examen de conservatorio: un estudio, una obra barroca y una romántica o clásica, de memoria si puedes.",
-                    "Al aprobar, sigue con 2.º de Enseñanzas Básicas.",
-                    "Cómo es el examen" to "Dos escalas, un estudio, dos obras de estilos distintos y una prueba de oído.",
-                ), MIN,
-                listOf(tec(39, 1, ESCALA, "G", TMJ, 72.0, octaves = 2), tec(39, 2, ESCALA_CONTRARIA, "C", TMJ, 72.0, octaves = 2)),
-                listOf(obra(cd.duv3, 88.0), obra(cd.gurlitt82a, 80.0), obra(cd.duv8, 88.0), obra(cd.candeur, 88.0)),
-                listOf(obra(cd.telemannTanz, 88.0), obra(cd.sch5, 92.0), obra(cd.beethovenAire, 88.0), obra(cd.gurlittSonatina, 100.0), obra(cd.spindlerCanc, 84.0),
-                    obra(cd.attwood, 100.0), obra(cd.mozartKV1b, 100.0)),
-                rd("D", listOf(BLANCAS), Rh.P4, 66.0),
-                ear(39, "Oído: grados I, IV y V", degrees("I", "IV", "V", rounds = 10, pass = 8), "Diez preguntas."),
-            )
+            repaso(39, "Repaso final de 1.º", "trimestre", 3, MIN,
+                after = "Sigue con 2.º de Enseñanzas Básicas.")
         }
     }
 }

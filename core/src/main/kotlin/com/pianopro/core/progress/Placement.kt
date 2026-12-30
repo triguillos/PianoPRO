@@ -28,7 +28,7 @@ object Placement {
         data class Done(val units: Int, val next: StudyUnit?) : State()
     }
 
-    private val NO = setOf(ItemKind.TU_CANCION, ItemKind.OIDO, ItemKind.PRIMERA_VISTA, ItemKind.EXAMEN)
+    private val NO = setOf(ItemKind.TU_CANCION, ItemKind.OIDO, ItemKind.PRIMERA_VISTA, ItemKind.EXAMEN, ItemKind.REPASO_UNIDAD)
 
     /** La obra que representa a una unidad: la última canción u obra obligatoria, a tempo (o el último ejercicio si no hay). */
     fun pieceOf(u: StudyUnit): Piece? {
@@ -46,7 +46,7 @@ object Placement {
         com.pianopro.core.curriculum.UnitCourses.course(id)?.let { (state(user, it, test) as? State.Ask)?.piece?.id } == pieceId }?.key
 
     fun state(user: UserProfile, course: UnitCourse, test: PlacementTest): State {
-        val units = course.units.filter { !it.isExam && pieceOf(it) != null }
+        val units = course.units.filter { it.isStudy && pieceOf(it) != null }
         var lo = 0; var hi = units.size; var asked = 0
         while (lo < hi) {
             val mid = if (asked == 0) hi / 3 else (lo + hi) / 2

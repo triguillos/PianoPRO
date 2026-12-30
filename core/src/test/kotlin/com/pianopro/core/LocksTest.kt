@@ -45,7 +45,7 @@ class LocksTest {
         val steps = UnitCourses.allSteps + MethodsData.methods.flatMap { it.lessons }
         for (s in steps) {
             assertTrue(s.items.any { Lessons.counts(it) }, "${s.id} no tiene nada obligatorio")
-            for (i in s.items) assertTrue(i.optional || i.options.isNotEmpty(), "${i.id} obligatorio y sin piezas")
+            for (i in s.items) assertTrue(i.optional || i.options.isNotEmpty() || UnitCourses.isReview(s), "${i.id} obligatorio y sin piezas")
         }
         // Qué es opcional (para el informe)
         val opt = (UnitCourses.allSteps + MethodsData.methods.flatMap { it.lessons } + CurriculumData.courses.flatMap { it.steps }).flatMap { it.items }.filter { it.optional }
@@ -137,7 +137,7 @@ class LocksTest {
         if (req.size > 1) assertNotNull(locks.itemLock(req[1], m.lessons[0]))
         assertNotNull(locks.lessonLock(CurriculumData.courses.first().steps[1]))
         // Al siguiente no pasa por los opcionales, salvo la lectura a primera vista, que se propone sin cerrar nada
-        for (s in UnitCourses.allSteps) for (i in s.items.filter { Lessons.counts(it) }) {
+        for (s in UnitCourses.allSteps) for (i in s.items.filter { Lessons.counts(it) && it.options.isNotEmpty() }) {
             val nx = LessonNav.next(i.id, i.options.last().id)
             if (nx is LessonNav.Next.NextItem) assertTrue(!nx.item.optional || nx.item.kind == com.pianopro.core.curriculum.ItemKind.PRIMERA_VISTA, "${i.id} -> ${nx.item.id}")
         }
@@ -149,8 +149,10 @@ class LocksTest {
     /** La sesión es el mismo camino que «Al siguiente», empezando por el primer ejercicio sin superar. */
     @Test fun sesionEsElCamino() {
         for (course in UnitCourses.all) for (k in listOf(0, 3)) {
-            val hist = course.units.take(k).flatMap { passStep(it.step) }
-            val user = UserProfile("u", "Ana", 0, history = hist)
+            // Tres unidades hechas o, si la cuarta es un repaso (ver ReviewsTest), también él
+            val done = course.units.take(if (k > 0 && course.units[k].isReview) k + 1 else k)
+            val hist = done.flatMap { passStep(it.step) }
+            val user = UserProfile("u", "Ana", 0, history = hist, reviews = doneReviews(done))
             val tasks = SessionPlanner.plan(user, course, now, now - 1000)
             val path = tasks.filter { !it.extra && it.kind != SessionKind.CLASE }
             assertTrue(path.isNotEmpty(), course.id)

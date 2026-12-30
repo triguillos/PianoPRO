@@ -1,5 +1,6 @@
 package com.pianopro.core.progress
 
+import com.pianopro.core.curriculum.CurriculumData
 import com.pianopro.core.curriculum.Item
 import com.pianopro.core.curriculum.ItemKind
 import com.pianopro.core.curriculum.LessonAction
@@ -47,6 +48,8 @@ data class SessionTask(
     val failed: Boolean = false,
     /** Obra con un tramo aprendido hoy: por hoy ya está, y se sigue por lo siguiente. */
     val resting: Boolean = false,
+    /** De una unidad de repaso: basta con evaluarla una vez, salga como salga. */
+    val once: Boolean = false,
 )
 
 /** Día [day] de unos [of] en una unidad ([of] = null si aún no se puede calcular); [finished] = la ha terminado hoy. */
@@ -54,6 +57,7 @@ data class UnitDays(val unit: com.pianopro.core.curriculum.Step, val day: Int, v
     /** «Unidad 1.4 · día 2 de unos 4». */
     val label get() = Lessons.label(unit).replaceFirstChar { it.uppercase() } + if (finished) " · completada hoy" else " · día $day" + when {
         of == null -> ""
+        UnitCourses.isReview(unit) -> " de $of"
         of > day -> " de unos $of"
         day > 1 -> ", quizá el último"
         else -> ", quizá te baste con hoy"
@@ -125,7 +129,7 @@ object SessionPlanner {
         ItemKind.LECTURA -> "Antes de tocar, nombra las notas del primer compás de cada mano y busca lo que se repite. Despacio y sin pararte."
         ItemKind.PRIMERA_VISTA -> "Mírala el tiempo que quieras y tócala despacio, sin pararte. No lleva nota."
         ItemKind.TU_CANCION -> "Lo de la unidad, en una canción tuya o en una de la app."
-        ItemKind.EXAMEN -> "Elige las obras del examen y tócalas como en un examen: de principio a fin y sin pararte."
+        ItemKind.EXAMEN -> "Elige las obras y tócalas como en la prueba: de principio a fin y sin pararte."
         else -> when {
             stage -> "Paso a paso: primero al 60 %, luego al 80 % y por fin a tempo. Ensaya con el ensayo guiado y evalúa cuando te salga."
             item.options.size > 1 -> "Escucha las propuestas, elige y supera ${item.required}. Ensaya con el ensayo guiado y evalúa cuando te salga."
@@ -154,7 +158,15 @@ object SessionPlanner {
         // Cuando ya no queda más curso, lo aplazado es lo que queda
         val onlyWaiting = course.units.all { locks.passable(it.step) }
         for (u in course.units) {
-            if (closed || full()) break
+            val review = if (u.isReview) Reviews.of(user, u.id)!!.today(startOfDay)?.takeIf { it.started || !locks.passable(u.step) } else null
+            if (closed || full() && review?.started != true) break
+            if (u.isReview) {
+                if (review == null) continue
+                // El repaso empieza un día limpio, no a continuación de lo que se acaba de aprender (salvo que se empiece a mano)
+                if (review.started || out.isEmpty()) reviewTasks(u, review, startOfDay, times, course).forEach(::add)
+                closed = true
+                continue
+            }
             val lesson = Lessons.label(u.step).replaceFirstChar { it.uppercase() }
             val tasks = unitTasks(u, user, locks, before, passedToday, times, onlyWaiting, startOfDay)
             if (tasks.isEmpty()) continue
@@ -183,8 +195,25 @@ object SessionPlanner {
             // Con una obra reposando, la unidad no está terminada: la siguiente sigue cerrada
             if (tasks.any { it.resting }) closed = true
         }
-        return out + extras + postponed(user, course, locks, startOfDay, times).filter { p -> out.none { it.itemId == p.itemId } }
+        val inPath = out.filter { it.once }.map { it.pieceId }.toSet()
+        return out + extras.filter { it.done || !it.must || it.pieceId !in inPath } + postponed(user, course, locks, startOfDay, times).filter { p -> out.none { it.itemId == p.itemId } }
     }
+
+    /** Lo que toca hoy de una unidad de repaso, entero: es corto, y los minutos no lo cortan. */
+    private fun reviewTasks(u: StudyUnit, day: ReviewDayView, startOfDay: Long, times: SessionTimes, course: UnitCourse): List<SessionTask> =
+        day.lines.filter { it.doneAt == null || it.doneAt >= startOfDay }.map { l ->
+            val from = CurriculumData.allSteps.first { s -> s.items.any { it.id == l.item.id } }
+            SessionTask(if (l.pick.fresh) SessionKind.NUEVO else SessionKind.REPASO, l.title, when {
+                l.pick.fresh -> "No la has tocado nunca, y todo lo que lleva ya lo sabes. Ensáyala solo este rato y evalúala una vez, salga como salga."
+                l.item.kind == ItemKind.OIDO -> "Ya lo superaste. Escucha y responde, a ver si sigue saliendo."
+                else -> "Ya la superaste. Tócala entera, a la primera; si falla un trozo, ensáyalo y prueba otra vez."
+            }, if (l.pick.fresh) minOf(minutesOf(l.item, listOf(l.piece.id), false, times), maxOf(5, course.dailyMinutes / 4)) else reviewMinutes(l, times), u.id, l.item.id, l.piece.id, done = l.done,
+                label = if (l.pick.fresh) "Algo nuevo" else l.item.kind.etiqueta, where = "Repaso, de ${Lessons.article(from)} ${Lessons.label(from)}".replace("de el ", "del "),
+                failed = l.held == false, once = true)
+        }
+
+    private fun reviewMinutes(l: ReviewLine, times: SessionTimes): Int =
+        if (l.item.kind == ItemKind.OIDO) 4 else times.pieces[l.piece.id]?.let { maxOf(2, Math.ceil(it.play + 1).toInt()) } ?: if (l.item.kind in Retention.WORKS) 4 else 3
 
     /** Lo aplazado en este curso que ya toca volver a probar: opcional, no gasta los minutos del día. */
     private fun postponed(user: UserProfile, course: UnitCourse, locks: Locks, startOfDay: Long, times: SessionTimes): List<SessionTask> =
@@ -218,7 +247,8 @@ object SessionPlanner {
         val (waiting, open) = locks.state(u.step).items.partition { locks.waiting(it) != null }
         for (its in open + waiting.filter { onlyWaiting || locks.waiting(it)!!.blocksLesson }) {
             val item = its.item
-            if (!Lessons.counts(item)) continue
+            // Lo que la prueba de nivel ha dado por sabido no se pide, tampoco los escalones de una canción
+            if (!Lessons.counts(item) || its.convalidated) continue
             val where = "$lesson, ejercicio ${Lessons.exerciseNumber(u.step, item)}"
             if (locks.resting(its)) {
                 // Hoy ya se ha aprendido un tramo: de los minutos del día gasta lo que se ha tardado, y lo que sobra es para lo siguiente
@@ -260,6 +290,10 @@ object SessionPlanner {
     fun unitDays(user: UserProfile, course: UnitCourse, now: Long, startOfDay: Long, study: DailyStudy? = null, times: SessionTimes = SessionTimes()): UnitDays? {
         val morning = morning(user, startOfDay)
         val unit = ProgressCalculator(morning).currentUnit(course) ?: return null
+        Reviews.of(user, unit.id)?.let { r ->
+            val now = r.today(startOfDay)?.n ?: r.completed
+            return UnitDays(unit.step, now, maxOf(now, r.needed), Locks(user).passable(unit.step))
+        }
         val ids = unit.step.items.flatMap { it.options }.map { it.id }.toSet()
         fun day(t: Long) = Math.floorDiv(t - startOfDay, DAY)
         // Días en que la trabajó: con alguna evaluación suya, leyendo su clase o ensayando algo que aún no tenía superado
@@ -281,7 +315,7 @@ object SessionPlanner {
     }
 
     /** El alumno tal como estaba al empezar el día. */
-    private fun morning(user: UserProfile, startOfDay: Long) = user.copy(history = user.history.filter { it.timestamp < startOfDay },
+    internal fun morning(user: UserProfile, startOfDay: Long) = user.copy(history = user.history.filter { it.timestamp < startOfDay },
         postponed = user.postponed.filter { it.at < startOfDay }, resting = emptyMap())
 
     private const val CLASS_MINUTES = 5
@@ -297,7 +331,7 @@ object SessionPlanner {
         val day = (now / DAY).toInt()
 
         // Rutina: una técnica ya superada de lo estudiado (escalas primero, lo más relacionado con la lección actual), rotando cada día
-        if (unit != null) {
+        if (unit != null && !unit.isReview) {
             val warmKinds = setOf(ItemKind.ACORDES, ItemKind.TECNICA)
             val passedIds = morning.passedPieceIds()
             fun spec(i: Item) = (i.options.single().source as? PieceSource.Tecnica)?.spec
@@ -324,7 +358,8 @@ object SessionPlanner {
         }
 
         // Maduración: obras superadas otro día que hoy toca comprobar en frío (ver Retention)
-        for (r in reviewsToday(course, Retention.dueToday(user, course, startOfDay))) {
+        // En una unidad de repaso ya entran en la lista de cada día
+        if (unit?.isReview != true) for (r in reviewsToday(course, Retention.dueToday(user, course, startOfDay))) {
             val step = UnitCourses.unit(r.unitId)!!.step
             val c = UnitCourses.courseOfStep(r.unitId)!!
             out += SessionTask(SessionKind.REPASO, r.piece.title.removeSuffix(" · a tempo (100 %)"), when {

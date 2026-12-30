@@ -17,15 +17,19 @@ data class Lesson(
     val sections: List<LessonSection>,
     /** Cómo estudiar la unidad (orden, tempo, en qué fijarse). */
     val practice: String,
-    /** Con qué se sigue después; solo en los exámenes finales. Las unidades no llevan propuestas de texto: lo que piden se practica en la app. */
+    /** Con qué se sigue después; solo al final de cada curso. Las unidades no llevan propuestas de texto: lo que piden se practica en la app. */
     val after: String? = null,
     val action: LessonAction? = null,
 )
 
 data class StudyUnit(val step: Step, val lesson: Lesson, val minutes: Int = 15) {
     val id get() = step.id
-    /** true si es un examen de nivel (no cuenta como unidad en los totales). */
+    /** true si es el simulacro de una prueba de acceso (no cuenta como unidad en los totales). */
     val isExam get() = step.items.any { it.kind == ItemKind.EXAMEN }
+    /** true si son los días de repaso con los que acaba un nivel (tampoco cuenta como unidad). */
+    val isReview get() = UnitCourses.isReview(step)
+    /** true si es una unidad normal, con su clase y sus ejercicios. */
+    val isStudy get() = !isExam && !isReview
 }
 
 data class UnitLevel(val number: Int, val title: String, val goal: String, val weeks: String, val units: List<StudyUnit>)
@@ -42,10 +46,11 @@ data class UnitCourse(
     val levels: List<UnitLevel>,
 ) {
     val units: List<StudyUnit> get() = levels.flatMap { it.units }
-    /** Texto con el número de unidades y exámenes, p. ej. «26 unidades y 5 exámenes». */
+    /** Texto con el número de unidades y repasos, p. ej. «26 unidades y 5 repasos» o «12 unidades, 2 repasos y 1 simulacro». */
     fun countLabel(done: Int? = null): String {
-        val n = units.count { !it.isExam }; val e = units.count { it.isExam }
-        return (if (done != null) "$done de " else "") + "$n unidades" + if (e > 0) " y $e ${if (e == 1) "examen" else "exámenes"}" else ""
+        val n = units.count { it.isStudy }; val r = units.count { it.isReview }; val e = units.count { it.isExam }
+        val parts = listOfNotNull("$n unidades", if (r > 0) "$r ${if (r == 1) "repaso" else "repasos"}" else null, if (e > 0) "$e ${if (e == 1) "simulacro" else "simulacros"}" else null)
+        return (if (done != null) "$done de " else "") + if (parts.size == 1) parts[0] else parts.dropLast(1).joinToString(", ") + " y " + parts.last()
     }
     fun unit(stepId: String): StudyUnit? = units.firstOrNull { it.id == stepId }
     fun levelOf(stepId: String): UnitLevel? = levels.firstOrNull { l -> l.units.any { it.id == stepId } }
@@ -71,6 +76,26 @@ internal class UnitBuilder(private val courseId: String) {
         val more = if (courseId == ModernCourse.ID || all.any { it.kind == ItemKind.EXAMEN }) null
             else Extras.technique(courseId, n, all)?.let { warmup(it)("$stepId-${keys[items.size]}").copy(optional = true) }
         current += StudyUnit(Step(courseId, n, title, summary, all + listOfNotNull(more)), lesson, minutes)
+    }
+
+    /**
+     * Los días de repaso con los que acaba cada nivel, bloque o trimestre ([scope]): [days] días de base (ver Reviews). [tip] = un consejo
+     * para tocar esos días; [after] = con qué se sigue, si es el último del curso.
+     */
+    fun repaso(n: Int, title: String, scope: String, days: Int, minutes: Int, after: String? = null, tip: String? = null) {
+        val stepId = "$courseId-p$n"
+        val lesson = Lesson(
+            listOf("Volver a tocar lo que peor te salió de este $scope, para que quede", "Repasar técnica, lectura y oído", "Probar algo nuevo con lo que ya sabes"),
+            listOfNotNull(
+                LessonSection("Cómo va", "Son unos $days días. Cada día hay una lista corta: obras que ya superaste, empezando por las que más flojean o llevan más tiempo sin tocarse; " +
+                    "técnica, lectura y oído de este $scope, y algo que no has tocado, con lo mismo que has aprendido."),
+                LessonSection("Sin nota de examen", "Para avanzar basta con hacer los días: toca cada cosa de la lista y evalúala una vez, salga como salga. " +
+                    "Si al acabarlos algo no ha vuelto a salir, se añade un día solo con eso, hasta cinco en total. Lo que se resista no te cierra el paso: volverá en tus repasos."),
+                tip?.let { LessonSection("Un consejo", it) },
+            ),
+            "Toca cada obra entera, a la primera y sin ensayarla antes: así se ve si de verdad ha quedado. Si falla un trozo, ensaya solo ese y vuelve a probar.", after)
+        val item = Item("$stepId-r", ItemKind.REPASO_UNIDAD, title, emptyList(), days)
+        current += StudyUnit(Step(courseId, n, title, "Unos $days días para afianzar lo aprendido en este $scope antes de seguir. Sin examen ni nota.", listOf(item)), lesson, minutes)
     }
 
     fun exercise(piece: Piece, note: String? = null): (String) -> Item = { id -> Item(id, ItemKind.ACORDES, piece.title, listOf(piece), note = note ?: piece.note) }
@@ -168,9 +193,11 @@ object UnitCourses {
     fun unit(stepId: String): StudyUnit? = all.firstNotNullOfOrNull { it.unit(stepId) }
     fun isUnitItem(itemId: String) = courseOfItem(itemId) != null
 
-    /** Número de unidad que ve el alumno («1.3»), o null en los exámenes: su número interno (x.9) solo sirve para que los ids sean estables. */
-    fun displayNumber(step: Step): String? = if (step.items.any { it.kind == ItemKind.EXAMEN }) null else "${step.number / 10}.${step.number % 10}"
-    /** «1.3 · Leer el ritmo», o solo el título en los exámenes («Examen del nivel 1»). */
+    fun isReview(step: Step) = step.items.any { it.kind == ItemKind.REPASO_UNIDAD }
+
+    /** Número de unidad que ve el alumno («1.3»), o null en los repasos y simulacros: su número interno (x.9) solo sirve para que los ids sean estables. */
+    fun displayNumber(step: Step): String? = if (isReview(step) || step.items.any { it.kind == ItemKind.EXAMEN }) null else "${step.number / 10}.${step.number % 10}"
+    /** «1.3 · Leer el ritmo», o solo el título en los repasos («Repaso del nivel 1»). */
     fun heading(step: Step): String = displayNumber(step)?.let { "$it · ${step.title}" } ?: step.title
     val allSteps: List<Step> get() = all.flatMap { c -> c.units.map { it.step } }
 }

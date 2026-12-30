@@ -22,6 +22,8 @@ class Optionals(private val user: UserProfile) {
     fun toOffer(step: Step): List<Item> {
         if (!locks.passable(step)) return emptyList()
         val next = LessonNav.nextLesson(step)
+        // De una unidad de repaso no hay evaluaciones propias: está empezada si tiene algún día
+        if (next != null && user.reviews.any { it.stepId == next.id }) return emptyList()
         if (next != null && next.items.map { it.id }.toSet().let { ids -> user.history.any { it.itemId in ids } }) return emptyList()
         return pending(step)
     }

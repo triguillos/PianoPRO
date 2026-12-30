@@ -85,7 +85,7 @@ class ArrangerTest {
 
     @Test fun recomiendaYProponeElSiguiente() {
         val s = com.pianopro.core.notation.SongBook.songs.first().let { com.pianopro.core.notation.PopArranger.build(
-            (com.pianopro.core.curriculum.UnitCourses.course("pop")!!.units.last { !it.isExam }.step.items.flatMap { it.options }.first { it.source is com.pianopro.core.curriculum.PieceSource.Pop }.source as com.pianopro.core.curriculum.PieceSource.Pop).spec, it.title) }
+            (com.pianopro.core.curriculum.UnitCourses.course("pop")!!.units.last { it.isStudy }.step.items.flatMap { it.options }.first { it.source is com.pianopro.core.curriculum.PieceSource.Pop }.source as com.pianopro.core.curriculum.PieceSource.Pop).spec, it.title) }
         assertEquals(ArrangePreset.NONE, Arranger.recommend(s, 10.0)); assertEquals(ArrangePreset.DEEP, Arranger.recommend(s, -5.0))
         val order = listOf(0.0, 2.0, 4.0, 6.0, 8.0).map { Arranger.recommend(s, it).ordinal }
         assertEquals(order.sortedDescending(), order)

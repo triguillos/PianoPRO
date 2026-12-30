@@ -36,12 +36,15 @@ class LessonNavTest {
                     is LessonNav.Next.NextItem -> { item = nx.item; piece = item.options.firstOrNull() ?: break }
                     is LessonNav.Next.NextLesson -> {
                         assertTrue(nx.isUnit)
-                        item = nx.step.items.first { it.options.isNotEmpty() }; piece = item.options.first()
+                        // Un repaso no tiene piezas propias: lo siguiente es la lección que va detrás
+                        var step = nx.step
+                        while (UnitCourses.isReview(step)) { stepsSeen += step.id; assertTrue(LessonNav.next(step.items.single().id, "") != null); step = LessonNav.nextLesson(step) ?: break }
+                        item = step.items.firstOrNull { it.options.isNotEmpty() } ?: break; piece = item.options.first()
                     }
                     is LessonNav.Next.BackToLesson -> break
                 }
             }
-            val playableUnits = c.units.count { u -> u.step.items.any { it.options.isNotEmpty() } }
+            val playableUnits = c.units.count { u -> u.isReview || u.step.items.any { it.options.isNotEmpty() } }
             assertEquals(playableUnits, stepsSeen.size, "unidades recorridas en ${c.id}")
         }
     }

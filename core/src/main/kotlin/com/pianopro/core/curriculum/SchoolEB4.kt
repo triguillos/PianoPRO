@@ -40,7 +40,7 @@ object SchoolEB4 {
             ID, "Escuela PianoPRO · 4.º de Enseñanzas Básicas",
             "Cuarto curso: el programa de la prueba de acceso a las Enseñanzas Profesionales",
             "El último curso de las Enseñanzas Básicas, el que prepara la prueba de acceso al grado profesional. Tres trimestres de cuatro unidades " +
-                "(unas dos o tres semanas cada una, con una hora de estudio al día) y un examen al final de cada trimestre; el último es un simulacro de la prueba de acceso. " +
+                "(unas dos o tres semanas cada una, con una hora de estudio al día); los dos primeros trimestres acaban con un repaso de unos días y el último, con un simulacro de la prueba de acceso. " +
                 "Escalas de cuatro octavas en todas las tonalidades hasta cinco alteraciones, arpegios de tres y cuatro notas, la cromática de cuatro octavas " +
                 "y la Escuela de la velocidad de Czerny. Repertorio: Invenciones a dos voces y pequeños preludios de Bach, y Rameau; la Sonata Op. 49 n.º 2 de Beethoven " +
                 "y una sonatina de Diabelli; el Álbum para la juventud y Escenas de niños de Schumann, Grieg, Mendelssohn, Tchaikovsky, preludios de Chopin, Brahms y Satie.",
@@ -173,19 +173,8 @@ object SchoolEB4 {
                 listOf(ItemKind.CLASICA to diabelli, ItemKind.MODERNA to gnossienne),
                 listOf(mut(2130, "Gnossienne n.º 2", "E. Satie", 60.0), obra(cd.czerny840b[0], 84.0)),
             )
-            examen(19, "Examen del primer trimestre",
-                "Escalas y arpegios, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Empieza a tocar de memoria. La memoria más segura combina varias: la del oído, la de los dedos, la visual (la página) y la analítica (saber qué armonía hay en cada compás).",
-                    null,
-                    "Cómo es el examen" to "Escalas y arpegios de cuatro octavas, un estudio, dos obras de estilos distintos y una prueba de oído.",
-                ), MIN,
-                listOf(tec(19, 1, ESCALA, "B", TMJ, 80.0, octaves = 2), tec(19, 2, ARPEGIO, "C", TMJ, 69.0, octaves = 4)),
-                listOf(cz1, bert3, cz2, cz3),
-                listOf(inv1, ensueno, op49i, albumblatt, inv8, gondola, diabelli, gnossienne),
-                rd("B", listOf(BLANCAS), Rh.P4, 66.0),
-                ear(19, "Oído: acordes de cuatro notas", quality("", "m", "7", "maj7", "m7", "dim")),
-            )
+            repaso(19, "Repaso del primer trimestre", "trimestre", 3, MIN,
+                tip = "Empieza a tocar de memoria. La memoria más segura combina varias: la del oído, la de los dedos, la visual (la página) y la analítica (saber qué armonía hay en cada compás).")
         }
         // ================================================================== SEGUNDO TRIMESTRE
         level(2, "Segundo trimestre · Bemoles, Chopin y Schumann", "Re♭ mayor, los preludios de Chopin, Escenas de niños de Schumann, Grieg y Rameau.", "Semanas 10-18") {
@@ -255,19 +244,8 @@ object SchoolEB4 {
                 listOf(ItemKind.BARROCA to preBwv935, ItemKind.ROMANTICA to ecos),
                 listOf(mut(692, "Scheherazade, Álbum para la juventud Op. 68 n.º 32", "R. Schumann", 64.0), mut(784, "Knecht Ruprecht, Álbum para la juventud Op. 68 n.º 12", "R. Schumann", 126.0)),
             )
-            examen(29, "Examen del segundo trimestre",
-                "Escalas, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Toca el programa de memoria, al menos una obra. Ensaya también el principio de cada obra «en frío», sin calentar.",
-                    null,
-                    "Cómo es el examen" to "Escalas de cuatro octavas, un estudio, dos obras de estilos distintos y una prueba de oído.",
-                ), MIN,
-                listOf(tec(29, 1, ESCALA, "Db", TMJ, 76.0, octaves = 2), tec(29, 2, ESCALA, "E", TMJ, 76.0, octaves = 4, value = 0.5)),
-                listOf(cz4, cz26, cz6, bert4),
-                listOf(pre4, inv4, paisesLejanos, op49ii, folk, tambourin, preBwv935, ecos),
-                rd("Db", listOf(BORDON), Rh.P4, 66.0),
-                ear(29, "Oído: acordes de séptima", quality("7", "maj7", "m7", "dim7")),
-            )
+            repaso(29, "Repaso del segundo trimestre", "trimestre", 3, MIN,
+                tip = "Toca de memoria al menos una obra. Ensaya también el principio de cada obra «en frío», sin calentar.")
         }
         // ================================================================== TERCER TRIMESTRE
         level(3, "Tercer trimestre · El programa de la prueba de acceso", "Schumann, Tchaikovsky, Brahms, Bach, Chopin y el simulacro de la prueba.", "Semanas 19-28") {
@@ -328,7 +306,7 @@ object SchoolEB4 {
                     "El programa" to "Un estudio, una obra barroca, un movimiento de sonata clásica y una obra romántica o moderna. Elige obras que te permitan mostrar sonidos y caracteres distintos.",
                     "El grado iii" to "El acorde del tercer grado: en Do mayor, Mi-Sol-Si, un acorde menor. Comparte dos notas con el I y otras dos con el V, por eso es el más " +
                         "difícil de reconocer. Con él ya están los seis grados mayores y menores.",
-                    "La memoria" to "Para asegurar la memoria, empieza la obra desde varios puntos (cada sección), toca cada mano sola de memoria y escribe la armonía. Si en el examen te pierdes, sigue desde la sección siguiente.",
+                    "La memoria" to "Para asegurar la memoria, empieza la obra desde varios puntos (cada sección), toca cada mano sola de memoria y escribe la armonía. Si en la prueba te pierdes, sigue desde la sección siguiente.",
                 ), MIN,
                 listOf(tec(34, 1, CROMATICA, "C", TMJ, 66.0, octaves = 4, value = 0.5), tec(34, 2, ARPEGIO_7, "Db", TMJ, 63.0, octaves = 2)),
                 rd("Db", listOf(MD, QUINTAS, ALTERNAS), Rh.P4 + Rh.S4 + Rh.PS4, 69.0),

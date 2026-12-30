@@ -144,7 +144,7 @@ fun MethodsScreen(vm: MainViewModel) {
                 Text(WelcomeTour.START_TITLE, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
                 for (s in WelcomeTour.starts) StartOption(s.label, s.detail) { vm.go(s.courseId?.let { Screen.UnitCourseS(it) } ?: Screen.Conservatory) }
             }
-        Text("Elige un camino. Cada curso tiene su sesión de cada día, sus unidades y sus exámenes; puedes llevar varios a la vez " +
+        Text("Elige un camino. Cada curso tiene su sesión de cada día, sus unidades y sus repasos; puedes llevar varios a la vez " +
             "y lo que superes en uno cuenta también en los demás.", style = MaterialTheme.typography.bodyMedium)
         val esc = UnitCourses.course("esc")
         val pop = UnitCourses.course("pop")
@@ -170,7 +170,7 @@ fun MethodsScreen(vm: MainViewModel) {
         val extra = MethodsData.visible
         if (extra.isNotEmpty()) {
             GroupTitle("Métodos complementarios")
-            Text("Recorridos cortos por lecciones, sin exámenes, para reforzar o como complemento.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            Text("Recorridos cortos por lecciones, para reforzar o como complemento.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             CardGrid(extra.size, minWidth = 300.dp, maxCols = 2) { i, mod ->
                 val m = extra[i]
                 val done = calc.completedLessons(m)
@@ -194,7 +194,7 @@ fun ConservatoryScreen(vm: MainViewModel) {
             Label("Escuela PianoPRO", Gold)
             Text("Conservatorio", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
             Text("Los 10 cursos de las enseñanzas oficiales de piano, como en un conservatorio: cada curso dura un año académico, " +
-                "con tres trimestres de unidades y un examen al final de cada uno. Si partes de cero, empieza por Iniciación.",
+                "con tres trimestres de unidades y unos días de repaso al final de cada uno. Si partes de cero, empieza por Iniciación.",
                 style = MaterialTheme.typography.bodyMedium, color = Color(0xFFDCE3EE))
         }
         UnitCourses.course("esc")?.let { esc ->

@@ -52,7 +52,7 @@ data class HomeToday(
             val groups = mutableListOf<MutableList<SessionTask>>()
             for (t in tasks) {
                 val last = groups.lastOrNull()
-                if (last != null && t.itemId != null && last[0].itemId == t.itemId) last += t else groups += mutableListOf(t)
+                if (last != null && t.itemId != null && !t.once && last[0].itemId == t.itemId) last += t else groups += mutableListOf(t)
             }
             return groups.map { g ->
                 val left = g.filter { !it.done && !it.resting }

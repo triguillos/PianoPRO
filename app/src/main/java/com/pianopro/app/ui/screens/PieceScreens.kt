@@ -125,7 +125,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     var teacher by remember { mutableStateOf(false) }
     var pdf by remember { mutableStateOf(false) }
     PScaffold(vm, piece.title, actions = { com.pianopro.app.ui.PdfButton { pdf = true } }) {
-        Text(piece.composer + (piece.note?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
+        Text(piece.composer + (piece.note?.let { com.pianopro.app.ui.ExerciseHints.inReview(it, com.pianopro.app.ui.NextStep.freshToday(vm, itemId, piece.id)) }?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
         // La obra sustituye a la recomendada, que no se puede incluir: se dice con claridad
         piece.aviso?.let { SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) { Text("ℹ️ $it", style = MaterialTheme.typography.bodyMedium) } }
         StudyCard(vm, piece.id)

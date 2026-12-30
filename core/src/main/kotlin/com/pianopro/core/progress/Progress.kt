@@ -87,6 +87,8 @@ data class UserProfile(
     val resting: Map<String, Long> = emptyMap(),
     /** Estudios a medida que ha abierto desde la sesión (ver [Studies]). */
     val studies: List<StudyNote> = emptyList(),
+    /** Días empezados de las unidades de repaso (ver [Reviews]). */
+    val reviews: List<ReviewDay> = emptyList(),
 ) {
     /** Todas las piezas superadas alguna vez, con las nuevas que sustituyen a otras ya superadas (ver Substitutions). */
     fun passedPieceIds(): Set<String> =
@@ -127,15 +129,18 @@ object ProgressJson {
         postponed = (a.postponed + b.postponed).distinctBy { it.id }.sortedBy { it.at },
         resting = (a.resting.keys + b.resting.keys).associateWith { maxOf(a.resting[it] ?: 0, b.resting[it] ?: 0) },
         studies = (a.studies + b.studies).groupBy { it.id }.map { (_, l) -> l.reduce(StudyNote::join) }.sortedBy { it.at },
+        reviews = (a.reviews + b.reviews).groupBy { it.id }.map { (_, l) -> l.reduce(ReviewDay::join) }.sortedBy { it.at },
         hands = listOfNotNull(a.hands, b.hands).maxByOrNull { it.updatedAt },
     )
 }
 
 /** Estado de un elemento del programa para un alumno. */
-data class ItemState(val item: Item, val passedPieces: Set<String>, val bestGrades: Map<String, Double>, val convalidated: Boolean) {
-    val required get() = item.required
-    val done: Boolean get() = convalidated || passedPieces.size >= item.required
-    val progress: Double get() = if (convalidated) 1.0 else minOf(1.0, passedPieces.size.toDouble() / maxOf(1, item.required))
+data class ItemState(val item: Item, val passedPieces: Set<String>, val bestGrades: Map<String, Double>, val convalidated: Boolean,
+                     /** Cuántas hay que superar; en una unidad de repaso, los días que lleva, que pueden ser más de los previstos. */
+                     val required: Int = item.required) {
+    val done: Boolean get() = convalidated || passedPieces.size >= required
+    val missing: Int get() = if (done) 0 else required - passedPieces.size
+    val progress: Double get() = if (convalidated) 1.0 else minOf(1.0, passedPieces.size.toDouble() / maxOf(1, required))
 }
 
 data class StepState(val step: Step, val items: List<ItemState>) {
@@ -192,7 +197,13 @@ class ProgressCalculator(private val user: UserProfile) {
             val passedTu = if (mine.any { it.superado }) item.options.map { it.id }.toSet() else emptySet()
             return ItemState(item, passedTu, item.options.associate { it.id to (mine.maxOfOrNull { it.nota } ?: 0.0) }.filterValues { it > 0 }, isConvalidated(step))
         }
-        val passed = if (MethodsData.isMethodItem(item.id) || com.pianopro.core.curriculum.UnitCourses.isUnitItem(item.id)) {
+        if (item.kind == ItemKind.REPASO_UNIDAD) {
+            val rev = Reviews.of(user, step.id)
+            val days = (1..(rev?.completed ?: 0)).map { "${step.id}#$it" }.toSet()
+            return ItemState(item, days, emptyMap(), isConvalidated(step) || Reviews.examPassed(user, step), rev?.needed ?: item.required)
+        }
+        // En un simulacro no cuenta lo superado antes: hay que tocarlo ahí
+        val passed = if (item.kind != ItemKind.EXAMEN && (MethodsData.isMethodItem(item.id) || com.pianopro.core.curriculum.UnitCourses.isUnitItem(item.id))) {
             val ids = item.options.map { it.id }.toSet()
             val now = user.passedPieceIds().filterTo(mutableSetOf()) { it in ids }
             // La primera vista es práctica: con haber leído una ya está hecha, saliera como saliera
@@ -246,7 +257,7 @@ class ProgressCalculator(private val user: UserProfile) {
     fun unitCourseProgress(c: com.pianopro.core.curriculum.UnitCourse): Double =
         c.units.let { us -> if (us.isEmpty()) 0.0 else us.sumOf { stepState(it.step).progress } / us.size }
 
-    fun completedUnits(c: com.pianopro.core.curriculum.UnitCourse): Int = c.units.count { !it.isExam && stepState(it.step).done }
+    fun completedUnits(c: com.pianopro.core.curriculum.UnitCourse): Int = c.units.count { it.isStudy && stepState(it.step).done }
 
     fun unitCourseStarted(c: com.pianopro.core.curriculum.UnitCourse): Boolean = user.history.any { it.itemId.startsWith(c.id + "-p") }
 

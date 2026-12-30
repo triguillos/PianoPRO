@@ -131,30 +131,35 @@ class RetentionTest {
         val hist = mutableListOf<EvalRecord>(); var practice = listOf<PracticeEntry>(); val seen = mutableSetOf<String>()
         val need = HashMap<String, Double>(); val worked = HashMap<String, Double>()
         val passedOn = HashMap<String, Int>(); val back = mutableListOf<Int>(); val late = mutableListOf<Int>(); val planned = mutableListOf<Int>()
+        // Los días de repaso se apuntan solos al tocar, como en la app
+        var reviews = listOf<com.pianopro.core.progress.ReviewDay>()
+        fun add(r: EvalRecord, s0: Long) { reviews = com.pianopro.core.progress.Reviews.settle(UserProfile("u", "Ana", 0, history = hist.toList(), reviews = reviews), r, s0).reviews; hist += r }
+        val repasos = mutableListOf<Int>()
         val guess = LinkedHashMap<String, Int>(); val real = HashMap<String, Int>()
         var d = 0; var finished = false; var pace = 1.0
         while (d < 1400) {
             if (d % 7 < 5) {
                 val s0 = start + d * day
-                val user = UserProfile("u", "Ana", 0, history = hist.toList(), practice = practice)
+                val user = UserProfile("u", "Ana", 0, history = hist.toList(), practice = practice, reviews = reviews)
                 val times = PracticeTime.times(user, pieces, s0); pace = times.pace
                 val tasks = SessionPlanner.plan(user, course, s0 + 19 * 3600_000L, s0, seen, times = times)
                 if (tasks.none { !it.extra }) { finished = true; break }
-                planned += tasks.sumOf { it.minutes }
+                // Los días de repaso son más cortos a propósito: se miran aparte
+                if (tasks.any { it.once }) repasos += tasks.filter { it.once }.sumOf { it.minutes } else planned += tasks.sumOf { it.minutes }
                 SessionPlanner.unitDays(user, course, s0, s0, null, times)?.let { u -> u.of?.let { n -> guess.putIfAbsent(u.unit.id, n) }; real[u.unit.id] = u.day }
                 var clock = 0.0
                 for (t in tasks.sortedByDescending { it.extra }) {
                     if (t.itemId == null) { seen += t.stepId; clock += t.minutes; continue }
-                    if (clock >= course.dailyMinutes) break
-                    val it = UnitCourses.unit(t.stepId)!!.step.items.first { i -> i.id == t.itemId }
+                    if (clock >= course.dailyMinutes && !t.once) break
+                    val it = com.pianopro.core.curriculum.CurriculumData.item(t.itemId!!)
                     var open = false
                     val style = (it.options.firstOrNull()?.source as? PieceSource.Pop)?.spec?.style?.name
                     for (id in if (it.kind == ItemKind.TU_CANCION) listOf("mysong~a~b~$style~${it.id}") else t.pieceId?.let { p -> listOf(p) } ?: it.options.take(it.required).map { o -> o.id }) {
-                        if (t.extra) {
+                        if (t.extra || t.once) {
                             clock += t.minutes
                             val ok = t.kind != SessionKind.REPASO || rnd.nextInt(5) > 0
                             if (t.kind == SessionKind.REPASO) passedOn.remove(id)?.let { p -> back += d - p }
-                            hist += EvalRecord(it.id, id, id, s0 + (clock * 60_000).toLong(), if (ok) 9.0 else 5.0, ok, 80.0, 80.0, "")
+                            add(EvalRecord(it.id, id, id, s0 + (clock * 60_000).toLong(), if (ok) 9.0 else 5.0, ok, 80.0, 80.0, ""), s0)
                             continue
                         }
                         val total = need.getOrPut(id) { (pieces[id]?.total ?: 30.0) * speed * (0.7 + 0.6 * rnd.nextDouble()) }
@@ -163,7 +168,7 @@ class RetentionTest {
                         clock += today; worked.merge(id, today, Double::plus)
                         if (worked.getValue(id) < total - 0.01) { open = true; break }
                         if (it.kind.name in WORKS && !id.endsWith("-t60") && !id.endsWith("-t80")) passedOn.putIfAbsent(id, d)
-                        hist += EvalRecord(it.id, id, id, s0 + (clock * 60_000).toLong(), 9.0, true, 80.0, 80.0, "")
+                        add(EvalRecord(it.id, id, id, s0 + (clock * 60_000).toLong(), 9.0, true, 80.0, 80.0, ""), s0)
                     }
                     if (open) break
                 }
@@ -173,6 +178,8 @@ class RetentionTest {
         }
         val all = Retention.of(UserProfile("u", "Ana", 0, history = hist.toList()), course, start + d * day)
         back.sort(); late.sort()
+        assertTrue(repasos.max() <= course.dailyMinutes, "${course.id}: un día de repaso de ${repasos.max()} min")
+        println("SIM ${course.id} x$speed días de repaso: ${repasos.size}, de unos ${repasos.average().toInt()} min (de ${repasos.min()} a ${repasos.max()})")
         return Sim(d / 7.0, all.size, all.count { it.settled }, back.getOrElse(back.size / 2) { 0 }, back.getOrElse(back.size * 9 / 10) { 0 },
             late.getOrElse(late.size * 9 / 10) { 0 }, pace, planned.average(), finished, guess.map { (u, n) -> n to real.getValue(u) })
     }

@@ -41,16 +41,17 @@ data class DayEnd(
     /** Los párrafos del aviso. */
     val lines: List<String> get() = buildList {
         if (unit != null) {
-            add((if (pending > 0) "Has hecho todo lo obligatorio de «${unit.title}» menos ${if (pending == 1) "un ejercicio aplazado, que queda pendiente" else "$pending ejercicios aplazados, que quedan pendientes"}."
+            add((if (UnitCourses.isReview(unit)) "Has terminado los días de repaso. Lo que no haya salido volverá en tus próximos repasos."
+                else if (pending > 0) "Has hecho todo lo obligatorio de «${unit.title}» menos ${if (pending == 1) "un ejercicio aplazado, que queda pendiente" else "$pending ejercicios aplazados, que quedan pendientes"}."
                 else "Has superado todo lo obligatorio de «${unit.title}».") + if (next == null) " ¡Y con esto has terminado todo el curso!" else "")
             if (today) add("También has terminado la sesión de hoy.")
             else if (left.isNotEmpty()) add("De la sesión de hoy te queda${if (left.size == 1) "" else "n"} ${left.size} ${if (left.size == 1) "paso" else "pasos"}, ${left.sumOf { it.minutes }.let { if (it == 1) "1 minuto" else "unos $it minutos" }}.")
-        } else days?.let { add("${it.label}." + if (it.finished) "" else " Aún te queda parte de la unidad.") }
+        } else days?.let { add("${it.label}." + if (it.finished) "" else if (UnitCourses.isReview(it.unit)) " Mañana sigues con el siguiente." else " Aún te queda parte de la unidad.") }
         advice?.let { add(it.text) }
     }
 
     /** «Unidad 1.3, ejercicio 1 · Cinco dedos en Sol». */
-    val nextLabel: String? get() = next?.let { (s, i) -> "${name(s)}, ejercicio ${Lessons.exerciseNumber(s, i)} · ${i.title}" }
+    val nextLabel: String? get() = next?.let { (s, i) -> if (UnitCourses.isReview(s)) s.title else "${name(s)}, ejercicio ${Lessons.exerciseNumber(s, i)} · ${i.title}" }
 
     companion object {
         private fun name(s: Step) = Lessons.label(s).replaceFirstChar { it.uppercase() }
@@ -109,8 +110,11 @@ data class DayEnd(
                 if (!Retention.holds(r)) return Advice(time + if (early) "«${t.title}» no ha salido a la primera: ensaya ahora solo el trozo que falló. Mañana vuelve."
                     else "«${t.title}» no ha salido a la primera, y no pasa nada: mañana vuelve.", (item(t) to t.pieceId!!).takeIf { early }, t.title)
             }
+            // En una unidad de repaso basta con haberlo tocado, pero se dice qué ha fallado
+            tasks.firstOrNull { it.once && it.failed }?.let { t -> return Advice(time + if (early) "«${t.title}» no ha salido hoy: ensaya ahora solo el trozo que falló, y volverá en otro repaso."
+                else "«${t.title}» no ha salido hoy, y no pasa nada: volverá en otro repaso.", (item(t) to t.pieceId!!).takeIf { early }, t.title) }
             // Lo nuevo que ha salido justo: por poca nota o tras varios intentos. De una canción por escalones cuenta el último paso
-            val passed = tasks.filter { !it.extra && it.done && it.itemId != null && it.pieceId != null }.groupBy { it.itemId }.map { (_, l) -> l.last() }
+            val passed = tasks.filter { !it.extra && it.done && it.itemId != null && it.pieceId != null }.groupBy { if (it.once) it.pieceId else it.itemId }.map { (_, l) -> l.last() }
                 .filter { item(it).kind !in setOf(ItemKind.OIDO, ItemKind.PRIMERA_VISTA, ItemKind.TU_CANCION) }
             val tight = passed.mapNotNull { t ->
                 val tries = today.filter { it.pieceId == t.pieceId }.sortedBy { it.timestamp }

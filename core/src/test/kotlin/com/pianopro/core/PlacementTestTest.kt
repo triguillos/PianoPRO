@@ -35,7 +35,7 @@ class PlacementTestTest {
 
     @Test fun findsTheLevel() {
         for (c in UnitCourses.all) {
-            val units = c.units.filter { !it.isExam && Placement.pieceOf(it) != null }
+            val units = c.units.filter { it.isStudy && Placement.pieceOf(it) != null }
             for (known in listOf(0, 1, units.size / 2, units.size)) {
                 var u = UserProfile("u", "Ana", 0); val test = PlacementTest(now - 1); var n = 0
                 while (true) {
@@ -82,7 +82,8 @@ class PlacementTestTest {
 
     @Test fun sightReadingIsNotGraded() {
         val c = UnitCourses.course("pop")!!
-        val p = SightReading.piece("pop-pv-39-melodia-negras")!!
+        val p = c.units.flatMap { it.step.items }.filter { it.kind == com.pianopro.core.curriculum.ItemKind.PRIMERA_VISTA }.map { it.options.first() }
+            .first { x -> (x.source as? PieceSource.Pop)?.let { PopArranger.build(it.spec, x.title) }?.let { it.notes.size > 60 && it.endBeat > 24 } == true }
         val s = PopArranger.build((p.source as PieceSource.Pop).spec, p.title)
         fun play(bad: Set<Int>, pauseAt: Double = 1e9) = Performance(s.notes.mapIndexed { i, x -> val on = 500 + s.beatToMs(x.startBeat) + if (x.startBeat >= pauseAt) 3000 else 0
             PlayedNote(x.pitch + if (i in bad) 1 else 0, on, on + x.durationBeats * 60000 / s.baseTempo * 0.95, 70) }.sortedBy { it.onsetMs })

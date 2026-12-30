@@ -41,7 +41,7 @@ object SchoolEB2 {
             ID, "Escuela PianoPRO · 2.º de Enseñanzas Básicas",
             "Segundo curso: las dos manos juntas, el pedal y las primeras sonatinas",
             "El segundo curso de las Enseñanzas Básicas. Tres trimestres de cuatro unidades (unas dos semanas cada una, en sesiones de unos 40 minutos) " +
-                "y un examen al final de cada trimestre. Las escalas pasan a tocarse con las dos manos y llegan hasta tres alteraciones (La mayor, Si♭ y Mi♭ mayor, " +
+                "y un repaso de unos días al final de cada trimestre. Las escalas pasan a tocarse con las dos manos y llegan hasta tres alteraciones (La mayor, Si♭ y Mi♭ mayor, " +
                 "Si y Sol menor); aparecen los arpegios de dos octavas, la escala cromática, el pedal de resonancia, el compás de 6/8, la síncopa y la música a dos voces. " +
                 "Repertorio de los programas de los conservatorios para 2.º: Czerny, el Cuaderno de Ana Magdalena Bach, la Sonatina Op. 36 n.º 1 de Clementi, los primeros minuetos de Mozart, " +
                 "Burgmüller, Schumann, Tchaikovsky y Bartók. Los estudios de Duvernoy y las piezas de Händel y Gurlitt los ha elegido la app por su dificultad.",
@@ -139,19 +139,8 @@ object SchoolEB2 {
                     ItemKind.BARROCA to obra(cd.anh121, 100.0, "Cuaderno de Ana Magdalena Bach: minueto en Do menor.")),
                 listOf(obra(cd.latourRondo, 80.0, "T. Latour: un rondó sencillo con bajo Alberti. Cuenta cuántas veces vuelve el estribillo."), rep("handel-gavota-sol", "Gavota en Sol mayor", "G. F. Händel", "Handel Gavotte G major HWV 491", 96.0), obra(cd.czerny821[0], 76.0)),
             )
-            examen(19, "Examen del primer trimestre",
-                "Escalas y arpegios, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Las escalas del examen, a manos juntas y con igualdad. En las obras, piensa en el carácter antes de empezar: los primeros compases deciden la impresión.",
-                    null,
-                    "Cómo es el examen" to "Escala y arpegio, un estudio, dos obras de estilos distintos y una prueba de oído.",
-                ), MIN,
-                listOf(tec(19, 1, ESCALA, "D", TMJ, 72.0, octaves = 2), tec(19, 2, ARPEGIO, "G", TMD, 72.0, octaves = 2)),
-                listOf(obra(cd.duv9, 100.0), obra(cd.cz599n63, 84.0), obra(cd.duv10, 88.0), obra(cd.duv11, 112.0)),
-                listOf(obra(cd.progres, 100.0), obra(cd.anh115, 100.0), obra(cd.innocence, 108.0), menuet161, obra(cd.sch2, 108.0), clementi, obra(cd.anh121, 100.0)),
-                rd("A", listOf(BLANCAS), Rh.P4, 66.0),
-                ear(19, "Oído: acordes", quality("", "m", "dim")),
-            )
+            repaso(19, "Repaso del primer trimestre", "trimestre", 3, MIN,
+                tip = "En las obras, piensa en el carácter antes de empezar: los primeros compases deciden la impresión.")
         }
         // ================================================================== SEGUNDO TRIMESTRE
         level(2, "Segundo trimestre · Bemoles, 6/8 y dos voces", "Mi y Si menor, Si♭ mayor, el compás de 6/8 y la polifonía.", "Semanas 10-18") {
@@ -224,20 +213,7 @@ object SchoolEB2 {
                     ItemKind.ROMANTICA to obra(cd.sch4, 72.0, "R. Schumann: un coral. Aquí las voces son cuatro y se mueven juntas: que las notas suenen a la vez y la de arriba cante.")),
                 listOf(obra(cd.anh120, 100.0), obra(cd.pol128, 92.0), obra(cd.bfc11, 66.0, "B. Bartók, Para niños: una canción lenta. Cada ligadura es un gesto.")),
             )
-            examen(29, "Examen del segundo trimestre",
-                "Escalas, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Prepara una obra polifónica y una romántica: dos maneras muy distintas de tocar.",
-                    null,
-                    "Cómo es el examen" to "Dos escalas, un estudio, dos obras de estilos distintos y una prueba de oído.",
-                ), MIN,
-                listOf(tec(29, 1, ESCALA, "Bb", TMD, 69.0, octaves = 2), tec(29, 2, ESCALA, "Em", TMJ, 72.0, octaves = 2)),
-                listOf(obra(cd.czerny821b[6], 80.0), obra(cd.duv13, 112.0), obra(cd.czerny821b[3], 84.0), obra(cd.duv15, 94.0)),
-                listOf(obra(cd.arabesque, 112.0), obra(cd.pol119, 88.0), obra(cd.haendelSonatina, 104.0), obra(cd.gurlittSueno, 88.0), obra(cd.pastorale, 90.0),
-                    obra(cd.mozartKV1, 104.0), impertinence, obra(cd.sch4, 72.0)),
-                rd("Gm", listOf(BORDON), Rh.P4, 66.0),
-                ear(29, "Oído: intervalos", interval("2m", "2M", "3m", "3M", "4J", "5J", "6M", "7m", "8J")),
-            )
+            repaso(29, "Repaso del segundo trimestre", "trimestre", 3, MIN)
         }
         // ================================================================== TERCER TRIMESTRE
         level(3, "Tercer trimestre · El sonido romántico", "El pedal, la escala cromática, Mi♭ mayor y un programa variado.", "Semanas 19-28") {
@@ -304,7 +280,7 @@ object SchoolEB2 {
             unidad(34, "Un programa variado",
                 "Preparar varias obras de estilos distintos y el acorde aumentado.",
                 L(listOf("Tocar seguidas obras de estilos distintos", "La escala de Re menor con las dos manos y el arpegio de Do en dos octavas", "Reconocer el acorde aumentado"),
-                    "Ensaya el paso de una obra a otra: termina una, respira, piensa el carácter de la siguiente y empieza. Es lo que harás en el examen y en cualquier audición.",
+                    "Ensaya el paso de una obra a otra: termina una, respira, piensa el carácter de la siguiente y empieza. Es lo que harás en cualquier audición.",
                     null,
                     "Los estilos" to "Barroco (Bach, Händel): articulación clara, voces independientes, poco pedal. Clasicismo (Haydn, Mozart, Clementi): equilibrio, frases simétricas, bajo Alberti. " +
                         "Romanticismo (Schumann, Tchaikovsky, Burgmüller): cantabile, pedal y expresión.",
@@ -318,19 +294,9 @@ object SchoolEB2 {
                     ItemKind.CLASICA to obra(cd.mozartKV3, 108.0, "W. A. Mozart: Allegro KV 3. Claridad y ligereza.")),
                 listOf(obra(cd.pol117a, 92.0), obra(cd.anh116, 100.0), obra(cd.anh132, 100.0), obra(cd.bfc18, 80.0)),
             )
-            examen(39, "Examen final de 2.º",
-                "Escalas y arpegios, un estudio, dos obras y oído: el nivel para pasar a 3.º.",
-                L(listOf("Demostrar todo lo del curso"),
-                    "Prepara un programa de examen: un estudio, una obra barroca y otra clásica o romántica. Cuida la puesta en escena: sentarte, respirar, empezar.",
-                    "Al aprobar, sigue con 3.º de Enseñanzas Básicas.",
-                    "Cómo es el examen" to "Escala, arpegio y cromática, un estudio, dos obras de estilos distintos y una prueba de oído.",
-                ), MIN,
-                listOf(tec(39, 1, ESCALA, "Eb", TMD, 69.0, octaves = 2), tec(39, 2, ARPEGIO, "D", TMD, 72.0, octaves = 2), tec(39, 3, CROMATICA, "C", TMD, 66.0)),
-                listOf(obra(cd.duv16, 108.0), obra(cd.cz599n69, 76.0), obra(cd.duv18, 112.0), obra(cd.duv19, 94.0)),
-                listOf(obra(cd.tendre, 100.0), obra(cd.tch6, 50.0), obra(cd.reunion, 120.0), beetSol, obra(cd.clementi36iii, 80.0), obra(cd.march127, 92.0), obra(cd.anh114, 112.0), obra(cd.mozartKV3, 108.0)),
-                rd("Eb", listOf(BLANCAS), Rh.P4, 66.0),
-                ear(39, "Oído: grados", degrees("I", "ii", "IV", "V", "vi")),
-            )
+            repaso(39, "Repaso final de 2.º", "trimestre", 3, MIN,
+                after = "Sigue con 3.º de Enseñanzas Básicas.",
+                tip = "Cuida también la puesta en escena: sentarte, respirar y empezar.")
         }
     }
 }

@@ -32,7 +32,7 @@ object LessonNav {
     fun isUnit(step: Step) = UnitCourses.courseOfStep(step.id) != null
 
     /** Un elemento que se puede abrir (los huecos «próximamente» sin piezas no). */
-    private fun playable(item: Item) = item.options.isNotEmpty() || item.kind == ItemKind.REPASO
+    private fun playable(item: Item) = item.options.isNotEmpty() || item.kind == ItemKind.REPASO || item.kind == ItemKind.REPASO_UNIDAD
 
     /** Lección siguiente dentro del mismo curso o método (null si es la última). */
     fun nextLesson(step: Step): Step? {

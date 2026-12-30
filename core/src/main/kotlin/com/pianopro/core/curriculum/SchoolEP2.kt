@@ -43,7 +43,7 @@ object SchoolEP2 {
             ID, "Escuela PianoPRO · 2.º de Enseñanzas Profesionales",
             "Segundo curso de grado medio: Czerny Op. 740, el nocturno de Chopin y la sonata de Haydn",
             "El segundo curso de las Enseñanzas Profesionales, con una hora y cuarto de estudio al día. Tres trimestres de tres unidades " +
-                "(unas tres semanas cada una) y un examen al final de cada trimestre. Técnica: escalas y arpegios en todas las tonalidades a más velocidad, " +
+                "(unas tres semanas cada una) y un repaso de unos días al final de cada trimestre. Técnica: escalas y arpegios en todas las tonalidades a más velocidad, " +
                 "octavas en dos octavas, las primeras terceras dobles y la séptima disminuida. Repertorio: El arte de la agilidad de Czerny (Op. 740) y preludios de Chopin; " +
                 "Sinfonías de Bach; las sonatas en Mi♭ mayor y en Mi menor de Haydn y la Fantasía en Re menor de Mozart; " +
                 "un nocturno y un vals de Chopin, Grieg, Tchaikovsky, Mendelssohn y Schumann; Scarlatti y Granados; Debussy y el ragtime.",
@@ -180,19 +180,8 @@ object SchoolEP2 {
                 listOf(ItemKind.ESPANOLA to k27, ItemKind.BARROCA to s4),
                 listOf(k87, soler),
             )
-            examen(19, "Examen del primer trimestre",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Ensaya también la técnica como en el examen: el profesor (o el tribunal) elige la tonalidad en el momento.",
-                    null,
-                    "Cómo es el examen" to "Escalas, arpegios y octavas, un estudio, dos obras de estilos distintos (de memoria) y oído.",
-                ), MIN,
-                listOf(tec(19, 1, ESCALA, "A", TMJ, 100.0, octaves = 4, value = 0.5), tec(19, 2, ESCALA_OCTAVAS, "Bb", TMJ, 76.0, octaves = 2, staccato = true)),
-                listOf(e1, e2, pre11),
-                listOf(s3, h28i, h34, mend191, traumerei, k27, s4),
-                rd("Bm", listOf(BLANCAS), Rh.P4, 76.0),
-                ear(19, "Oído: intervalos", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 16, pass = 14)),
-            )
+            repaso(19, "Repaso del primer trimestre", "trimestre", 3, MIN,
+                tip = "Pide a alguien que elija la tonalidad de las escalas en el momento: así se examinan en el conservatorio.")
         }
         // ================================================================== SEGUNDO TRIMESTRE
         level(2, "Segundo trimestre · El nocturno, la nana y la pieza lírica", "Chopin, Haydn, Debussy, Grieg, Tchaikovsky y Granados.", "Semanas 13-24") {
@@ -246,19 +235,8 @@ object SchoolEP2 {
                 listOf(ItemKind.ROMANTICA to mariposa, ItemKind.ROMANTICA to octubre, ItemKind.ESPANOLA to gr7),
                 listOf(albumblatt, gr8),
             )
-            examen(29, "Examen del segundo trimestre",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Si te pones nervioso al tocar en público, ensaya la situación: grábate en vídeo tocando el programa de una vez, sin repetir nada.",
-                    null,
-                    "Cómo es el examen" to "Escalas, arpegios y séptima disminuida, un estudio, dos obras de estilos distintos (de memoria) y oído.",
-                ), MIN,
-                listOf(tec(29, 1, ESCALA, "E", TMJ, 104.0, octaves = 4, value = 0.5), tec(29, 2, ARPEGIO_DIS7, "Em", TMJ, 80.0, octaves = 2, value = 0.5)),
-                listOf(e3, e7, pre10),
-                listOf(noct721, h28ii, h28iii, jimbo, s7, mariposa, octubre, gr7),
-                rd("Db", listOf(BORDON), Rh.P4, 72.0),
-                ear(29, "Oído: acordes", quality("", "m", "7", "maj7", "m7", "dim", "dim7", "aug", rounds = 16, pass = 13)),
-            )
+            repaso(29, "Repaso del segundo trimestre", "trimestre", 3, MIN,
+                tip = "Si te pones nervioso al tocar en público, ensaya la situación: grábate en vídeo tocando las obras del día de una vez, sin repetir nada.")
         }
         // ================================================================== TERCER TRIMESTRE
         level(3, "Tercer trimestre · La fantasía, el vals y la romanza", "Mozart, Chopin, Joplin, Mendelssohn y Bach.", "Semanas 25-36") {
@@ -310,20 +288,9 @@ object SchoolEP2 {
                 listOf(ItemKind.ROMANTICA to mend301, ItemKind.BARROCA to s12, ItemKind.ESPANOLA to k213),
                 listOf(caza, romanza, soler, bourree),
             )
-            examen(39, "Examen final de 2.º de Enseñanzas Profesionales",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el curso"),
-                    "El programa entero de memoria. La semana anterior, una pasada completa al día; el día antes, descanso.",
-                    "Al aprobar, sigue con 3.º de Enseñanzas Profesionales.",
-                    "Cómo es el examen" to "Escalas, arpegios, octavas y terceras, un estudio, dos obras de estilos distintos (en el examen real, cuatro) y oído.",
-                ), MIN,
-                listOf(tec(39, 1, ESCALA, "F#", TMJ, 104.0, octaves = 4, value = 0.5), tec(39, 2, ARPEGIO_DIS7, "Am", TMJ, 84.0, octaves = 4, value = 0.5),
-                    tec(39, 3, ESCALA_TERCERAS, "C", TMD, 60.0, octaves = 1)),
-                listOf(e8, cz365, cz399, e1),
-                listOf(fantasia, s11, vals692, entertainer, mend301, s12, k213, h28i, noct721, jimbo),
-                rd("F#m", listOf(ALTERNAS), Rh.P4, 76.0),
-                ear(39, "Oído: grados", degrees("I", "ii", "iii", "IV", "V", "V7", "vi", "ii7", rounds = 16, pass = 13)),
-            )
+            repaso(39, "Repaso final de 2.º de Enseñanzas Profesionales", "trimestre", 3, MIN,
+                after = "Sigue con 3.º de Enseñanzas Profesionales.",
+                tip = "Toca de memoria las obras que puedas, de principio a fin y sin parar, como en un concierto.")
         }
     }
 }

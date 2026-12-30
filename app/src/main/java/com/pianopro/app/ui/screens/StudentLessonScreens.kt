@@ -135,7 +135,7 @@ private fun stateText(v: StudentLessons, step: Step, item: Item, notice: Exercis
     }
     val tries = l?.tries ?: 0
     return listOfNotNull(state, if (tries > 0) tries(tries) else null, l?.lastAt?.let { "el último, ${LastActivity.whenLabel(it)}" },
-        if (l != null && l.passed.isNotEmpty()) "superadas ${l.passed.size} de ${item.required}" else null).joinToString(" · ")
+        if (l != null && l.passed.isNotEmpty()) if (item.kind == ItemKind.REPASO_UNIDAD) "${l.passed.size} ${if (l.passed.size == 1) "día hecho" else "días hechos"}" else "superadas ${l.passed.size} de ${item.required}" else null).joinToString(" · ")
 }
 
 // ------------------------------------------------------------------ el curso
@@ -250,7 +250,7 @@ fun StudentExerciseScreen(vm: MainViewModel, uid: String, itemId: String, pieceI
             if (evals.size > 3) androidx.compose.material3.TextButton(onClick = { all = !all }) { Text(if (all) "Ver menos" else "Ver todas (${evals.size})") }
         }
         item.note?.let { Text(it) }
-        if (piece == null) { Text(if (item.kind == ItemKind.REPASO) "Es un repaso: vuelve a tocar obras del curso que ya superó." else "Este ejercicio no tiene partitura."); return@StudentView }
+        if (piece == null) { Text(if (item.kind == ItemKind.REPASO_UNIDAD) "Son unos ${item.required} días de repaso, hasta cinco si algo no sale. Cada día la app elige obras, técnica, lectura y oído que ya superó, empezando por lo que más flojea, y algo nuevo del mismo nivel." else if (item.kind == ItemKind.REPASO) "Es un repaso: vuelve a tocar obras del curso que ya superó." else "Este ejercicio no tiene partitura."); return@StudentView }
         if (item.options.size > 1) SectionCard {
             Label(if (Lessons.sequential(item)) "Se tocan todas, en este orden" else "Tiene que elegir ${item.required}")
             for (p in item.options) Row(Modifier.fillMaxWidth().clickable { vm.stop(); chosen = p.id }, verticalAlignment = Alignment.CenterVertically) {

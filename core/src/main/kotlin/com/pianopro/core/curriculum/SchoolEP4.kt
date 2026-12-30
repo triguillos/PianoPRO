@@ -44,7 +44,7 @@ object SchoolEP4 {
             ID, "Escuela PianoPRO · 4.º de Enseñanzas Profesionales",
             "Cuarto curso de grado medio: la primera sonata de Beethoven, los estudios de Chopin y Albéniz",
             "El cuarto curso de las Enseñanzas Profesionales, con hora y media de estudio al día. Tres trimestres de tres unidades " +
-                "(unas tres semanas cada una) y un examen al final de cada trimestre. Técnica: escalas y arpegios en todas las tonalidades a 120, octavas rápidas, " +
+                "(unas tres semanas cada una) y un repaso de unos días al final de cada trimestre. Técnica: escalas y arpegios en todas las tonalidades a 120, octavas rápidas, " +
                 "terceras y décimas. Repertorio: el último estudio del Op. 740 de Czerny, estudios de Chopin (Op. 25 n.º 3 y Nuevo estudio n.º 1) y Scriabin (Op. 8 n.º 12); tres preludios y fugas de El clave bien temperado; " +
                 "la Sonata Op. 2 n.º 1 de Beethoven completa, el Claro de luna y dos sonatas de Mozart; impromptus de Schubert, " +
                 "una polonesa y un vals de Chopin, Brahms, Grieg y Tchaikovsky; Asturias de Albéniz y Scarlatti; Debussy, Ravel y Scriabin.",
@@ -176,19 +176,8 @@ object SchoolEP4 {
                 listOf(ItemKind.ESPANOLA to asturias, ItemKind.BARROCA to p11, ItemKind.BARROCA to f11),
                 listOf(k247, scriabin161),
             )
-            examen(19, "Examen del primer trimestre",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Ensaya el programa en otro piano si puedes: en los exámenes nunca se toca en el piano de casa.",
-                    null,
-                    "Cómo es el examen" to "Escalas en semicorcheas, octavas, terceras y décimas, un estudio, dos obras (de memoria) y oído.",
-                ), MIN,
-                listOf(tec(19, 1, ESCALA, "Db", TMJ, 126.0, octaves = 4, value = 0.25), tec(19, 2, ESCALA_OCTAVAS, "D", TMJ, 100.0, octaves = 2, staccato = true)),
-                listOf(c50, op253, nouvelle),
-                listOf(b21i, p5, f5, brahms118, b21ii, b21iii, asturias, p11, f11),
-                rd("Gm", listOf(BLANCAS), Rh.P4, 84.0),
-                ear(19, "Oído: intervalos", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 20, pass = 18)),
-            )
+            repaso(19, "Repaso del primer trimestre", "trimestre", 3, MIN,
+                tip = "Toca en otro piano si puedes: cada uno responde de una manera, y en una audición nunca se toca en el de casa.")
         }
         // ================================================================== SEGUNDO TRIMESTRE
         level(2, "Segundo trimestre · Beethoven, Mozart, Schubert y la música francesa", "El final de la Op. 2 n.º 1, la KV 570, los Impromptus y Ravel.", "Semanas 13-24") {
@@ -240,19 +229,8 @@ object SchoolEP4 {
                 listOf(ItemKind.MODERNA to pavane, ItemKind.MODERNA to passepied),
                 listOf(menuetHaydn, consol1),
             )
-            examen(29, "Examen del segundo trimestre",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Antes de cada pasada de examen, haz un calentamiento corto (cinco minutos de técnica) y luego toca sin parar.",
-                    null,
-                    "Cómo es el examen" to "Escalas, arpegios de séptima disminuida, cromática, un estudio, dos obras (de memoria) y oído.",
-                ), MIN,
-                listOf(tec(29, 1, ESCALA, "Gb", TMJ, 126.0, octaves = 4, value = 0.25), tec(29, 2, ARPEGIO_DIS7, "Cm", TMJ, 108.0, octaves = 4, value = 0.5)),
-                listOf(pre3, scriabin812),
-                listOf(b21iv, k570, imp899_3, imp899_4, pavane, passepied),
-                rd("Ab", listOf(BORDON), Rh.P4, 84.0),
-                ear(29, "Oído: acordes", quality("", "m", "7", "maj7", "m7", "dim", "dim7", "aug", rounds = 20, pass = 17)),
-            )
+            repaso(29, "Repaso del segundo trimestre", "trimestre", 3, MIN,
+                tip = "Antes de las obras, haz un calentamiento corto (cinco minutos de técnica) y luego toca sin parar.")
         }
         // ================================================================== TERCER TRIMESTRE
         level(3, "Tercer trimestre · La danza polaca, los trolls y el Claro de luna", "Polonesa y vals de Chopin, Grieg, Brahms y Beethoven.", "Semanas 25-36") {
@@ -290,11 +268,11 @@ object SchoolEP4 {
             )
             unidad(33, "Beethoven: el Claro de luna",
                 "El Adagio sostenuto, Mozart y el programa del curso.",
-                L(listOf("Tresillos uniformes y una melodía lejana sobre ellos", "Un Allegro clásico brillante", "Preparar el programa del examen final de memoria"),
+                L(listOf("Tresillos uniformes y una melodía lejana sobre ellos", "Un Allegro clásico brillante", "Preparar un programa de memoria"),
                     "En el Claro de luna, los tresillos tienen que ser idénticos en sonido y tiempo durante seis minutos: es un ejercicio de control. La melodía, con el quinto dedo y el peso del brazo.",
                     null,
                     "El Claro de luna" to "Beethoven la tituló «Sonata quasi una fantasia». El nombre «Claro de luna» lo puso el poeta Rellstab, que la comparó con la luna sobre el lago de Lucerna.",
-                    "El examen de 4.º" to "Al final del 4.º curso se suele hacer un recital más largo. Toca tu programa entero, sin partituras y sin parar, como en un concierto.",
+                    "El recital de 4.º" to "Al final del 4.º curso se suele hacer un recital más largo. Toca tu programa entero, sin partituras y sin parar, como en un concierto.",
                 ), MIN,
                 listOf(tec(33, 1, ESCALA, "C#m", TMJ, 126.0, octaves = 4, value = 0.25), tec(33, 2, ARPEGIO_DIS7, "C#m", TMJ, 108.0, octaves = 4, value = 0.5),
                     tec(33, 3, ESCALA_OCTAVAS, "C", TMJ, 100.0, octaves = 2, value = 0.5)),
@@ -304,20 +282,9 @@ object SchoolEP4 {
                 listOf(ItemKind.CLASICA to luna1, ItemKind.CLASICA to k309, ItemKind.ESPANOLA to k532),
                 listOf(menuetto331, scriabin161),
             )
-            examen(39, "Examen final de 4.º de Enseñanzas Profesionales",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el curso"),
-                    "El programa entero de memoria. La semana anterior, una pasada completa al día; el día antes, descanso.",
-                    "Al aprobar, sigue con 5.º de Enseñanzas Profesionales.",
-                    "Cómo es el examen" to "Escalas, octavas, terceras y décimas, un estudio, dos obras (en el examen real, cuatro de estilos distintos) y oído.",
-                ), MIN,
-                listOf(tec(39, 1, ESCALA, "Em", TMJ, 132.0, octaves = 4, value = 0.25), tec(39, 2, ESCALA_OCTAVAS, "C", TMJ, 108.0, octaves = 2, value = 0.5),
-                    tec(39, 3, ESCALA_TERCERAS, "C", TMD, 80.0, octaves = 2)),
-                listOf(c50, op253, nouvelle, scriabin812),
-                listOf(polonesa, vals641, p10, f10, trolls, brahms1164, luna1, k309, k532, asturias, b21i, k570),
-                rd("Em", listOf(ALTERNAS), Rh.P4, 84.0),
-                ear(39, "Oído: grados", degrees("I", "ii", "iii", "IV", "V", "V7", "vi", "ii7", rounds = 20, pass = 16)),
-            )
+            repaso(39, "Repaso final de 4.º de Enseñanzas Profesionales", "trimestre", 3, MIN,
+                after = "Sigue con 5.º de Enseñanzas Profesionales.",
+                tip = "Toca de memoria las obras que puedas, de principio a fin y sin parar, como en un concierto.")
         }
     }
 }

@@ -45,7 +45,7 @@ object SchoolEP5 {
             ID, "Escuela PianoPRO · 5.º de Enseñanzas Profesionales",
             "Quinto curso de grado medio: Beethoven, los estudios de Chopin y los Preludios de Debussy",
             "El quinto curso de las Enseñanzas Profesionales, con dos horas de estudio al día. Tres trimestres de tres unidades " +
-                "(unas tres semanas cada una) y un examen al final de cada trimestre. Técnica: escalas y arpegios en todas las tonalidades a 132, octavas, " +
+                "(unas tres semanas cada una) y un repaso de unos días al final de cada trimestre. Técnica: escalas y arpegios en todas las tonalidades a 132, octavas, " +
                 "terceras dobles con las dos manos y décimas. Repertorio: Estudios de Chopin (Op. 10 n.º 2, 6, 9 y 10, Op. 25 n.º 5); " +
                 "preludios y fugas de los dos libros de El clave bien temperado; la Op. 10 n.º 2 completa, la Op. 10 n.º 1, la Op. 90 y la Op. 78 de Beethoven; " +
                 "la Fantasía-Impromptu y dos nocturnos de Chopin, impromptus de Schubert y el Sueño de amor de Liszt; Triana de Albéniz y Scarlatti; " +
@@ -181,19 +181,8 @@ object SchoolEP5 {
                 listOf(ItemKind.MODERNA to rach32, ItemKind.ESPANOLA to k138, ItemKind.BARROCA to p2ii, ItemKind.BARROCA to f2ii),
                 listOf(valseRom, imp899_1),
             )
-            examen(19, "Examen del primer trimestre",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Graba el programa completo y escúchalo con la partitura delante: anota todo lo que no se corresponde con lo escrito.",
-                    null,
-                    "Cómo es el examen" to "Escalas, arpegios, octavas y terceras, un estudio de Chopin, dos obras (de memoria) y oído.",
-                ), MIN,
-                listOf(tec(19, 1, ESCALA, "C#m", TMJ, 138.0, octaves = 4, value = 0.25), tec(19, 2, ESCALA_TERCERAS, "C", TMD, 84.0, octaves = 2)),
-                listOf(op102, op255, op109),
-                listOf(b102i, p3, f3, noct481, b102ii, b102iii, rach32, k138, p2ii, f2ii),
-                rd("C#", listOf(BLANCAS), Rh.P4, 88.0),
-                ear(19, "Oído: intervalos", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 20, pass = 18)),
-            )
+            repaso(19, "Repaso del primer trimestre", "trimestre", 3, MIN,
+                tip = "Graba una de las obras y escúchala con la partitura delante: anota todo lo que no se corresponde con lo escrito.")
         }
         // ================================================================== SEGUNDO TRIMESTRE
         level(2, "Segundo trimestre · Fantasía-Impromptu, Schubert y Debussy", "Cuatro contra tres, la Op. 90 de Beethoven y los Preludios.", "Semanas 13-24") {
@@ -246,19 +235,8 @@ object SchoolEP5 {
                 listOf(ItemKind.MODERNA to catedral, ItemKind.MODERNA to minstrels, ItemKind.MODERNA to rach235, ItemKind.MODERNA to rach231),
                 listOf(preludioBerg, k116),
             )
-            examen(29, "Examen del segundo trimestre",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Toca el programa ante alguien al menos dos veces antes del examen: la presión del público cambia la manera de tocar.",
-                    null,
-                    "Cómo es el examen" to "Escalas, arpegios, terceras y décimas, un estudio de Chopin, dos obras (de memoria) y oído.",
-                ), MIN,
-                listOf(tec(29, 1, ESCALA, "Ab", TMJ, 138.0, octaves = 4, value = 0.25), tec(29, 2, ESCALA_DECIMAS, "Ab", TMJ, 112.0, octaves = 2, value = 0.5)),
-                listOf(op1010, op255, op106),
-                listOf(fantImp, op90i, imp935_1, op90ii, catedral, minstrels, rach235),
-                rd("Fm", listOf(BORDON), Rh.P4, 88.0),
-                ear(29, "Oído: acordes", quality("", "m", "7", "maj7", "m7", "dim", "dim7", "aug", rounds = 20, pass = 18)),
-            )
+            repaso(29, "Repaso del segundo trimestre", "trimestre", 3, MIN,
+                tip = "Toca las obras de estos días ante alguien: la presión del público cambia la manera de tocar.")
         }
         // ================================================================== TERCER TRIMESTRE
         level(3, "Tercer trimestre · Beethoven, Liszt e Iberia", "La Op. 10 n.º 1 en Do menor, el Sueño de amor, Triana y la Op. 78.", "Semanas 25-36") {
@@ -310,20 +288,9 @@ object SchoolEP5 {
                 listOf(ItemKind.CLASICA to op78i, ItemKind.CLASICA to op78ii, ItemKind.ROMANTICA to pre45, ItemKind.ROMANTICA to imp935_4),
                 listOf(valseRom, k116),
             )
-            examen(39, "Examen final de 5.º de Enseñanzas Profesionales",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el curso"),
-                    "El programa entero de memoria. La semana anterior, una pasada completa al día; el día antes, descanso.",
-                    "Al aprobar, sigue con 6.º de Enseñanzas Profesionales.",
-                    "Cómo es el examen" to "Escalas, arpegios, octavas, terceras y décimas, un estudio de Chopin, dos obras (en el examen real, cuatro de estilos distintos) y oído.",
-                ), MIN,
-                listOf(tec(39, 1, ESCALA, "F#", TMJ, 144.0, octaves = 4, value = 0.25), tec(39, 2, ESCALA_OCTAVAS, "C#m", TMJ, 116.0, octaves = 2, value = 0.5),
-                    tec(39, 3, ESCALA_TERCERAS, "Eb", TMD, 88.0, octaves = 2)),
-                listOf(op109, op102, op1010, op255),
-                listOf(b101i, b101iii, p8, f8, liebestraum, triana, op78i, op78ii, pre45, noct152, b102i, fantImp, catedral),
-                rd("F#", listOf(ALTERNAS), Rh.P4, 88.0),
-                ear(39, "Oído: grados", degrees("I", "ii", "iii", "IV", "V", "V7", "vi", "ii7", rounds = 20, pass = 17)),
-            )
+            repaso(39, "Repaso final de 5.º de Enseñanzas Profesionales", "trimestre", 3, MIN,
+                after = "Sigue con 6.º de Enseñanzas Profesionales.",
+                tip = "Toca de memoria las obras que puedas, de principio a fin y sin parar, como en un concierto.")
         }
     }
 }

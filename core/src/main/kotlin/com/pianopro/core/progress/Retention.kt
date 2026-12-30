@@ -69,7 +69,7 @@ object Retention {
         !isSlowStage(pieceId) && UnitCourses.courseOfItem(itemId)?.units?.any { u -> u.step.items.any { it.id == itemId && it.kind in WORKS } } == true
 
     /** La misma obra a otro tempo (en su unidad y en el examen) es una sola. */
-    private fun work(p: Piece): Any = (p.source as? PieceSource.Pop)?.let { PieceSource.Pop(it.spec.copy(tempo = 0.0)) } ?: p.source
+    internal fun work(p: Piece): Any = (p.source as? PieceSource.Pop)?.let { PieceSource.Pop(it.spec.copy(tempo = 0.0)) } ?: p.source
 
     /** Estado de cada obra ya superada del curso. [startOfDay] = las 00:00 de hoy en la hora del alumno. */
     fun of(user: UserProfile, course: UnitCourse, startOfDay: Long): List<Settled> {

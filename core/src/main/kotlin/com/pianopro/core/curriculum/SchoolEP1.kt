@@ -39,7 +39,7 @@ object SchoolEP1 {
             ID, "Escuela PianoPRO · 1.º de Enseñanzas Profesionales",
             "Primer curso de grado medio: las Sinfonías de Bach, la sonata clásica y el nocturno",
             "El primer curso de las Enseñanzas Profesionales, con una hora de estudio al día, como en el conservatorio. Tres trimestres de tres unidades " +
-                "(unas tres semanas cada una) y un examen al final de cada trimestre. Cada unidad: la clase, técnica (todas las escalas mayores y menores " +
+                "(unas tres semanas cada una) y un repaso de unos días al final de cada trimestre. Cada unidad: la clase, técnica (todas las escalas mayores y menores " +
                 "en cuatro octavas, movimiento contrario, arpegios, séptima de dominante, cromática y las primeras octavas), lecturas y primera vista, " +
                 "oído, un estudio y dos o tres obras de estilos distintos. Repertorio: Czerny (Op. 299), Cramer y Farrenc; Sinfonías y Suite francesa de Bach; " +
                 "la Sonata facile de Mozart y la Op. 49 n.º 1 de Beethoven; un nocturno de Field, mazurcas y preludios de Chopin, Schubert, Schumann y Grieg; " +
@@ -175,19 +175,8 @@ object SchoolEP1 {
                 listOf(ItemKind.ESPANOLA to k208, ItemKind.CLASICA to k545iii),
                 listOf(k32, gallinaCiega, mut(2088, "Sonata en Re mayor", "D. Scarlatti", 108.0), mut(169, "Sonatina en Sol mayor (Colección Aylesford)", "G. F. Händel", 92.0)),
             )
-            examen(19, "Examen del primer trimestre",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Ensaya el programa entero de memoria, sin parar, dos veces por semana durante el último mes. En el grado medio, las obras se tocan de memoria en los exámenes.",
-                    null,
-                    "Cómo es el examen" to "Escalas y arpegios en cuatro octavas, un estudio, dos obras de estilos distintos y una prueba de oído.",
-                ), MIN,
-                listOf(tec(19, 1, ESCALA, "Cm", TMJ, 88.0, octaves = 4, value = 0.5), tec(19, 2, ARPEGIO, "Eb", TMJ, 76.0, octaves = 4, value = 0.5)),
-                listOf(cz8, cramer16, cz5),
-                listOf(s1, k545i, field, k545ii, k208, k545iii),
-                rd("E", listOf(BLANCAS), Rh.P4, 72.0),
-                ear(19, "Oído: acordes", quality("", "m", "7", "maj7", "m7", "dim", "dim7", "aug", rounds = 14, pass = 11)),
-            )
+            repaso(19, "Repaso del primer trimestre", "trimestre", 3, MIN,
+                tip = "En el grado medio las obras se tocan de memoria. Prueba con una de las de estos días.")
         }
         // ================================================================== SEGUNDO TRIMESTRE
         level(2, "Segundo trimestre · Chopin, Beethoven y el impresionismo", "Mazurcas y preludios de Chopin, la Op. 49 n.º 1 y Debussy.", "Semanas 12-22") {
@@ -239,19 +228,8 @@ object SchoolEP1 {
                 listOf(ItemKind.MODERNA to pastor, ItemKind.MODERNA to negrito, ItemKind.BARROCA to sarabanda),
                 listOf(gnos3, inv10, mut(2024, "Tyrolienne turque (Croquis et agaceries)", "E. Satie", 120.0)),
             )
-            examen(29, "Examen del segundo trimestre",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Toca el programa para alguien antes del examen. Tocar ante público es una habilidad que también se entrena.",
-                    null,
-                    "Cómo es el examen" to "Escalas, arpegios y octavas, un estudio, dos obras de estilos distintos y una prueba de oído.",
-                ), MIN,
-                listOf(tec(29, 1, ESCALA, "F#m", TMJ, 88.0, octaves = 4, value = 0.5), tec(29, 2, ESCALA_OCTAVAS, "G", TMJ, 69.0, octaves = 1, staccato = true)),
-                listOf(cz10, cz7, cramer21),
-                listOf(maz61, pre6, s2, op49i, op49ii, pastor, negrito, sarabanda),
-                rd("Gm", listOf(BORDON), Rh.P4, 72.0),
-                ear(29, "Oído: grados", degrees("I", "ii", "iii", "IV", "V", "V7", "vi", rounds = 14, pass = 11)),
-            )
+            repaso(29, "Repaso del segundo trimestre", "trimestre", 3, MIN,
+                tip = "Toca alguna de las obras para alguien. Tocar ante público es una habilidad que también se entrena.")
         }
         // ================================================================== TERCER TRIMESTRE
         level(3, "Tercer trimestre · Escenas, música nacional y el programa del curso", "Schumann, Grieg, Granados y la Suite francesa.", "Semanas 23-33") {
@@ -291,7 +269,7 @@ object SchoolEP1 {
             )
             unidad(33, "El programa de fin de curso",
                 "La Suite francesa y un estudio de Farrenc.",
-                L(listOf("Preparar el programa del examen final de memoria", "Tocar una alemanda de Bach con voces independientes", "Un estudio romántico de Louise Farrenc"),
+                L(listOf("Preparar un programa de memoria", "Tocar una alemanda de Bach con voces independientes", "Un estudio romántico de Louise Farrenc"),
                     "Organiza el estudio de las últimas semanas: cada día, técnica, un repaso rápido de todas las obras del programa y trabajo lento en los pasajes que fallan.",
                     null,
                     "La suite" to "Una serie de danzas en la misma tonalidad: alemanda, corrente, zarabanda, (danzas opcionales) y giga. Bach escribió las Suites francesas, inglesas y las Partitas.",
@@ -305,20 +283,9 @@ object SchoolEP1 {
                 listOf(ItemKind.BARROCA to alemanda, ItemKind.ROMANTICA to ungarische),
                 listOf(courante, mut(63, "Pequeño preludio en Fa mayor, BWV 928", BACH, 76.0)),
             )
-            examen(39, "Examen final de 1.º de Enseñanzas Profesionales",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el curso"),
-                    "El programa entero de memoria. La semana anterior, una pasada completa al día; el día antes, descanso.",
-                    "Al aprobar, sigue con 2.º de Enseñanzas Profesionales.",
-                    "Cómo es el examen" to "Escalas y arpegios, octavas, un estudio, dos obras de estilos distintos (en el examen real, cuatro: barroca, clásica, romántica y moderna) y oído.",
-                ), MIN,
-                listOf(tec(39, 1, ESCALA, "Ab", TMJ, 92.0, octaves = 4, value = 0.5), tec(39, 2, ARPEGIO_7, "Db", TMJ, 76.0, octaves = 4, value = 0.5),
-                    tec(39, 3, ESCALA_OCTAVAS, "D", TMJ, 76.0, octaves = 1, staccato = true)),
-                listOf(czerny335, cz9, farrenc),
-                listOf(glucke, s6, lualat, gr5, alemanda, ungarische, k545i, op49i),
-                rd("Ab", listOf(ALTERNAS), Rh.P4, 76.0),
-                ear(39, "Oído: intervalos", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 16, pass = 14)),
-            )
+            repaso(39, "Repaso final de 1.º de Enseñanzas Profesionales", "trimestre", 3, MIN,
+                after = "Sigue con 2.º de Enseñanzas Profesionales.",
+                tip = "Toca de memoria las obras que puedas, de principio a fin y sin parar, como en un concierto.")
         }
     }
 }

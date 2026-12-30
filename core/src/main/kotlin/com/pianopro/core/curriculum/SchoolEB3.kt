@@ -44,7 +44,7 @@ object SchoolEB3 {
             ID, "Escuela PianoPRO · 3.º de Enseñanzas Básicas",
             "Tercer curso: pequeños preludios de Bach, sonatinas completas y el estudio de carácter",
             "El tercer curso de las Enseñanzas Básicas. Tres trimestres de cuatro unidades (unas dos semanas cada una, en sesiones de unos 45 minutos) " +
-                "y un examen al final de cada trimestre. Escalas y arpegios con las dos manos hasta cuatro alteraciones, la escala menor melódica, " +
+                "y un repaso de unos días al final de cada trimestre. Escalas y arpegios con las dos manos hasta cuatro alteraciones, la escala menor melódica, " +
                 "el arpegio de séptima de dominante, la cromática con las dos manos y los ornamentos. Los estudios de Burgmüller Op. 100 son el eje técnico del curso; " +
                 "el repertorio, los pequeños preludios de Bach y las suites de Händel, sonatinas completas de Kuhlau, Haydn y Beethoven, " +
                 "el Álbum para la juventud de Schumann, Grieg, el Vals en La menor de Chopin, Satie y Bartók.",
@@ -158,19 +158,8 @@ object SchoolEB3 {
                 listOf(mut(167, "Passepied (Colección Aylesford)", "G. F. Händel", 80.0), obra(cd.tchSoldiers, 112.0), obra(cd.bfc10, 120.0),
                     rep("haydn-minueto-sol", "Minueto en Sol mayor", "J. Haydn", "Haydn Minuet G major", 100.0, "J. Haydn: un minueto clásico. Articulación clara y ornamentos ligeros.")),
             )
-            examen(19, "Examen del primer trimestre",
-                "Escalas y arpegios, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Elige un estudio de Burgmüller y dos obras de épocas distintas. Practica la primera página de cada una «en frío», sin calentar, para acostumbrarte a la situación de examen.",
-                    null,
-                    "Cómo es el examen" to "Escala, arpegio de séptima, un estudio, dos obras de estilos distintos y una prueba de oído.",
-                ), MIN,
-                listOf(tec(19, 1, ESCALA, "E", TMJ, 76.0, octaves = 2), tec(19, 2, ARPEGIO_7, "C", TMD, 69.0, octaves = 2)),
-                listOf(bergeronnette, styrienne, obra(cd.lem17, 112.0), obra(cd.czerny840b[5], 84.0)),
-                listOf(pre924, jinete, obra(cd.kuhlauAllegro, 112.0), segadores, pre999, ballade, beetFa, airHandel),
-                rd("Cm", listOf(BORDON), Rh.P4, 66.0),
-                ear(19, "Oído: acordes", quality("", "m", "7", "dim")),
-            )
+            repaso(19, "Repaso del primer trimestre", "trimestre", 3, MIN,
+                tip = "Empieza alguna obra «en frío», sin calentar antes: así se ve si de verdad ha quedado.")
         }
         // ================================================================== SEGUNDO TRIMESTRE
         level(2, "Segundo trimestre · Danzas, cantos y cacerías", "Fa♯ menor, La♭ mayor, la suite barroca, Grieg y la imitación.", "Semanas 10-18") {
@@ -239,19 +228,8 @@ object SchoolEB3 {
                 listOf(ItemKind.BARROCA to obra(cd.anh122, 100.0, "C. P. E. Bach: Marcha en Re mayor. Dos voces firmes: busca los motivos que la izquierda recoge de la derecha."), ItemKind.ROMANTICA to pesar),
                 listOf(mut(153, "Fuga en Sol mayor (Colección Aylesford)", "G. F. Händel", 88.0), mut(1613, "Minueto en Do menor, BWV Anh. 121", "J. S. Bach (Cuaderno de Ana Magdalena)", 100.0)),
             )
-            examen(29, "Examen del segundo trimestre",
-                "Escalas, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Prepara una obra polifónica (Bach o Händel) y una romántica. Toca el programa entero delante de alguien antes del examen.",
-                    null,
-                    "Cómo es el examen" to "Dos escalas, un estudio, dos obras de estilos distintos y una prueba de oído.",
-                ), MIN,
-                listOf(tec(29, 1, ESCALA, "F#m", TMJ, 72.0, octaves = 2), tec(29, 2, ESCALA, "Bb", TMJ, 76.0, octaves = 2)),
-                listOf(inquietude, consolation, chasse, bertini),
-                listOf(siciliana, allemande, arietta, obra(cd.kuhlauAndante, 66.0), obra(cd.sch10, 104.0), obra(cd.sch7, 120.0), obra(cd.anh122, 100.0), pesar),
-                rd("Ab", listOf(BORDON), Rh.P4, 66.0),
-                ear(29, "Oído: grados", degrees("I", "IV", "V", "V7", "vi")),
-            )
+            repaso(29, "Repaso del segundo trimestre", "trimestre", 3, MIN,
+                tip = "Toca una de las obras delante de alguien: no sale igual que a solas.")
         }
         // ================================================================== TERCER TRIMESTRE
         level(3, "Tercer trimestre · Romanticismo y sonata", "El vals de Chopin, el rondó de sonatina, Fa menor y una sonata completa de Haydn.", "Semanas 19-28") {
@@ -320,19 +298,9 @@ object SchoolEB3 {
                 listOf(ItemKind.CLASICA to haydnXvi8, ItemKind.BARROCA to applicatio),
                 listOf(mut(150, "Entrée (Colección Aylesford)", "G. F. Händel", 92.0)),
             )
-            examen(39, "Examen final de 3.º",
-                "Escalas, arpegios y cromática, un estudio, dos obras y oído: el nivel para pasar a 4.º.",
-                L(listOf("Demostrar todo lo del curso"),
-                    "Prepara un programa de tres estilos: un estudio, una obra barroca y una clásica o romántica. Memoriza al menos una de las obras.",
-                    "Al aprobar, sigue con 4.º de Enseñanzas Básicas, el curso de la prueba de acceso a las Enseñanzas Profesionales.",
-                    "Cómo es el examen" to "Escala, arpegio y cromática, un estudio, dos obras de estilos distintos y una prueba de oído.",
-                ), MIN,
-                listOf(tec(39, 1, ESCALA, "Ab", TMJ, 72.0, octaves = 2), tec(39, 2, ARPEGIO, "E", TMJ, 66.0, octaves = 2), tec(39, 3, CROMATICA, "C", TMJ, 72.0, octaves = 2)),
-                listOf(douce, babillarde, adieu, obra(cd.gracieuse, 100.0)),
-                listOf(chopinVals, gym2, obra(cd.kuhlauRondo, 108.0), minuetoHandel, obra(cd.sch9, 96.0), haydnXvi8, applicatio),
-                rd("Fm", listOf(BLANCAS), Rh.P4, 66.0),
-                ear(39, "Oído: acordes", quality("", "m", "7", "dim", "aug")),
-            )
+            repaso(39, "Repaso final de 3.º", "trimestre", 3, MIN,
+                after = "Sigue con 4.º de Enseñanzas Básicas, el curso de la prueba de acceso a las Enseñanzas Profesionales.",
+                tip = "Intenta tocar de memoria al menos una de las obras.")
         }
     }
 }

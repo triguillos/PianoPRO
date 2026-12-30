@@ -46,7 +46,7 @@ object SchoolEP6 {
             ID, "Escuela PianoPRO · 6.º de Enseñanzas Profesionales",
             "Sexto curso de grado medio: la Tempestad, la Balada en Sol menor, Iberia y la prueba de acceso al Superior",
             "El último curso de las Enseñanzas Profesionales, con dos horas de estudio al día, dedicado a preparar la prueba de acceso al Grado Superior. " +
-                "Tres trimestres de tres unidades (unas tres semanas cada una) y un examen al final de cada trimestre; el último es un simulacro de la prueba. " +
+                "Tres trimestres de tres unidades (unas tres semanas cada una); los dos primeros acaban con un repaso de unos días y el último, con un simulacro de la prueba. " +
                 "Técnica: todas las escalas y arpegios a 144, octavas, terceras dobles y décimas. Repertorio: Estudios de Chopin (Op. 10 n.º 1, 4, 5, 8, 11 y 12, Op. 25 n.º 1 y 12) " +
                 "y Murmullos del bosque de Liszt; la Toccata en Fa♯ menor y preludios y fugas de los dos libros de Bach; la Tempestad completa, la Appassionata (II y III) " +
                 "de Beethoven y la KV 310 de Mozart; la Balada n.º 1 de Chopin, un nocturno y el final de la Sonata n.º 2; " +
@@ -193,19 +193,8 @@ object SchoolEP6 {
                 listOf(ItemKind.ESPANOLA to rondena, ItemKind.CLASICA to temp3),
                 listOf(scriabin162, r233),
             )
-            examen(19, "Examen del primer trimestre",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Ensaya el programa a primera hora de la mañana, sin calentar mucho: en las pruebas a veces se toca sin tiempo de preparación.",
-                    null,
-                    "Cómo es el examen" to "Escalas, arpegios, octavas, terceras y décimas, un estudio, dos obras (de memoria) y oído.",
-                ), MIN,
-                listOf(tec(19, 1, ESCALA, "Db", TMJ, 152.0, octaves = 4, value = 0.25), tec(19, 2, ESCALA_TERCERAS, "C", TMD, 92.0, octaves = 2)),
-                listOf(op101, op104, waldes),
-                listOf(temp1, p4, f4, balada1, temp2, rondena, temp3),
-                rd("Gm", listOf(BLANCAS), Rh.P4, 92.0),
-                ear(19, "Oído: intervalos", interval("2m", "2M", "3m", "3M", "4J", "4A", "5J", "6m", "6M", "7m", "7M", "8J", rounds = 22, pass = 20)),
-            )
+            repaso(19, "Repaso del primer trimestre", "trimestre", 3, MIN,
+                tip = "Toca un día a primera hora de la mañana, sin calentar mucho: en las pruebas a veces se toca sin tiempo de preparación.")
         }
         // ================================================================== SEGUNDO TRIMESTRE
         level(2, "Segundo trimestre · La Appassionata, Ravel y Rachmaninov", "Beethoven heroico, la Sonatina, un preludio y fuga y los Preludios Op. 23.", "Semanas 13-24") {
@@ -258,19 +247,8 @@ object SchoolEP6 {
                 listOf(ItemKind.MODERNA to r232, ItemKind.MODERNA to r234, ItemKind.MODERNA to r239),
                 listOf(r2310, r238),
             )
-            examen(29, "Examen del segundo trimestre",
-                "Técnica, un estudio, dos obras y oído.",
-                L(listOf("Demostrar lo trabajado en el trimestre"),
-                    "Empieza a tocar el programa de la prueba de acceso entero, en el orden en que lo vayas a presentar, una vez por semana.",
-                    null,
-                    "Cómo es el examen" to "Escalas, arpegios, terceras y octavas, un estudio, dos obras (de memoria) y oído.",
-                ), MIN,
-                listOf(tec(29, 1, ESCALA, "F#", TMJ, 152.0, octaves = 4, value = 0.25), tec(29, 2, ESCALA_OCTAVAS, "Bb", TMJ, 126.0, octaves = 2, value = 0.5)),
-                listOf(op2512, op1011, op105),
-                listOf(app2, app3, sonatina, p1ii, f1ii, r232, r234, r239),
-                rd("Fm", listOf(BORDON), Rh.P4, 92.0),
-                ear(29, "Oído: acordes", quality("", "m", "7", "maj7", "m7", "dim", "dim7", "aug", rounds = 22, pass = 20)),
-            )
+            repaso(29, "Repaso del segundo trimestre", "trimestre", 3, MIN,
+                tip = "Empieza a tocar el programa de la prueba de acceso entero, en el orden en que lo vayas a presentar, una vez por semana.")
         }
         // ================================================================== TERCER TRIMESTRE
         level(3, "Tercer trimestre · La prueba de acceso al Grado Superior", "La Toccata de Bach, Lavapiés, Chopin, Mozart y el programa de la prueba.", "Semanas 25-36") {

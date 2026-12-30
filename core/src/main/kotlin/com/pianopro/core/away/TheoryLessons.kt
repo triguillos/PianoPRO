@@ -7,7 +7,7 @@ import com.pianopro.core.curriculum.UnitCourses
  * En qué unidad se enseña lo que pregunta cada cuestión de [TheoryBank]: hasta entonces no sale en «Sin piano».
  * La Escuela va seguida, de Iniciación a 6.º de Enseñanzas Profesionales; «Piano moderno» lleva su propio orden.
  * Lo que un curso no explica en ninguna clase no se pregunta en él, salvo unos pocos signos y palabras de las partituras
- * que ninguna clase explica: esos esperan al examen final de un curso en el que ya se han encontrado.
+ * que ninguna clase explica: esos esperan al final de un curso en el que ya se han encontrado.
  */
 object TheoryLessons {
     /** Todas las unidades de la Escuela, en el orden en que se estudian. */

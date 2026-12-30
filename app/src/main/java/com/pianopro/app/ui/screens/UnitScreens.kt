@@ -46,7 +46,7 @@ import com.pianopro.core.progress.SessionTask
 @Composable
 internal fun sessionOf(vm: MainViewModel, user: com.pianopro.core.progress.UserProfile, c: com.pianopro.core.curriculum.UnitCourse): List<SessionTask>? {
     var ready by androidx.compose.runtime.remember(user.id, c.id) { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(user.id, c.id, user.history.size) { vm.measurePieces(c); ready = true }
+    androidx.compose.runtime.LaunchedEffect(user.id, c.id, user.history.size, user.reviews.size, startOfToday()) { vm.measurePieces(c); ready = true }
     if (!ready) return null
     return SessionPlanner.plan(user, c, System.currentTimeMillis(), startOfToday(), com.pianopro.app.ui.LastActivity.classSeen(user.id), vm.dailyStudy(c.id), vm.sessionTimes(user))
 }
@@ -101,7 +101,7 @@ fun UnitCourseScreen(vm: MainViewModel, courseId: String) {
         val now = today?.let { SessionPlanner.current(it, com.pianopro.app.ui.LastActivity.itemToday(user.id)) }
         if (current != null) SectionCard(onClick = { vm.go(Screen.SessionS(c.id)) }, container = MaterialTheme.colorScheme.secondaryContainer) {
             Label("Sesión de hoy" + (today?.let { " · unos ${SessionPlanner.minutes(it)} minutos" } ?: ""))
-            Text("Unidad: ${current.step.title}", style = MaterialTheme.typography.titleMedium)
+            Text((if (current.isReview) "" else "Unidad: ") + current.step.title, style = MaterialTheme.typography.titleMedium)
             if (now != null) Text("Sigues por: ${now.where} · ${now.title}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.PlayArrow, null, tint = Navy); Text("Empezar", color = Navy, fontWeight = FontWeight.Bold) }
         } else SectionCard {
@@ -187,17 +187,19 @@ fun UnitScreen(vm: MainViewModel, stepId: String) {
         lvl?.let { Label("${c.title} · Nivel ${it.number}: ${it.title}") }
         Text(u.step.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Navy)
         Progress(st.progress)
-        Text("${(st.progress * 100).toInt()} % de la unidad" + if (st.done) " · ¡completada!" else "", style = MaterialTheme.typography.bodySmall)
+        Text(if (u.isReview) (if (st.done) "¡Repaso completado!" else st.items.first().let { "${it.passedPieces.size} de ${it.required} días hechos" })
+            else "${(st.progress * 100).toInt()} % de la unidad" + if (st.done) " · ¡completada!" else "", style = MaterialTheme.typography.bodySmall)
 
         SectionCard {
-            Label("Al terminar sabrás")
+            Label(if (u.isReview) "Para qué sirve" else "Al terminar sabrás")
             for (g in lesson.goals) Text("• $g")
         }
+        if (u.isReview) ReviewDays(vm, stepId)
         LessonClass(vm, lesson)
-        Label("Para tocar")
-        Text("Por orden: cada ejercicio se abre al superar el anterior (los opcionales, cuando quieras). Si no puedes seguir con uno, ábrelo y aplázalo.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        if (!u.isReview) Label("Para tocar")
+        if (!u.isReview) Text("Por orden: cada ejercicio se abre al superar el anterior (los opcionales, cuando quieras). Si no puedes seguir con uno, ábrelo y aplázalo.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         val locks = vm.store.currentUser?.let { Locks(it) }
-        st.items.forEachIndexed { i, its ->
+        if (!u.isReview) st.items.forEachIndexed { i, its ->
             val item = its.item
             val lock = locks?.itemLock(item, u.step)
             SectionCard(onClick = { openItem(vm, item) }, container = if (lock != null) Color(0xFFF2F2F2) else Color.White) {
@@ -292,7 +294,7 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
                 val advice = com.pianopro.core.progress.DayEnd.advice(user, c, tasks, startOfToday())
                 Text(advice.text)
                 advice.repeat?.let { (i, pid) -> Button(onClick = { vm.go(Screen.PieceS(pid, i.id)) }) { Text("Repetir «${advice.repeatTitle}»") } }
-                if (next != null) Text("Lo siguiente: ${Lessons.label(next.first)}, ejercicio ${Lessons.exerciseNumber(next.first, next.second)} · ${next.second.title}",
+                if (next != null) Text(if (UnitCourses.isReview(next.first)) "Lo siguiente: ${next.first.title}" else "Lo siguiente: ${Lessons.label(next.first)}, ejercicio ${Lessons.exerciseNumber(next.first, next.second)} · ${next.second.title}",
                     fontWeight = FontWeight.Bold, color = Navy)
             }
         }
@@ -310,10 +312,13 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
             review.forEach { t -> TaskCard(vm, null, t, isNow = t == now, locked = false) }
         } }
         if (!home.reviewLast) reviews()
-        if (review.isNotEmpty() || warmup.isNotEmpty()) com.pianopro.app.ui.GroupTitle("Lo nuevo")
-        Text("Es el mismo orden de la unidad: cada paso se abre al superar el anterior, y al terminar uno el botón «Al siguiente» te lleva a lo siguiente de esta lista.",
+        val reviewing = path.any { it.once }
+        if (reviewing) com.pianopro.app.ui.GroupTitle(days?.unit?.title ?: "Repaso")
+        else if (review.isNotEmpty() || warmup.isNotEmpty()) com.pianopro.app.ui.GroupTitle("Lo nuevo")
+        Text(if (reviewing) "Toca cada cosa entera y evalúala una vez, salga como salga. No hay nota de examen: el día está hecho cuando has pasado por todo. Puedes cambiar el orden."
+            else "Es el mismo orden de la unidad: cada paso se abre al superar el anterior, y al terminar uno el botón «Al siguiente» te lleva a lo siguiente de esta lista.",
             style = MaterialTheme.typography.bodySmall)
-        path.forEachIndexed { i, t -> TaskCard(vm, i + 1, t, isNow = t == now, locked = !t.done && !t.resting && t != now) }
+        path.forEachIndexed { i, t -> TaskCard(vm, i + 1, t, isNow = t == now, locked = !t.once && !t.done && !t.resting && t != now) }
         if (home.reviewLast) reviews()
         val waiting = extras.filter { it.kind == com.pianopro.core.progress.SessionKind.APLAZADO }
         if (waiting.isNotEmpty()) {
@@ -360,10 +365,10 @@ private fun TaskCard(vm: MainViewModel, n: Int?, t: SessionTask, isNow: Boolean,
             Column(Modifier.weight(1f)) {
                 Label((n?.let { "$it. " } ?: "") + "${t.label} · ${t.minutes} min" + if (t.where.isNotEmpty()) " · ${t.where}" else "")
                 Text(t.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (locked) Color.Gray else Color.Unspecified)
-                Text(if (t.failed) "Hoy no ha salido a la primera. Mañana vuelve a intentarlo." else t.detail, style = MaterialTheme.typography.bodySmall)
+                Text(if (t.failed && t.once) "Hoy no ha salido. No pasa nada: volverá en otro repaso." else if (t.failed) "Hoy no ha salido a la primera. Mañana vuelve a intentarlo." else t.detail, style = MaterialTheme.typography.bodySmall)
             }
             when {
-                t.failed -> Text("Vuelve mañana", color = Color(0xFFB45309), fontWeight = FontWeight.Bold)
+                t.failed -> Text(if (t.once) "Volverá" else "Vuelve mañana", color = Color(0xFFB45309), fontWeight = FontWeight.Bold)
                 t.done -> Icon(Icons.Filled.CheckCircle, "Hecha", tint = OkGreen)
                 t.resting -> Text("Reposando", color = Color(0xFF7A4E00), fontWeight = FontWeight.Bold)
                 isNow -> Text("Ahora", color = Navy, fontWeight = FontWeight.Bold)

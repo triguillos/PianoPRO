@@ -57,6 +57,7 @@ fun ExerciseBrief(vm: MainViewModel, piece: Piece, itemId: String, review: Boole
     val ctx = LocalContext.current
     var open by rememberSaveable(itemId) { mutableStateOf(BriefSeen.firstTime(ctx, itemId)) }
     var theory by remember { mutableStateOf(false) }
+    val fresh = remember(vm.store.currentUser, itemId, piece.id) { NextStep.freshToday(vm, itemId, piece.id) }
     val where = "${Lessons.label(step).replaceFirstChar { it.uppercase() }} · ejercicio ${Lessons.exerciseNumber(step, item)} de ${step.items.size} · ${item.kind.etiqueta}"
     SectionCard(container = Color(0xFFFFF8EA)) {
         Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
@@ -67,8 +68,9 @@ fun ExerciseBrief(vm: MainViewModel, piece: Piece, itemId: String, review: Boole
             Text(if (open) "Ocultar ▴" else "Ver ▾", style = MaterialTheme.typography.labelLarge, color = Navy)
         }
         if (open) {
+            if (fresh) Text("Es lo nuevo de tu repaso: ensáyala un rato y evalúala una vez, salga como salga.")
             if (review) Text("Es un repaso: tócala una vez de principio a fin, sin ensayarla antes, para ver si sigue saliendo.")
-            else for (line in ExerciseHints.lines(item, piece)) Text(line)
+            else for (line in ExerciseHints.lines(item, piece)) ExerciseHints.inReview(line, fresh)?.let { Text(it) }
             if (!review) unit?.lesson?.goals?.takeIf { it.isNotEmpty() }?.let { goals ->
                 Text("En esta unidad: " + goals.joinToString("; ") { it.replaceFirstChar { c -> c.lowercase() } } + ".",
                     style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270))
@@ -136,6 +138,10 @@ object ExerciseHints {
         return listOfNotNull(own ?: kind(item.kind), stage)
     }
 
+    /** En el repaso ([fresh]) no se dice que un ejercicio es opcional. */
+    fun inReview(note: String, fresh: Boolean): String? = if (!fresh) note else
+        note.replace("Es opcional: no hace falta para pasar de unidad.", "").replace("Opcionales: no hace falta tocarlas para pasar de unidad.", "").trim().ifEmpty { null }
+
     private fun kind(k: ItemKind): String = when (k) {
         ItemKind.TECNICA -> "Calentamiento: despacio y sin tensión. Antes de subir el tempo, que todas las notas suenen igual de fuertes y regulares."
         ItemKind.ACORDES -> "Ejercicio de la unidad: aquí se practica lo nuevo de la clase. Cuenta el pulso en voz alta y no te pares aunque falles una nota."
@@ -144,7 +150,7 @@ object ExerciseHints {
         ItemKind.LECTURA -> "Lectura: antes de tocar, mira la clave, el compás, la armadura y el ritmo. Luego tócala despacio, leyendo, sin memorizar."
         ItemKind.PRIMERA_VISTA -> "Lectura a primera vista: mírala el tiempo que quieras y tócala despacio, sin pararte. Es práctica: no lleva nota ni cierra el paso."
         ItemKind.TU_CANCION -> "Aplica lo de la unidad a una canción tuya del modo diversión."
-        ItemKind.EXAMEN -> "Examen: prepárala como para un concierto, de principio a fin, sin pararte y a tempo."
+        ItemKind.EXAMEN -> "Simulacro: prepárala como para un concierto, de principio a fin, sin pararte y a tempo."
         ItemKind.REPASO -> "Repaso: vuelve a una obra que ya superaste y tócala mejor que la primera vez."
         else -> "Obra: trabájala por frases con «Ensayar», manos separadas si hace falta, y evalúala cuando te salga entera."
     }

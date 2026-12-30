@@ -98,7 +98,7 @@ private fun SessionToday(vm: MainViewModel, user: UserProfile, calc: ProgressCal
             second = today.skipTo?.let { t -> "Empezar por lo nuevo" to { open(t) } }, links = links) {
             val review = @Composable { if (today.review.isNotEmpty()) Rows(today.reviewTitle, today.review) }
             if (!today.reviewLast) review()
-            if (today.fresh.isNotEmpty()) Rows("Lo nuevo", today.fresh)
+            if (today.fresh.isNotEmpty()) tasks.any { it.once }.let { rep -> Rows(if (rep) "Repaso" else "Lo nuevo", today.fresh, if (rep) "Volverá" else "Vuelve mañana") }
             if (today.reviewLast) review()
         }
         return
@@ -107,12 +107,12 @@ private fun SessionToday(vm: MainViewModel, user: UserProfile, calc: ProgressCal
     if (next == null) { TodayFrame(name, "¡Curso terminado!", "Ver el curso", seeCourse.second); return }
     val (step, item) = next
     // Una unidad sin empezar se abre por su clase, igual que en «Seguir avanzando» al acabar el día
-    val started = step.id in LastActivity.classSeen(user.id) || user.history.any { it.itemId.startsWith(step.id + "-") }
+    val started = step.id in LastActivity.classSeen(user.id) || user.history.any { it.itemId.startsWith(step.id + "-") } || user.reviews.any { it.stepId == step.id }
     TodayFrame(label, "✓ Sesión de hoy terminada", today.button, {
         vm.resume(if (started) NextStep.target(com.pianopro.core.curriculum.LessonNav.Next.NextItem(item)) ?: NextStep.lessonScreen(step) else NextStep.lessonScreen(step))
     }, links = links) {
         Text("Lo siguiente, otro día o ahora si te apetece", style = MaterialTheme.typography.bodySmall, color = Dim)
-        Text("${Lessons.label(step).replaceFirstChar { it.uppercase() }} · ${item.title}", color = Color.White, fontWeight = FontWeight.Medium)
+        Text(if (UnitCourses.isReview(step)) step.title else "${Lessons.label(step).replaceFirstChar { it.uppercase() }} · ${item.title}", color = Color.White, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -152,7 +152,7 @@ private fun TodayFrame(
 private const val MAX_ROWS = 5
 
 @Composable
-private fun Rows(title: String, rows: List<TodayRow>) {
+private fun Rows(title: String, rows: List<TodayRow>, back: String = "Vuelve mañana") {
     Text(title, style = MaterialTheme.typography.bodySmall, color = Dim, modifier = Modifier.padding(top = 4.dp))
     // Con muchas, lo ya hecho deja sitio a lo que toca
     val from = (rows.indexOfFirst { it.state == TodayRow.State.AHORA } - 1).coerceIn(0, maxOf(0, rows.size - MAX_ROWS))
@@ -168,7 +168,7 @@ private fun Rows(title: String, rows: List<TodayRow>) {
                 else -> Icon(Icons.Filled.Check, "Hecha", tint = GoldOnNavy, modifier = Modifier.width(20.dp))
             }
             Text(r.title, color = if (open) Color.White else Dim, fontWeight = if (now) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(when (r.state) { TodayRow.State.NO_SALIO -> "Vuelve mañana"; TodayRow.State.REPOSA -> "Reposando"; TodayRow.State.HECHA -> ""; else -> "${r.minutes} min" }, color = Dim, style = MaterialTheme.typography.bodyMedium)
+            Text(when (r.state) { TodayRow.State.NO_SALIO -> back; TodayRow.State.REPOSA -> "Reposando"; TodayRow.State.HECHA -> ""; else -> "${r.minutes} min" }, color = Dim, style = MaterialTheme.typography.bodyMedium)
         }
     }
     if (rows.size > shown.size) Text("y ${rows.size - shown.size} más", color = Dim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 36.dp))

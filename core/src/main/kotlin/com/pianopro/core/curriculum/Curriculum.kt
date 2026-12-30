@@ -102,7 +102,10 @@ enum class ItemKind(val etiqueta: String) {
     PRIMERA_VISTA("Lectura a primera vista"),
     /** Aplicar lo de la unidad a una canción propia del modo diversión (no tiene opciones: vale cualquier «mysong~»). */
     TU_CANCION("Tu canción"),
-    EXAMEN("Examen del nivel"),
+    /** Simulacro de una prueba de acceso: las obras hay que tocarlas ahí, aunque ya estén superadas. */
+    EXAMEN("Examen"),
+    /** Unos días de repaso al acabar un nivel; no tiene opciones: cada día se elige lo que toca (ver Reviews) y [Item.required] son los días. */
+    REPASO_UNIDAD("Repaso"),
 }
 
 /**

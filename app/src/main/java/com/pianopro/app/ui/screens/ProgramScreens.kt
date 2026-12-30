@@ -75,33 +75,33 @@ fun HomeScreen(vm: MainViewModel) {
         // Deberes que ha mandado el profesor
         HomeworkHomeCard(vm, user.id)
 
-        // 1. Retomar lo último que hiciste en un curso
-        val last = com.pianopro.app.ui.LastActivity.get(user.id)
-        if (last != null) com.pianopro.app.ui.ResumeCard(vm)
+        // 1. Lo que toca hoy en tu curso: el único botón para estudiar
+        val main = todayOwner(user.id, calc)
+        TodayCard(vm)
         LastWeekCard(vm, user)
 
-        // 2. Métodos de enseñanza y tus cursos empezados
-        SectionCard(Modifier.tourSpot(vm, TourSpot.METODOS), onClick = { vm.go(Screen.Methods) }, container = if (last == null) Navy else Color.White) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("🎓", fontSize = 28.sp)
-                Column(Modifier.weight(1f)) {
-                    Text("Métodos de enseñanza", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = if (last == null) Color.White else Navy)
-                    Text("Iniciación · Piano moderno · Conservatorio (10 cursos)", style = MaterialTheme.typography.bodyMedium,
-                        color = if (last == null) Color(0xFFDCE3EE) else Color(0xFF5A6270))
+        // 2. Métodos de enseñanza, «Sin piano» y los demás cursos empezados
+        val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+        CardPair(stacked = narrow || main == null, first = { mod ->
+            SectionCard(mod.tourSpot(vm, TourSpot.METODOS), onClick = { vm.go(Screen.Methods) }, container = if (main == null) Navy else Color.White) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("🎓", fontSize = 28.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text("Métodos de enseñanza", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = if (main == null) Color.White else Navy)
+                        Text(if (main == null) "Iniciación · Piano moderno · Conservatorio (10 cursos)" else "Todos los cursos, para cambiar o empezar otro", style = MaterialTheme.typography.bodyMedium,
+                            color = if (main == null) Color(0xFFDCE3EE) else Color(0xFF5A6270))
+                    }
+                    Text("›", style = MaterialTheme.typography.headlineMedium, color = if (main == null) Gold else Navy)
                 }
-                Text("›", style = MaterialTheme.typography.headlineMedium, color = if (last == null) Gold else Navy)
+                if (main == null) Text("Empieza aquí: elige tu curso y la app te prepara la sesión de cada día.", color = Gold, fontWeight = FontWeight.Bold)
             }
-            if (last == null) Text("Empieza aquí: elige tu curso y la app te prepara la sesión de cada día.", color = Gold, fontWeight = FontWeight.Bold)
-        }
-        // Sin piano delante, lo que sí se puede hacer va detrás de los métodos
-        if (pianoName == null) AwayHomeCard(vm, user.id, pianoOff = true, Modifier.tourSpot(vm, TourSpot.SIN_PIANO))
+        }, second = { mod -> AwayHomeCard(vm, user.id, pianoOff = pianoName == null, mod.tourSpot(vm, TourSpot.SIN_PIANO)) })
 
-        val lastOwner = last?.let { com.pianopro.app.ui.LastActivity.owner(it.screen) }
-        val started = com.pianopro.core.curriculum.UnitCourses.all.filter { calc.unitCourseStarted(it) || it.id == lastOwner }
-            .sortedByDescending { it.id == lastOwner }
-        val startedMethods = MethodsData.methods.filter { calc.methodStarted(it) }
+        // El curso de la tarjeta de hoy no se repite aquí
+        val started = com.pianopro.core.curriculum.UnitCourses.all.filter { calc.unitCourseStarted(it) && it.id != main }
+        val startedMethods = MethodsData.methods.filter { calc.methodStarted(it) && it.id != main }
         if (started.isNotEmpty() || startedMethods.isNotEmpty()) {
-            com.pianopro.app.ui.GroupTitle("Tus cursos")
+            com.pianopro.app.ui.GroupTitle(if (main != null) "Tus otros cursos" else "Tus cursos")
             CardGrid(started.size + startedMethods.size, minWidth = 300.dp) { i, mod ->
                 if (i < started.size) {
                     val c = started[i]
@@ -133,8 +133,6 @@ fun HomeScreen(vm: MainViewModel) {
             }
         }
 
-        if (pianoName != null) AwayHomeCard(vm, user.id, pianoOff = false, Modifier.tourSpot(vm, TourSpot.SIN_PIANO))
-
         // 3. Tocar por gusto
         val uid = user.id
         val nLists = FunPrefs.playlists(uid).size
@@ -163,7 +161,14 @@ fun HomeScreen(vm: MainViewModel) {
     }
 }
 
-/** «Sesión de hoy» de un curso empezado, con los mismos minutos que se ven dentro. */
+/** Dos tarjetas a la par (tablet) o una debajo de otra ([stacked]). */
+@Composable
+private fun CardPair(stacked: Boolean, first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
+    if (stacked) { first(Modifier); second(Modifier) }
+    else CardGrid(2, minWidth = 260.dp, maxCols = 2) { i, mod -> if (i == 0) first(mod) else second(mod) }
+}
+
+/** «Sesión de hoy» de otro curso empezado, con los mismos minutos que se ven dentro. */
 @Composable
 private fun SessionButton(vm: MainViewModel, user: com.pianopro.core.progress.UserProfile, c: com.pianopro.core.curriculum.UnitCourse) {
     val minutes = sessionOf(vm, user, c)?.let { com.pianopro.core.progress.SessionPlanner.minutes(it) }

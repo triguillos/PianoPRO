@@ -44,7 +44,6 @@ import com.pianopro.app.ui.Navy
 import com.pianopro.app.ui.OkGreen
 import com.pianopro.app.ui.PScaffold
 import com.pianopro.app.ui.Progress
-import com.pianopro.app.ui.ResumeCard
 import com.pianopro.app.ui.Screen
 import com.pianopro.app.ui.SectionCard
 import com.pianopro.core.curriculum.MethodsData
@@ -137,7 +136,7 @@ fun MethodsScreen(vm: MainViewModel) {
     LastActivity.version
     val calc = vm.calculator() ?: return
     PScaffold(vm, "Métodos de enseñanza") {
-        ResumeCard(vm)
+        TodayCard(vm)
         // A quien no ha empezado nada se le aconseja por dónde
         if (vm.store.currentUser?.let { it.placedUnits.values.none { n -> n > 0 } && it.placement.isEmpty() } == true &&
             UnitCourses.all.none { calc.unitCourseStarted(it) } && MethodsData.methods.none { calc.methodStarted(it) })

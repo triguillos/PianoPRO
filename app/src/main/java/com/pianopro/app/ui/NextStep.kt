@@ -126,7 +126,7 @@ private fun SessionNextButton(vm: MainViewModel, courseId: String, pieceId: Stri
     val user = vm.store.data.collectAsStateWithLifecycle().value.currentUser ?: return
     val course = com.pianopro.core.curriculum.UnitCourses.course(courseId) ?: return
     val tasks = com.pianopro.app.ui.screens.sessionOf(vm, user, course) ?: return
-    val now = com.pianopro.core.progress.SessionPlanner.current(tasks)
+    val now = com.pianopro.core.progress.SessionPlanner.current(tasks, itemId)
     // Sigue tocando esto mismo: primero hay que superarlo (o, si es un repaso, evaluarlo una vez)
     if (now != null && now.itemId == itemId && (now.pieceId == null || now.pieceId == pieceId)) {
         OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {

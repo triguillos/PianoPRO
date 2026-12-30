@@ -85,11 +85,13 @@ object SessionPlanner {
     /**
      * La tarea por la que sigue el alumno (null si no queda nada): el repaso obligatorio y luego el camino. Si hoy ya ha empezado
      * lo nuevo, no se le corta a medias (por ejemplo, entre el 60 y el 80 %): el repaso queda para el final.
+     * [at] = ejercicio que tiene o tenía abierto hoy: si es de lo que toca y sigue sin hacer, se sigue por él.
      */
-    fun current(tasks: List<SessionTask>): SessionTask? {
+    fun current(tasks: List<SessionTask>, at: String? = null): SessionTask? {
         val review = tasks.firstOrNull { it.must && !it.done }
         val path = tasks.filter { !it.extra }
         val next = path.firstOrNull { !it.done && !it.resting }
+        if (at != null) (next?.takeIf { it.itemId == at } ?: tasks.firstOrNull { it.must && !it.done && it.itemId == at })?.let { return it }
         return if (path.any { (it.done || it.resting) && it.itemId != null }) next ?: review else review ?: next
     }
 

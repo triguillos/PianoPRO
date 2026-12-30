@@ -98,7 +98,7 @@ fun UnitCourseScreen(vm: MainViewModel, courseId: String) {
         }
         val user = vm.store.currentUser
         val today = user?.let { sessionOf(vm, it, c) }
-        val now = today?.let { SessionPlanner.current(it) }
+        val now = today?.let { SessionPlanner.current(it, com.pianopro.app.ui.LastActivity.itemToday(user.id)) }
         if (current != null) SectionCard(onClick = { vm.go(Screen.SessionS(c.id)) }, container = MaterialTheme.colorScheme.secondaryContainer) {
             Label("Sesión de hoy" + (today?.let { " · unos ${SessionPlanner.minutes(it)} minutos" } ?: ""))
             Text("Unidad: ${current.step.title}", style = MaterialTheme.typography.titleMedium)
@@ -256,7 +256,7 @@ fun SessionScreen(vm: MainViewModel, courseId: String) {
     val review = tasks.filter { it.must }
     val warmup = tasks.filter { it.kind == com.pianopro.core.progress.SessionKind.RUTINA }
     val extras = tasks.filter { it.extra && !it.must && it !in warmup }
-    val now = SessionPlanner.current(tasks)
+    val now = SessionPlanner.current(tasks, com.pianopro.app.ui.LastActivity.itemToday(user.id))
     val days = SessionPlanner.unitDays(user, c, System.currentTimeMillis(), startOfToday(), vm.dailyStudy(c.id), vm.sessionTimes(user))
     PScaffold(vm, "Sesión de hoy") {
         val optional = SessionPlanner.optionalMinutes(tasks)

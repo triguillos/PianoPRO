@@ -111,9 +111,9 @@ private val HELP = listOf(
     HelpTopic("Recitales y modo concierto",
         "Un recital es una lista de obras en el orden que elijas, para tocarlas tú seguidas delante de alguien. Puedes tener varios. Las partituras salen una detrás de otra a pantalla completa: al terminar una y soltar las teclas, aparece la siguiente sola. «Tocar» no puntúa nada y respeta tus dedos, colores y cursor. «Modo concierto» es el ensayo general: sin ayudas ni pausas, y al final te da la nota de cada obra, la del conjunto y qué mejorar (dónde te has parado, si empiezas nervioso o llegas cansado). No cambia tu progreso en los cursos.",
         "Inicio > Recitales, o Modo diversión > Recitales. Se pueden añadir tus canciones y las obras de los cursos que ya hayas evaluado con un 5 o más. El modo concierto necesita el piano conectado; sin él, «Tocar» se pasa con los botones."),
-    HelpTopic("Retomar",
-        "La app recuerda la última unidad, ejercicio u obra en la que estuviste en cualquier curso, para volver a ella de un toque (con «Atrás» llevándote a su unidad y a su curso).",
-        "Tarjeta «Retomar» arriba en Inicio y en Métodos de enseñanza."),
+    HelpTopic("Sesión de hoy",
+        "El botón para estudiar. La tarjeta enseña lo que toca hoy en tu curso: primero un repaso corto de obras que ya superaste y luego lo nuevo. El botón empieza la sesión, sigue por donde la dejaste o, si ya la has terminado, te deja seguir avanzando. «Empezar por lo nuevo» deja el repaso para el final. Si llevas varios cursos, sale el último que has usado; los demás están debajo, en «Tus otros cursos».",
+        "Arriba en Inicio y en Métodos de enseñanza. «Ver la sesión entera» enseña también lo opcional, y «Ver el curso», todas las unidades."),
     HelpTopic("Modo orquesta",
         "Tu piano suena como otro instrumento: 145 sonidos (cuerdas, vientos, sintes, retro...): a la vista los más usados y el resto con el buscador. Puede silenciar el sonido propio del piano.",
         "Inicio > Modo orquesta. Si se corta el sonido, «Reiniciar sonido»."),
@@ -139,6 +139,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.43.0" to "Inicio más claro: un solo botón para estudiar. Antes, «Continuar donde lo dejaste» y «Sesión de hoy» llevaban a la misma lección, pero el primero se saltaba los repasos. Ahora hay una sola tarjeta, «Sesión de hoy», con lo que toca (el repaso y lo nuevo, por separado) y un botón que empieza, sigue por donde lo dejaste o te deja seguir avanzando si ya has terminado. Con «Empezar por lo nuevo», el repaso queda para el final. Si llevas varios cursos, sale el último que has usado y los demás están justo debajo.",
     "0.42.0" to "Al terminar una lección que tiene ejercicios opcionales, la app te pregunta si quieres hacerlos antes de pasar a la siguiente. Si dices que sí, los abre uno detrás de otro con «Al siguiente opcional»; si dices que no, pasas a la lección siguiente y los opcionales siguen en su lista para cuando quieras. Además, se han quitado de todos los cursos las propuestas de «Para ir más allá», que eran solo un texto; en su lugar, cada unidad tiene un ejercicio opcional más que sí se escucha, se ensaya y se evalúa en la app.",
     "0.41.4" to "Ejercicios de oído: si giras la tablet a mitad, sigues en la misma pregunta y con los mismos aciertos.",
     "0.41.3" to "Ejercicios de oído: en cuanto llegas a los aciertos que hacen falta, quedan superados y guardados, y tú eliges si seguir hasta la última pregunta para subir la nota. Mientras suena, los botones de respuesta se ven apagados. Tras un fallo, «Siguiente» está siempre a la vista, abajo.",

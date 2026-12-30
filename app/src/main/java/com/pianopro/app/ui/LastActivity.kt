@@ -88,8 +88,8 @@ object LastActivity {
         return MethodsData.methodOfItem(itemId)?.id
     }
 
-    /** Las pantallas «de entrada» (curso, método) solo se guardan si cambian de curso: no tapan el ejercicio en el que estabas. */
-    private fun isEntry(s: Screen) = s is Screen.UnitCourseS || s is Screen.MethodDetail
+    /** Las pantallas «de entrada» (curso, sesión, método) solo se guardan si cambian de curso: no tapan el ejercicio en el que estabas. */
+    private fun isEntry(s: Screen) = s is Screen.UnitCourseS || s is Screen.SessionS || s is Screen.MethodDetail
 
     /** Unidades cuya clase ha abierto el alumno (para dar por hecha la tarea «Clase» de la sesión de hoy). */
     fun classSeen(uid: String?): Set<String> = uid?.let { prefs?.getStringSet("clase_vista_$it", null) }.orEmpty()
@@ -116,6 +116,11 @@ object LastActivity {
         return if (owner(s) != null) Entry(s, time) else null
     }
 
+    /** Ejercicio que el alumno ha tenido abierto hoy la última vez, para seguir la sesión por él (null si lo último es de otro día o no es un ejercicio). */
+    fun itemToday(uid: String?): String? = get(uid)?.takeIf { it.time >= startOfToday() }?.screen?.let {
+        when (it) { is Screen.PieceS -> it.itemId; is Screen.ItemS -> it.itemId; else -> null }
+    }
+
     /** Nombre corto de un curso o método («1.º de Enseñanzas Básicas», «Piano moderno»…). */
     fun ownerTitle(id: String): String =
         UnitCourses.course(id)?.let { shortTitle(it.title) }
@@ -124,7 +129,7 @@ object LastActivity {
 
     fun shortTitle(title: String) = if (title.startsWith("Escuela PianoPRO · ")) title.substringAfter(" · ") else title
 
-    /** Texto de la tarjeta «Retomar»: dónde (curso) y qué (unidad, ejercicio u obra). */
+    /** Texto de la tarjeta «Seguir» de un método corto: dónde (curso) y qué (unidad, ejercicio u obra). */
     fun describe(s: Screen, pieceTitle: (String) -> String?): Pair<String, String> {
         val where = owner(s)?.let { ownerTitle(it) } ?: ""
         val what = when (s) {

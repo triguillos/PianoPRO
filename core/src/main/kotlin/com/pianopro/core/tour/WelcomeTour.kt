@@ -22,7 +22,7 @@ object WelcomeTour {
         "Con el piano conectado por USB, la app oye lo que tocas, te ayuda a ensayar y te pone nota. Aquí ves si está conectado.")
 
     private val metodos = TourPiece(TourSpot.METODOS, "🎓", "Aquí se aprende",
-        "En «Métodos de enseñanza» eliges un curso. Después, cada día te espera tu «Sesión de hoy», con lo que toca estudiar.")
+        "En «Métodos de enseñanza» eliges un curso. Después, la tarjeta «Sesión de hoy», aquí en Inicio, te dice cada día qué toca y por dónde sigues.")
 
     private val sinPiano = TourPiece(TourSpot.SIN_PIANO, "📱", "Cuando no tengas el piano",
         "Con «Sin piano» practicas lectura, ritmo, teoría y oído solo con la pantalla. Pregunta lo que ya has visto en tu curso.")

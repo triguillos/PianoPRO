@@ -207,21 +207,3 @@ private fun TileCard(t: Tile, modifier: Modifier) {
         }
     }
 }
-
-/** Tarjeta «Retomar»: la última actividad del usuario en los métodos de enseñanza, para volver a ella de un toque. */
-@Composable
-fun ResumeCard(vm: MainViewModel) {
-    LastActivity.version   // se redibuja al guardar una actividad nueva
-    val uid = vm.store.currentUser?.id
-    val last = LastActivity.get(uid) ?: return
-    val (where, what) = LastActivity.describe(last.screen) { id -> vm.piece(id)?.title }
-    SectionCard(onClick = { vm.resume(last.screen) }, container = Navy) {
-        Label("Retomar · " + LastActivity.whenLabel(last.time), Gold)
-        Text(where, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
-        if (what.isNotBlank()) Text(what, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFDCE3EE), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(androidx.compose.material.icons.Icons.Filled.PlayArrow, null, tint = Gold)
-            Text("Continuar donde lo dejaste", color = Gold, fontWeight = FontWeight.Bold)
-        }
-    }
-}

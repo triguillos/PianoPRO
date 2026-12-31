@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.pianopro.core.game.GameHands
 import com.pianopro.core.game.GameStars
+import com.pianopro.core.game.ZinnoExtras
 import com.pianopro.core.sync.SyncState
 
 /** Las estrellas de cada pantalla de los juegos, por usuario. Se comparten entre sus dispositivos y van en la copia de la nube. */
@@ -29,6 +30,11 @@ object GameStore {
     var hands: GameHands
         get() { version; return if (prefs?.getBoolean("dos_manos", false) == true) GameHands.DOS else GameHands.UNA }
         set(v) { prefs?.edit()?.putBoolean("dos_manos", v == GameHands.DOS)?.apply(); version++ }
+
+    /** Lo que se añade a «Zinno Kong». Empieza apagado y es de este dispositivo; las estrellas valen igual esté como esté. */
+    var zinnoExtras: ZinnoExtras
+        get() { version; return ZinnoExtras(prefs?.getBoolean("zinno_octavas", false) == true, prefs?.getBoolean("zinno_inversiones", false) == true) }
+        set(v) { prefs?.edit()?.putBoolean("zinno_octavas", v.octaves)?.putBoolean("zinno_inversiones", v.inversions)?.apply(); version++ }
 
     /** true = la música sale por la tablet con sonido de consola antigua; false = la toca el piano conectado. Es de este dispositivo. */
     var retro: Boolean

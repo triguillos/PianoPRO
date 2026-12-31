@@ -18,7 +18,7 @@ enum class ZinnoCue { ACIERTO, SALTO, GOLPE, HUESO, VICTORIA, DERROTA }
 class ZinnoRun(val level: ZinnoLevel, val calm: Double = 1.0, val hands: GameHands = GameHands.UNA, rnd: Random = Random.Default) {
     enum class State { JUGANDO, SUBIENDO, GANADA, PERDIDA }
 
-    class Throw(val index: Int, val chord: GameChord, val from: Double, val until: Double, val target: Double, val kind: ZinnoSprites.Rolling) {
+    class Throw(val index: Int, val chord: GameChord, /** Dónde se pide (null = donde sea). */ val octave: Int?, val from: Double, val until: Double, val target: Double, val kind: ZinnoSprites.Rolling) {
         /** Pulso en que se cruza con Hator. */ var meet = until; internal set
         var solved: Double? = null; internal set
         var hit = false; internal set
@@ -29,9 +29,10 @@ class ZinnoRun(val level: ZinnoLevel, val calm: Double = 1.0, val hands: GameHan
 
     val bpm = level.bpm * calm
     val beatsPerChord = level.beatsPerChord
+    private val places = level.places(rnd)
     val throws: List<Throw> = level.order(rnd).mapIndexed { i, c ->
         val a = INTRO + i * beatsPerChord.toDouble()
-        Throw(i, c, a, a + beatsPerChord, ZinnoPath.target(i, level.length), ZinnoSprites.Rolling.entries[(i + level.number) % 2])
+        Throw(i, c, places[i], a, a + beatsPerChord, ZinnoPath.target(i, level.length), ZinnoSprites.Rolling.entries[(i + level.id) % 2])
     }
     val end = INTRO + throws.size * beatsPerChord.toDouble()
 
@@ -77,7 +78,7 @@ class ZinnoRun(val level: ZinnoLevel, val calm: Double = 1.0, val hands: GameHan
         ear.down(pitch, at); check(at)
         val n = now ?: return
         if (state != State.JUGANDO || n.solved != null || at < n.from) return
-        val why = ear.judge(n.chord, n.from - EARLY, hands)
+        val why = ear.judge(n.chord, n.from - EARLY, n.octave, hands)
         if (why != ChordEar.Verdict.NADA && why != ChordEar.Verdict.BIEN) { wrongAt = at; wrongWhy = why }
     }
     fun keyUp(pitch: Int, at: Double) { ear.up(pitch); check(at) }
@@ -86,7 +87,7 @@ class ZinnoRun(val level: ZinnoLevel, val calm: Double = 1.0, val hands: GameHan
         if (state != State.JUGANDO) return
         // Justo al cambiar de acorde todavía vale el anterior, si no se tocó
         for (t in listOfNotNull(throws.getOrNull(judged), now).distinct()) {
-            if (t.solved != null || t.hit || at < t.from || at > t.until + GRACE || !ear.plays(t.chord, t.from - EARLY, hands)) continue
+            if (t.solved != null || t.hit || at < t.from || at > t.until + GRACE || !ear.plays(t.chord, t.from - EARLY, t.octave, hands)) continue
             solve(t, at); return
         }
     }

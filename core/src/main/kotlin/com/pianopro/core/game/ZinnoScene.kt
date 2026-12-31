@@ -100,15 +100,16 @@ class ZinnoScene(private val run: ZinnoRun) {
             if (run.state == ZinnoRun.State.JUGANDO) run.next?.let { c.textCentered("EMPIEZA: ${it.chord.symbol}", cx, 120, -1) }
             return
         }
-        val label = if (good) "¡BIEN!" else if (wrong) (if (run.wrongWhy == ChordEar.Verdict.FALTA_BAJO) "FALTA EL BAJO" else "ESE NO ES") else "TOCA"
+        val label = if (good) "¡BIEN!" else if (wrong) when (run.wrongWhy) { ChordEar.Verdict.OTRA_OCTAVA -> "OTRA OCTAVA"; ChordEar.Verdict.FALTA_BAJO -> "FALTA EL BAJO"; ChordEar.Verdict.OTRO_BAJO -> "OTRO BAJO"; else -> "ESE NO ES" } else "TOCA"
         c.textCentered(label, cx, 54, if (good) green else if (wrong) red else 0xFFB9B4DA.toInt())
         val sym = now.chord.symbol; val scale = (5 downTo 2).first { PixelCanvas.textWidth(sym, it) <= BW - 14 }
-        c.textCentered(sym, cx, 84 - scale * 7 / 2, if (good) green else -1, scale)
-        c.textCentered(now.chord.name.uppercase(), cx, 107, 0xFFB9B4DA.toInt())
+        c.textCentered(sym, cx, 82 - scale * 7 / 2, if (good) green else -1, scale)
+        c.textCentered(now.chord.name.uppercase(), cx, 103, 0xFFB9B4DA.toInt())
+        where(now.chord, now.octave)?.let { c.textCentered(it, cx, 113, 0xFF7FD6FF.toInt()) }
         // Tiempo que queda
         val left = if (good) 0.0 else 1 - (b - now.from) / (now.until - now.from)
         c.rect(BX + 8, 125, BW - 16, 6, 0xFF2E2950.toInt()); c.rect(BX + 8, 125, ((BW - 16) * left.coerceIn(0.0, 1.0)).toInt(), 6, if (left < 0.3) red else gold)
-        run.next?.let { c.textCentered("LUEGO: ${it.chord.symbol}", cx, 138, -1) } ?: c.textCentered("¡EL ÚLTIMO!", cx, 138, -1)
+        run.next?.let { c.textCentered("LUEGO: ${it.chord.symbol}" + (it.octave?.let { o -> " ($o)" } ?: ""), cx, 138, -1) } ?: c.textCentered("¡EL ÚLTIMO!", cx, 138, -1)
     }
 
     private fun bubble(c: PixelCanvas, x: Int, y: Int, s: String) {
@@ -130,6 +131,10 @@ class ZinnoScene(private val run: ZinnoRun) {
     }
 
     companion object {
+        /** Lo que hay que saber además del acorde: qué nota va en el bajo y en qué octava. */
+        fun where(c: GameChord, octave: Int?): String? = if (c.inversion == 0) octave?.let { "OCTAVA $it" }
+            else "BAJO ${c.bassName.uppercase().replace('♯', '#')}" + (octave?.let { " OCT. $it" } ?: "")
+
         const val WIDTH = 400; const val HEIGHT = 240
         /** El nombre del edificio, tal como lo pidió Javier. */
         const val BUILDING = "SAN JERÓNIMO II"; const val BLOCK = "(BLOQUE I)"

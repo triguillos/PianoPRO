@@ -30,7 +30,7 @@ class ZinnoMusic(private val run: ZinnoRun) {
         // Entrada: cuatro golpes y el arpegio del primer acorde, para saber dónde se está
         val first = run.throws.first().chord
         for (k in 0..3) { add(drum(k.toDouble(), GameNote.PLATILLO)); add(GameNote(k.toDouble(), 0.4, up(first, k, 72), 0.6f, GameNote.Part.ARPEGIO)) }
-        add(GameNote(0.0, 3.5, low(first.root), 0.7f, GameNote.Part.BAJO))
+        add(GameNote(0.0, 3.5, low(first.bass), 0.7f, GameNote.Part.BAJO))
         val bars = ((run.end - ZinnoRun.INTRO) / 4).toInt()
         for (bar in 0 until bars) bar(ZinnoRun.INTRO + bar * 4.0, bar, bars)
         // Final: tensión y vuelta a casa
@@ -45,13 +45,14 @@ class ZinnoMusic(private val run: ZinnoRun) {
         bass(t, c); arpeggio(t, c); beatBox(t)
         if (bar % 4 == 3) for (k in 0..3) add(drum(t + 3 + k * 0.25, GameNote.CAJA, 0.3f))
         // La melodía pregunta en un compás y descansa en el siguiente: deja sitio al acorde del alumno
-        val shape = SHAPES[(bar / 2 + level.number) % SHAPES.size]
+        val shape = SHAPES[(bar / 2 + level.id) % SHAPES.size]
         if (bar % 2 == 0 || run.beatsPerChord == 4 && bar % 4 != 3) for ((at, len, step) in shape) add(GameNote(t + at, len * 0.92, tune(c, step), 0.75f, GameNote.Part.MELODIA))
         else add(GameNote(t, if (bar == bars - 1) 3.5 else 1.8, tune(c, 2), 0.6f, GameNote.Part.MELODIA))
     }
     private fun MutableList<GameNote>.bass(t: Double, c: GameChord) {
-        val r = low(c.root)
-        for ((at, up) in listOf(0.0 to 0, 1.5 to 0, 2.0 to 7, 3.0 to 12)) add(GameNote(t + at, if (at == 0.0) 1.3 else 0.8, r + up, 0.8f, GameNote.Part.BAJO))
+        // En una inversión manda la nota de detrás de la barra, y el salto va a la que da nombre al acorde
+        val r = low(c.bass); val hop = if (c.inversion == 0) 7 else (c.root - c.bass + 12) % 12
+        for ((at, up) in listOf(0.0 to 0, 1.5 to 0, 2.0 to hop, 3.0 to 12)) add(GameNote(t + at, if (at == 0.0) 1.3 else 0.8, r + up, 0.8f, GameNote.Part.BAJO))
     }
     private fun MutableList<GameNote>.arpeggio(t: Double, c: GameChord) { for (k in 0..7) add(GameNote(t + k * 0.5, 0.4, up(c, WAVE[k], 72), if (k % 2 == 0) 0.5f else 0.38f, GameNote.Part.ARPEGIO)) }
     private fun MutableList<GameNote>.beatBox(t: Double) {

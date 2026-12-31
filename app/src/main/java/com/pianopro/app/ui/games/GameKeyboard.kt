@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pianopro.app.ui.KeyRange
 import com.pianopro.app.ui.isWhiteKey
-import com.pianopro.core.game.GameHands
 import kotlin.math.abs
 
 private val HINT = Color(0xFFFFC94D); private val DOWN = Color(0xFF6CC174)
@@ -74,6 +73,6 @@ fun GameKeyboard(hint: Map<Int, Int>, pressed: Set<Int>, height: Dp, modifier: M
 private const val BLACK = 0.6f
 /** De Fa a Sol: caben todos los acordes de los juegos en posición fundamental, con teclas anchas. */
 private val NARROW = KeyRange(53, 79)
-private val WIDE = KeyRange(36, 79)
-/** A dos manos, también con los graves. */
-fun gameKeys(hands: GameHands): KeyRange = if (hands == GameHands.DOS) WIDE else NARROW
+private val RANGES = HashMap<Pair<Boolean, Boolean>, KeyRange>()
+/** Más ancho si se piden octavas concretas, y con los graves si se toca a dos manos. */
+fun gameKeys(octaves: Boolean, bass: Boolean): KeyRange = if (!octaves && !bass) NARROW else RANGES.getOrPut(octaves to bass) { KeyRange(if (bass) 36 else 48, if (octaves) 89 else 79) }

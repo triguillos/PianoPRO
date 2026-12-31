@@ -8,6 +8,4 @@ object GameStars {
         k to v.coerceIn(0, 3)
     }.toMap()
     fun write(m: Map<Int, Int>) = m.toSortedMap().entries.joinToString(";") { "${it.key}=${it.value}" }
-    /** La pantalla por la que se va: la primera sin superar. */
-    fun next(m: Map<Int, Int>, count: Int): Int = (1..count).firstOrNull { (m[it] ?: 0) == 0 } ?: count
 }

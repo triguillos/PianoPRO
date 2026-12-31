@@ -71,7 +71,8 @@ fun ZinnoPlayScreen(vm: MainViewModel, first: Int) {
     val piano by vm.midi.connected.collectAsStateWithLifecycle()
     val canSend by vm.midi.canSend.collectAsStateWithLifecycle()
     var number by remember { mutableIntStateOf(first) }
-    val level = ZinnoLevels.level(number) ?: return
+    val levels = ZinnoLevels.of(GameStore.zinnoExtras)
+    val level = levels.level(number) ?: return
     var phase by remember { mutableStateOf(if (level.fresh.isEmpty()) Phase.PREPARADO else Phase.EXPLICA) }
     var lesson by remember { mutableStateOf(level.fresh) }
     /** Veces que se ha perdido cada pantalla en esta visita: va un poco más despacio. */
@@ -86,7 +87,7 @@ fun ZinnoPlayScreen(vm: MainViewModel, first: Int) {
     var frame by remember { mutableIntStateOf(0) }
     var pressed by remember { mutableStateOf(emptySet<Int>()) }
     var hint by remember { mutableStateOf(emptyMap<Int, Int>()) }
-    val keys = gameKeys(hands)
+    val keys = gameKeys(level.octaves.isNotEmpty(), hands == GameHands.DOS)
     val clock = remember(run) { longArrayOf(0L) }                       // hora del pulso 0
     val sound = remember(run) { arrayOfNulls<GameSound>(1) }
     val nanosPerBeat = 60e9 / run.bpm
@@ -101,7 +102,7 @@ fun ZinnoPlayScreen(vm: MainViewModel, first: Int) {
         if (s == null) sound[0] = GameSound(vm.synth, vm.midi, run, toPiano).also { it.start(clock[0]) } else s.resume(clock[0], run.beat)
         phase = Phase.JUEGA
     }
-    fun open(n: Int) { number = n; lesson = ZinnoLevels.level(n)!!.fresh; take++; phase = if (lesson.isEmpty()) Phase.PREPARADO else Phase.EXPLICA }
+    fun open(n: Int) { number = n; lesson = levels.level(n)!!.fresh; take++; phase = if (lesson.isEmpty()) Phase.PREPARADO else Phase.EXPLICA }
 
     // Lo que se toca, en el piano o en la pantalla (que entra por el mismo sitio)
     val heard = rememberUpdatedState<(MidiIn) -> Unit> { ev ->
@@ -139,10 +140,10 @@ fun ZinnoPlayScreen(vm: MainViewModel, first: Int) {
             val now = System.nanoTime()
             run.update((now - clock[0]) / nanosPerBeat)
             sound[0]?.update(now, run.takeCues())
-            hint = if (run.hint) run.now?.chord?.fingering(hands).orEmpty() else emptyMap()
+            hint = if (run.hint) run.now?.let { it.chord.fingering(it.octave, hands) }.orEmpty() else emptyMap()
             paint()
             if (run.over) {
-                if (run.state == ZinnoRun.State.GANADA) GameStore.save(uid, GameStore.ZINNO, number, run.stars)
+                if (run.state == ZinnoRun.State.GANADA) GameStore.save(uid, GameStore.ZINNO, level.id, run.stars)
                 sound[0]?.silence(); phase = Phase.FIN
                 break
             }
@@ -169,12 +170,14 @@ fun ZinnoPlayScreen(vm: MainViewModel, first: Int) {
                 when (phase) {
                     Phase.PREPARADO -> GameCard("Pantalla $number, ${level.speed.label}") {
                         Text("Acordes: " + level.pool.joinToString(", ") { it.symbol }, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("Toca el del cartel antes de que se acabe la barra. Vale en cualquier octava y con las notas en el orden que quieras.", textAlign = TextAlign.Center)
+                        Text("Toca el del cartel antes de que se acabe la barra, con las notas en el orden que quieras." + if (level.octaves.isEmpty()) " Vale en cualquier octava." else "", textAlign = TextAlign.Center)
+                        if (level.pool.any { it.inversion > 0 }) Text("Si lleva barra, la nota de detrás tiene que ser la más grave. Sin barra, vale cualquier posición.", textAlign = TextAlign.Center, color = Navy)
+                        if (level.octaves.isNotEmpty()) Text((if (level.newOctave) "Novedad: " else "") + "el cartel dice en qué octava. La 4 empieza en el Do central" + (if (3 in level.octaves) ", la 3 está debajo" else "") + " y la 5, encima. Cuenta la nota más baja del acorde.", textAlign = TextAlign.Center, color = Navy, fontWeight = if (level.newOctave) FontWeight.Bold else FontWeight.Normal)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for ((h, label) in listOf(GameHands.UNA to "Una mano", GameHands.DOS to "Dos manos"))
                                 androidx.compose.material3.FilterChip(selected = hands == h, onClick = { GameStore.hands = h }, label = { Text(label) })
                         }
-                        if (hands == GameHands.DOS) Text("Como en Piano moderno: el acorde con la derecha y, a la vez, el bajo con la izquierda (la nota que da nombre al acorde).", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                        if (hands == GameHands.DOS) Text("Como en Piano moderno: el acorde con la derecha y, a la vez, el bajo con la izquierda (la nota que da nombre al acorde o, si lleva barra, la de detrás).", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                         if (calm < 1) Text("Esta vez va un poco más despacio.", color = OkGreen, fontWeight = FontWeight.Bold)
                         if (canSend) SoundSwitch()
                         Button(onClick = { play() }, modifier = Modifier.fillMaxWidth()) { Text("¡A jugar!") }
@@ -186,9 +189,9 @@ fun ZinnoPlayScreen(vm: MainViewModel, first: Int) {
                         TextButton(onClick = { vm.back() }) { Text("Salir") }
                     }
                     Phase.FIN -> if (run.state == ZinnoRun.State.GANADA) GameCard("★".repeat(run.stars) + "☆".repeat(3 - run.stars)) {
-                        Text(if (number == ZinnoLevels.count) "¡Zinna está a salvo y te sabes todos los acordes!" else if (level.speed == ZinnoLevel.Speed.RAPIDA) "¡Zinna está a salvo! Hasta que Zinno vuelva a las andadas…" else "¡Bien! Zinno se ha escapado en globo con Zinna. ¡A por él!", textAlign = TextAlign.Center)
+                        Text(if (number == levels.count) "¡Zinna está a salvo y te sabes todos los acordes!" else if (level.speed == ZinnoLevel.Speed.RAPIDA) "¡Zinna está a salvo! Hasta que Zinno vuelva a las andadas…" else "¡Bien! Zinno se ha escapado en globo con Zinna. ¡A por él!", textAlign = TextAlign.Center)
                         if (run.missed.isNotEmpty()) Text("Para repasar: ${run.missed.joinToString(", ")}", color = Color(0xFF5A6270))
-                        if (number < ZinnoLevels.count) Button(onClick = { open(number + 1) }, modifier = Modifier.fillMaxWidth()) { Text("Siguiente pantalla") }
+                        if (number < levels.count) Button(onClick = { open(number + 1) }, modifier = Modifier.fillMaxWidth()) { Text("Siguiente pantalla") }
                         OutlinedButton(onClick = { take++; phase = Phase.PREPARADO }, modifier = Modifier.fillMaxWidth()) { Text("Otra vez") }
                     } else GameCard("¡Casi!") {
                         Text("Hator recupera el aliento. Has saltado ${run.throws.count { it.solved != null }}, y se resiste ${run.missed.joinToString(", ")}.", textAlign = TextAlign.Center)
@@ -228,11 +231,11 @@ private fun Lesson(vm: MainViewModel, chords: List<GameChord>, hands: GameHands,
     LaunchedEffect(pressed, index) {
         if (pressed.isEmpty()) { released = true; return@LaunchedEffect }
         val ear = ChordEar().apply { pressed.forEach { down(it, 1.0) } }
-        if (released && times < 3 && ear.plays(chord, 0.0, hands)) { released = false; times++ }
+        if (released && times < 3 && ear.plays(chord, 0.0, null, hands)) { released = false; times++ }
     }
     LaunchedEffect(times) { if (times >= 3) { delay(900); next() } }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(if (chords.size > 1) "Acorde ${index + 1} de ${chords.size}" else "Tu acorde", color = Color(0xFF5A6270))
+        Text(if (chords.size > 1) "Acorde ${index + 1} de ${chords.size}" else if (chord.inversion > 0) "Tu inversión" else "Tu acorde", color = Color(0xFF5A6270))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(chord.symbol, fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Navy)
             Column {
@@ -240,8 +243,8 @@ private fun Lesson(vm: MainViewModel, chords: List<GameChord>, hands: GameHands,
                 Text(chord.noteNames.joinToString(" – "), style = MaterialTheme.typography.titleMedium)
             }
         }
-        Text(chord.quality.how, Modifier.widthIn(max = 640.dp), textAlign = TextAlign.Center)
-        Text(if (hands == GameHands.DOS) "La derecha toca el acorde con los dedos ${chord.fingersRight.joinToString("-")} y la izquierda, a la vez, el bajo (${chord.noteNames[0]}) con el 5."
+        Text(chord.how, Modifier.widthIn(max = 640.dp), textAlign = TextAlign.Center)
+        Text(if (hands == GameHands.DOS) "La derecha toca el acorde con los dedos ${chord.plain.fingersRight.joinToString("-")} y la izquierda, a la vez, el bajo (${chord.bassName}) con el 5."
             else "Dedos: derecha ${chord.fingersRight.joinToString("-")}, izquierda ${chord.fingersLeft.joinToString("-")}. En el juego vale con cualquiera de las dos.", Modifier.widthIn(max = 640.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
         Text(if (times >= 3) "¡Ya lo tienes!" else "Tócalo tres veces, sin prisa: $times de 3", fontWeight = FontWeight.Bold, color = if (times > 0) OkGreen else Navy, style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -249,6 +252,6 @@ private fun Lesson(vm: MainViewModel, chords: List<GameChord>, hands: GameHands,
             TextButton(onClick = { next() }) { Text("Ya me lo sé") }
         }
     }
-    GameKeyboard(chord.fingering(hands), pressed, (LocalConfiguration.current.screenHeightDp * 0.27f).coerceIn(90f, 210f).dp, keys = gameKeys(hands), onKey = onKey)
+    GameKeyboard(chord.fingering(hands = hands), pressed, (LocalConfiguration.current.screenHeightDp * 0.27f).coerceIn(90f, 210f).dp, keys = gameKeys(false, hands == GameHands.DOS), onKey = onKey)
 }
 

@@ -63,6 +63,12 @@ class ZinnoKongTest {
         for (l in (base.all + full.all)) for (c in l.pool) assertTrue(c.keys.first() >= 55 && c.keys.last() <= 77, "$c cae fuera del centro del teclado")
     }
 
+    @Test fun lasOctavasCabenEnElTecladoDeLaPantalla() {
+        // Las mismas teclas que gameKeys en la app: de Do3 a Sol6, y desde Do2 a dos manos
+        for (l in octaves.all + full.all) for (c in l.pool) for (o in l.octaves) for (h in GameHands.entries)
+            assertTrue(c.fingering(o, h).keys.all { it in (if (h == GameHands.DOS) 36 else 48)..91 }, "$c en la octava $o ($h) se sale del teclado")
+    }
+
     @Test fun oyeElAcordeEnCualquierPosicion() {
         val c = GameChord.of("C"); val ear = ChordEar()
         fun chord(vararg p: Int): Boolean { ear.clear(); p.forEach { ear.down(it, 1.0) }; return ear.plays(c, 0.5) }

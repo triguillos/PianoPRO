@@ -74,5 +74,5 @@ private const val BLACK = 0.6f
 /** De Fa a Sol: caben todos los acordes de los juegos en posición fundamental, con teclas anchas. */
 private val NARROW = KeyRange(53, 79)
 private val RANGES = HashMap<Pair<Boolean, Boolean>, KeyRange>()
-/** Más ancho si se piden octavas concretas, y con los graves si se toca a dos manos. */
-fun gameKeys(octaves: Boolean, bass: Boolean): KeyRange = if (!octaves && !bass) NARROW else RANGES.getOrPut(octaves to bass) { KeyRange(if (bass) 36 else 48, if (octaves) 89 else 79) }
+/** Más ancho si se piden octavas concretas (en la 5, Am7 y G/B llegan al Sol de la 6), y con los graves si se toca a dos manos. */
+fun gameKeys(octaves: Boolean, bass: Boolean): KeyRange = if (!octaves && !bass) NARROW else RANGES.getOrPut(octaves to bass) { KeyRange(if (bass) 36 else 48, if (octaves) 91 else 79) }

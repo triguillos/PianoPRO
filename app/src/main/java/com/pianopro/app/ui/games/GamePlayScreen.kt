@@ -128,6 +128,7 @@ fun GamePlayScreen(vm: MainViewModel, game: GameDef, first: Int) {
     fun pause() { if (phase == Phase.JUEGA) { phase = Phase.PAUSA; sound[0]?.silence() } }
     fun play() {
         vm.player.stop()
+        run.alreadyDown(pressed)
         val now = System.nanoTime()
         clock[0] = now - (run.beat * nanosPerBeat).toLong()
         val s = sound[0]

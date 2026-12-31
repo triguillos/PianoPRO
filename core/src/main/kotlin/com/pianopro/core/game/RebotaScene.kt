@@ -121,8 +121,9 @@ class RebotaScene(private val run: RebotaRun) : GameScene {
             else -> {
                 val f = t.lanes.map { l -> val m = scale.keys(listOf(l), run.hand).values; if (run.hand == ScaleHand.IZQUIERDA) m.first() else m.last() }
                 val near = t.at - b
-                c.textCentered(if (t.first && near > 0.6) (if (run.hold != null) "APRIETA YA EL ${names[run.hold]}" else if (b - run.fallAt < 2.5) "¡TÚ PUEDES!" else "PREPARADA") else if (t.lanes.size > 1) "DEDOS" else "DEDO", cx, 43, soft)
-                c.textCentered(f.joinToString(" Y "), cx, 55, gold, 2); c.textCentered("MURO ${t.phrase + 1} DE ${run.level.phrases}", cx, 76, -1)
+                c.textCentered(if (t.first && near > 0.6) (if (run.hold != null) "APRIETA YA EL ${names[run.hold]}" else if (b - run.fallAt < 2.5) "¡TÚ PUEDES!" else "PREPARADA") else if (run.hand == ScaleHand.DOS) "TOCA" else if (t.lanes.size > 1) "DEDOS" else "DEDO", cx, 43, soft)
+                // A dos manos cada una lleva su dedo: se dice la nota, y los dedos están en las teclas
+                val what = (if (run.hand == ScaleHand.DOS) t.lanes.map { names[it] } else f).joinToString(" Y "); c.textCentered(what, cx, 55, gold, if (PixelCanvas.textWidth(what, 2) <= BW - 10) 2 else 1); c.textCentered("MURO ${t.phrase + 1} DE ${run.level.phrases}", cx, 76, -1)
             }
         }
     }

@@ -18,6 +18,8 @@ interface GameRun {
     fun update(b: Double)
     fun keyDown(pitch: Int, at: Double)
     fun keyUp(pitch: Int, at: Double)
+    /** Las teclas que ya están apretadas al empezar o al seguir tras una pausa. No cuentan como tocadas. */
+    fun alreadyDown(pitches: Set<Int>) {}
     /** Lo que tiene que sonar desde la última vez, con su pulso. */
     fun takeCues(): List<Pair<GameCue, Double>>
 }

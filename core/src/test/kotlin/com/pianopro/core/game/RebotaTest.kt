@@ -44,6 +44,17 @@ class RebotaTest {
         r.keyDown(key, p.at); assertFalse(p.judged); r.keyDown(60, p.at + 0.2); assertTrue(p.solved != null); assertTrue(r.slipAt < 0)
     }
 
+    @Test fun valeApretarloAntesDeEmpezar() {
+        for (h in ScaleHand.entries) {
+            val r = RebotaRun(level(13), hand = h); val held = r.place.keys(listOf(r.hold!!), h).keys
+            r.alreadyDown(held); play(r, hold = false); assertTrue(r.won, "Apretado antes de empezar ($h)"); assertEquals(3, r.stars); assertTrue(r.looseAt < 0)
+        }
+        // Soltado en la pausa: no sigue contando como apretado; vuelto a apretar, sí
+        val r = RebotaRun(level(13)); val p = r.beats[0]; val key = r.place.keys(p.lanes, r.hand).keys.first(); r.alreadyDown(setOf(60)); r.alreadyDown(emptySet()); r.update(p.at - 0.2)
+        r.keyDown(key, p.at); assertFalse(p.judged); assertTrue(r.looseAt > 0)
+        val q = RebotaRun(level(13)); q.alreadyDown(emptySet()); q.alreadyDown(setOf(60)); q.update(q.beats[0].at - 0.2); q.keyDown(key, q.beats[0].at); assertTrue(q.beats[0].solved != null); assertEquals(1, q.hits)
+    }
+
     @Test fun dosALaVez() {
         val r = RebotaRun(level(19)); val p = r.beats[0]; assertEquals(2, p.lanes.size); val ks = r.place.keys(p.lanes, r.hand).keys.toList(); r.update(p.at - 0.1)
         r.keyDown(ks[0], p.at); assertFalse(p.judged); r.keyDown(ks[1], p.at + 0.05); assertTrue(p.solved != null)

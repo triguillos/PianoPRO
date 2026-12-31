@@ -94,6 +94,7 @@ abstract class BeatRun<B : Beat>(val level: BeatLevel, calm: Double, val hand: S
         p.solved = at; hits++; help = false; lags += at - p.at; judged++; if (p.last) finish(p, at)
     }
     override fun keyUp(pitch: Int, at: Double) { held -= pitch }
+    override fun alreadyDown(pitches: Set<Int>) { held.clear(); held += pitches }
 
     /** Da por falladas las que ya no llegan. */
     private fun settle(b: Double) {

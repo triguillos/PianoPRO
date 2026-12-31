@@ -149,7 +149,9 @@ fun ZinnoPlayScreen(vm: MainViewModel, first: Int) {
         }
     }
 
-    PScaffold(vm, "$ZINNO_TITLE · Pantalla $number", scroll = false, actions = {
+    // En el móvil, con «Pausa» al lado, el título entero no cabe
+    val title = if (phase == Phase.JUEGA && LocalConfiguration.current.screenWidthDp < 600) "Pantalla $number" else "$ZINNO_TITLE · Pantalla $number"
+    PScaffold(vm, title, scroll = false, actions = {
         if (phase == Phase.JUEGA) TextButton(onClick = { pause() }) { Text("Pausa", color = Color.White) }
     }) {
         if (phase == Phase.EXPLICA) {

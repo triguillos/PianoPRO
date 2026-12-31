@@ -39,7 +39,7 @@ class CorreTest {
             val r = CorreRun(l, hand = h, rnd = Random(seed)); assertTrue(r.pads.zipWithNext().all { (a, b) -> b.first || a.note != b.note }, "Repite nota en la ${l.number}")
             assertTrue(r.pads.all { it.first || l.place.interval(it.from, it.note) <= l.place.widest }, "Un salto sin enseñar en la ${l.number}")
             val cues = play(r, move = if (seed == 2) 12 else 0)
-            assertTrue(r.won, "Pantalla ${l.number}, $h: ${r.missed}"); assertEquals(3, r.stars); assertEquals(r.pads.size, r.bones); assertEquals(l.phrases, cues.count { it.first == GameCue.SALTO }); assertEquals(100, r.evenness)
+            assertTrue(r.won, "Pantalla ${l.number}, $h: ${r.missed}"); assertEquals(3, r.stars); assertEquals(r.pads.size, r.hits); assertEquals(l.phrases, cues.count { it.first == GameCue.SALTO }); assertEquals(100, r.evenness)
         }
     }
 

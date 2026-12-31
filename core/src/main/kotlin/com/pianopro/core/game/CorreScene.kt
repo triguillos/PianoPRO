@@ -78,14 +78,14 @@ class CorreScene(private val run: CorreRun) : GameScene {
     private fun hator(c: PixelCanvas, b: Double) {
         val pads = run.pads; val step = run.level.step
         val done = pads.lastOrNull { it.judged && (it.solved ?: it.at) <= b }
-        if (b >= run.end - LEAP && run.target == null && run.state != CorreRun.State.PERDIDA) {
+        if (b >= run.end - LEAP && run.target == null && run.state != BeatRun.State.PERDIDA) {
             // El último salto, a la azotea de casa
             val t = b - run.end + LEAP; val from = y(pads.last().note); val u = (t / (LEAP + 0.1)).coerceIn(0.0, 1.0)
             val feet = (from + (LOW - 12 - from) * u - 60 * u * (1 - u)).toInt(); val hop = if (t > 2.4) (abs(sin(b * PI)) * 7).toInt() else 0
             ZinnoSprites.hator(c, HX, feet - hop, if (u < 1 && u > 0 || hop > 2) ZinnoSprites.DogPose.JUMP else if (t > 2.4) ZinnoSprites.DogPose.SIT else ZinnoSprites.DogPose.RUN, b); return
         }
         val base = y(pads[0].note)
-        if (run.state == CorreRun.State.PERDIDA) { ZinnoSprites.hator(c, HX, y(done?.note ?: 0), ZinnoSprites.DogPose.DIZZY, b / 2); return }
+        if (run.state == BeatRun.State.PERDIDA) { ZinnoSprites.hator(c, HX, y(done?.note ?: 0), ZinnoSprites.DogPose.DIZZY, b / 2); return }
         val prev = done?.let { pads.getOrNull(it.index - 1) }?.let { y(it.note) } ?: base
         var pose = ZinnoSprites.DogPose.RUN; var feet: Double
         if (done == null) feet = base.toDouble()
@@ -111,12 +111,12 @@ class CorreScene(private val run: CorreRun) : GameScene {
         val p = run.target; val phrase = p?.phrase ?: run.level.phrases - 1
         c.text("CARRERA ${phrase + 1} DE ${run.level.phrases}", 8, 24, -1)
         // Los corazones que quedan
-        for (k in 0 until CorreRun.LIMIT) c.sprite(listOf(".r.r.", "rrrrr", "rrrrr", ".rrr.", "..r.."), mapOf('r' to if (k < CorreRun.LIMIT - run.falls.size) 0xFFFF5D7A.toInt() else 0xFF3A3556.toInt()), 350 + k * 15, 7, scale = 2)
-        bone(c, 356, 25); c.text("${run.bones}", 366, 24, gold)
+        for (k in 0 until BeatRun.LIMIT) c.sprite(listOf(".r.r.", "rrrrr", "rrrrr", ".rrr.", "..r.."), mapOf('r' to if (k < BeatRun.LIMIT - run.falls.size) 0xFFFF5D7A.toInt() else 0xFF3A3556.toInt()), 350 + k * 15, 7, scale = 2)
+        bone(c, 356, 25); c.text("${run.hits}", 366, 24, gold)
         val cx = 210
         when {
             run.won -> c.textCentered("¡PREMIO PARA HATOR!", cx, 16, gold)
-            p == null -> if (run.state == CorreRun.State.PERDIDA) c.textCentered("¡UY! CASI", cx, 12, gold, 2) else c.textCentered("¡EL ÚLTIMO SALTO!", cx, 16, gold)
+            p == null -> if (run.state == BeatRun.State.PERDIDA) c.textCentered("¡UY! CASI", cx, 12, gold, 2) else c.textCentered("¡EL ÚLTIMO SALTO!", cx, 16, gold)
             p.first -> { c.textCentered(if (b - run.fallAt < 2.5) "¡VENGA! TÚ PUEDES" else if (p.at - b > 3.2) "PREPARA LA MANO" else "EN ${kotlin.math.ceil(p.at - b).toInt().coerceAtLeast(1)}", cx, 9, soft); c.textCentered("EMPIEZA: ${names[p.note]}", cx, 24, gold) }
             else -> { val i = place.interval(p.from, p.note); c.textCentered(if (i > 2) "SALTO DE ${RunPlace.INTERVALS[i].uppercase()}" else "CORRE", cx, 9, if (i > 2) 0xFFFFA46B.toInt() else soft); c.textCentered("${names[p.from]} - ${names[p.note]}", cx, 24, -1) }
         }

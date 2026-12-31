@@ -13,7 +13,7 @@ import com.pianopro.core.sync.SyncState
 
 /** Las estrellas de cada pantalla de los juegos, por usuario. Se comparten entre sus dispositivos y van en la copia de la nube. */
 object GameStore {
-    const val ZINNO = "zinno"; const val TRISTE = "triste"; const val CORRE = "corre"
+    const val ZINNO = "zinno"; const val TRISTE = "triste"; const val CORRE = "corre"; const val REBOTA = "rebota"
     private var prefs: SharedPreferences? = null
     var version by mutableIntStateOf(0); private set
 

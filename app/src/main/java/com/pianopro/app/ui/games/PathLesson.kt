@@ -55,12 +55,12 @@ fun HandChips() = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 
 /** Enseña unas notas antes de jugar: se escuchan y se tocan de una en una, sin prisa. [path] son las teclas de cada nota, con su dedo; [say], lo que se dice en cada una. */
 @Composable
-fun PathLesson(on: LessonKeys, kind: String, title: String, notes: String, tip: String, fingers: String, path: List<Map<Int, Int>>, keys: KeyRange, millis: Int, say: (Int) -> String, onDone: () -> Unit) {
+fun PathLesson(on: LessonKeys, kind: String, title: String, notes: String, tip: String, fingers: String, path: List<Map<Int, Int>>, keys: KeyRange, millis: Int, say: (Int) -> String, onDone: () -> Unit, /** Lo que suena al escuchar, si no es la nota de arriba de cada una. */ sound: List<List<Int>>? = null) {
     var at by remember(path) { mutableIntStateOf(0) }
     var before by remember { mutableStateOf(on.pressed) }
     /** A cuántas teclas de su sitio se está tocando: vale en cualquier octava, pero siempre en la misma. */
     var shift by remember(path) { mutableIntStateOf(0) }
-    fun listen() = path.forEachIndexed { i, ks -> on.vm.synth.game(GameNote.Part.MELODIA, ks.keys.max(), 0.8f, System.nanoTime() + i * millis * 1_000_000L, (millis - 20) * 1_000_000L) }
+    fun listen() = (sound ?: path.map { listOf(it.keys.max()) }).forEachIndexed { i, ks -> for (k in ks) on.vm.synth.game(GameNote.Part.MELODIA, k, 0.8f, System.nanoTime() + i * millis * 1_000_000L, (millis - 20) * 1_000_000L) }
     LaunchedEffect(path) { delay(500); listen() }
     LaunchedEffect(on.pressed) {
         val fresh = on.pressed - before; before = on.pressed

@@ -41,10 +41,10 @@ private class CorreStage(private val level: CorreLevel, private val hand: ScaleH
     override fun score(run: GameRun) = CorreMusic(run as CorreRun)
     override fun scene(run: GameRun) = CorreScene(run as CorreRun)
     override val review = "Repasar los saltos"
-    override fun wonText(run: GameRun) = "Hator ha llegado a la azotea con ${(run as CorreRun).bones.let { if (it == 1) "1 hueso" else "$it huesos" }}." + (run.evenness?.let { e ->
+    override fun wonText(run: GameRun) = "Hator ha llegado a la azotea con ${(run as CorreRun).hits.let { if (it == 1) "1 hueso" else "$it huesos" }}." + (run.evenness?.let { e ->
         "\nNotas igualadas: $e %. " + if (e >= 85) "¡Vas como un reloj!" else "Para que salga más parejo, sigue el bombo y no te adelantes en los saltos."
     } ?: "")
-    override fun lostText(run: GameRun) = "Hator se ha quedado a media carrera, con ${(run as CorreRun).bones.let { if (it == 1) "1 hueso" else "$it huesos" }}." + if (run.missed.isEmpty()) "" else " Se resiste: ${run.missed.take(3).joinToString(", ")}."
+    override fun lostText(run: GameRun) = "Hator se ha quedado a media carrera, con ${(run as CorreRun).hits.let { if (it == 1) "1 hueso" else "$it huesos" }}." + if (run.missed.isEmpty()) "" else " Se resiste: ${run.missed.take(3).joinToString(", ")}."
 
     @Composable override fun Lesson(on: LessonKeys, only: Set<String>?, onDone: () -> Unit) {
         // Un trocito para cada idea: los dos primeros de los que saldrán

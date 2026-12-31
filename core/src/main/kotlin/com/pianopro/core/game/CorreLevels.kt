@@ -24,14 +24,7 @@ class RunPlace(val key: GameScale, /** Grados de la escala, desde 0 = tónica; e
 }
 
 /** Una pantalla de «Corre, Hator». */
-class CorreLevel(val number: Int, val speed: GameSpeed, val place: RunPlace, val phrases: Int, /** Lo que dura cada nota. */ val step: Double, val bpm: Double) {
-    val id get() = number
-    val fresh get() = speed == GameSpeed.LENTA
-    /** Notas de cada carrera: siempre queda al menos un pulso para respirar. */
-    val notesPerPhrase = (7 / step).toInt().let { if (step < 1) it - 1 else it }
-    /** Notas de cada carrera que se perdonan. */
-    val slack = if (step < 1) 3 else 1
-}
+class CorreLevel(number: Int, speed: GameSpeed, val place: RunPlace, phrases: Int, step: Double, bpm: Double) : BeatLevel(number, speed, phrases, step, bpm)
 
 /** Las pantallas: primero correr, luego saltos cada vez más anchos. */
 object CorreLevels {

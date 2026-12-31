@@ -47,7 +47,7 @@ fun PixelCanvas.toImage(): ImageBitmap = Bitmap.createBitmap(pixels, width, heig
 val gamepadIcon: ImageBitmap by lazy { PixelCanvas(40, 30).also { ZinnoSprites.gamepad(it, 0, 2) }.toImage() }
 
 /** Los juegos que hay, en el orden en que salen. */
-val GAMES: List<GameDef> = listOf(ZinnoGame, TristeGame, CorreGame)
+val GAMES: List<GameDef> = listOf(ZinnoGame, TristeGame, CorreGame, RebotaGame)
 fun gameOf(store: String): GameDef? = GAMES.firstOrNull { it.store == store }
 
 /** Modo Juego: la lista de juegos. */

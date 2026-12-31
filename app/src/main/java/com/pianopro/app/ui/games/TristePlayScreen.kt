@@ -70,7 +70,7 @@ private class TristeStage(private val level: TristeLevel, private val hand: Scal
     override fun wonText(run: GameRun) = "Zinno ha dejado de estar triste." + ((run as TristeRun).evenness?.let { e ->
         "\nNotas igualadas: $e %. " + if (e >= 85) "¡Suena parejo!" else "Para que suene más parejo, cuenta por dentro y no corras al pasar el pulgar."
     } ?: "")
-    override fun lostText(run: GameRun) = "Ha vuelto a llover sobre Zinno. Has completado ${(run as TristeRun).cleared} filas, y se resiste ${run.missed.joinToString(" y ")}."
+    override fun lostText(run: GameRun) = "Ha vuelto a llover sobre Zinno. Has completado ${(run as TristeRun).cleared.let { if (it == 1) "1 fila" else "$it filas" }}, y se resiste ${run.missed.joinToString(" y ")}."
 
     @Composable override fun Lesson(on: LessonKeys, only: Set<String>?, onDone: () -> Unit) = ScaleLesson(on, level, hand, onDone)
 

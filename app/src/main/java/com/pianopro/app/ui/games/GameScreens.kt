@@ -55,7 +55,7 @@ fun gameOf(store: String): GameDef? = GAMES.firstOrNull { it.store == store }
 fun GamesScreen(vm: MainViewModel) {
     val uid = vm.store.currentUser?.id ?: return
     PScaffold(vm, "Modo Juego") {
-        for (g in GAMES) SectionCard(onClick = { vm.go(Screen.GameS(g.store)) }) {
+        for (g in GAMES) SectionCard(onClick = { vm.go(Screen.GameLevelsS(g.store)) }) {
             val picture = remember { g.sample().toImage() }
             Image(picture, "Una partida de ${g.title}", Modifier.fillMaxWidth().aspectRatio(400f / 240).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.FillWidth, filterQuality = FilterQuality.None)
             Text(g.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Navy)

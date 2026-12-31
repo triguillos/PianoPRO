@@ -105,7 +105,7 @@ sealed class Screen {
     object Away : Screen()
     /** Modo Juego: la lista de juegos y las pantallas de cada uno. */
     object Games : Screen()
-    data class GameS(val game: String) : Screen()
+    data class GameLevelsS(val game: String) : Screen()
     data class GamePlayS(val game: String, val level: Int) : Screen()
     data class AwayRunS(val block: com.pianopro.core.away.AwayBlock? = null, val pieceId: String? = null) : Screen()
     data class AwayPieceS(val pieceId: String) : Screen()

@@ -53,7 +53,6 @@ class AppStore(private val ctx: Context) {
         val rest = d.users.filter { it.id != id }
         d.copy(users = rest, currentUserId = if (d.currentUserId == id) rest.firstOrNull()?.id else d.currentUserId)
     }
-    fun setManualLevel(level: LevelRef?) = updateCurrent { it.copy(manualLevel = level) }
 
     /** Lo que abarcan las manos del alumno actual (null = quitar la medida). */
     fun setHands(hands: com.pianopro.core.fingering.HandProfile?) = updateCurrent { it.copy(hands = hands) }

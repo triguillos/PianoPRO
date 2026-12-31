@@ -126,7 +126,7 @@ class Locks(private val user: UserProfile, private val day: Long = java.time.Loc
     }
 
     // ---- por ids (lo que llega en las pantallas); null si no es de ninguna lección (modo diversión, ejercicios del profesor…)
-    private fun stepOfItem(itemId: String): Step? = CurriculumData.allSteps.firstOrNull { s -> s.items.any { it.id == itemId } }
+    private fun stepOfItem(itemId: String): Step? = com.pianopro.core.curriculum.LessonNav.stepOfItem(itemId)
 
     fun lessonLock(stepId: String): Lock? = CurriculumData.allSteps.firstOrNull { it.id == stepId }?.let { lessonLock(it) }
 

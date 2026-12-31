@@ -621,7 +621,6 @@ object UiPrefs {
     /** Partituras a la vista que se están editando (si hay alguna, sale el botón flotante «Terminar edición»). */
     var editingSheets by mutableIntStateOf(0)
 
-    fun nextFingeringLevel() = changeFingeringLevel(fingeringLevel.next())
     fun changeFingeringLevel(l: com.pianopro.core.fingering.FingeringLevel) {
         fingeringLevel = l
         prefs?.edit()?.putString("digitacion_nivel", fingeringLevel.name)?.apply()

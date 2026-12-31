@@ -57,7 +57,6 @@ enum class CType(val suffix: String, val iv: IntArray) {
 
 private val PC = arrayOf("Do", "Do#", "Re", "Mib", "Mi", "Fa", "Fa#", "Sol", "Lab", "La", "Sib", "Si")
 private val PC_EN = arrayOf("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
-fun pcName(pc: Int) = PC[pc.mod(12)]
 
 /** Acorde concreto. [bass] = nota del bajo si es una inversión o un pedal (clase de altura), o null = la fundamental. */
 data class Harm(val root: Int, val type: CType, val bass: Int? = null) {
@@ -66,8 +65,6 @@ data class Harm(val root: Int, val type: CType, val bass: Int? = null) {
     val name: String get() = PC_EN[root.mod(12)] + type.suffix + (bass?.let { if (it.mod(12) != root.mod(12)) "/" + PC_EN[it.mod(12)] else "" } ?: "")
     val nombre: String get() = PC[root.mod(12)] + type.suffix
     fun has(pc: Int) = pcs.contains(pc.mod(12))
-    /** Grado (0 fundamental, 1 tercera, 2 quinta, 3 séptima…) de la clase de altura en el acorde, o -1. */
-    fun degreeOf(pc: Int): Int = type.iv.indexOfFirst { (root + it).mod(12) == pc.mod(12) }
     fun third(): Int = (root + type.iv[1]).mod(12)
     fun seventh(): Int? = type.iv.getOrNull(3)?.let { (root + it).mod(12) }
 }
@@ -87,7 +84,6 @@ data class Key(val tonic: Int, val scale: Scale) {
     fun shift(semis: Int, scale: Scale = this.scale) = Key((tonic + semis).mod(12), scale)
     fun relative(): Key = if (minor) Key((tonic + 3).mod(12), Scale.MAYOR) else Key((tonic + 9).mod(12), Scale.MENOR)
     fun dominant(): Key = Key((tonic + 7).mod(12), if (minor) Scale.MENOR else Scale.MAYOR)
-    fun parallel(): Key = Key(tonic, if (minor) Scale.MAYOR else Scale.MENOR)
 
     /** Grado de escala (0-based, puede ser negativo o mayor que 7) → tono MIDI, en la octava de [octaveBase] (Do de esa octava). */
     fun degreeToPitch(deg: Int, octaveBase: Int = 60): Int {
@@ -447,8 +443,6 @@ object Melody {
     }
 }
 
-/** Generador aleatorio con semilla visible (para poder repetir una composición). */
-fun rng(seed: Long) = Random(seed)
 fun <T> Random.pick(list: List<T>): T = list[nextInt(list.size)]
 fun <T> Random.pickW(vararg items: Pair<T, Double>): T {
     val total = items.sumOf { it.second }

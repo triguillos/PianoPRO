@@ -231,5 +231,3 @@ fun FigView(fig: Fig, modifier: Modifier = Modifier) = when (fig) {
     else -> DynamicView(fig, modifier)
 }
 
-/** Altura MIDI de un nombre escrito, para no repetir la conversión en las pantallas. */
-fun pitchOfName(name: String): Int = SimpleNotation.pitchOf(name)

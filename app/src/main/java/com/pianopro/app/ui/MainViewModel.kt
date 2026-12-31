@@ -853,19 +853,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (cancel) { recorder = null; if (rec != RecState.Analyzing) rec = RecState.Idle }
     }
 
-    /** Siguiente elemento recomendado tras una evaluación (del método de enseñanza si [itemId] es de uno, si no del programa). */
-    fun nextRecommendation(itemId: String? = null): Pair<String, Screen>? {
-        val calc = calculator() ?: return null
-        val method = itemId?.let { com.pianopro.core.curriculum.MethodsData.methodOfItem(it) }
-        val unitCourse = itemId?.let { com.pianopro.core.curriculum.UnitCourses.courseOfItem(it) }
-        val (step, item) = (when {
-            unitCourse != null -> calc.unitCourseNext(unitCourse)
-            method != null -> calc.methodNext(method)
-            else -> calc.nextItem()
-        }) ?: return null
-        return "${step.title}: ${item.title}" to itemScreen(item)
-    }
-
     fun itemScreen(item: Item): Screen {
         val single = item.options.singleOrNull()
         return if (item.kind == ItemKind.TECNICA && single != null) Screen.PieceS(single.id, item.id) else Screen.ItemS(item.id)

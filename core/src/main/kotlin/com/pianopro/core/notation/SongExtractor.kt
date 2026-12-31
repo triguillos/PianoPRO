@@ -1,12 +1,12 @@
 package com.pianopro.core.notation
 
+import com.pianopro.core.model.correlation
 import com.pianopro.core.accomp.KeyDetector
 import com.pianopro.core.model.Hand
 import com.pianopro.core.model.Score
 import com.pianopro.core.model.ScoreNote
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /** Melodía y cifrado sacados de una canción importada, listos para el curso «Piano moderno». */
 data class ExtractedSong(
@@ -55,7 +55,7 @@ object SongExtractor {
         var bestT = 0; var bestMinor = false; var bestS = Double.NEGATIVE_INFINITY
         for (t in 0..11) for (m in listOf(false, true)) {
             val prof = if (m) KeyDetector.MINOR else KeyDetector.MAJOR
-            val s = corr(DoubleArray(12) { prof[(it - t).mod(12)] }, w) + if (m) 0.0 else 0.02
+            val s = correlation(DoubleArray(12) { prof[(it - t).mod(12)] }, w) + if (m) 0.0 else 0.02
             if (s > bestS) { bestS = s; bestT = t; bestMinor = m }
         }
         val majorPc = if (bestMinor) (bestT + 3) % 12 else bestT
@@ -138,12 +138,5 @@ object SongExtractor {
             val m = Regex("^([A-G][#b]?)(.*)$").find(c) ?: return@joinToString c
             m.groupValues[1] + when (m.groupValues[2]) { "m7", "m6" -> "m"; "dim", "dim7" -> "dim"; "m" -> "m"; else -> "" }
         }
-    }
-
-    private fun corr(a: DoubleArray, b: DoubleArray): Double {
-        val ma = a.average(); val mb = b.average()
-        var n = 0.0; var da = 0.0; var db = 0.0
-        for (i in 0..11) { val x = a[i] - ma; val y = b[i] - mb; n += x * y; da += x * x; db += y * y }
-        return if (da == 0.0 || db == 0.0) 0.0 else n / sqrt(da * db)
     }
 }

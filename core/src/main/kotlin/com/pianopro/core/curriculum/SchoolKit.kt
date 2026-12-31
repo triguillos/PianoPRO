@@ -105,6 +105,13 @@ internal class SchoolKit(private val p: String, private val courseName: String) 
     fun mut(id: Int, title: String, composer: String, tempo: Double, note: String? = null) =
         keep(MutopiaCatalog.piece(id, title, composer, tempo, note, "$p-mut-$id-${tempo.toInt()}"))
 
+    /** Obra del conjunto PDMX: se busca en IMSLP por compositor y título. */
+    fun pd(file: String, title: String, composer: String, tempo: Double, note: String? = null) = rep(file, title, composer, "$composer $title", tempo, note)
+
+    /** Una de las sinfonías (invenciones a tres voces) de Bach. */
+    fun sinf(id: Int, n: Int, key: String, tempo: Double, note: String? = null) =
+        mut(id, "Sinfonía (invención a tres voces) n.º $n en $key, BWV ${786 + n}", "J. S. Bach", tempo, note)
+
     /** Obra incluida en la app (assets/repertorio). */
     fun rep(file: String, title: String, composer: String, imslp: String, tempo: Double, note: String? = null) =
         keep(CurriculumData.rep(file, title, composer, imslp, tempo, note).let { it.copy(id = "$p-${it.id}-${tempo.toInt()}") })

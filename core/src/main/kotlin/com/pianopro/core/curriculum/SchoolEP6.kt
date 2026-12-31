@@ -59,7 +59,6 @@ object SchoolEP6 {
     }
 
     private fun UnitBuilder.build() = with(k) {
-        fun pd(file: String, title: String, composer: String, tempo: Double, note: String? = null) = rep(file, title, composer, "$composer $title", tempo, note)
         // Estudios
         val op101 = mut(914, "Estudio Op. 10 n.º 1 en Do mayor", "F. Chopin", 176.0,
             "F. Chopin: arpegios gigantescos de la derecha (una décima o más) sobre octavas en la izquierda. La mano se abre y se cierra con la muñeca, nunca estirándose de forma rígida.")

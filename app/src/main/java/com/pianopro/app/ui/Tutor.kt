@@ -22,8 +22,8 @@ import java.util.Locale
 
 /** Progreso del tutor: pasos superados y último paso abierto, por usuario y obra (cada arreglo, aparte). */
 object TutorProgress {
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences("tutor", Context.MODE_PRIVATE)
-    private fun key(uid: String?, piece: String) = "${uid ?: "-"}|$piece"
+    internal fun prefs(ctx: Context) = ctx.getSharedPreferences("tutor", Context.MODE_PRIVATE)
+    internal fun key(uid: String?, piece: String) = "${uid ?: "-"}|$piece"
     /** Cambia al guardar algo, para que la interfaz se redibuje. */
     var version by mutableIntStateOf(0); private set
 

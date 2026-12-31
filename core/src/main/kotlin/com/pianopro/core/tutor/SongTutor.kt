@@ -101,7 +101,6 @@ internal class LessonBuilder(
     fun chord(ps: List<Int>) = ps.joinToString("–") { nm(it) }
     fun bars(x: Int, y: Int) = if (x == y) "compás $x" else "compases $x a $y"
     fun hName(h: Hand) = if (h == Hand.RIGHT) "la derecha" else "la izquierda"
-    private fun other(h: Hand) = if (h == Hand.RIGHT) Hand.LEFT else Hand.RIGHT
     private fun fing(n: ScoreNote) = n.finger?.let { " con el $it" } ?: ""
     private fun barsOf(evs: List<Ev>) = evs.map { barOf(it.beat) }.distinct().sorted()
     private fun barList(l: List<Int>) = when {

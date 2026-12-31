@@ -1,5 +1,6 @@
 package com.pianopro.core.analysis
 
+import com.pianopro.core.model.correlation
 import com.pianopro.core.accomp.KeyDetector
 import com.pianopro.core.model.Hand
 import com.pianopro.core.model.Score
@@ -12,7 +13,6 @@ import com.pianopro.core.technique.TechniqueType
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /** Tipo de observación del profesor (la pantalla le da un color/icono distinto). */
 enum class Tone { INFO, KEY, CRITICAL, TIP }
@@ -114,16 +114,9 @@ object PieceAnalyzer {
         return Key(if (minor) (majorPc + 9) % 12 else majorPc, minor, f)
     }
 
-    private fun corr(a: DoubleArray, b: DoubleArray): Double {
-        val ma = a.average(); val mb = b.average()
-        var n = 0.0; var da = 0.0; var db = 0.0
-        for (i in 0..11) { val x = a[i] - ma; val y = b[i] - mb; n += x * y; da += x * x; db += y * y }
-        return if (da == 0.0 || db == 0.0) 0.0 else n / sqrt(da * db)
-    }
-
     private fun keyCorr(w: DoubleArray, tonic: Int, minor: Boolean): Double {
         val prof = if (minor) KeyDetector.MINOR else KeyDetector.MAJOR
-        return corr(DoubleArray(12) { prof[(it - tonic).mod(12)] }, w)
+        return correlation(DoubleArray(12) { prof[(it - tonic).mod(12)] }, w)
     }
 
     private fun pcWeights(notes: List<ScoreNote>): DoubleArray {

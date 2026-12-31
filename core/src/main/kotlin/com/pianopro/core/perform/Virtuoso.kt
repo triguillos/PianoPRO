@@ -368,11 +368,4 @@ object Virtuoso {
         for (k in 0 until m) if (a[k] == b[k]) same++
         return same.toDouble() / max(a.size, b.size)
     }
-
-    private fun gauss(r: Random): Double {
-        // Box-Muller, recortado a ±3 desviaciones para que no haya sorpresas
-        val u = r.nextDouble().coerceAtLeast(1e-12)
-        val v = r.nextDouble()
-        return (sqrt(-2 * kotlin.math.ln(u)) * kotlin.math.cos(2 * PI * v)).coerceIn(-3.0, 3.0)
-    }
 }

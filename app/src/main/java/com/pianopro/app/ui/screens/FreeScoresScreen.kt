@@ -186,7 +186,6 @@ private fun fetchText(url: String): String {
 }
 
 private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
-private fun unhtml(s: String) = android.text.Html.fromHtml(s, android.text.Html.FROM_HTML_MODE_LEGACY).toString().replace(Regex("\\s+"), " ").trim()
 
 /** Mutopia: música clásica en dominio público o con licencia libre, con MIDI de descarga directa. */
 private fun searchMutopia(q: String): List<FreeHit> {

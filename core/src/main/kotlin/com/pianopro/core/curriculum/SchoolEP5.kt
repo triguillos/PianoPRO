@@ -58,7 +58,6 @@ object SchoolEP5 {
     }
 
     private fun UnitBuilder.build() = with(k) {
-        fun pd(file: String, title: String, composer: String, tempo: Double, note: String? = null) = rep(file, title, composer, "$composer $title", tempo, note)
         // Estudios
         val op102 = mut(508, "Estudio Op. 10 n.º 2 en La menor (cromático)", "F. Chopin", 144.0,
             "F. Chopin: escalas cromáticas con los dedos 3, 4 y 5 de la derecha mientras el pulgar y el índice tocan acordes. El estudio de la independencia de los dedos débiles.")

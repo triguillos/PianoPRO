@@ -190,8 +190,7 @@ object LastActivity {
         return out.distinct()
     }
 
-    private fun stepOfItem(itemId: String): String? =
-        runCatching { CurriculumData.allSteps.first { st -> st.items.any { it.id == itemId } }.id }.getOrNull()
+    private fun stepOfItem(itemId: String): String? = com.pianopro.core.curriculum.LessonNav.stepOfItem(itemId)?.id
 
     /** «hoy, 13:40», «ayer, 20:15» o «12 dic». */
     fun whenLabel(time: Long): String {

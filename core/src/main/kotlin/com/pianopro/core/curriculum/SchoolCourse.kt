@@ -45,7 +45,6 @@ object SchoolCourse {
     private val R3 = R2 + R.R_CORCHEAS
     private val R4 = R3 + R.R_PUNTILLO
     private val T1 = R.T_BASE
-    private val T2 = R.T_BASE + R.T_CORCHEAS
 
     /** Una lectura graduada (generada con semilla fija: siempre la misma). */
     private fun lectura(unit: Int, k: Int, pos: String, hands: ReadingHands, rh: List<String>, lh: List<String>, rhythms: List<String>,

@@ -1,8 +1,8 @@
 package com.pianopro.core.accomp
 
+import com.pianopro.core.model.correlation
 import kotlin.math.abs
 import kotlin.math.pow
-import kotlin.math.sqrt
 
 /** Nombres de las 12 notas (con la grafía más corriente en el piano). */
 val PC_NAMES = arrayOf("Do", "Do#", "Re", "Mib", "Mi", "Fa", "Fa#", "Sol", "Lab", "La", "Sib", "Si")
@@ -70,7 +70,7 @@ class KeyDetector(private val halfLifeMs: Double = 25_000.0) {
     /** Correlación de lo tocado con cada una de las 24 tonalidades. */
     fun scores(): Map<MusicalKey, Double> = MusicalKey.all.associateWith { k ->
         val prof = if (k.minor) MINOR else MAJOR
-        corr(DoubleArray(12) { prof[(it - k.tonic).mod(12)] }, w) + (if (k.minor) 0.0 else 0.02) - 0.6 * outside(k)
+        correlation(DoubleArray(12) { prof[(it - k.tonic).mod(12)] }, w) + (if (k.minor) 0.0 else 0.02) - 0.6 * outside(k)
     }
 
     /** Parte de lo tocado que no es de la escala de [k] (en menor valen también el sexto y el séptimo grados subidos). */
@@ -101,12 +101,6 @@ class KeyDetector(private val halfLifeMs: Double = 25_000.0) {
     companion object {
         val MAJOR = doubleArrayOf(6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
         val MINOR = doubleArrayOf(6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17)
-        private fun corr(a: DoubleArray, b: DoubleArray): Double {
-            val ma = a.average(); val mb = b.average()
-            var n = 0.0; var da = 0.0; var db = 0.0
-            for (i in 0..11) { val x = a[i] - ma; val y = b[i] - mb; n += x * y; da += x * x; db += y * y }
-            return if (da == 0.0 || db == 0.0) 0.0 else n / sqrt(da * db)
-        }
     }
 }
 

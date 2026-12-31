@@ -96,7 +96,6 @@ class Orchestra(val rate: Int) {
     }
 
     fun allOff() { voices.forEach { it.release() }; stack.clear(); pedal = false; java.util.Arrays.fill(down, false) }
-    fun panic() { voices.forEach { it.kill() }; stack.clear(); pedal = false }
 
     val active: Boolean get() = voices.isNotEmpty() || reverb.tail > 0
     /** Veces que se ha detectado un valor no válido (NaN o desbordado) y se ha reiniciado el sonido. */
@@ -327,7 +326,6 @@ internal class SynthVoice(
     private var fEnv = 0f; private var fStage = 0
     private var t = 0f
     private var noise = 0x1234567
-    private var lfsr = 1
     private var held = 0f
     private var holdCount = 0
     private val lp = LowPass()

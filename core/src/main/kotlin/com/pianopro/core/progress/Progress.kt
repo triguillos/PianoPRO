@@ -172,9 +172,6 @@ class ProgressCalculator(private val user: UserProfile) {
         return target >= 0 && idx >= 0 && idx < target
     }
 
-    fun bestGrade(itemId: String, pieceId: String): Double? =
-        user.history.filter { it.itemId == itemId && it.pieceId == pieceId }.maxOfOrNull { it.nota }
-
     /** Obras (no técnica) superadas en un curso: opciones para el repaso final. */
     fun passedCoursePieces(courseId: String): List<Piece> {
         val items = CurriculumData.course(courseId).steps.flatMap { it.items }.filter { it.kind != ItemKind.TECNICA && it.kind != ItemKind.REPASO }

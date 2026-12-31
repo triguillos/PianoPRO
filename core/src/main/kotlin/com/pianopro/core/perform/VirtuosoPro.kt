@@ -1,5 +1,7 @@
 package com.pianopro.core.perform
 
+import com.pianopro.core.accomp.KeyDetector
+import com.pianopro.core.model.correlation
 import com.pianopro.core.model.Hand
 import com.pianopro.core.model.Score
 import com.pianopro.core.model.ScoreNote
@@ -746,23 +748,14 @@ object VirtuosoPro {
 
     /** Krumhansl-Schmuckler: tonalidad más probable según cuánto suena cada nota. */
     private fun findKey(notes: List<ScoreNote>): Pair<Int, Boolean> {
-        val maj = doubleArrayOf(6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
-        val min = doubleArrayOf(6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17)
         val h = DoubleArray(12)
         for (x in notes) h[x.pitch % 12] += x.durationBeats
         var best = -1e9; var res = 0 to false
-        for (r in 0 until 12) for ((prof, isMin) in listOf(maj to false, min to true)) {
-            val c = corr(DoubleArray(12) { h[(it + r) % 12] }, prof)
+        for (r in 0 until 12) for ((prof, isMin) in listOf(KeyDetector.MAJOR to false, KeyDetector.MINOR to true)) {
+            val c = correlation(DoubleArray(12) { h[(it + r) % 12] }, prof)
             if (c > best) { best = c; res = r to isMin }
         }
         return res
-    }
-
-    private fun corr(a: DoubleArray, b: DoubleArray): Double {
-        val ma = a.average(); val mb = b.average()
-        var num = 0.0; var da = 0.0; var db = 0.0
-        for (i in a.indices) { num += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma).let { it * it }; db += (b[i] - mb).let { it * it } }
-        return if (da <= 0 || db <= 0) 0.0 else num / sqrt(da * db)
     }
 
     /** Deduce el estilo por el título y, si no lo dice, por el compás, la textura, el ritmo y la armonía. */
@@ -934,11 +927,5 @@ object VirtuosoPro {
             close(min(zz, lastEnd))
         }
         return out
-    }
-
-    private fun gauss(r: Random): Double {
-        val u = r.nextDouble().coerceAtLeast(1e-12)
-        val v = r.nextDouble()
-        return (sqrt(-2 * kotlin.math.ln(u)) * kotlin.math.cos(2 * PI * v)).coerceIn(-3.0, 3.0)
     }
 }

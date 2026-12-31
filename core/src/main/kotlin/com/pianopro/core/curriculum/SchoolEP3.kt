@@ -57,8 +57,6 @@ object SchoolEP3 {
     }
 
     private fun UnitBuilder.build() = with(k) {
-        fun pd(file: String, title: String, composer: String, tempo: Double, note: String? = null) = rep(file, title, composer, "$composer $title", tempo, note)
-        fun sinf(id: Int, n: Int, key: String, tempo: Double, note: String? = null) = mut(id, "Sinfonía (invención a tres voces) n.º $n en $key, BWV ${786 + n}", BACH, tempo, note)
         // Estudios
         fun c740(n: Int, tempo: Double, note: String) = rep("czerny-740-%02d".format(n), "Estudio Op. 740 n.º $n", "C. Czerny (El arte de la agilidad, Op. 740)", "Czerny Op.740", tempo, note)
         val e4 = c740(4, 108.0, "C. Czerny: en 6/8, escalas que suben y bajan en la derecha. Rotación de la mano y pulgar ligero.")

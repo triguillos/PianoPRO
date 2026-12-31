@@ -1,5 +1,7 @@
 package com.pianopro.core.musicxml
 
+import com.pianopro.core.accomp.KeyDetector
+import com.pianopro.core.model.correlation
 import com.pianopro.core.model.Hand
 import com.pianopro.core.model.MarkKind
 import com.pianopro.core.model.Score
@@ -850,21 +852,13 @@ object MusicXmlWriter {
     fun estimateKey(notes: List<ScoreNote>): Int {
         val hist = DoubleArray(12)
         notes.forEach { hist[it.pitch % 12] += it.durationBeats }
-        val major = doubleArrayOf(6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
-        val minor = doubleArrayOf(6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17)
-        fun corr(profile: DoubleArray, tonic: Int): Double {
-            val x = DoubleArray(12) { hist[(tonic + it) % 12] }
-            val mx = x.average(); val my = profile.average()
-            var num = 0.0; var dx = 0.0; var dy = 0.0
-            for (i in 0 until 12) { num += (x[i] - mx) * (profile[i] - my); dx += (x[i] - mx) * (x[i] - mx); dy += (profile[i] - my) * (profile[i] - my) }
-            return if (dx == 0.0 || dy == 0.0) 0.0 else num / Math.sqrt(dx * dy)
-        }
+        fun corr(profile: DoubleArray, tonic: Int) = correlation(DoubleArray(12) { hist[(tonic + it) % 12] }, profile)
         val total = hist.sum().coerceAtLeast(1e-9)
         fun outside(tonic: Int, scale: Set<Int>) = OUTSIDE * (0 until 12).filter { it !in scale }.sumOf { hist[(tonic + it) % 12] } / total
         var bestPc = 0; var bestScore = -1e9
         for (tonic in 0 until 12) {
-            val a = corr(major, tonic) - outside(tonic, MAJOR_SCALE); if (a > bestScore) { bestScore = a; bestPc = tonic }
-            val b = corr(minor, tonic) - outside(tonic, MINOR_SCALE); if (b > bestScore + 1e-9) { bestScore = b; bestPc = (tonic + 3) % 12 }
+            val a = corr(KeyDetector.MAJOR, tonic) - outside(tonic, MAJOR_SCALE); if (a > bestScore) { bestScore = a; bestPc = tonic }
+            val b = corr(KeyDetector.MINOR, tonic) - outside(tonic, MINOR_SCALE); if (b > bestScore + 1e-9) { bestScore = b; bestPc = (tonic + 3) % 12 }
         }
         return mapOf(0 to 0, 7 to 1, 2 to 2, 9 to 3, 4 to 4, 11 to 5, 6 to 6, 5 to -1, 10 to -2, 3 to -3, 8 to -4, 1 to -5)[bestPc] ?: 0
     }

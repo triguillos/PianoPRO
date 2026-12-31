@@ -469,8 +469,6 @@ class PieceWriter(val style: ComposeStyle, var key: Key, private val rnd: Random
     fun chordsFrom(from: Double): List<HSpan> = spans.filter { it.start >= from - 1e-6 }
     /** Olvida lo ya tocado (la improvisación no acumula memoria). */
     fun forget(before: Double) { out.removeAll { it.start < before - 1e-6 }; spans.removeAll { it.start + it.dur < before - barLen }; pedals.removeAll { it.endBeat < before } }
-    /** Cambia de tonalidad (modulación de la improvisación); los motivos se conservan. */
-    fun modulate(to: Key) { key = to; progs.clear(); motifsB = null; seen.clear() }
     /** Motivos nuevos para la parte A (la improvisación renueva el tema de vez en cuando). */
     fun newTheme() { motifs = null; motifsB = null; progs.clear(); seen.clear() }
 

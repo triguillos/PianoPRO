@@ -130,15 +130,6 @@ object SongBook {
         return SimpleNotation.parse(s.melody, Hand.RIGHT, s.beatsPerMeasure * 4.0 / s.beatUnit).map { it.pitch + transpose }
     }
 
-    /**
-     * true si la melodía cabe en una posición fija de cinco dedos (cinco teclas blancas seguidas,
-     * sin desplazar la mano).
-     */
-    fun fitsFiveFinger(songId: String, transpose: Int = 0): Boolean {
-        val ps = melodyPitches(songId, transpose).distinct()
-        return ps.max() - ps.min() <= 7 && ps.size <= 5
-    }
-
     /** Armadura según el transporte (solo tonos mayores habituales). */
     private fun fifthsFor(transpose: Int) = when (transpose.mod(12)) { 0 -> 0; 7 -> 1; 5 -> -1; 2 -> 2; 10 -> -2; else -> 0 }
 

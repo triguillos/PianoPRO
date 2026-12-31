@@ -118,7 +118,6 @@ object MethodsData {
     }
 
     // ------------------------------------------------------------------ 2. Clásico desde cero
-    private const val BEYER = "Beyer Vorschule Op.101"
     private const val GURLITT = "Gurlitt Die ersten Schritte Op.82"
     private val clasico = method(
         "met-clasico", "Primeros pasos clásicos",

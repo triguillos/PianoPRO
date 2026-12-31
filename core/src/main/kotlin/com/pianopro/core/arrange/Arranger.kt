@@ -1,5 +1,7 @@
 package com.pianopro.core.arrange
 
+import com.pianopro.core.accomp.KeyDetector
+import com.pianopro.core.model.correlation
 import com.pianopro.core.model.Hand
 import com.pianopro.core.model.Score
 import com.pianopro.core.model.ScoreNote
@@ -450,9 +452,6 @@ object Arranger {
 
     // ------------------------------------------------------------------ tonalidad y tesitura
 
-    private val MAJOR = doubleArrayOf(6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
-    private val MINOR = doubleArrayOf(6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17)
-
     /** Tónica (0 = Do) y modo de la pieza: la armadura escrita si la hay, si no, la que mejor encaja con las notas. */
     internal fun keyOf(score: Score): Pair<Int, Boolean> {
         score.keyFifths?.let { f ->
@@ -463,18 +462,11 @@ object Arranger {
         for (n in score.notes) hist[((n.pitch % 12) + 12) % 12] += n.durationBeats
         var best = 0 to false; var bestR = Double.NEGATIVE_INFINITY
         for (tonic in 0 until 12) for (minor in listOf(false, true)) {
-            val prof = if (minor) MINOR else MAJOR
-            val r = corr(DoubleArray(12) { prof[((it - tonic) % 12 + 12) % 12] }, hist)
+            val prof = if (minor) KeyDetector.MINOR else KeyDetector.MAJOR
+            val r = correlation(DoubleArray(12) { prof[((it - tonic) % 12 + 12) % 12] }, hist)
             if (r > bestR) { bestR = r; best = tonic to minor }
         }
         return best
-    }
-
-    private fun corr(a: DoubleArray, b: DoubleArray): Double {
-        val ma = a.average(); val mb = b.average()
-        var num = 0.0; var da = 0.0; var db = 0.0
-        for (i in a.indices) { num += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) * (a[i] - ma); db += (b[i] - mb) * (b[i] - mb) }
-        return if (da == 0.0 || db == 0.0) 0.0 else num / Math.sqrt(da * db)
     }
 
     /** Quintas de la armadura para una tónica (Do = 0) y modo: Re mayor -> 2, Do menor -> -3. */

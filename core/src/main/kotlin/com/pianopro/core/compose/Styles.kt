@@ -55,7 +55,6 @@ data class ComposeStyle(
 
 object Styles {
     private val MAJ = listOf(Scale.MAYOR)
-    private val MIN = listOf(Scale.MENOR)
     private val BOTH = listOf(Scale.MAYOR, Scale.MENOR)
 
     val all: List<ComposeStyle> = listOf(

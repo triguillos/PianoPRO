@@ -80,7 +80,7 @@ class StudentLessons(private val line: CourseLine) {
             if (UnitCourses.courseOfStep(step.id) != null) UnitCourses.heading(step) else "Lección ${step.number} · ${step.title}"
 
         /** La lección de un ejercicio; null si no es de ninguna de esta versión. */
-        fun stepOf(itemId: String): Step? = CurriculumData.allSteps.firstOrNull { s -> s.items.any { it.id == itemId } }
+        fun stepOf(itemId: String): Step? = com.pianopro.core.curriculum.LessonNav.stepOfItem(itemId)
 
         /** Lecciones abiertas: hasta la primera que no deja pasar, incluida. */
         internal fun opened(steps: List<Step>, locks: Locks): Int = steps.indexOfFirst { !locks.passable(it) }.let { if (it < 0) steps.size else it + 1 }

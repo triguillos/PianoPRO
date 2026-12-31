@@ -27,8 +27,8 @@ import com.pianopro.core.tutor.LessonKnown
 
 /** Cómo va cada tramo de una obra y qué se sabe de ella por el Tutor: lo comparten el Tutor y el ensayo guiado. Por usuario y arreglo. */
 object TramoStore {
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences("tutor", Context.MODE_PRIVATE)
-    private fun key(uid: String?, piece: String) = "${uid ?: "-"}|$piece"
+    private fun prefs(ctx: Context) = TutorProgress.prefs(ctx)
+    private fun key(uid: String?, piece: String) = TutorProgress.key(uid, piece)
     fun today(): Long = java.time.LocalDate.now().toEpochDay()
 
     fun saved(ctx: Context, uid: String?, piece: String): Boolean = prefs(ctx).contains(key(uid, piece) + "|tramos")

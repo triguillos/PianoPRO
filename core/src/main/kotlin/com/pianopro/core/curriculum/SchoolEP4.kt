@@ -56,7 +56,6 @@ object SchoolEP4 {
     }
 
     private fun UnitBuilder.build() = with(k) {
-        fun pd(file: String, title: String, composer: String, tempo: Double, note: String? = null) = rep(file, title, composer, "$composer $title", tempo, note)
         // Estudios
         val c50 = rep("czerny-740-50", "Estudio Op. 740 n.º 50", "C. Czerny (El arte de la agilidad, Op. 740)", "Czerny Op.740", 160.0,
             "C. Czerny: el último estudio del Op. 740, brillante, con escalas y arpegios por todo el teclado.")

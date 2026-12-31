@@ -159,11 +159,6 @@ fun Label(text: String, color: Color = MaterialTheme.colorScheme.secondary) {
     Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = color, fontWeight = FontWeight.Bold)
 }
 
-@Composable
-fun RowSpaced(content: @Composable () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
-}
-
 @Composable fun VSpace(h: Int) = Spacer(Modifier.height(h.dp))
 @Composable fun HSpace(w: Int) = Spacer(Modifier.width(w.dp))
 

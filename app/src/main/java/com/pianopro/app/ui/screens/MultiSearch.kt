@@ -202,7 +202,7 @@ private fun httpGet(url: String, userAgent: String): String {
     } finally { c.disconnect() }
 }
 
-private fun unhtml(s: String) = android.text.Html.fromHtml(s, android.text.Html.FROM_HTML_MODE_LEGACY).toString().replace(Regex("\\s+"), " ").trim()
+internal fun unhtml(s: String) = android.text.Html.fromHtml(s, android.text.Html.FROM_HTML_MODE_LEGACY).toString().replace(Regex("\\s+"), " ").trim()
 
 /** Buscador de Mutopia: tabla con título, compositor, instrumento y enlace a la ficha (con MIDI y PDF). Primero las de piano. */
 private fun searchMutopia(q: String, ua: String): List<Raw> {

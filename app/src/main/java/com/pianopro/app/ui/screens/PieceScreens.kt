@@ -164,17 +164,12 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
             SectionCard {
                 var sending by androidx.compose.runtime.saveable.rememberSaveable(piece.id) { mutableStateOf(false) }
-                val hasStudents = canSendWhole(piece.id)
+                val send = sendState(piece.id)
                 val evaluate = { vm.go(Screen.EvaluateS(piece.id, itemId)) }
                 val rehearse = { vm.go(Screen.PracticeS(piece.id, itemId)) }
-                // Siempre los mismos botones y en el mismo sitio: cambia cuál se resalta, que es el que toca ahora
-                val now = when {
-                    testing -> if (pianoOn) "Evaluar" else null
-                    !pianoOn -> "Tutor"
-                    passed -> null   // lo que toca es pasar a lo siguiente
-                    ready || review -> "Evaluar"
-                    else -> "Ensayar"
-                }
+                // Siempre los mismos botones y en el mismo sitio: solo cambia el azul, que pasa de Ensayar a Evaluar cuando está ensayada.
+                // Sin piano, los dos salen apagados
+                val now = if (testing || ready || review || passed) "Evaluar" else "Ensayar"
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MainButton("Ensayar", now, pianoOn, Modifier.weight(1f), rehearse)
                     MainButton("Tutor", now, true, Modifier.weight(1f)) { vm.go(Screen.TutorS(piece.id, itemId)) }
@@ -186,10 +181,14 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                             val s = if (target < score.baseTempo) score.copy(tempos = score.tempos.map { it.copy(bpm = it.bpm * target / score.baseTempo) }) else score
                             vm.play(piece, s)
                         }
-                    }, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text(if (playing) "■ Parar" else "▶ Escuchar", maxLines = 1) }
-                    OutlinedButton(onClick = { teacher = true }, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text("Consejos", maxLines = 1) }
-                    val more = listOfNotNull(More("Mandar a un alumno", "como deberes, entera o con un arreglo") { sending = true }.takeIf { hasStudents && !testing })
-                    if (more.isNotEmpty()) MoreButton(Modifier.weight(1f), pad, more)
+                    }, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { FitText(if (playing) "■ Parar" else "▶ Escuchar") }
+                    OutlinedButton(onClick = { teacher = true }, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { FitText("Consejos") }
+                    // Sale siempre, para que las dos filas vayan alineadas; si no se puede mandar, dice por qué
+                    MoreButton(Modifier.weight(1f), pad, listOf(when (send) {
+                        SendState.READY -> More("Mandar a un alumno", "como deberes, entera o con un arreglo") { sending = true }
+                        SendState.NO_STUDENTS -> More("Mandar a un alumno", "aún no tienes alumnos", null)
+                        SendState.ONLY_HERE -> More("Mandar a un alumno", "esta no se puede mandar: solo existe en esta tablet", null)
+                    }))
                 }
                 when {
                     testing && !pianoOn -> "Para hacer la prueba de nivel, conecta el piano por USB."
@@ -265,29 +264,38 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     }
 }
 
-/** Ensayar, Tutor o Evaluar: los tres del mismo tamaño, y relleno solo el que toca ahora ([now]). */
+/** El texto de un botón de la ficha, en una línea: si no cabe (móvil estrecho con la letra grande), encoge lo justo en vez de cortarse. */
 @Composable
-private fun MainButton(title: String, now: String?, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun FitText(text: String, size: androidx.compose.ui.unit.TextUnit = 14.sp, weight: FontWeight = FontWeight.Medium) =
+    androidx.compose.foundation.text.BasicText(text, maxLines = 1, softWrap = false,
+        style = androidx.compose.material3.LocalTextStyle.current.copy(color = androidx.compose.material3.LocalContentColor.current, fontWeight = weight),
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = size, stepSize = 0.5.sp))
+
+/** Ensayar, Tutor o Evaluar: los tres del mismo tamaño, y en azul el que toca ahora ([now]). El Tutor es siempre amarillo y con su dibujo. */
+@Composable
+private fun MainButton(title: String, now: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
-    val label: @Composable () -> Unit = { Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-    if (title == now) Button(onClick = onClick, enabled = enabled, contentPadding = pad, modifier = modifier.height(56.dp)) { label() }
+    val label: @Composable () -> Unit = { FitText(if (title == "Tutor") "👩‍🏫  Tutor" else title, 17.sp, FontWeight.Bold) }
+    if (title == "Tutor") Button(onClick = onClick, enabled = enabled, contentPadding = pad, modifier = modifier.height(56.dp),
+        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) { label() }
+    else if (title == now && enabled) Button(onClick = onClick, enabled = enabled, contentPadding = pad, modifier = modifier.height(56.dp)) { label() }
     else OutlinedButton(onClick = onClick, enabled = enabled, contentPadding = pad, modifier = modifier.height(56.dp)) { label() }
 }
 
-/** Una entrada del menú «Más» de la ficha. */
-private class More(val title: String, val detail: String, val go: () -> Unit)
+/** Una entrada del menú «Más» de la ficha. Sin [go], sale en pálido y no se puede pulsar. */
+private class More(val title: String, val detail: String, val go: (() -> Unit)?)
 
 /** «Más»: lo que se usa de vez en cuando con una obra, para que a la vista queden solo los botones de siempre. */
 @Composable
 private fun MoreButton(modifier: Modifier, pad: androidx.compose.foundation.layout.PaddingValues, entries: List<More>) {
     var open by remember { mutableStateOf(false) }
     androidx.compose.foundation.layout.Box(modifier) {
-        OutlinedButton(onClick = { open = true }, contentPadding = pad, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Más ▾", maxLines = 1) }
+        OutlinedButton(onClick = { open = true }, contentPadding = pad, modifier = Modifier.fillMaxWidth().height(48.dp)) { FitText("Más ▾") }
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for (e in entries) androidx.compose.material3.DropdownMenuItem(onClick = { open = false; e.go() }, text = {
+            for (e in entries) androidx.compose.material3.DropdownMenuItem(onClick = { open = false; e.go?.invoke() }, enabled = e.go != null, text = {
                 Column(Modifier.padding(vertical = 6.dp)) {
                     Text(e.title, style = MaterialTheme.typography.titleSmall)
-                    Text(e.detail, style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270))
+                    Text(e.detail, style = MaterialTheme.typography.bodySmall, color = if (e.go != null) Color(0xFF5A6270) else Color.Unspecified)
                 }
             })
         }

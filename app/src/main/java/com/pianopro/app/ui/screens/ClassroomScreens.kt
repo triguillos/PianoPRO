@@ -635,12 +635,15 @@ internal fun sendHomework(vm: MainViewModel, app: PianoProApp, to: ClassLink, ta
         }
     }
 
-/** En la ficha de una obra: mandarla entera a un alumno. Solo sale si hay alguno. */
+/** En la ficha de una obra: si se puede mandar entera a un alumno. [NO_STUDENTS] = no hay ninguno (o no se ha entrado con la cuenta). */
+internal enum class SendState { READY, NO_STUDENTS, ONLY_HERE }
+
 @Composable
-internal fun canSendWhole(pieceId: String): Boolean {
-    if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null || !com.pianopro.core.practice.BarMenu.sendable(pieceId)) return false
+internal fun sendState(pieceId: String): SendState {
     val app = LocalContext.current.applicationContext as PianoProApp
-    return app.classroom.students.collectAsStateWithLifecycle().value.any { it.active }
+    val students by app.classroom.students.collectAsStateWithLifecycle()
+    val signedIn = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null
+    return if (!com.pianopro.core.practice.BarMenu.sendable(pieceId)) SendState.ONLY_HERE else if (signedIn && students.any { it.active }) SendState.READY else SendState.NO_STUDENTS
 }
 
 @Composable

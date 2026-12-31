@@ -145,6 +145,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.49.1" to "Ficha de la obra: el Tutor vuelve a ser amarillo y con su dibujo, y «Más» sale siempre, así que las dos filas de botones van alineadas. Ensayar sale en azul y, cuando la tienes ensayada, el azul pasa a Evaluar. Si no tienes alumnos, «Mandar a un alumno» se ve en pálido.",
     "0.49.0" to "Ficha de la obra: los botones están siempre en el mismo sitio. Arriba, Ensayar, Tutor y Evaluar, con el que toca ahora resaltado; debajo, Escuchar, Consejos y «Más». Ensayo libre: los compases y las frases se eligen en un desplegable, la forma de ensayar en otro, y queda un solo botón, «Empezar», con la partitura justo debajo. La velocidad, el arreglo y el metrónomo están en «Ajustes». Al girar la tablet, el ensayo sigue por donde iba. En el Tutor, el botón de arriba que cambia cómo se ve la partitura se llama ahora «Ajustes».",
     "0.48.2" to "Orden por dentro en la pantalla Ensayar, sin cambios a la vista: el código está repartido en trozos para que los próximos cambios sean más seguros.",
     "0.48.1" to "Orden por dentro, sin cambios a la vista: se ha quitado código que ya no se usaba y juntado cálculos que estaban repetidos en varios sitios.",

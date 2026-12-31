@@ -1,6 +1,5 @@
 package com.pianopro.core.game
 
-import com.pianopro.core.game.ZinnoLevel.Speed
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -12,8 +11,8 @@ import kotlin.test.assertTrue
 /** El juego «Zinno Kong»: reglas, pantallas, música que encaja y dibujos. */
 class ZinnoKongTest {
     /** Juega solo: toca cada acorde [late] del camino (0 a 1) y falla los de [miss]. */
-    private fun play(run: ZinnoRun, miss: Set<Int> = emptySet(), late: Double = 0.5, step: Double = 0.03, look: (ZinnoRun) -> Unit = {}): List<Pair<ZinnoCue, Double>> {
-        val cues = ArrayList<Pair<ZinnoCue, Double>>(); var b = 0.0; var done = -1
+    private fun play(run: ZinnoRun, miss: Set<Int> = emptySet(), late: Double = 0.5, step: Double = 0.03, look: (ZinnoRun) -> Unit = {}): List<Pair<GameCue, Double>> {
+        val cues = ArrayList<Pair<GameCue, Double>>(); var b = 0.0; var done = -1
         while (!run.over && b < 400) {
             b += step; run.update(b)
             val n = run.now
@@ -30,7 +29,7 @@ class ZinnoKongTest {
 
     @Test fun lasPantallasSubenComoSePidio() {
         for (w in base.all.chunked(3) + full.all.chunked(3)) {
-            assertEquals(Speed.entries, w.map { it.speed }, "Lenta, media y rápida")
+            assertEquals(GameSpeed.entries, w.map { it.speed }, "Lenta, media y rápida")
             assertTrue(w[0].secondsPerChord > w[1].secondsPerChord && w[1].secondsPerChord > w[2].secondsPerChord)
             assertTrue(w[0].fresh.isNotEmpty() && w[1].fresh.isEmpty() && w[2].fresh.isEmpty(), "El acorde nuevo se enseña antes de la lenta")
             for (f in w[0].fresh) assertTrue(w.all { l -> f.symbol in l.pool.map { it.symbol } }, "$f se enseña y no sale")
@@ -83,7 +82,7 @@ class ZinnoKongTest {
         for (l in (base.all + full.all)) for (late in listOf(0.02, 0.5, 0.97)) for (h in GameHands.entries) {
             val r = ZinnoRun(l, hands = h); val cues = play(r, late = late)
             assertEquals(ZinnoRun.State.GANADA, r.state, "Pantalla ${l.number}"); assertEquals(3, r.stars)
-            assertEquals(l.length, cues.count { it.first == ZinnoCue.SALTO })
+            assertEquals(l.length, cues.count { it.first == GameCue.SALTO })
             assertEquals(ZinnoPath.LENGTH, r.hatorAt(), 0.01)
         }
     }
@@ -100,7 +99,7 @@ class ZinnoKongTest {
         assertEquals(ZinnoRun.State.GANADA, one.state); assertEquals(2, one.stars); assertEquals(3, one.bones, "Cuatro seguidos devuelven el hueso"); assertEquals(setOf(failed), one.missed)
         val all = ZinnoRun(level(4)); val cues = play(all, miss = (0..99).toSet())
         assertEquals(ZinnoRun.State.PERDIDA, all.state); assertEquals(3, all.hits); assertEquals(0, all.stars)
-        assertEquals(listOf(ZinnoCue.GOLPE, ZinnoCue.GOLPE, ZinnoCue.DERROTA), cues.map { it.first })
+        assertEquals(listOf(GameCue.GOLPE, GameCue.GOLPE, GameCue.DERROTA), cues.map { it.first })
     }
 
     @Test fun aDosManosHaceFaltaElBajo() {
@@ -190,7 +189,7 @@ class ZinnoKongTest {
                 // Nada se queda sonando encima del acorde siguiente
                 assertTrue(m.chordAt(n.beat + n.beats - 0.01).symbol == c.symbol, "Pantalla ${l.number}: una nota de $c pisa el acorde siguiente en ${n.beat}")
             }
-            for (q in ZinnoCue.entries) for (t in r.throws) for (n in m.cue(q, t.from + 1)) if (n.part != GameNote.Part.BATERIA && q != ZinnoCue.VICTORIA) assertTrue(n.pitch % 12 in t.chord.notes, "$q desentona con ${t.chord}")
+            for (q in GameCue.entries) for (t in r.throws) for (n in m.cue(q, t.from + 1)) if (n.part != GameNote.Part.BATERIA && q != GameCue.VICTORIA) assertTrue(n.pitch % 12 in t.chord.notes, "$q desentona con ${t.chord}")
         }
     }
 

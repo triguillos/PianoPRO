@@ -153,8 +153,8 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         is Screen.PlacementS -> com.pianopro.app.ui.screens.PlacementScreen(vm, s.courseId)
         is Screen.SessionS -> com.pianopro.app.ui.screens.SessionScreen(vm, s.courseId)
         Screen.Games -> com.pianopro.app.ui.games.GamesScreen(vm)
-        Screen.ZinnoS -> com.pianopro.app.ui.games.ZinnoScreen(vm)
-        is Screen.ZinnoPlayS -> com.pianopro.app.ui.games.ZinnoPlayScreen(vm, s.level)
+        is Screen.GameS -> com.pianopro.app.ui.games.gameOf(s.game)?.let { com.pianopro.app.ui.games.GameLevelsScreen(vm, it) }
+        is Screen.GamePlayS -> com.pianopro.app.ui.games.gameOf(s.game)?.let { com.pianopro.app.ui.games.GamePlayScreen(vm, it, s.level) }
         Screen.Away -> com.pianopro.app.ui.screens.AwayScreen(vm)
         is Screen.AwayRunS -> com.pianopro.app.ui.screens.AwayRunScreen(vm, s.block, s.pieceId)
         is Screen.AwayPieceS -> com.pianopro.app.ui.screens.AwayPieceScreen(vm, s.pieceId)

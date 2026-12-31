@@ -2,18 +2,16 @@ package com.pianopro.app.ui.games
 
 import com.pianopro.app.audio.Synth
 import com.pianopro.app.midi.MidiController
+import com.pianopro.core.game.GameCue
 import com.pianopro.core.game.GameNote
-import com.pianopro.core.game.ZinnoCue
-import com.pianopro.core.game.ZinnoMusic
-import com.pianopro.core.game.ZinnoRun
+import com.pianopro.core.game.GameScore
 
 /**
  * Hace sonar una partida: la música, que se pide con un poco de adelanto para que entre clavada, y los efectos en cuanto ocurren.
  * [startNanos] = hora del pulso 0. Por el piano conectado no hay batería.
  */
-class GameSound(private val synth: Synth, private val midi: MidiController, private val run: ZinnoRun, private val toPiano: Boolean) {
-    private val music = ZinnoMusic(run)
-    private val nanosPerBeat = 60e9 / run.bpm
+class GameSound(private val synth: Synth, private val midi: MidiController, private val music: GameScore, bpm: Double, private val toPiano: Boolean) {
+    private val nanosPerBeat = 60e9 / bpm
     private var next = 0
     private var startNanos = 0L
     /** Lo que tarda la tablet en sonar: la música se pide antes para que lo que se oye y lo que se ve vayan a la vez. */
@@ -25,10 +23,10 @@ class GameSound(private val synth: Synth, private val midi: MidiController, priv
     fun start(nanos: Long) { startNanos = nanos }
 
     /** Se llama en cada imagen, con la hora de ahora y el pulso de la partida. */
-    fun update(now: Long, cues: List<Pair<ZinnoCue, Double>>) {
+    fun update(now: Long, cues: List<Pair<GameCue, Double>>) {
         val horizon = (now - startNanos + if (toPiano) 0L else AHEAD) / nanosPerBeat
         // Perdida la partida, la música se calla y queda solo el final
-        if (cues.any { it.first == ZinnoCue.DERROTA }) { next = Int.MAX_VALUE; silence() }
+        if (cues.any { it.first == GameCue.DERROTA }) { next = Int.MAX_VALUE; silence() }
         while (next < music.notes.size && music.notes[next].beat <= horizon) ask(music.notes[next++])
         for ((cue, beat) in cues) music.cue(cue, beat).forEach { ask(it) }
         if (toPiano) pump(now)

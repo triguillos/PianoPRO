@@ -103,10 +103,10 @@ sealed class Screen {
     data class ComposeS(val tab: ComposeTab? = null) : Screen()
     /** «Sin piano»: portada, una sesión (entera, de un solo tipo o de una pieza) y preparar una pieza. */
     object Away : Screen()
-    /** Modo Juego: la lista de juegos y las pantallas de «Zinno Kong». */
+    /** Modo Juego: la lista de juegos y las pantallas de cada uno. */
     object Games : Screen()
-    object ZinnoS : Screen()
-    data class ZinnoPlayS(val level: Int) : Screen()
+    data class GameS(val game: String) : Screen()
+    data class GamePlayS(val game: String, val level: Int) : Screen()
     data class AwayRunS(val block: com.pianopro.core.away.AwayBlock? = null, val pieceId: String? = null) : Screen()
     data class AwayPieceS(val pieceId: String) : Screen()
 }

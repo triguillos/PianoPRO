@@ -7,12 +7,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.pianopro.core.game.GameHands
 import com.pianopro.core.game.GameStars
+import com.pianopro.core.game.ScaleHand
 import com.pianopro.core.game.ZinnoExtras
 import com.pianopro.core.sync.SyncState
 
 /** Las estrellas de cada pantalla de los juegos, por usuario. Se comparten entre sus dispositivos y van en la copia de la nube. */
 object GameStore {
-    const val ZINNO = "zinno"
+    const val ZINNO = "zinno"; const val TRISTE = "triste"
     private var prefs: SharedPreferences? = null
     var version by mutableIntStateOf(0); private set
 
@@ -30,6 +31,11 @@ object GameStore {
     var hands: GameHands
         get() { version; return if (prefs?.getBoolean("dos_manos", false) == true) GameHands.DOS else GameHands.UNA }
         set(v) { prefs?.edit()?.putBoolean("dos_manos", v == GameHands.DOS)?.apply(); version++ }
+
+    /** Con qué mano se tocan las escalas de «Triste». Es de este dispositivo. */
+    var scaleHand: ScaleHand
+        get() { version; return ScaleHand.entries.getOrNull(prefs?.getInt("mano_escalas", 0) ?: 0) ?: ScaleHand.DERECHA }
+        set(v) { prefs?.edit()?.putInt("mano_escalas", v.ordinal)?.apply(); version++ }
 
     /** Lo que se añade a «Zinno Kong». Empieza apagado y es de este dispositivo; las estrellas valen igual esté como esté. */
     var zinnoExtras: ZinnoExtras

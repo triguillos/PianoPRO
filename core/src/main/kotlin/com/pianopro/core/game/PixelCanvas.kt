@@ -47,6 +47,12 @@ class PixelCanvas(val width: Int, val height: Int) {
     }
 }
 
+/** Color entre [a] (0) y [b] (1). */
+internal fun mixColor(a: Int, b: Int, k: Double): Int {
+    fun part(shift: Int): Int { val p = (a shr shift) and 255; val q = (b shr shift) and 255; return (p + (q - p) * k).toInt() shl shift }
+    return (255 shl 24) or part(16) or part(8) or part(0)
+}
+
 /** Letra de los juegos, dibujada para la app: 7 puntos de alto y 2 más encima para las tildes. */
 object PixelFont {
     private val raw = mapOf(

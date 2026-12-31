@@ -8,7 +8,7 @@ data class ZinnoExtras(val octaves: Boolean = false, val inversions: Boolean = f
 /** Una pantalla del juego. Cada tres hay acorde nuevo: primero lenta, luego media y luego rápida. */
 data class ZinnoLevel(
     /** Con qué número se guardan sus estrellas: no cambia nunca, se jueguen o no inversiones. */ val id: Int,
-    /** Qué número de pantalla se ve. */ val number: Int, val speed: Speed,
+    /** Qué número de pantalla se ve. */ val number: Int, val speed: GameSpeed,
     /** Los que se enseñan antes de empezar (solo en la lenta). */ val fresh: List<GameChord>,
     /** El acorde (o los dos) que trae su grupo de tres pantallas: sale más que los otros. */ val star: List<GameChord>,
     /** Cuántos acordes hay que tocar. */ val length: Int,
@@ -18,7 +18,6 @@ data class ZinnoLevel(
     /** Octavas en las que se pide el acorde (vacío = vale cualquiera). */ val octaves: List<Int> = emptyList(),
     /** Es la primera pantalla que pide una octava nueva: hay que contarlo antes. */ val newOctave: Boolean = false,
 ) {
-    enum class Speed(val label: String) { LENTA("lenta"), MEDIA("media"), RAPIDA("rápida") }
     val secondsPerChord get() = beatsPerChord * 60 / bpm
 
     /** La octava de cada acorde de la partida: la primera vez la central, y luego van cambiando. */
@@ -53,12 +52,12 @@ class ZinnoLevels private constructor(val extras: ZinnoExtras) {
             if (d.slash && !extras.inversions) continue
             val round = d.pool.split(' ').map { GameChord.of(it) }
             val fresh = d.fresh.split(' ').map { GameChord.of(it) }
-            for (s in ZinnoLevel.Speed.entries) {
+            for (s in GameSpeed.entries) {
                 val (bpm, beats, rounds) = when (s) {
-                    ZinnoLevel.Speed.LENTA -> Triple(72.0, 8, 2); ZinnoLevel.Speed.MEDIA -> Triple(92.0, 8, 3); ZinnoLevel.Speed.RAPIDA -> Triple(84.0, 4, 4)
+                    GameSpeed.LENTA -> Triple(72.0, 8, 2); GameSpeed.MEDIA -> Triple(92.0, 8, 3); GameSpeed.RAPIDA -> Triple(84.0, 4, 4)
                 }
                 val octaves = if (extras.octaves) octaves(d, s) else emptyList()
-                add(ZinnoLevel(d.id + s.ordinal, size + 1, s, if (s == ZinnoLevel.Speed.LENTA) fresh else emptyList(),
+                add(ZinnoLevel(d.id + s.ordinal, size + 1, s, if (s == GameSpeed.LENTA) fresh else emptyList(),
                     round.filter { r -> fresh.any { it.symbol == r.symbol } }, rounds * 4, round, d.key, bpm + d.lift, beats, octaves, known.addAll(octaves)))
             }
         }
@@ -109,9 +108,9 @@ class ZinnoLevels private constructor(val extras: ZinnoExtras) {
          * Las octavas llegan poco a poco: primero la central y la de arriba, luego también la de abajo. En la lenta, donde se aprende el
          * acorde, tardan más, y con las inversiones solo se juntan al final, en las rápidas.
          */
-        private fun octaves(d: World, s: ZinnoLevel.Speed): List<Int> = when {
-            d.octaves == 0 || d.slash && s != ZinnoLevel.Speed.RAPIDA -> emptyList()
-            s == ZinnoLevel.Speed.LENTA -> if (d.id >= 28) listOf(4, 5) else emptyList()
+        private fun octaves(d: World, s: GameSpeed): List<Int> = when {
+            d.octaves == 0 || d.slash && s != GameSpeed.RAPIDA -> emptyList()
+            s == GameSpeed.LENTA -> if (d.id >= 28) listOf(4, 5) else emptyList()
             d.octaves == 2 -> listOf(3, 4, 5)
             else -> listOf(4, 5)
         }

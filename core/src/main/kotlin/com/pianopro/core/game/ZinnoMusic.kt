@@ -1,17 +1,11 @@
 package com.pianopro.core.game
 
-/** Una nota de la música o los efectos de un juego. En la batería, [pitch] dice qué suena (ver [BOMBO], [CAJA] y [PLATILLO]). */
-data class GameNote(val beat: Double, val beats: Double, val pitch: Int, val vol: Float, val part: Part) {
-    enum class Part { BAJO, ARPEGIO, MELODIA, EFECTO, BATERIA }
-    companion object { const val BOMBO = 0; const val CAJA = 1; const val PLATILLO = 2 }
-}
-
 /**
  * La música de una partida, compuesta para el juego. La armonía es la rueda de acordes de la pantalla: el bajo y el arpegio van siempre
  * con el acorde que se pide y la melodía usa sus notas, con alguna de paso de la tonalidad. Los efectos salen del acorde que suena en
  * ese momento, y el final es una cadencia. Así, el acorde del alumno, los efectos y la música encajan siempre.
  */
-class ZinnoMusic(private val run: ZinnoRun) {
+class ZinnoMusic(private val run: ZinnoRun) : GameScore {
     private val level = run.level
     private val scale = listOf(0, 2, 4, 5, 7, 9, 11).map { (it + level.key) % 12 }.toSet()
     private val names = listOf("C", "?", "D", "?", "E", "F", "?", "G", "?", "A", "?", "B")
@@ -26,7 +20,7 @@ class ZinnoMusic(private val run: ZinnoRun) {
         else -> home
     }
 
-    val notes: List<GameNote> = buildList {
+    override val notes: List<GameNote> = buildList {
         // Entrada: cuatro golpes y el arpegio del primer acorde, para saber dónde se está
         val first = run.throws.first().chord
         for (k in 0..3) { add(drum(k.toDouble(), GameNote.PLATILLO)); add(GameNote(k.toDouble(), 0.4, up(first, k, 72), 0.6f, GameNote.Part.ARPEGIO)) }
@@ -61,17 +55,17 @@ class ZinnoMusic(private val run: ZinnoRun) {
     private fun drum(t: Double, what: Int, vol: Float = if (what == GameNote.PLATILLO) 0.35f else 0.7f) = GameNote(t, 0.1, what, vol, GameNote.Part.BATERIA)
 
     /** Lo que suena por algo que pasa, siempre con notas del acorde de ese momento. */
-    fun cue(cue: ZinnoCue, beat: Double): List<GameNote> {
+    override fun cue(cue: GameCue, beat: Double): List<GameNote> {
         val c = chordAt(beat)
         fun fx(at: Double, len: Double, pitch: Int, vol: Float = 0.8f) = GameNote(beat + at, len, pitch, vol, GameNote.Part.EFECTO)
         return when (cue) {
-            ZinnoCue.ACIERTO -> listOf(fx(0.0, 0.12, up(c, c.keys.size - 1, 84), 0.6f), fx(0.12, 0.3, up(c, c.keys.size, 84), 0.6f))
-            ZinnoCue.SALTO -> List(c.keys.size + 1) { k -> fx(k * 0.125, 0.12, up(c, k, 72)) } + drum(beat, GameNote.CAJA, 0.4f)
+            GameCue.ACIERTO -> listOf(fx(0.0, 0.12, up(c, c.keys.size - 1, 84), 0.6f), fx(0.12, 0.3, up(c, c.keys.size, 84), 0.6f))
+            GameCue.SALTO -> List(c.keys.size + 1) { k -> fx(k * 0.125, 0.12, up(c, k, 72)) } + drum(beat, GameNote.CAJA, 0.4f)
             // Nada de sonidos feos: la quinta y la tónica, graves y cortas
-            ZinnoCue.GOLPE -> listOf(fx(0.0, 0.22, low(c.root) + 19), fx(0.25, 0.4, low(c.root) + 12), drum(beat, GameNote.BOMBO, 1f))
-            ZinnoCue.HUESO -> List(4) { k -> fx(k * 0.125, 0.12, up(c, k + 1, 84), 0.6f) }
-            ZinnoCue.VICTORIA -> List(6) { k -> fx(k * 0.25, 0.24, up(home, k, 72)) } + fx(1.5, 2.0, up(home, 6, 72))
-            ZinnoCue.DERROTA -> List(4) { k -> fx(k * 0.5, if (k == 3) 1.5 else 0.45, up(c, 3 - k, 60), 0.6f) }
+            GameCue.GOLPE -> listOf(fx(0.0, 0.22, low(c.root) + 19), fx(0.25, 0.4, low(c.root) + 12), drum(beat, GameNote.BOMBO, 1f))
+            GameCue.HUESO -> List(4) { k -> fx(k * 0.125, 0.12, up(c, k + 1, 84), 0.6f) }
+            GameCue.VICTORIA -> List(6) { k -> fx(k * 0.25, 0.24, up(home, k, 72)) } + fx(1.5, 2.0, up(home, 6, 72))
+            GameCue.DERROTA -> List(4) { k -> fx(k * 0.5, if (k == 3) 1.5 else 0.45, up(c, 3 - k, 60), 0.6f) }
         }
     }
 

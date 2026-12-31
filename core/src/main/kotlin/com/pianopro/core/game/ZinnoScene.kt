@@ -6,14 +6,14 @@ import kotlin.math.floor
 import kotlin.math.sin
 
 /** Dibuja la partida: la fachada, los personajes y el cartel con el acorde. */
-class ZinnoScene(private val run: ZinnoRun) {
+class ZinnoScene(private val run: ZinnoRun) : GameScene {
     val canvas = PixelCanvas(WIDTH, HEIGHT)
     private val back = PixelCanvas(WIDTH, HEIGHT).also { backdrop(it) }
 
-    fun draw(): PixelCanvas {
+    override fun draw(): PixelCanvas {
         back.pixels.copyInto(canvas.pixels)
         val c = canvas; val b = run.beat
-        val won = run.state == ZinnoRun.State.GANADA; val rescued = won && run.level.speed == ZinnoLevel.Speed.RAPIDA
+        val won = run.state == ZinnoRun.State.GANADA; val rescued = won && run.level.speed == GameSpeed.RAPIDA
         val t = b - (run.end + 5)
         roof(c, b, won, rescued, t)
         // Lo que rueda; el bombo o la bombona saltados siguen cuesta abajo un par de pulsos
@@ -135,7 +135,7 @@ class ZinnoScene(private val run: ZinnoRun) {
         fun where(c: GameChord, octave: Int?): String? = if (c.inversion == 0) octave?.let { "OCTAVA $it" }
             else "BAJO ${c.bassName.uppercase().replace('♯', '#')}" + (octave?.let { " OCT. $it" } ?: "")
 
-        const val WIDTH = 400; const val HEIGHT = 240
+        const val WIDTH = GameScene.WIDTH; const val HEIGHT = GameScene.HEIGHT
         /** El nombre del edificio, tal como lo pidió Javier. */
         const val BUILDING = "SAN JERÓNIMO II"; const val BLOCK = "(BLOQUE I)"
         private const val ROOF = ZinnoPath.GROUND - ZinnoPath.FLOORS * ZinnoPath.FLOOR
@@ -145,14 +145,9 @@ class ZinnoScene(private val run: ZinnoRun) {
         private const val FALL = 0.35; private const val ROLL = 120.0
         private const val JUMP = 0.55
 
-        private fun mix(a: Int, b: Int, k: Double): Int {
-            fun part(shift: Int): Int { val p = (a shr shift) and 255; val q = (b shr shift) and 255; return (p + (q - p) * k).toInt() shl shift }
-            return (255 shl 24) or part(16) or part(8) or part(0)
-        }
-
         private fun backdrop(c: PixelCanvas) {
             // Atardecer
-            for (y in 0 until HEIGHT) { val k = y / 239.0; c.rect(0, y, WIDTH, 1, if (k < 0.55) mix(0xFF2B2358.toInt(), 0xFFB0497A.toInt(), floor(k / 0.55 * 9) / 9) else mix(0xFFB0497A.toInt(), 0xFFFFB067.toInt(), floor((k - 0.55) / 0.45 * 7) / 7)) }
+            for (y in 0 until HEIGHT) { val k = y / 239.0; c.rect(0, y, WIDTH, 1, if (k < 0.55) mixColor(0xFF2B2358.toInt(), 0xFFB0497A.toInt(), floor(k / 0.55 * 9) / 9) else mixColor(0xFFB0497A.toInt(), 0xFFFFB067.toInt(), floor((k - 0.55) / 0.45 * 7) / 7)) }
             for (k in 0 until 46) c.px((k * 83 + 17) % WIDTH, (k * 37 + 5) % 88, if (k % 3 == 0) -1 else 0xFFC9B8E8.toInt())
             c.disc(386, 26, 9, 0xFFFFF0C9.toInt()); c.disc(382, 23, 8, 0xFF3B2A62.toInt())
             // Tejados al fondo

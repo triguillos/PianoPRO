@@ -72,15 +72,15 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Carga la partitura de una pieza mostrando progreso o error. [keep]: al cambiar de arreglo se sigue viendo la de antes hasta tener la nueva. */
+/** Carga la partitura de una pieza mostrando progreso o error. [playability]: decir si se puede tocar con un piano. [keep]: al cambiar de arreglo se sigue viendo la de antes hasta tener la nueva. */
 @Composable
-internal fun WithScore(vm: MainViewModel, piece: Piece, arranger: Boolean = true, keep: Boolean = false, content: @Composable (Score) -> Unit) {
+internal fun WithScore(vm: MainViewModel, piece: Piece, arranger: Boolean = true, keep: Boolean = false, playability: Boolean = true, content: @Composable (Score) -> Unit) {
     val arrangement = com.pianopro.app.ui.Arrangements.get(piece.id)
     var score by remember(piece.id, if (keep) null else arrangement) { mutableStateOf<Score?>(null) }
     var error by remember(piece.id) { mutableStateOf<String?>(null) }
     var attempt by remember(piece.id) { mutableIntStateOf(0) }
     if (arranger) com.pianopro.app.ui.ArrangerSelector(piece, vm = vm)
-    com.pianopro.app.ui.PlayabilityCard(vm, piece)
+    if (playability) com.pianopro.app.ui.PlayabilityCard(vm, piece)
     com.pianopro.app.ui.screens.HandFitCard(vm, piece)
     LaunchedEffect(piece.id, attempt, arrangement) {
         // Al girar la tablet la pantalla se crea otra vez: si se está tocando con la banda, la banda sigue
@@ -145,7 +145,7 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             val startOfDay = remember { java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
             // Qué se pide en este ejercicio y la teoría de su unidad (solo en los ejercicios de una lección)
             com.pianopro.app.ui.ExerciseBrief(vm, piece, itemId, review = Retention.today(history, startOfDay) == Retention.Today.PENDING)
-            // Un botón principal, el del siguiente paso: ensayar hasta tenerla, evaluar, y pasar a la siguiente cuando está superada
+            // Se resalta el siguiente paso: ensayar hasta tenerla, evaluar, y pasar a la siguiente cuando está superada
             // En la prueba de nivel se evalúa sin ensayar, y aunque la pieza ya se superara antes
             val placement = remember(piece.id, itemId, data) { com.pianopro.app.ui.NextStep.placementCourse(vm, piece.id, itemId) }
             val testing = placement != null
@@ -167,39 +167,42 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 val hasStudents = canSendWhole(piece.id)
                 val evaluate = { vm.go(Screen.EvaluateS(piece.id, itemId)) }
                 val rehearse = { vm.go(Screen.PracticeS(piece.id, itemId)) }
-                // Siempre la misma forma: un botón principal, el Tutor, escucharla y, en «Más», lo demás
-                if (!pianoOn && testing) Text("Para hacer la prueba de nivel, conecta el piano por USB.")
-                else if (!pianoOn) NoPianoButtons(vm, piece.id, itemId)
-                else if (passed) OutlinedButton(onClick = evaluate, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Repetirla", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
-                else Button(onClick = if (ready || review) evaluate else rehearse, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                    Text(if (review) "Tocarla" else if (ready) "Evaluar" else "Ensayar", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
-                when {
-                    today == Retention.Today.ROUGH -> "Ya la has tocado hoy. Ha costado un poco más, y es normal. Puedes repetirla, ensayar un trozo o seguir con lo siguiente."
-                    passed && today == Retention.Today.HELD -> "Ya la has tocado hoy, y ha salido. Puedes repetirla o pasar a lo siguiente."
-                    passed -> "Ya la tienes superada. Puedes seguir puliéndola o pasar a lo siguiente."
-                    review -> "Ya es tuya. Tócala de principio a fin para que no se te olvide: con eso ya cuenta, y vale la mejor del día."
-                    testing -> if (tried) "Prueba de nivel: ya la has evaluado. Sigue con la prueba." else "Prueba de nivel: evalúala cuando quieras."
-                    !pianoOn -> null   // sin piano, el botón principal es otro
-                    ready -> "Ya puedes evaluarla."
-                    else -> "Aquí la practicas paso a paso. Cuando la tengas, este botón será «Evaluar». Si prefieres que te la enseñe, abre el Tutor."
-                }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270)) }
+                // Siempre los mismos botones y en el mismo sitio: cambia cuál se resalta, que es el que toca ahora
+                val now = when {
+                    testing -> if (pianoOn) "Evaluar" else null
+                    !pianoOn -> "Tutor"
+                    passed -> null   // lo que toca es pasar a lo siguiente
+                    ready || review -> "Evaluar"
+                    else -> "Ensayar"
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MainButton("Ensayar", now, pianoOn, Modifier.weight(1f), rehearse)
+                    MainButton("Tutor", now, true, Modifier.weight(1f)) { vm.go(Screen.TutorS(piece.id, itemId)) }
+                    MainButton("Evaluar", now, pianoOn, Modifier.weight(1f), evaluate)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (pianoOn) Button(onClick = { vm.go(Screen.TutorS(piece.id, itemId)) }, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp),
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy)) {
-                        Text("👩‍🏫  Tutor", maxLines = 1, fontWeight = FontWeight.Bold)
-                    }
                     OutlinedButton(onClick = {
                         if (playing) vm.stop() else {
                             val s = if (target < score.baseTempo) score.copy(tempos = score.tempos.map { it.copy(bpm = it.bpm * target / score.baseTempo) }) else score
                             vm.play(piece, s)
                         }
                     }, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text(if (playing) "■ Parar" else "▶ Escuchar", maxLines = 1) }
-                    MoreButton(Modifier.weight(1f), pad, listOfNotNull(
-                        More("Ensayar", "la practicas por partes, a tu ritmo", rehearse).takeIf { ready || review || passed || !pianoOn },
-                        More("Evaluar", "la tocas entera y te digo cómo ha ido", evaluate).takeIf { !pianoOn || !(ready || review || passed) },
-                        More("Consejos", "qué tiene de difícil y cómo practicarlo") { teacher = true },
-                        More("Mandar a un alumno", "como deberes, entera o con un arreglo") { sending = true }.takeIf { hasStudents && !testing }))
+                    OutlinedButton(onClick = { teacher = true }, contentPadding = pad, modifier = Modifier.weight(1f).height(48.dp)) { Text("Consejos", maxLines = 1) }
+                    val more = listOfNotNull(More("Mandar a un alumno", "como deberes, entera o con un arreglo") { sending = true }.takeIf { hasStudents && !testing })
+                    if (more.isNotEmpty()) MoreButton(Modifier.weight(1f), pad, more)
                 }
+                when {
+                    testing && !pianoOn -> "Para hacer la prueba de nivel, conecta el piano por USB."
+                    testing -> if (tried) "Prueba de nivel: ya la has evaluado. Sigue con la prueba." else "Prueba de nivel: evalúala cuando quieras."
+                    !pianoOn -> "Para ensayarla y evaluarla, conecta el piano por USB. Sin él, el Tutor te la enseña y puedes preparar las notas y los ritmos."
+                    today == Retention.Today.ROUGH -> "Ya la has tocado hoy. Ha costado un poco más, y es normal. Puedes repetirla, ensayar un trozo o seguir con lo siguiente."
+                    passed && today == Retention.Today.HELD -> "Ya la has tocado hoy, y ha salido. Puedes repetirla o pasar a lo siguiente."
+                    passed -> "Ya la tienes superada. Puedes seguir puliéndola o pasar a lo siguiente."
+                    review -> "Ya es tuya. Pulsa «Evaluar» y tócala de principio a fin para que no se te olvide: con eso ya cuenta, y vale la mejor del día."
+                    ready -> "Ya puedes evaluarla."
+                    else -> "Ensáyala paso a paso y, cuando la tengas, evalúala. Si prefieres que te la enseñe, abre el Tutor."
+                }.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270)) }
+                if (!pianoOn && !testing) OutlinedButton(onClick = { vm.go(Screen.AwayPieceS(piece.id)) }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Prepararla sin piano: notas y ritmos") }
                 if (sending) SendWhole(vm, piece.id, itemId) { sending = false }
                 if (placement != null && tried) Button(onClick = { com.pianopro.app.ui.NextStep.backToPlacement(vm, placement) }, modifier = Modifier.fillMaxWidth()) { Text("Seguir con la prueba") }
                 // «Al siguiente» de la lección (sale siempre, superada o no)
@@ -260,6 +263,15 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             }
         }
     }
+}
+
+/** Ensayar, Tutor o Evaluar: los tres del mismo tamaño, y relleno solo el que toca ahora ([now]). */
+@Composable
+private fun MainButton(title: String, now: String?, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
+    val label: @Composable () -> Unit = { Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+    if (title == now) Button(onClick = onClick, enabled = enabled, contentPadding = pad, modifier = modifier.height(56.dp)) { label() }
+    else OutlinedButton(onClick = onClick, enabled = enabled, contentPadding = pad, modifier = modifier.height(56.dp)) { label() }
 }
 
 /** Una entrada del menú «Más» de la ficha. */
@@ -411,7 +423,7 @@ fun MetronomeBar(vm: MainViewModel, key: String, defaultBpm: Double, beatsPerBar
 
 /** El sonido del metrónomo: mientras esté en pantalla, suena si está encendido. */
 @Composable
-private fun MetronomeSound(vm: MainViewModel, key: String, defaultBpm: Double, beatsPerBar: Int) {
+internal fun MetronomeSound(vm: MainViewModel, key: String, defaultBpm: Double, beatsPerBar: Int) {
     LaunchedEffect(key, defaultBpm) { vm.initMetronome(key, defaultBpm) }
     DisposableEffect(vm.metronomeOn, vm.metroBpm, beatsPerBar) {
         if (vm.metronomeOn) vm.startMetronome(beatsPerBar) else vm.stopMetronome()
@@ -421,7 +433,7 @@ private fun MetronomeSound(vm: MainViewModel, key: String, defaultBpm: Double, b
 
 /** Los mandos del metrónomo, sin el sonido (ver [MetronomeSound]). */
 @Composable
-private fun MetronomeControls(vm: MainViewModel) {
+internal fun MetronomeControls(vm: MainViewModel) {
     // Una sola fila (interruptor y tempo); el sonido se abre con «Ajustes», para no empujar la partitura hacia abajo
     var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {

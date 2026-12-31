@@ -72,7 +72,7 @@ function render(xml, zoom){
     document.getElementById('msg').style.display='none';
     lastXml = xml; lastZoom = zoom; window.__done = false;
     if (!osmd) osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay('score', {
-      autoResize: true, backend: 'svg', drawTitle: false, drawSubtitle: false, drawComposer: false,
+      autoResize: false, backend: 'svg', drawTitle: false, drawSubtitle: false, drawComposer: false,
       drawPartNames: false, drawCredits: false, drawMeasureNumbers: measureNums, drawingParameters: 'compacttight', newSystemFromXML: true,
       renderSingleHorizontalStaffline: follow === 2,
       followCursor: false, coloringEnabled: true,
@@ -808,6 +808,27 @@ function barAt(cx, cy){
 })();
 /* Solo si cambia el ancho: la WebView recibe «resize» sin cambiar de tamaño cada vez que la app recoloca la página
    (p. ej. al bajar al siguiente sistema), y rehacer todo lo de encima de la partitura obligaba a volver a pintarla entera */
-var lastW = window.innerWidth;
-window.addEventListener('resize', function(){ if (window.innerWidth === lastW) return; lastW = window.innerWidth; setTimeout(function(){ if (shown && osmd) { osmd.cursor.update(); if (follow !== 1) layCursor(osmd.cursor.cursorElement); lastTop = -1; } drawShade(); drawMine(); drawDurations(); buildFollow(); report(); }, 200); });
+var lastW = window.innerWidth, resizeTimer = null;
+window.addEventListener('resize', function(){ if (window.innerWidth === lastW) return; lastW = window.innerWidth; clearTimeout(resizeTimer); resizeTimer = setTimeout(relayout, 200); });
+/**
+ * Ancho nuevo (p. ej. al girar la tablet a mitad de un ensayo): se reparte otra vez la partitura y, ya con las medidas nuevas, lo que va
+ * encima. Lo hace esto y no el autoResize de OSMD, que dibujaba más tarde y dejaba el sombreado y las marcas en el sitio de antes.
+ */
+function relayout(){
+  if (!osmd || !window.__done || !osmd.GraphicSheet) return;   // si se está cargando, ya saldrá con el ancho nuevo
+  try {
+    var calc = osmd.GraphicSheet.GetCalculator; if (calc) calc.beamsNeedUpdate = true;
+    osmd.render(); lastTop = -1;
+    // Sin sitio hasta que la app haya recolocado la página con la altura nueva: si no, bajaba a donde ya no era
+    if (window.Android && Android.onCursor) Android.onCursor(-1, 0);
+    drawShade(); drawMine(); drawDurations(); buildFollow(); report();
+    if (shown && follow !== 1) {
+      osmd.cursor.update();
+      var el = osmd.cursor.cursorElement; styleCursor(el);
+      if (el) { var top = Math.round(parseFloat(el.style.top) || 0), h = Math.round(parseFloat(el.style.height) || el.offsetHeight || 0);
+        layCursor(el); lastTop = top;
+        setTimeout(function(){ if (lastTop === top && shown && window.Android && Android.onCursor) Android.onCursor(top, h); }, 300); }
+    }
+  } catch(e) { if (window.Android && Android.log) Android.log('error al cambiar el ancho: ' + e); }
+}
 </script></body></html>

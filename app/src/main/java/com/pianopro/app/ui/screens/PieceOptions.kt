@@ -80,7 +80,7 @@ internal fun SheetOptions() {
 @Composable
 internal fun SheetButton() {
     var open by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { open = true }) { Text("🎼 Partitura", color = Color.White, maxLines = 1) }
+    TextButton(onClick = { open = true }) { Text("Ajustes", color = Color.White, maxLines = 1) }
     if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text("Cómo se ve la partitura") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) { SheetSettings() } },
         confirmButton = { TextButton(onClick = { open = false }) { Text("Cerrar") } })

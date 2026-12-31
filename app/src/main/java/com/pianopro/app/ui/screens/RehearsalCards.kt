@@ -1,20 +1,30 @@
 package com.pianopro.app.ui.screens
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -88,51 +98,83 @@ internal fun Rehearsal.GuidedCard() {
     }
 }
 
-/** Ensayo libre: mano, frases, compases y modo. */
+/** Ensayo libre: la mano, qué compases, cómo y a empezar. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Rehearsal.FreeCard() {
     SectionCard {
-        Label("Qué ensayas")
-        if (twoHands) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (twoHands) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (h in HandSelection.values()) FilterChip(selected = hand == h, onClick = { hand = h }, label = { Text(h.etiqueta) })
         }
-        val phrases = remember(score) { com.pianopro.core.practice.PhraseFinder.find(score) }
-        if (phrases.size > 1) {
-            Text("Frases (las detecta la app)", fontWeight = FontWeight.Medium)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                phrases.forEachIndexed { i, ph ->
-                    FilterChip(selected = fromBar == ph.fromBar && toBar == ph.toBar,
-                        onClick = { fromBar = ph.fromBar; toBar = ph.toBar },
-                        label = { Text("Frase ${i + 1} · c. ${ph.fromBar}–${ph.toBar}") })
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BarsPicker()
+            ModePicker()
+        }
+        Button(onClick = { startFree() }, enabled = connected != null, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("▶ Empezar", fontSize = 17.sp) }
+    }
+}
+
+/** Desplegable con lo que se ensaya: toda la obra, unos compases o una frase. */
+@Composable
+private fun Rehearsal.BarsPicker() {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val phrases = allPhrases
+    val whole = fromBar == minBar && toBar == total
+    val cur = phrases.indexOfFirst { it.fromBar == fromBar && it.toBar == toBar }
+    val bars = if (fromBar == toBar) "compás $fromBar" else "compases $fromBar–$toBar"
+    Box {
+        FilterChip(selected = false, onClick = { open = true }, label = {
+            Text((if (whole) "Toda la obra" else if (cur >= 0 && phrases.size > 1) "Frase ${cur + 1} · $bars" else bars.replaceFirstChar { it.uppercase() }) + " ▾") })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            fun pick(from: Int, to: Int) { fromBar = from; toBar = to; open = false }
+            MenuChoice("Toda la obra", if (total == 1) "1 compás" else "$total compases", whole) { pick(minBar, total) }
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                Text("Compases", fontWeight = FontWeight.Medium)
+                BarStepper("del", fromBar, { fromBar = maxOf(minBar, fromBar - 1) }) { fromBar = minOf(total, fromBar + 1); if (toBar < fromBar) toBar = fromBar }
+                BarStepper("al", toBar, { toBar = maxOf(fromBar, toBar - 1) }) { toBar = minOf(total, toBar + 1) }
+                Row {
+                    if (total > 4) TextButton(onClick = { toBar = minOf(total, fromBar + 3) }) { Text("4 compases") }
+                    if (cur >= 0 && cur + 1 < phrases.size) TextButton(onClick = { toBar = phrases[cur + 1].toBar }) { Text("Unir con la frase siguiente") }
                 }
             }
-            val cur = phrases.indexOfFirst { it.fromBar == fromBar && it.toBar == toBar }
-            if (cur >= 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (cur + 1 < phrases.size) TextButton(onClick = { val n = phrases[cur + 1]; fromBar = n.fromBar; toBar = n.toBar }) { Text("Frase siguiente ›") }
-                if (cur + 1 < phrases.size) TextButton(onClick = { val n = phrases[cur + 1]; toBar = n.toBar }) { Text("Unir con la siguiente") }
+            if (phrases.size > 1) {
+                Text("Frases (las detecta la app)", fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                phrases.forEachIndexed { i, ph -> MenuChoice("Frase ${i + 1}", if (ph.fromBar == ph.toBar) "compás ${ph.fromBar}" else "compases ${ph.fromBar}–${ph.toBar}", i == cur) { pick(ph.fromBar, ph.toBar) } }
             }
         }
-        Text("Compases", fontWeight = FontWeight.Medium)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("del")
-            OutlinedButton(onClick = { fromBar = maxOf(minBar, fromBar - 1) }) { Text("−") }
-            Text("$fromBar", fontWeight = FontWeight.Bold)
-            OutlinedButton(onClick = { fromBar = minOf(total, fromBar + 1); if (toBar < fromBar) toBar = fromBar }) { Text("+") }
-            Text("al")
-            OutlinedButton(onClick = { toBar = maxOf(fromBar, toBar - 1) }) { Text("−") }
-            Text("$toBar", fontWeight = FontWeight.Bold)
-            OutlinedButton(onClick = { toBar = minOf(total, toBar + 1) }) { Text("+") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { fromBar = minBar; toBar = total }) { Text("Toda la obra ($total)") }
-            TextButton(onClick = { toBar = minOf(total, fromBar + 3) }) { Text("4 compases") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (m in PracticeMode.values()) FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.etiqueta) })
-        }
-        OutlinedButton(onClick = { fromBar = minBar; toBar = total; startFree() }, enabled = connected != null, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("▶ Ensayar la obra completa", fontSize = 16.sp) }
-        Button(onClick = { startFree() }, enabled = connected != null, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("▶ Ensayar compases $fromBar–$toBar", fontSize = 17.sp) }
     }
+}
+
+@Composable
+private fun BarStepper(label: String, value: Int, onLess: () -> Unit, onMore: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, modifier = Modifier.width(28.dp))
+        OutlinedButton(onClick = onLess) { Text("−") }
+        Text("$value", fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(36.dp))
+        OutlinedButton(onClick = onMore) { Text("+") }
+    }
+}
+
+/** Desplegable con cómo se ensaya: esperando tus notas o al ritmo. */
+@Composable
+private fun Rehearsal.ModePicker() {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Box {
+        FilterChip(selected = false, onClick = { open = true }, label = { Text("${mode.etiqueta} ▾") })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (m in PracticeMode.values()) MenuChoice(m.etiqueta, if (m == PracticeMode.WAIT) "la partitura avanza cuando tocas" else "un compás de cuenta y a tempo", mode == m) { mode = m; open = false }
+        }
+    }
+}
+
+@Composable
+private fun MenuChoice(title: String, detail: String, selected: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(onClick = onClick, trailingIcon = if (selected) ({ Text("✓", fontWeight = FontWeight.Bold, color = Navy) }) else null, text = {
+        Column(Modifier.padding(vertical = 4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270))
+        }
+    })
 }
 
 /** Con el ensayo en marcha: qué tocar, aciertos, velocidad y «Parar ensayo». */

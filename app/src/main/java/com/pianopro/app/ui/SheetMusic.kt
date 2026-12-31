@@ -220,11 +220,10 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
         if (windowRoom > 0) com.pianopro.core.notation.ScoreWindow.smallerZoom(systems, fitZoom, windowRoom)?.let { fitZoom = it }
         onSystems(systems)
     }
-    LaunchedEffect(cursorTop, follow?.round, recenter, if (window != null) systems else null) {
-        if (followMode == 1) kotlinx.coroutines.delay(300)
+    suspend fun bringCursor() {
         if (window != null) {
             if (cursorTop >= 0) window.animateScrollTo(with(density) { com.pianopro.core.notation.ScoreWindow.scroll(systems, cursorTop, cursorH).dp.roundToPx() })
-            return@LaunchedEffect
+            return
         }
         if (cursorTop >= 0 && (cursorBeat != null || followMode == 1)) with(density) {
             // Deja el sistema actual arriba y los siguientes pentagramas a la vista
@@ -232,6 +231,14 @@ fun SheetMusic(score: Score, zoom: Double = 0.75, colors: Map<ScoreNote, String>
             val span = maxOf((cursorH + 32).dp.toPx(), screenH.dp.toPx() * 0.6f)
             requester.bringIntoView(Rect(0f, top, 1f, top + span))
         }
+    }
+    LaunchedEffect(cursorTop, follow?.round, recenter, if (window != null) systems else null) {
+        if (followMode == 1) kotlinx.coroutines.delay(300)
+        bringCursor()
+    }
+    // Al seguir después de una pausa se encoge lo de encima: si la tablet se giró entretanto, el sistema actual quedaba medio tapado
+    LaunchedEffect(com.pianopro.app.practice.PauseClock.paused) {
+        if (!com.pianopro.app.practice.PauseClock.paused) { kotlinx.coroutines.delay(150); bringCursor() }
     }
     // Al elegir compases arrastrando: con el dedo cerca del borde de arriba o de abajo la pantalla avanza sola, y lo que pasa por debajo del dedo se marca
     val scroller = window ?: LocalPageScroll.current

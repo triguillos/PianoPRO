@@ -24,27 +24,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pianopro.app.ui.SectionCard
 import com.pianopro.app.audio.Output
 import com.pianopro.app.practice.PracticeMode
 import com.pianopro.app.ui.TramoStore
 import com.pianopro.core.model.HandSelection
 import kotlin.math.roundToInt
 
-/** Todo lo que no hace falta para empezar: se abre solo si se quiere cambiar algo. */
+/** Todo lo que no hace falta para empezar: se abre con «Ajustes». Con el ensayo en marcha queda solo el seguimiento. */
 @Composable
-internal fun Rehearsal.SettingsFold(open: Boolean, onOpen: (Boolean) -> Unit) {
-    val speedText = if (guided) (if (tailored) "velocidad a medida" else "la misma velocidad en todas las obras")
-        else "al ${((if (mode == PracticeMode.WAIT) pr.waitSpeed else pr.speed) * 100).roundToInt()} % del tempo"
-    val followText = listOf("seguimiento normal", "cursor que avanza", "notas que se mueven").getOrElse(com.pianopro.app.ui.UiPrefs.followMode) { "seguimiento normal" }
-    if (!session) Fold("Ajustes del ensayo", listOfNotNull(speedText, if (guided && twoHands) (if (guideWithAccomp) "con acompañamiento" else "sin acompañamiento") else null, followText,
-        com.pianopro.app.ui.Arrangements.get(piece.id).takeIf { com.pianopro.app.ui.Arrangements.applies(piece) && !it.isOriginal }?.let { com.pianopro.app.ui.Arrangements.describe(it) }).joinToString(" · "), open, onOpen) {
+internal fun Rehearsal.Settings(open: Boolean) {
+    val followText = listOf("normal", "cursor que avanza", "notas que se mueven").getOrElse(com.pianopro.app.ui.UiPrefs.followMode) { "normal" }
+    if (session) Fold("Seguimiento", followText) { FollowModes(label = false) }
+    else if (open) SectionCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             com.pianopro.app.ui.ArrangerSelector(piece, vm = vm)
             if (guided) GuidedSettings() else FreeSettings()
             FollowModes()
         }
     }
-    else Fold("Seguimiento", followText.removePrefix("seguimiento ")) { FollowModes(label = false) }
 }
 
 /** Ajustes del ensayo guiado. */

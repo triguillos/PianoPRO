@@ -234,7 +234,7 @@ internal class Rehearsal(
         guided = false
         fromBar = f.coerceIn(minBar, total); toBar = t.coerceIn(fromBar, total); loop = true
         if (twoHands && h != null) hand = if (h == com.pianopro.core.model.Hand.RIGHT) HandSelection.RIGHT else HandSelection.LEFT
-        vm.toast = "Ensayo libre: " + (if (fromBar == toBar) "compás $fromBar" else "compases $fromBar–$toBar") + ". Pulsa «Ensayar compases» cuando quieras."
+        vm.toast = "Ensayo libre: " + (if (fromBar == toBar) "compás $fromBar" else "compases $fromBar–$toBar") + ". Pulsa «Empezar» cuando quieras."
     }
 }
 

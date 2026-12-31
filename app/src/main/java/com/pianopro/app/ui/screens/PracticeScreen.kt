@@ -3,6 +3,8 @@ package com.pianopro.app.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,6 +43,7 @@ import com.pianopro.app.ui.SheetMusic
  * Modo ensayo: eliges mano y compases; la app toca la otra mano, espera tus notas o te sigue al ritmo,
  * repite en bucle, sube el tempo cuando aciertas y te dice qué compases te cuestan más.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     val piece = vm.piece(pieceId) ?: return
@@ -56,7 +59,7 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     // Fuera de la partitura: al elegir otro arreglo se carga otra vez, y los ajustes tienen que seguir abiertos
     var settingsOpen by androidx.compose.runtime.saveable.rememberSaveable(pieceId) { mutableStateOf(false) }
     PScaffold(vm, "Ensayar: ${piece.title}", actions = { com.pianopro.app.ui.TeacherButton { teacher = true } }, sheetButton = false, bottomBar = { RehearsalBar(vm, progressBtn.value, sessionOn.value) }) {
-        WithScore(vm, piece, arranger = false) { score ->
+        WithScore(vm, piece, arranger = false, playability = false) { score ->
             val r = rememberRehearsal(vm, piece, pieceId, itemId, score, connected, canSend)
             r.Effects(progressBtn, sessionOn)
             r.RestDialog()
@@ -71,13 +74,14 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 NoPianoButtons(vm, piece.id, itemId)
             }
             HomeworkPracticeCard(vm, piece, score, r.session, r.connected != null) { bars -> r.startHomework(bars) }
-            if (!r.session) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!r.session) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = r.guided, onClick = { r.guided = true }, label = { Text("Ensayo guiado") })
                 FilterChip(selected = !r.guided, onClick = { r.guided = false; r.guideOn = false }, label = { Text("Ensayo libre") })
+                FilterChip(selected = settingsOpen, onClick = { settingsOpen = !settingsOpen }, label = { Text(if (settingsOpen) "Ajustes ▴" else "Ajustes ▾") })
             }
             if (r.session) r.SessionCard() else if (r.guided) r.GuidedCard() else r.FreeCard()
-            r.PaceCards()
-            r.SettingsFold(settingsOpen) { settingsOpen = it }
+            r.PaceCards(settingsOpen)
+            r.Settings(settingsOpen)
             r.Sheet()
             if (!r.session) r.Tips()
         }
@@ -111,11 +115,13 @@ private fun RehearsalBar(vm: MainViewModel, pb: Pair<String, () -> Unit>?, sessi
 
 /** Metrónomo, cómo va el ensayo libre y el compás que más cuesta. */
 @Composable
-private fun Rehearsal.PaceCards() {
+private fun Rehearsal.PaceCards(settingsOpen: Boolean) {
     // Metrónomo libre (como en el resto de la app) para «Esperar mis notas»; en «Al ritmo» el ensayo lleva
     // su propio metrónomo, que sigue al tempo del ensayo cuando sube.
-    if (if (guided) !task.atTempo else mode == PracticeMode.WAIT) SectionCard {
-        MetronomeBar(vm, "ensayo-${piece.id}", target * pr.waitSpeed, score.beatsPerMeasureNum)
+    // Antes de empezar, sus mandos están en «Ajustes», salvo que ya esté sonando.
+    if (if (guided) !task.atTempo else mode == PracticeMode.WAIT) {
+        MetronomeSound(vm, "ensayo-${piece.id}", target * pr.waitSpeed, score.beatsPerMeasureNum)
+        if (session || settingsOpen || vm.metronomeOn) SectionCard { MetronomeControls(vm) }
     }
     if (!guided) pr.message?.let { msg -> SectionCard { Label("Cómo vas"); Text(msg) } }
     val worst = pr.errorsByBar.entries.sortedByDescending { it.value }.firstOrNull()?.takeIf { it.value >= 2 }

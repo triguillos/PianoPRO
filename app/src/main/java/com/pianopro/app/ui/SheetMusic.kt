@@ -628,16 +628,6 @@ object UiPrefs {
     }
 }
 
-/** Botón para mostrar u ocultar el cursor de notas (vale para toda la app). */
-@Composable
-fun CursorToggle() {
-    androidx.compose.material3.FilterChip(selected = UiPrefs.showCursor, onClick = { UiPrefs.toggleCursor() },
-        label = { androidx.compose.material3.Text(if (UiPrefs.showCursor) "Cursor: sí" else "Cursor: no") })
-    // Va junto al cursor en todas las barras de la partitura
-    androidx.compose.material3.FilterChip(selected = UiPrefs.measureNumbers, onClick = { UiPrefs.toggleMeasureNumbers() },
-        label = { androidx.compose.material3.Text(if (UiPrefs.measureNumbers) "Nº de compás: sí" else "Nº de compás: no") })
-}
-
 /** «Redigitar»: borra (con confirmación) los dedos que has cambiado en esta obra y vuelve a los automáticos. */
 @Composable
 private fun RedigitarButton(score: Score) {
@@ -661,17 +651,13 @@ private fun RedigitarButton(score: Score) {
     )
 }
 
-/** Botón que cambia el modo de digitación de la partitura (vale para toda la app). */
+/** «Corregir dedos»: tocar una nota para cambiar su dedo. Es lo único de la partitura que no va en «Opciones», porque se hace sobre ella. */
 @Composable
-fun FingeringToggle(score: Score? = null) {
-    // Cada toque pasa al modo siguiente: no → básica → media → completa → no
-    val lv = UiPrefs.fingeringLevel
-    androidx.compose.material3.FilterChip(selected = lv != com.pianopro.core.fingering.FingeringLevel.NONE, onClick = { UiPrefs.nextFingeringLevel() },
-        label = { androidx.compose.material3.Text("Digitación: ${lv.etiqueta}") })
-    if (lv != com.pianopro.core.fingering.FingeringLevel.NONE)
-        androidx.compose.material3.FilterChip(selected = UiPrefs.editFingers, onClick = { if (UiPrefs.editFingers) UiPrefs.endEditing() else UiPrefs.editFingers = true },
-            label = { androidx.compose.material3.Text(if (UiPrefs.editFingers) "Toca una nota para cambiar su dedo" else "Corregir dedos") })
-    if (score != null && lv != com.pianopro.core.fingering.FingeringLevel.NONE && UiPrefs.editFingers) RedigitarButton(score)
+fun EditFingersButton(score: Score) {
+    if (UiPrefs.fingeringLevel == com.pianopro.core.fingering.FingeringLevel.NONE) return
+    androidx.compose.material3.FilterChip(selected = UiPrefs.editFingers, onClick = { if (UiPrefs.editFingers) UiPrefs.endEditing() else UiPrefs.editFingers = true },
+        label = { androidx.compose.material3.Text(if (UiPrefs.editFingers) "Toca una nota para cambiar su dedo" else "Corregir dedos") })
+    if (UiPrefs.editFingers) RedigitarButton(score)
 }
 
 /**
@@ -682,14 +668,11 @@ fun FingeringToggle(score: Score? = null) {
 @Composable
 fun BarsPerLineControl(modifier: Modifier = Modifier) {
     var v by remember { mutableStateOf(UiPrefs.barsPerLine.toFloat()) }
-    androidx.compose.foundation.layout.Row(modifier, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-        val n = v.toInt()
-        androidx.compose.material3.Text(if (n == 0) "Compases por línea: auto" else "Compases por línea: $n",
-            style = androidx.compose.material3.MaterialTheme.typography.bodySmall, modifier = Modifier.width(150.dp))
+    val n = v.toInt()
+    androidx.compose.foundation.layout.Column(modifier) {
+        androidx.compose.material3.Text(if (n == 0) "Compases por línea: automático" else "Compases por línea: $n")
         androidx.compose.material3.Slider(value = v, onValueChange = { v = Math.round(it).toFloat() },
-            onValueChangeFinished = { UiPrefs.changeBarsPerLine(v.toInt()) },
-            valueRange = 0f..16f, steps = 15, modifier = Modifier.weight(1f))
+            onValueChangeFinished = { UiPrefs.changeBarsPerLine(v.toInt()) }, valueRange = 0f..16f, steps = 15)
         androidx.compose.material3.FilterChip(selected = UiPrefs.smartLines, enabled = n > 0, onClick = { UiPrefs.toggleSmartLines() },
             label = { androidx.compose.material3.Text("Compases inteligentes") })
     }

@@ -111,27 +111,33 @@ private fun VolumeSection(vm: MainViewModel) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SheetSection(vm: MainViewModel) {
     Fold("🎼", "Partitura", "Cursor, digitación, colores, compases por línea y duraciones") {
-        SwitchRow("Cursor", "Marca en la partitura por dónde vas", UiPrefs.showCursor) { UiPrefs.toggleCursor() }
-        SwitchRow("Números de compás", null, UiPrefs.measureNumbers) { UiPrefs.toggleMeasureNumbers() }
-        Text("Digitación (números de dedo)")
-        Chips(FingeringLevel.entries.map { it to it.etiqueta.replaceFirstChar(Char::uppercase) }, UiPrefs.fingeringLevel) { UiPrefs.changeFingeringLevel(it) }
+        SheetSettings()
         OutlinedButton(onClick = { vm.go(Screen.FingerLogS) }, modifier = Modifier.fillMaxWidth()) { Text("Registro de digitación") }
-        BarsPerLineControl(Modifier.fillMaxWidth())
-        Text("Colores de las notas")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (i in 0..6) FilterChip(selected = i in NoteColors.letters, onClick = { NoteColors.toggle(i) },
-                label = { Text(LETTER_NAMES[i], color = if (i in NoteColors.letters) NoteColors.PALETTE[i] else Color.Unspecified, fontWeight = FontWeight.Bold) })
-            FilterChip(selected = false, onClick = { NoteColors.setAll(NoteColors.letters.size < 7) }, label = { Text(if (NoteColors.letters.size < 7) "Todas" else "Ninguna") })
-        }
-        SwitchRow("Notas proporcionales", "Cada nota lleva una barra tan larga como lo que dura", UiPrefs.proportional) { UiPrefs.toggleProportional() }
-        SwitchRow("Armadura nota a nota", "Un (♯) o (♭) junto a cada nota que altera la armadura", UiPrefs.keyByNote) { UiPrefs.toggleKeyByNote() }
-        Text("Subdividir compases con líneas")
-        Chips(SUBDIVISIONS, UiPrefs.subdivision) { UiPrefs.changeSubdivision(it) }
     }
+}
+
+/** Cómo se ve la partitura (vale para toda la app): lo mismo en Configuración y en «Opciones» de cada pantalla con partitura. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SheetSettings() = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    SwitchRow("Cursor", "Marca en la partitura por dónde vas", UiPrefs.showCursor) { UiPrefs.toggleCursor() }
+    SwitchRow("Números de compás", null, UiPrefs.measureNumbers) { UiPrefs.toggleMeasureNumbers() }
+    Text("Digitación (números de dedo)")
+    Chips(FingeringLevel.entries.map { it to it.etiqueta.replaceFirstChar(Char::uppercase) }, UiPrefs.fingeringLevel) { UiPrefs.changeFingeringLevel(it) }
+    BarsPerLineControl(Modifier.fillMaxWidth())
+    Text("Colores de las notas")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (i in 0..6) FilterChip(selected = i in NoteColors.letters, onClick = { NoteColors.toggle(i) },
+            label = { Text(LETTER_NAMES[i], color = if (i in NoteColors.letters) NoteColors.PALETTE[i] else Color.Unspecified, fontWeight = FontWeight.Bold) })
+        FilterChip(selected = false, onClick = { NoteColors.setAll(NoteColors.letters.size < 7) }, label = { Text(if (NoteColors.letters.size < 7) "Todas" else "Ninguna") })
+    }
+    SwitchRow("Notas proporcionales", "Cada nota lleva una barra tan larga como lo que dura", UiPrefs.proportional) { UiPrefs.toggleProportional() }
+    SwitchRow("Armadura nota a nota", "Un (♯) o (♭) junto a cada nota que altera la armadura", UiPrefs.keyByNote) { UiPrefs.toggleKeyByNote() }
+    Text("Subdividir compases con líneas")
+    Chips(SUBDIVISIONS, UiPrefs.subdivision) { UiPrefs.changeSubdivision(it) }
 }
 
 /** Ajustes del ensayo que valen para todas las obras (los de cada obra se eligen en su ensayo). */

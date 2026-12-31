@@ -637,15 +637,14 @@ internal fun sendHomework(vm: MainViewModel, app: PianoProApp, to: ClassLink, ta
 
 /** En la ficha de una obra: mandarla entera a un alumno. Solo sale si hay alguno. */
 @Composable
-internal fun SendWholeButton(vm: MainViewModel, pieceId: String, itemId: String) {
-    if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null || !com.pianopro.core.practice.BarMenu.sendable(pieceId)) return
+internal fun canSendWhole(pieceId: String): Boolean {
+    if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null || !com.pianopro.core.practice.BarMenu.sendable(pieceId)) return false
     val app = LocalContext.current.applicationContext as PianoProApp
-    val all by app.classroom.students.collectAsStateWithLifecycle()
-    if (all.none { it.active }) return
-    var sending by androidx.compose.runtime.saveable.rememberSaveable(pieceId) { mutableStateOf(false) }
-    OutlinedButton(onClick = { sending = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Mandar a un alumno", maxLines = 1) }
-    if (sending) SendPassage(vm, pieceId, itemId, null) { sending = false }
+    return app.classroom.students.collectAsStateWithLifecycle().value.any { it.active }
 }
+
+@Composable
+internal fun SendWhole(vm: MainViewModel, pieceId: String, itemId: String, onDone: () -> Unit) = SendPassage(vm, pieceId, itemId, null, onDone)
 
 /**
  * Mandar como deberes una partitura abierta, entera o los compases [bars]: primero a quién y con qué arreglo, luego lo de siempre, y nada

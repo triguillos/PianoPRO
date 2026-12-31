@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -27,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -63,6 +61,8 @@ fun PScaffold(
     bottomBar: @Composable () -> Unit = {},
     /** true = la pantalla se encoge con el teclado abierto, para que no tape las casillas. */
     imeAware: Boolean = false,
+    /** false = la pantalla ya tiene «Opciones» encima de su partitura; en las demás con partitura, el mismo panel se abre desde la barra. */
+    sheetButton: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold(
@@ -88,11 +88,7 @@ fun PScaffold(
                 },
                 actions = {
                     actions()
-                    // Opciones de la partitura: solo en las pantallas que la muestran
-                    if (vm.current.hasScore) {
-                        DurationButton()
-                        NoteColorButton()
-                    }
+                    if (vm.current.hasScore && sheetButton) com.pianopro.app.ui.screens.SheetButton()
                     // Configuración, a mano en toda la app (en el móvil, las pantallas de partitura ya van justas de sitio; grabando, no)
                     val score = vm.current.hasScore
                     val wideScreen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600

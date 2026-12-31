@@ -12,14 +12,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -34,11 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -137,19 +130,6 @@ object ScorePdf {
         val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         runCatching { ctx.startActivity(view) }.onFailure {
             android.widget.Toast.makeText(ctx, "No hay ninguna app para ver PDF: usa «Compartir» o «Guardar»", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-}
-
-/** Botón «PDF» de la barra de arriba (junto a «Profesor»). */
-@Composable
-fun PdfButton(onClick: () -> Unit) {
-    Box(Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
-        .semantics { contentDescription = "Exportar la partitura a PDF" }
-        .padding(horizontal = 8.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("📄", fontSize = 16.sp, lineHeight = 17.sp)
-            Text("PDF", color = Color.White, fontSize = 10.sp, lineHeight = 11.sp)
         }
     }
 }

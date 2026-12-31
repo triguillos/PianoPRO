@@ -71,9 +71,13 @@ object StepRules {
         else -> "Tócala antes con «Ahora tú», que te espera."
     }
 
-    /** Dónde seguir la lección: por el último paso abierto o, si ya no está, por el primero sin superar. */
+    /**
+     * Dónde seguir la lección: por el último paso abierto o, si ya no está, por el primero sin superar. Hasta la 0.46 «De memoria»
+     * era el último paso: quien se quedó en él sigue por lo que le falte o, si no le falta nada, por el final.
+     */
     fun resume(lesson: Lesson, last: String?, done: Set<String>): String {
         val s = lesson.steps
+        if (lesson.extras.any { it.id == last }) return (pending(lesson, done).firstOrNull() ?: s.last()).id
         return (s.firstOrNull { it.id == last } ?: (if (last == null) null else s.firstOrNull { !it.listenOnly && it.id !in done }) ?: s.first()).id
     }
     fun counted(lesson: Lesson) = lesson.steps.filter { !it.listenOnly }

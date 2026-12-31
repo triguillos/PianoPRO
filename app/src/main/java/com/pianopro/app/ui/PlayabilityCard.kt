@@ -99,7 +99,7 @@ fun PlayabilityCard(vm: MainViewModel, piece: Piece) {
                 }
             }
         } else if (c.current != null && c.current.verdict.ok && !c.original.verdict.ok) {
-            Text("El arreglo la deja tocable. Puedes volver a la original en «Arreglo: sin arreglo».", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            Text("El arreglo la deja tocable. Puedes volver a la original en «Opciones» > «Arreglo», encima de la partitura.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         }
     }
 }

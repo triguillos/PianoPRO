@@ -93,7 +93,8 @@ data class Chapter(val id: String, val title: String, val subtitle: String, val 
 data class Repeated(val bars: IntRange, val model: Int)
 
 data class Lesson(val chapters: List<Chapter>, /** Lección escrita a mano para esta obra. */ val written: Boolean = false,
-    /** Frases que se repiten: no se enseñan otra vez. */ val repeats: List<Repeated> = emptyList()) {
+    /** Frases que se repiten: no se enseñan otra vez. */ val repeats: List<Repeated> = emptyList(),
+    /** Opcional, para quien ya conoce la obra (de memoria): no son pasos de la lección ni cuentan como pendientes o aprendidos. */ val extras: List<TutorStep> = emptyList()) {
     val steps: List<TutorStep> get() = chapters.flatMap { it.steps }
-    internal fun withGoals() = copy(chapters = chapters.map { c -> c.copy(steps = c.steps.map { it.withGoals() }) })
+    internal fun withGoals() = copy(chapters = chapters.map { c -> c.copy(steps = c.steps.map { it.withGoals() }) }, extras = extras.map { it.withGoals() })
 }

@@ -101,6 +101,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private const val KEY = "tutor"
+private const val EXTRA_NOTICE = "Para quien ya conoce la obra. Si todavía la estás aprendiendo, sigue antes los pasos del Tutor."
 
 /** El tutor de una obra: la enseña paso a paso, con voz, manos sobre el teclado y ejercicios para tocar. */
 @Composable
@@ -169,8 +170,11 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, tramos: com.pianopro.c
     var before by remember(progKey) { mutableStateOf(lesson) }
     if (before !== lesson) { com.pianopro.core.tutor.LessonPlace.same(before, lesson, stepId)?.let { stepId = it }; before = lesson }
     val index = steps.indexOfFirst { it.id == stepId }.coerceAtLeast(0)
-    val step = steps[index]
-    val chapter = lesson.chapters.first { c -> c.steps.any { it.id == step.id } }
+    /** El extra abierto («De memoria»), si lo hay. Va aparte: [stepId] sigue siendo el paso por el que va la lección. */
+    var extraId by rememberSaveable(progKey) { mutableStateOf<String?>(null) }
+    val extra = lesson.extras.firstOrNull { it.id == extraId }
+    val step = extra ?: steps[index]
+    val chapter = lesson.chapters.firstOrNull { c -> c.steps.any { it.id == step.id } }
     val done = remember(TutorProgress.version, progKey) { TutorProgress.done(ctx, uid, progKey) }
 
     // Lo que se aprende aquí lo sabe el ensayo guiado, que sigue desde ahí
@@ -226,6 +230,7 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, tramos: com.pianopro.c
     val menu = com.pianopro.app.ui.rememberBarMenu(vm, pieceId, itemId, first = drill.sourceBar, around = step.fromBar?.let { it..(step.toBar ?: it) }, whole = false, voice = voice,
         onTutor = { goToBars[0](it) }, onFingers = onFingers, fingerHint = "El Tutor puede pasar alguna nota a la otra mano: esas llevan el dedo que él propone.")
     val listening = listenJob != null
+    val spokenText = if (extra != null) "$EXTRA_NOTICE ${step.say}" else step.say
     fun silence() { startNext = null; listenJob?.cancel(); listenJob = null; vm.player.stop(); pr.stop(); voice.stop() }
     // El ensayo es el mismo de toda la app: al salir se le devuelve la velocidad que tenía
     DisposableEffect(Unit) {
@@ -236,9 +241,9 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, tramos: com.pianopro.c
     val stage = remember { BringIntoViewRequester() }   // partitura y teclado
     var spoken by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(step.id) {
-        TutorProgress.setLast(ctx, uid, progKey, step.id)
+        if (extra == null) TutorProgress.setLast(ctx, uid, progKey, step.id)
         // Al girar la tablet no se empieza otra vez: la voz sigue por donde iba
-        if (voiceOn && spoken != step.id) voice.say(step.title + ". " + step.say)
+        if (voiceOn && spoken != step.id) voice.say(step.title + ". " + spokenText)
         spoken = step.id
         // El paso nuevo se empieza a leer por su título
         withFrameNanos { }; head.bringIntoView()
@@ -280,12 +285,12 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, tramos: com.pianopro.c
             togetherMs = if (pianoName != null) StepRules.TOGETHER_MS else StepRules.TOGETHER_SCREEN_MS, onPasses = keepPasses())
     }
     LaunchedEffect(step.id, drillIdx, startNext) { startNext?.let { practice(it) } }
-    fun open(id: String) { silence(); stepId = id }
+    fun open(id: String) { silence(); if (lesson.extras.any { it.id == id }) extraId = id else { extraId = null; stepId = id } }
     goToBars[0] = go@{ bars ->
         val name = com.pianopro.core.teaching.Bars.text(bars.toList())
         val p = com.pianopro.core.tutor.LessonPlace.of(lesson, bars)
         if (p == null) { vm.toast = "El Tutor no tiene un paso para ${if (bars.count() == 1) "el" else "los"} $name."; return@go false }
-        val moves = p.step.id != stepId
+        val moves = extra != null || p.step.id != stepId
         if (moves) open(p.step.id)
         vm.toast = if (p.repeated) "${name.replaceFirstChar { it.uppercase() }}: igual que ${com.pianopro.core.teaching.Bars.text(p.bars.toList())}, que se aprende aquí." else "Tutor, $name: «${p.step.title}»."
         moves
@@ -374,14 +379,24 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, tramos: com.pianopro.c
     val passed = counted.count { it.id in done }
     val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
     val headTop = remember(screenH) { floatArrayOf(0f, 0f) }   // cabecera ahora y sin desplazar la pantalla
+    val headButtons: @Composable () -> Unit = {
+        if (extra != null) OutlinedButton(onClick = { open(stepId) }) { Text("Volver al paso ${index + 1}", maxLines = 1) }
+        else if (lesson.extras.isNotEmpty()) OutlinedButton(onClick = { open(lesson.extras.first().id) }) { Text("De memoria", maxLines = 1) }
+        OutlinedButton(onClick = { outline = true }) { Text("Índice", maxLines = 1) }
+    }
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
     Row(Modifier.bringIntoViewRequester(head).onGloballyPositioned { headTop[0] = it.positionInRoot().y; headTop[1] = maxOf(headTop[1], headTop[0]) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f)) {
+        if (chapter == null) Column(Modifier.weight(1f)) {
+            Text("Extra · De memoria", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
+            Text("Opcional: no cuenta en los pasos de la lección", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        } else Column(Modifier.weight(1f)) {
             Text(chapter.title + " · " + chapter.subtitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
             val bars = step.fromBar?.let { f -> if (step.toBar == null || step.toBar == f) " · compás $f de la obra" else " · compases $f a ${step.toBar} de la obra" } ?: ""
             Text("Paso ${index + 1} de ${steps.size}" + bars + if (counted.isNotEmpty()) " · " + StepRules.remaining(lesson, done) else "", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         }
-        OutlinedButton(onClick = { outline = true }) { Text("Índice") }
+        if (!narrow) headButtons()
     }
+    if (narrow) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { headButtons() }
     Progress(passed.toDouble() / maxOf(1, counted.size))
 
     // Antes de algo nuevo: comprobar lo de otro día o, si hoy ya se ha aprendido un tramo, dejarlo reposar. Es un consejo: no cierra nada
@@ -402,15 +417,21 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, tramos: com.pianopro.c
                 Text(step.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Navy, modifier = Modifier.weight(1f))
                 if (step.id in done) Icon(Icons.Filled.CheckCircle, if (step.listenOnly) "Escuchado" else "Paso superado", tint = OkGreen)
             }
+            if (extra != null) {
+                Text(EXTRA_NOTICE, fontWeight = FontWeight.SemiBold, color = Color(0xFF8A5A00))
+                if (lesson.extras.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (e in lesson.extras) FilterChip(selected = e.id == extra.id, onClick = { open(e.id) }, label = { Text((if (e.id in done) "✓ " else "") + e.title) })
+                }
+            }
             Text(step.say, fontSize = 17.sp, lineHeight = 24.sp)
             Text("💡 " + step.check, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
             Text(StepRules.condition(step), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF2E6B34))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = voiceOn, onClick = {
                     voiceOn = !voiceOn; TutorProgress.setVoice(ctx, voiceOn)
-                    if (voiceOn) voice.say(step.say) else voice.stop()
+                    if (voiceOn) voice.say(spokenText) else voice.stop()
                 }, label = { Text(if (voiceOn) "🔊 Voz" else "🔇 Voz") })
-                if (voiceOn && voice.available == true) AssistChip(onClick = { if (voice.speaking) voice.stop() else { vm.player.stop(); voice.say(step.say) } },
+                if (voiceOn && voice.available == true) AssistChip(onClick = { if (voice.speaking) voice.stop() else { vm.player.stop(); voice.say(spokenText) } },
                     modifier = Modifier.widthIn(min = 124.dp), label = { Text(if (voice.speaking) "Callar" else "Oír otra vez") })
                 if (voiceOn && voice.available != false) FilterChip(selected = voiceSettings, onClick = { voiceSettings = !voiceSettings }, label = { Text("Ajustes de la voz") })
                 for (t in step.techniques) AssistChip(onClick = { technique = t }, label = { Text(t.title) })
@@ -488,7 +509,7 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, tramos: com.pianopro.c
     }
     val stepButtons: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = { open(steps[index - 1].id) }, enabled = index > 0, modifier = Modifier.weight(1f).height(50.dp)) { Text("Anterior", maxLines = 1) }
+            if (extra == null) OutlinedButton(onClick = { open(steps[index - 1].id) }, enabled = index > 0, modifier = Modifier.weight(1f).height(50.dp)) { Text("Anterior", maxLines = 1) }
             if (step.listenOnly) Text(if (step.id in done) "✓ Escuchado" else "", Modifier.weight(1f), color = OkGreen, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
             else OutlinedButton(onClick = {
                 // Al quitar la marca del paso se quitan también las de sus ejercicios
@@ -497,7 +518,8 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, tramos: com.pianopro.c
             }, modifier = Modifier.weight(1f).height(50.dp)) {
                 Text(if (step.id in done) "✓ Superado" else "Ya me sale", maxLines = 1)
             }
-            Button(onClick = {
+            if (extra != null) Button(onClick = { open(stepId) }, modifier = Modifier.weight(1f).height(50.dp)) { Text("Volver al paso ${index + 1}", maxLines = 1) }
+            else Button(onClick = {
                 val next = steps.getOrNull(index + 1)
                 // Al salir de un tramo que ya sale entero, se propone afianzarlo antes de aprender más
                 if (tramo != null && tramos?.isCopy(tramos.list.indexOf(tramo)) != true && toSettle(tramo) && (next?.toBar ?: next?.fromBar)?.let { it in tramo.bars } != true) settle = tramo
@@ -548,7 +570,10 @@ private fun LessonView(vm: MainViewModel, lesson: Lesson, tramos: com.pianopro.c
 /** Todos los pasos de la lección, para saltar a cualquiera. */
 @Composable
 private fun OutlineDialog(lesson: Lesson, current: String, done: Set<String>, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
-    val rows = remember(lesson) { lesson.chapters.flatMap { c -> listOf<Any>(c) + c.steps } }
+    val rows = remember(lesson) {
+        val extra = com.pianopro.core.tutor.Chapter("extra", "Extra", "De memoria. Opcional, para quien ya conoce la obra", lesson.extras)
+        (lesson.chapters + listOfNotNull(extra.takeIf { it.steps.isNotEmpty() })).flatMap { c -> listOf<Any>(c) + c.steps }
+    }
     val state = rememberLazyListState(initialFirstVisibleItemIndex = maxOf(0, rows.indexOfFirst { it is com.pianopro.core.tutor.TutorStep && it.id == current } - 2))
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Índice de la lección") }, confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } }, text = {
         LazyColumn(Modifier.heightIn(max = 460.dp), state = state) {
@@ -595,6 +620,7 @@ private fun FinishDialog(lesson: Lesson, done: Set<String>, piano: Boolean, onOp
                         }
                     }
                 }
+                if (lesson.extras.isNotEmpty()) Text("Pulsa el botón «De memoria» si quieres que te ayude a memorizar la obra.")
             }
         })
 }

@@ -678,7 +678,7 @@ internal class LessonBuilder(
             chapters += Chapter(idx, name, sub, st)
         }
         chapters += finish(ph)
-        return Lesson(chapters, repeats = ph.mapNotNull { p -> p.model?.takeIf { p.kind == "igual" }?.let { ph.getOrNull(it) }?.let { Repeated(p.fromBar..p.toBar, it.fromBar) } })
+        return Lesson(chapters, repeats = ph.mapNotNull { p -> p.model?.takeIf { p.kind == "igual" }?.let { ph.getOrNull(it) }?.let { Repeated(p.fromBar..p.toBar, it.fromBar) } }, extras = memory(ph))
     }
 
     /** Qué hace cada mano en la frase y de dónde sale. */
@@ -744,9 +744,17 @@ internal class LessonBuilder(
         st += TutorStep("fin-musica", "Que suene a música", listOfNotNull(who.firstOrNull(), character, "Haz que la melodía mande y que el acompañamiento vaya por debajo. Termina cada frase un poco más suave, como quien acaba de hablar.",
             "El fichero no dice cómo quería los matices el compositor: si tienes la partitura impresa, manda lo que ponga allí.").joinToString(" "), "Grábate y escúchate al día siguiente.",
             listOfNotNull(drill("Escuchar con equilibrio", balanced(crop(1, minOf(total, ph[minOf(1, ph.lastIndex)].toBar))), ped, listen = true, source = 1)), listOf(Technique.VOZ_ARRIBA))
-        if (ph.size >= 2) st += TutorStep("fin-memoria", "De memoria", "Lejos del piano, imagina la primera nota de cada mano en cada frase, con su dedo. Después toca solo el primer compás de cada frase, saltando de una a otra. Si puedes empezar desde cualquiera, un fallo no te hará parar.", "Puedes empezar desde cualquier frase.",
+        return Chapter("fin", "La obra completa", "Encadenar, tempo y música", st.filter { it.drills.isNotEmpty() })
+    }
+
+    /** «De memoria»: un extra para quien ya conoce la obra (ver [Lesson.extras]). El primero conserva el nombre que tenía como paso, y con él lo ya superado. */
+    fun memory(ph: List<PhraseInfo>): List<TutorStep> {
+        val ped = wantsPedal(1, total); val st = ArrayList<TutorStep>()
+        if (ph.size >= 2) st += TutorStep("fin-memoria", "Empezar en cualquier frase", "Lejos del piano, imagina la primera nota de cada mano en cada frase, con su dedo. Después toca solo el primer compás de cada frase, saltando de una a otra. Si puedes empezar desde cualquiera, un fallo no te hará parar.", "Puedes empezar desde cualquier frase.",
             ph.filter { it.kind != "igual" }.take(6).mapNotNull { drill("Inicio en el compás ${it.fromBar}", crop(it.fromBar, it.fromBar, speed = 0.7), wantsPedal(it.fromBar, it.fromBar), bar = it.fromBar) }, listOf(Technique.MENTAL), rotate = true, memory = true)
-        return Chapter("fin", "La obra completa", "Encadenar, tempo, música y memoria", st.filter { it.drills.isNotEmpty() })
+        st += TutorStep("memoria-obra", "La obra entera de memoria", "Tócala de principio a fin sin la partitura. Si te quedas en blanco, no vuelvas al principio: sigue desde la frase siguiente. Después mira en la partitura solo el sitio donde te has perdido.", "Sale de principio a fin sin mirar.",
+            listOfNotNull(drill("Entera, al 70 %", crop(1, total, speed = 0.7), ped, bar = 1), drill("Entera, a tempo", crop(1, total), ped, bar = 1, timing = true)), listOf(Technique.MENTAL), memory = true)
+        return st.filter { it.drills.isNotEmpty() }
     }
     private fun <T> List<T>.shuffledStable(): List<T> = if (size < 3) reversed() else listOf(this[1], this[0], this[2])
 

@@ -7,7 +7,12 @@ import com.pianopro.core.model.ScoreNote
 import com.pianopro.core.model.TempoChange
 import com.pianopro.core.practice.PracticePlan
 import com.pianopro.core.tutor.HandShare
+import com.pianopro.core.practice.Known
+import com.pianopro.core.practice.PhraseFinder
 import com.pianopro.core.tutor.Lesson
+import com.pianopro.core.tutor.LessonKnown
+import com.pianopro.core.tutor.LessonPlace
+import com.pianopro.core.tutor.StepRules
 import com.pianopro.core.tutor.SongTutor
 import com.pianopro.core.tutor.Technique
 import com.pianopro.core.tutor.WrittenLessons
@@ -24,7 +29,7 @@ class SongTutorTest {
     private fun check(l: Lesson) {
         assertTrue(l.steps.size >= 3)
         assertEquals(l.steps.size, l.steps.map { it.id }.distinct().size, "ids repetidos")
-        for (s in l.steps) {
+        for (s in l.steps + l.extras) {
             assertTrue(s.drills.isNotEmpty(), s.id)
             for (d in s.drills) {
                 assertTrue(d.score.notes.isNotEmpty(), "${s.id} ${d.label}")
@@ -110,5 +115,68 @@ class SongTutorTest {
             }
         }
         assertFalse(SongTutor.lesson(gym(false).let { s -> s.copy(notes = s.notes.map { it.copy(pitch = it.pitch + 2) }) }).written)
+    }
+
+    // ---- «De memoria»: un extra, no un paso
+    private fun fourPhrases(): Score {
+        val a = listOf(60, 64, 67, 64, 65, 69, 67, 62); val b = listOf(72, 71, 69, 67, 65, 64, 62, 60)
+        fun four(p: List<Int>, at: Double) = (0 until 16).map { ScoreNote(p[it % 8] + (if (it > 11) 1 else 0), at + it, 1.0, 80, R) } + (0 until 4).map { ScoreNote(48, at + it * 4, 4.0, 60, L) }
+        return score(four(a, 0.0) + four(a, 16.0) + four(b, 32.0) + four(a, 48.0))
+    }
+    private val memory = listOf("fin-memoria", "memoria-obra")
+
+    @Test fun `de memoria es un extra y la leccion se completa sin el`() {
+        for (l in listOf(SongTutor.lesson(fourPhrases()), SongTutor.lesson(gym(false)))) {
+            check(l)
+            assertEquals(memory, l.extras.map { it.id })
+            assertTrue(l.extras.all { it.memory })
+            assertTrue(l.steps.none { it.memory || it.id in memory })
+            assertTrue(l.chapters.none { "memoria" in it.subtitle })
+            val all = StepRules.counted(l).map { it.id }.toSet()
+            assertTrue(StepRules.pending(l, all).isEmpty())
+            assertEquals("todo superado", StepRules.remaining(l, all))
+            // Hacerlo tampoco descuenta nada de lo pendiente
+            assertEquals(StepRules.pending(l, emptySet()), StepRules.pending(l, memory.toSet()))
+        }
+    }
+
+    @Test fun `la obra entera de memoria se pide a tempo y con el pulso`() {
+        val s = fourPhrases(); val whole = SongTutor.lesson(s).extras.last()
+        val goal = whole.drills.single { it.goal }
+        assertTrue(goal.timing && !goal.partial)
+        assertEquals(s.notes.size, goal.score.notes.size)
+        assertFalse(whole.rotate)
+        assertEquals("Para que cuente, tócalo sin mirar la partitura.", StepRules.notCounted(whole, goal, com.pianopro.core.tutor.RoundPlayed(100, 1.0, true, true, peeked = true)))
+    }
+
+    @Test fun `tocarla de memoria no da la obra por aprendida en Ensayar`() {
+        val s = fourPhrases(); val l = SongTutor.lesson(s); val phrases = PhraseFinder.find(s)
+        val done = l.extras.flatMap { x -> x.drills.map { StepRules.key(x, it) } + x.id }.toSet()
+        assertTrue(LessonKnown.of(l, done, phrases).all { it == Known.NADA })
+        assertTrue(LessonKnown.marks(l, 1..s.totalMeasures()).none { it in memory })
+        assertTrue((1..s.totalMeasures()).all { b -> LessonPlace.of(l, b..b)?.step?.id !in memory })
+    }
+
+    @Test fun `lo superado de memoria antes de la 0_47 sigue superado`() {
+        val x = SongTutor.lesson(fourPhrases()).extras.first()
+        // Así se guardaba: el paso y una marca por pasaje
+        assertTrue(x.rotate)
+        val old = x.drills.map { "fin-memoria#Inicio en el compás ${it.sourceBar}" }.toSet()
+        assertTrue(StepRules.complete(x, old))
+        assertEquals(old + "fin-memoria", StepRules.marks(x, x.drills.first(), emptySet()))
+    }
+
+    @Test fun `quien se quedo en De memoria abre bien la leccion`() {
+        val l = SongTutor.lesson(fourPhrases()); val all = StepRules.counted(l).map { it.id }
+        assertEquals(all.first(), StepRules.resume(l, "fin-memoria", emptySet()))
+        assertEquals("fin-tempo", StepRules.resume(l, "fin-memoria", all.toSet() - "fin-tempo"))
+        assertEquals(l.steps.last().id, StepRules.resume(l, "fin-memoria", all.toSet() + "fin-memoria"))
+        assertEquals(l.steps.first().id, StepRules.resume(l, null, emptySet()))
+    }
+
+    @Test fun `una obra de una sola frase tambien se puede tocar de memoria`() {
+        val l = SongTutor.lesson(score((0 until 8).map { ScoreNote(60 + it % 5, it.toDouble(), 1.0, 80, R) }))
+        assertEquals("memoria-obra", l.extras.last().id)
+        assertTrue(l.extras.last().drills.isNotEmpty())
     }
 }

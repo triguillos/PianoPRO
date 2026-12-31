@@ -77,11 +77,11 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Carga la partitura de una pieza mostrando progreso o error. */
+/** Carga la partitura de una pieza mostrando progreso o error. [keep]: al cambiar de arreglo se sigue viendo la de antes hasta tener la nueva. */
 @Composable
-internal fun WithScore(vm: MainViewModel, piece: Piece, arranger: Boolean = true, content: @Composable (Score) -> Unit) {
+internal fun WithScore(vm: MainViewModel, piece: Piece, arranger: Boolean = true, keep: Boolean = false, content: @Composable (Score) -> Unit) {
     val arrangement = com.pianopro.app.ui.Arrangements.get(piece.id)
-    var score by remember(piece.id, arrangement) { mutableStateOf<Score?>(null) }
+    var score by remember(piece.id, if (keep) null else arrangement) { mutableStateOf<Score?>(null) }
     var error by remember(piece.id) { mutableStateOf<String?>(null) }
     var attempt by remember(piece.id) { mutableIntStateOf(0) }
     if (arranger) com.pianopro.app.ui.ArrangerSelector(piece, vm = vm)
@@ -91,7 +91,7 @@ internal fun WithScore(vm: MainViewModel, piece: Piece, arranger: Boolean = true
         // Al girar la tablet la pantalla se crea otra vez: si se está tocando con la banda, la banda sigue
         if (vm.rec !is RecState.Waiting && vm.rec !is RecState.Recording) vm.stop()
         error = null
-        runCatching { vm.loadScore(piece) }.onSuccess { score = it }.onFailure { error = it.message ?: it.toString() }
+        runCatching { vm.loadScore(piece) }.onSuccess { score = it }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; score = null; error = it.message ?: it.toString() }
     }
     when {
         score != null -> content(score!!)
@@ -124,12 +124,16 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
     val history = data.currentUser?.history.orEmpty().filter { it.pieceId == pieceId }.sortedByDescending { it.timestamp }
     var teacher by remember { mutableStateOf(false) }
     var pdf by remember { mutableStateOf(false) }
+    // «Opciones»: si está abierto, qué fila se ve desplegada y si se enseña el rollo. Aquí, para que no se pierda al girar ni al cambiar de arreglo
+    var menuOpen by androidx.compose.runtime.saveable.rememberSaveable(pieceId) { mutableStateOf(false) }
+    var menuRow by androidx.compose.runtime.saveable.rememberSaveable(pieceId) { mutableStateOf<String?>(null) }
+    var rollOn by androidx.compose.runtime.saveable.rememberSaveable(pieceId) { mutableStateOf(false) }
     PScaffold(vm, piece.title, actions = { com.pianopro.app.ui.PdfButton { pdf = true } }) {
         Text(piece.composer + (piece.note?.let { com.pianopro.app.ui.ExerciseHints.inReview(it, com.pianopro.app.ui.NextStep.freshToday(vm, itemId, piece.id)) }?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A6270))
         // La obra sustituye a la recomendada, que no se puede incluir: se dice con claridad
         piece.aviso?.let { SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) { Text("ℹ️ $it", style = MaterialTheme.typography.bodyMedium) } }
         StudyCard(vm, piece.id)
-        WithScore(vm, piece, arranger = false) { score ->
+        WithScore(vm, piece, arranger = false, keep = true) { score ->
             val target = vm.scores.targetTempo(piece, score)
             val playing = playState.playing && playState.pieceKey == piece.id
             com.pianopro.app.ui.StarRating(vm, piece, score)
@@ -162,7 +166,6 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
             val review = wasPassed && today == Retention.Today.PENDING
             val passed = wasPassed && !review
             val pianoOn = vm.midi.connected.collectAsStateWithLifecycle().value != null
-            var listenOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
             val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
             SectionCard {
                 val evaluate = { vm.go(Screen.EvaluateS(piece.id, itemId)) }
@@ -201,35 +204,43 @@ fun PieceScreen(vm: MainViewModel, pieceId: String, itemId: String) {
                 // «Al siguiente» de la lección (sale siempre, superada o no)
                 com.pianopro.app.ui.NextStepButton(vm, piece.id, itemId, primary = passed)
             }
-            AppScore(score) {
+            // Encendido, suena mientras la ficha esté a la vista, también con el menú cerrado
+            MetronomeSound(vm, piece.id, target, score.beatsPerMeasureNum)
+            AppScore(score, options = {
+                OptionsMenu(menuOpen, { menuOpen = it }) {
+                    fun toggle(row: String) { menuRow = if (menuRow == row) null else row }
+                    if (com.pianopro.app.ui.Arrangements.applies(piece)) {
+                        val arr = com.pianopro.app.ui.Arrangements.get(piece.id)
+                        OptionRow("Arreglo", if (arr.isOriginal) "la obra original" else com.pianopro.app.ui.Arrangements.describe(arr), menuRow, ::toggle) {
+                            com.pianopro.app.ui.ArrangerSelector(piece, vm = vm, wrap = true)
+                        }
+                    }
+                    OptionRow("Cómo se escucha", "${if (vm.output == Output.PIANO && canSend) "mi piano" else "altavoz"} · ${vm.hands.etiqueta.lowercase()} · ${(vm.speed * 100).roundToInt()} %", menuRow, ::toggle) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = vm.output == Output.ALTAVOZ, onClick = { vm.output = Output.ALTAVOZ }, label = { Text("Altavoz") })
+                            FilterChip(selected = vm.output == Output.PIANO, onClick = { if (canSend) vm.output = Output.PIANO else vm.toast = "Conecta el piano por USB para que suene en él" },
+                                label = { Text(if (canSend) "Mi piano" else "Mi piano (no conectado)") })
+                        }
+                        HandChips(vm, score)
+                        val vLabel by vm.player.virtuosoLabel.collectAsStateWithLifecycle()
+                        if (vm.isFunPiece(piece.id)) VirtuosoSwitch(playing, vLabel)
+                        VolumeSlider(vm)
+                        Text("Velocidad: ${(vm.speed * 100).roundToInt()} % (${(target * vm.speed).roundToInt()} negras/min)")
+                        Slider(value = vm.speed.toFloat(), onValueChange = { vm.speed = (it * 20).roundToInt() / 20.0 }, valueRange = 0.4f..1.2f, steps = 15)
+                    }
+                    OptionRow("Metrónomo", if (vm.metronomeOn) "suena a ${vm.metroBpm}" else "apagado", menuRow, ::toggle) { MetronomeControls(vm) }
+                    if (!review) OptionRow("Ejercicios recomendados", "qué practicar antes de tocarla", menuRow, ::toggle) {
+                        com.pianopro.app.ui.RecommendedExercises(piece, score, target) { spec -> menuOpen = false; vm.go(Screen.PieceS(com.pianopro.app.ui.TeacherLink.openExercise(spec), MainViewModel.FUN_ITEM)) }
+                    }
+                    OptionSwitch("Rollo de piano", "se ve debajo de la partitura", rollOn) { rollOn = it }
+                }
+            }) {
                 SheetMusic(score, cursorBeat = if (playing) playState.beat else null, bars = com.pianopro.app.ui.rememberBarMenu(vm, piece.id, itemId))
             }
             Text("Compás ${score.beatsPerMeasureNum}/${score.beatUnit} · ${score.totalMeasures()} compases · tempo objetivo ${target.roundToInt()} negras/min",
                 style = MaterialTheme.typography.bodySmall)
-            if (com.pianopro.app.ui.Arrangements.applies(piece)) {
-                val arr = com.pianopro.app.ui.Arrangements.get(piece.id)
-                Fold("Arreglo", if (arr.isOriginal) "la obra original" else com.pianopro.app.ui.Arrangements.describe(arr)) {
-                    com.pianopro.app.ui.ArrangerSelector(piece, vm = vm)
-                }
-            }
-            Fold("Cómo se escucha", "${if (vm.output == Output.PIANO && canSend) "mi piano" else "altavoz"} · ${vm.hands.etiqueta.lowercase()} · ${(vm.speed * 100).roundToInt()} %", listenOpen, { listenOpen = it }) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = vm.output == Output.ALTAVOZ, onClick = { vm.output = Output.ALTAVOZ }, label = { Text("Altavoz") })
-                    FilterChip(selected = vm.output == Output.PIANO, onClick = { if (canSend) vm.output = Output.PIANO else vm.toast = "Conecta el piano por USB para que suene en él" },
-                        label = { Text(if (canSend) "Mi piano" else "Mi piano (no conectado)") })
-                }
-                HandChips(vm, score)
-                val vLabel by vm.player.virtuosoLabel.collectAsStateWithLifecycle()
-                if (vm.isFunPiece(piece.id)) VirtuosoSwitch(playing, vLabel)
-                VolumeSlider(vm)
-                Text("Velocidad: ${(vm.speed * 100).roundToInt()} % (${(target * vm.speed).roundToInt()} negras/min)")
-                Slider(value = vm.speed.toFloat(), onValueChange = { vm.speed = (it * 20).roundToInt() / 20.0 }, valueRange = 0.4f..1.2f, steps = 15)
-            }
-            Fold("Metrónomo", if (vm.metronomeOn) "suena a ${vm.metroBpm}" else "apagado") { MetronomeBar(vm, piece.id, target, score.beatsPerMeasureNum) }
-            if (!review) Fold("Ejercicios recomendados", "qué practicar antes de tocarla") {
-                com.pianopro.app.ui.RecommendedExercises(piece, score, target) { spec -> vm.go(Screen.PieceS(com.pianopro.app.ui.TeacherLink.openExercise(spec), MainViewModel.FUN_ITEM)) }
-            }
-            Fold("Rollo de piano", "las notas como en un vídeo") {
+            if (rollOn) SectionCard {
+                Label("Rollo de piano")
                 PianoRoll(remember(score, vm.hands) { score.filterHands(vm.hands) }, playheadBeat = if (playing) playState.beat else null)
             }
         }
@@ -371,11 +382,23 @@ fun EvaluateScreen(vm: MainViewModel, pieceId: String, itemId: String) {
  */
 @Composable
 fun MetronomeBar(vm: MainViewModel, key: String, defaultBpm: Double, beatsPerBar: Int) {
+    MetronomeSound(vm, key, defaultBpm, beatsPerBar)
+    MetronomeControls(vm)
+}
+
+/** El sonido del metrónomo: mientras esté en pantalla, suena si está encendido. */
+@Composable
+private fun MetronomeSound(vm: MainViewModel, key: String, defaultBpm: Double, beatsPerBar: Int) {
     LaunchedEffect(key, defaultBpm) { vm.initMetronome(key, defaultBpm) }
     DisposableEffect(vm.metronomeOn, vm.metroBpm, beatsPerBar) {
         if (vm.metronomeOn) vm.startMetronome(beatsPerBar) else vm.stopMetronome()
         onDispose { vm.stopMetronome() }
     }
+}
+
+/** Los mandos del metrónomo, sin el sonido (ver [MetronomeSound]). */
+@Composable
+private fun MetronomeControls(vm: MainViewModel) {
     // Una sola fila (interruptor y tempo); el sonido se abre con «Ajustes», para no empujar la partitura hacia abajo
     var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1343,11 +1366,15 @@ fun PracticeScreen(vm: MainViewModel, pieceId: String, itemId: String) {
 
 /** Partitura dibujada por la app. */
 @Composable
-private fun AppScore(score: Score, appScore: @Composable () -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Label("Partitura")
-        com.pianopro.app.ui.CursorToggle()
-        com.pianopro.app.ui.FingeringToggle(score)
+private fun AppScore(score: Score, options: (@Composable () -> Unit)? = null, appScore: @Composable () -> Unit) {
+    // Las opciones quedan fuera de lo que se desplaza: se ven siempre, también en vertical y en el móvil
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Label("Partitura")
+            com.pianopro.app.ui.CursorToggle()
+            com.pianopro.app.ui.FingeringToggle(score)
+        }
+        options?.invoke()
     }
     com.pianopro.app.ui.BarsPerLineControl(Modifier.fillMaxWidth())
     appScore()

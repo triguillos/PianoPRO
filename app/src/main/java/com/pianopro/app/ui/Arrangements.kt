@@ -103,15 +103,14 @@ private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
  * elegir el grado de cada mano por separado y «Tonalidad fácil».
  */
 @Composable
-fun ArrangerSelector(piece: Piece, twoHands: Boolean = true, vm: MainViewModel? = null) {
+fun ArrangerSelector(piece: Piece, twoHands: Boolean = true, vm: MainViewModel? = null, /** En un sitio estrecho: los botones pasan a la línea de abajo en vez de desplazarse. */ wrap: Boolean = false) {
     if (!Arrangements.applies(piece)) return
     val a = Arrangements.get(piece.id)
     var byHands by remember(piece.id) { mutableStateOf(a.preset == null) }
     fun set(n: Arr) = Arrangements.set(piece.id, n)
     Column {
-        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Arreglo:", style = MaterialTheme.typography.labelLarge)
+        Chips(wrap) {
+            if (!wrap) Text("Arreglo:", style = MaterialTheme.typography.labelLarge)
             for (p in ArrangePreset.entries)
                 FilterChip(selected = !byHands && a.preset == p, onClick = { byHands = false; set(p.arrangement.copy(easyKey = a.easyKey, onlyHard = a.onlyHard && p != ArrangePreset.NONE)) },
                     label = { Text(cap(p.etiqueta)) })
@@ -119,8 +118,8 @@ fun ArrangerSelector(piece: Piece, twoHands: Boolean = true, vm: MainViewModel? 
             FilterChip(selected = a.easyKey, onClick = { set(a.copy(easyKey = !a.easyKey)) }, label = { Text("Tonalidad fácil") })
         }
         if (byHands && twoHands) {
-            HandRow("Derecha", RightLevel.entries.map { it to it.etiqueta }, a.right) { set(a.copy(right = it)) }
-            HandRow("Izquierda", LeftLevel.entries.map { it to it.etiqueta }, a.left) { set(a.copy(left = it)) }
+            HandRow("Derecha", RightLevel.entries.map { it to it.etiqueta }, a.right, wrap) { set(a.copy(right = it)) }
+            HandRow("Izquierda", LeftLevel.entries.map { it to it.etiqueta }, a.left, wrap) { set(a.copy(left = it)) }
         }
         val simplified = a.right != RightLevel.ORIGINAL || a.left != LeftLevel.ORIGINAL
         if (vm != null) ArrangeAdvice(vm, piece, a, simplified, ::set)
@@ -158,12 +157,12 @@ private fun ArrangeAdvice(vm: MainViewModel, piece: Piece, a: Arr, simplified: B
     val adv = advice
     when {
         next != null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Ya dominas este arreglo.", style = MaterialTheme.typography.bodySmall)
+            Text("Ya dominas este arreglo.", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall)
             Button(onClick = { go(next) }) { Text(if (next == ArrangePreset.NONE) "Pasar a la original" else "Pasar al ${next.etiqueta}") }
         }
         adv != null && adv != current && done == null && (adv != ArrangePreset.NONE || simplified) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (adv == ArrangePreset.NONE) "Por tu nivel, puedes con la original." else "Por tu nivel, te conviene empezar por el arreglo ${adv.etiqueta}.", style = MaterialTheme.typography.bodySmall)
+                Text(if (adv == ArrangePreset.NONE) "Por tu nivel, puedes con la original." else "Por tu nivel, te conviene empezar por el arreglo ${adv.etiqueta}.", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { go(adv) }) { Text("Usarlo") }
             }
     }
@@ -174,10 +173,17 @@ private fun ArrangeAdvice(vm: MainViewModel, piece: Piece, a: Arr, simplified: B
     }
 }
 
+/** Una fila de botones: se desplaza hacia los lados o, con [wrap], sigue en la línea de abajo. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun <T> HandRow(label: String, options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Chips(wrap: Boolean, content: @Composable () -> Unit) {
+    if (wrap) androidx.compose.foundation.layout.FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    else Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+}
+
+@Composable
+private fun <T> HandRow(label: String, options: List<Pair<T, String>>, selected: T, wrap: Boolean, onPick: (T) -> Unit) {
+    Chips(wrap) {
         Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(72.dp))
         for ((v, t) in options) FilterChip(selected = v == selected, onClick = { onPick(v) }, label = { Text(cap(t)) })
     }

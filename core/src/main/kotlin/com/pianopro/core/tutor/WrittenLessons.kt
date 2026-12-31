@@ -138,6 +138,6 @@ internal object WrittenLessons {
         if (b.total > 39) ph += PhraseInfo(end2.first, end2.last, "C", "variada", 3)
         val fin = b.finish(ph)
         val music = "Lento y doloroso, escribió Satie. Mantén el pulso y no corras en los compases con una sola nota. No busques un momento culminante: la emoción está en la calma."
-        return Lesson(listOf(start, first, second, centre, ends, fin.copy(steps = fin.steps.map { if (it.id == "fin-musica") it.copy(say = music) else it })), written = true)
+        return Lesson(listOf(start, first, second, centre, ends, fin.copy(steps = fin.steps.map { if (it.id == "fin-musica") it.copy(say = music) else it })), written = true, extras = b.memory(ph))
     }
 }

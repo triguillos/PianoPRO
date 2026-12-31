@@ -47,7 +47,7 @@ object WelcomeTour {
     )
 
     /** Lo que hay en Inicio y el recorrido no cuenta a propósito, para que sea corto: se descubre solo y está en Ayuda. */
-    val leftOut = setOf("Playlists", "Recitales", "Modo orquesta", "Acompañador", "Compositor", "Amigos",
+    val leftOut = setOf("Modo Juego", "Playlists", "Recitales", "Modo orquesta", "Acompañador", "Compositor", "Amigos",
         "Repasar lo superado", "Historial", "Ejercicios a medida", "Profesor y alumnos")
 
     /** Nombres de la app citados en un texto (lo que va entre «»). */

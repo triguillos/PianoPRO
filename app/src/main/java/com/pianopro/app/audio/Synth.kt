@@ -69,6 +69,10 @@ class Synth(
     private val orchestra = Orchestra(rate)
     /** Segundo instrumento, para el acompañador (suena a la vez que el del modo orquesta, con su propio volumen). */
     private val accomp = Orchestra(rate)
+    /** Sonido de consola antigua, para los juegos. */
+    val chip = com.pianopro.core.game.ChipSynth(rate)
+    /** Nota de un juego, a la hora que se pide (System.nanoTime). */
+    fun game(part: com.pianopro.core.game.GameNote.Part, pitch: Int, vol: Float, atNanos: Long, lengthNanos: Long) { chip.play(part, pitch, vol, atNanos, lengthNanos); ensureRunning() }
     /** Volumen del acompañador cuando suena por la app (0-1). */
     @Volatile var accompVolume = 0.7f
 
@@ -289,6 +293,7 @@ class Synth(
                 if (orchestra.active) orchestra.render(bl, br, block)
                 accomp.gain = accompVolume
                 if (accomp.active) accomp.render(bl, br, block)
+                if (chip.active) chip.render(bl, br, block, System.nanoTime())
                 for (i in 0 until block) {
                     // Volumen general más bajo y limitador suave: varias notas a la vez ya no saturan (no «petan»).
                     val a = bl[i]; val b = br[i]
@@ -332,7 +337,7 @@ class Synth(
                     lastHead = head; statAt = now
                     statNotes = 0; statPeak = 0f; statFrames = 0
                 }
-                if (voices.isEmpty() && queue.isEmpty() && !piano.active && !orchestra.active && !accomp.active && !liveMode) {
+                if (voices.isEmpty() && queue.isEmpty() && !piano.active && !orchestra.active && !accomp.active && !chip.active && !liveMode) {
                     idle += block
                     // Se para tras 60 s de silencio (arrancar el audio a menudo también puede sonar a «pet»); con el cerrojo para no perder una nota que llegue justo ahora.
                     if (idle > rate * 60) { var exit = false; synchronized(this) { if (queue.isEmpty() && !liveMode) { thread = null; exit = true } }; if (exit) break }
@@ -356,7 +361,7 @@ class Synth(
             synchronized(this) { if (thread === Thread.currentThread()) thread = null }
             // Tras un fallo se reintenta unas pocas veces (para no quedarse mudo), sin entrar en un bucle sin fin
             if (crashed) crashes++
-            if ((!crashed || crashes <= 3) && (queue.isNotEmpty() || liveMode || reopen)) ensureRunning()
+            if ((!crashed || crashes <= 3) && (queue.isNotEmpty() || chip.active || liveMode || reopen)) ensureRunning()
         }
     }
 }

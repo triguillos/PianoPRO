@@ -103,6 +103,10 @@ sealed class Screen {
     data class ComposeS(val tab: ComposeTab? = null) : Screen()
     /** «Sin piano»: portada, una sesión (entera, de un solo tipo o de una pieza) y preparar una pieza. */
     object Away : Screen()
+    /** Modo Juego: la lista de juegos y las pantallas de «Zinno Kong». */
+    object Games : Screen()
+    object ZinnoS : Screen()
+    data class ZinnoPlayS(val level: Int) : Screen()
     data class AwayRunS(val block: com.pianopro.core.away.AwayBlock? = null, val pieceId: String? = null) : Screen()
     data class AwayPieceS(val pieceId: String) : Screen()
 }
@@ -119,6 +123,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val pp = app as PianoProApp
     val store = pp.store
     val midi = pp.midi
+    val synth = pp.synth
     val player = pp.player
     val scores = pp.scores
     val orchestra = pp.orchestra
@@ -402,7 +407,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- volumen y modo ensayo
     private val prefs = app.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
-    init { UiPrefs.init(app); Arrangements.init(app); com.pianopro.app.debug.DebugLog.init(app); com.pianopro.app.ui.screens.FunPrefs.init(app); LastActivity.init(app); Recitals.init(app); AwayStore.init(app) }
+    init { UiPrefs.init(app); Arrangements.init(app); com.pianopro.app.debug.DebugLog.init(app); com.pianopro.app.ui.screens.FunPrefs.init(app); LastActivity.init(app); Recitals.init(app); AwayStore.init(app); com.pianopro.app.ui.games.GameStore.init(app) }
     /** Volumen de lo que toca la app (10-100 %), por el altavoz y por el piano. */
     var volume by mutableStateOf(prefs.getFloat("volumen", 0.6f).also { pp.player.volume = it })
         private set

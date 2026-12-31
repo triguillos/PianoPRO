@@ -281,7 +281,7 @@ object CloudSync {
     /** Lo que la app tiene ya leído se vuelve a leer. */
     private fun reload(app: PianoProApp) {
         com.pianopro.app.ui.screens.FunPrefs.reload(); com.pianopro.app.ui.Recitals.reload(); com.pianopro.app.ui.Arrangements.reload()
-        com.pianopro.app.ui.LastActivity.reload(); com.pianopro.app.ui.AwayStore.reload(); com.pianopro.app.ui.TutorProgress.reload(); com.pianopro.app.ui.FingerOverrides.reload()
+        com.pianopro.app.ui.LastActivity.reload(); com.pianopro.app.ui.AwayStore.reload(); com.pianopro.app.ui.games.GameStore.reload(); com.pianopro.app.ui.TutorProgress.reload(); com.pianopro.app.ui.FingerOverrides.reload()
         app.classroomOrNull?.reload()
     }
 

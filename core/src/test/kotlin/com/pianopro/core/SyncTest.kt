@@ -73,6 +73,7 @@ class SyncTest {
                 "sin_piano" to mapOf("estado_u" to AwayState(mapOf("nota:t:C4" to AwayCard(1, 2, 3, 4)), mapOf(20800L to AwayDay(5, 1, 1)), 8730.5).encode(), "nombres_teclas" to true),
                 "a_medida" to mapOf("u" to "{}"),
                 "ensayo_guiado" to mapOf("a" to "2;WHOLE;0.8", "a.tempo" to 80f, "a.dia" to "20800;1", "a.calculo2" to true, "a.velocidad" to "5;0;0", "a.ajuste2" to true, "a.ensayada.u" to true, "inicio" to 40, "a.ajustes" to "true|RIGHT"),
+                "juegos" to mapOf("zinno_u" to "1=3;2=1", "retro" to true),
                 "arreglos" to mapOf("a" to "X,Y,0"), "dedos_corregidos" to mapOf("RIGHT:ff" to "60@0=1;62@48=2"), "profesor_tropiezos" to mapOf("a" to "3:2.5,4:1.0"),
                 "clase" to mapOf("usuario_cuenta" to "u", "tomas_cuenta" to true, "leido_z" to 4L)))
     }

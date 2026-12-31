@@ -105,6 +105,9 @@ private val HELP = listOf(
     HelpTopic("Modo diversión",
         "Tu biblioteca de canciones en MIDI, MusicXML (.musicxml, .mxl) o MuseScore (.mscz, .mscx). Se reproducen, ensayan y evalúan igual que las de los cursos. Se ordenan por fecha o alfabéticamente. Arriba del todo sale la última que abriste, y con la chincheta 📌 puedes fijar las que quieras.",
         "Inicio > Modo diversión > «Importar MIDI, MusicXML o MuseScore»: puedes marcar varias canciones a la vez. «Tocarla con acordes» la prepara en el estilo que elijas."),
+    HelpTopic("Modo Juego",
+        "Juegos para aprender tocando. En «Zinno Kong» hay que tocar a tiempo el acorde del cartel para que Hator, el perro, salte lo que le tiran y rescate a Zinna. El juego explica cada acorde nuevo, con sus teclas y sus dedos, y lo pide primero despacio y luego más deprisa. El acorde vale en cualquier octava y con las notas en cualquier orden. Antes de jugar eliges «Una mano» o «Dos manos», con el bajo en la izquierda como en Piano moderno. El orden de los acordes cambia en cada partida. Fallar quita un hueso y cuatro aciertos seguidos devuelven uno; si una pantalla se resiste, la siguiente vez va un poco más despacio.",
+        "Inicio > «Modo Juego». Con el piano conectado o con las teclas de la pantalla. Con el piano conectado, antes de empezar eliges si la música suena a consola antigua o la toca tu piano."),
     HelpTopic("Compartir con PianoPRO",
         "Desde el navegador, la carpeta de Descargas o cualquier app, una partitura MIDI, MusicXML o MuseScore se manda a PianoPRO con «Compartir» o «Abrir con», y entra sola en tu modo diversión (puedes mandar varias a la vez).",
         "En la otra app: Compartir (o Abrir con) > PianoPRO."),
@@ -145,6 +148,7 @@ private val HELP = listOf(
 
 /** Novedades de cada versión, de la más reciente a la más antigua (resumidas). */
 private val CHANGES = listOf(
+    "0.50.0" to "Modo Juego, con el botón del mando en Inicio. El primero es «Zinno Kong»: Zinno se ha llevado a Zinna a la azotea y Hator, un perro de agua, sube a rescatarla. Zinno le tira bombos y bombonas, y para que Hator los salte tienes que tocar a tiempo el acorde que sale en el cartel. Hay 39 pantallas: cada acorde nuevo se explica antes y se juega lento, medio y rápido. La música y los sonidos van siempre con el acorde que tocas. Se juega a una mano o a dos, con el piano o con las teclas de la pantalla.",
     "0.49.1" to "Ficha de la obra: el Tutor vuelve a ser amarillo y con su dibujo, y «Más» sale siempre, así que las dos filas de botones van alineadas. Ensayar sale en azul y, cuando la tienes ensayada, el azul pasa a Evaluar. Si no tienes alumnos, «Mandar a un alumno» se ve en pálido.",
     "0.49.0" to "Ficha de la obra: los botones están siempre en el mismo sitio. Arriba, Ensayar, Tutor y Evaluar, con el que toca ahora resaltado; debajo, Escuchar, Consejos y «Más». Ensayo libre: los compases y las frases se eligen en un desplegable, la forma de ensayar en otro, y queda un solo botón, «Empezar», con la partitura justo debajo. La velocidad, el arreglo y el metrónomo están en «Ajustes». Al girar la tablet, el ensayo sigue por donde iba. En el Tutor, el botón de arriba que cambia cómo se ve la partitura se llama ahora «Ajustes».",
     "0.48.2" to "Orden por dentro en la pantalla Ensayar, sin cambios a la vista: el código está repartido en trozos para que los próximos cambios sean más seguros.",

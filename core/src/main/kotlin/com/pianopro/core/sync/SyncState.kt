@@ -50,6 +50,8 @@ enum class SyncKind(val code: String, val forever: Boolean = false, val joins: B
     TUTOR_MARK("tm"), TUTOR_PASSED("td"), TUTOR_TEXT("tx", joins = true), TRAMOS("tr", joins = true),
     LAST_ACTIVITY("la"), CLASS_SEEN("cv"), PLAYLIST("pl", joins = true), LAST_SONG("ls"), PINNED("pn"), RECITAL("rc", joins = true),
     WEAKNESS("wk"), AWAY_CARD("ac"), AWAY_DAY("ad", joins = true), AWAY_PACE("ap"), REHEARSED("ge"),
+    /** Estrellas de cada pantalla de los juegos: vale la mejor. */
+    GAME_STARS("jg", joins = true),
     // Del dispositivo: la app no los guarda por usuario
     GUIDED("g"), GUIDED_SPEED("gv"), ARRANGEMENT("ar"), FINGER("fg"), TROUBLE("tb"),
     HOMEWORK("hw", joins = true), CLASS_USER("cs"), CLASS_TAKES("ct");
@@ -58,6 +60,7 @@ enum class SyncKind(val code: String, val forever: Boolean = false, val joins: B
     internal fun join(old: String, new: String): String = when (this) {
         PRACTICE -> if ((old.substringBefore('|').toIntOrNull() ?: 0) > (new.substringBefore('|').toIntOrNull() ?: 0)) old else new
         STUDY -> SyncState.json.run { encodeToString(StudyNote.serializer(), decodeFromString(StudyNote.serializer(), old).join(decodeFromString(StudyNote.serializer(), new))) }
+        GAME_STARS -> maxOf(old.toIntOrNull() ?: 0, new.toIntOrNull() ?: 0).toString()
         REVIEW -> SyncState.json.run { encodeToString(ReviewDay.serializer(), ReviewDay.join(decodeFromString(ReviewDay.serializer(), old), decodeFromString(ReviewDay.serializer(), new))) }
         TRAMOS -> SyncState.joinTramos(old, new)
         TUTOR_TEXT -> SyncState.joinKnown(old, new)
@@ -151,6 +154,7 @@ data class SyncState(
                 for ((d, n) in s.days) put(SyncKind.AWAY_DAY, d.toString(), json.encodeToString(AwayDay.serializer(), n))
                 put(SyncKind.AWAY_PACE, "", s.paceMs.toString())
             }
+            for ((k, v) in pref(GAMES)) if (k.endsWith("_${u.id}")) for ((n, s) in pairs(v, ';', '=')) put(SyncKind.GAME_STARS, "${k.removeSuffix("_${u.id}")}\t$n", s)
             for ((k, v) in pref(GUIDED)) if (k.endsWith(".ensayada.${u.id}") && v == true) put(SyncKind.REHEARSED, k.removeSuffix(".ensayada.${u.id}"), "1")
         }
         fun put(k: SyncKind, id: String, v: String) { out[key(k, "", id)] = v }
@@ -216,6 +220,7 @@ data class SyncState(
                     SyncKind.AWAY_CARD -> { if (v == null) cards.remove(id) else cards[id] = json.decodeFromString(AwayCard.serializer(), v); awayTouched = true }
                     SyncKind.AWAY_DAY -> { if (v == null) days.remove(id.toLong()) else days[id.toLong()] = json.decodeFromString(AwayDay.serializer(), v); awayTouched = true }
                     SyncKind.AWAY_PACE -> { pace = v?.toDouble() ?: AwayState.START_PACE; awayTouched = true }
+                    SyncKind.GAME_STARS -> entry(file(GAMES), "${piece}_${u.id}", ';', '=', rest, v)
                     SyncKind.REHEARSED -> if (v == null) file(GUIDED).remove("$id.ensayada.${u.id}") else file(GUIDED)["$id.ensayada.${u.id}"] = true
                     else -> b.apply(SyncKind.of(k), id, v)
                 }
@@ -330,9 +335,9 @@ data class SyncState(
     companion object {
         const val TUTOR = "tutor"; const val AJUSTES = "ajustes"; const val WEAKNESS = "a_medida"; const val AWAY = "sin_piano"
         const val GUIDED = "ensayo_guiado"; const val ARRANGEMENTS = "arreglos"; const val FINGERS = "dedos_corregidos"
-        const val TROUBLE = "profesor_tropiezos"; const val CLASS = "clase"
+        const val TROUBLE = "profesor_tropiezos"; const val CLASS = "clase"; const val GAMES = "juegos"
         /** Los ficheros de preferencias donde hay algo que se comparte. */
-        val FILES = listOf(TUTOR, AJUSTES, WEAKNESS, AWAY, GUIDED, ARRANGEMENTS, FINGERS, TROUBLE, CLASS)
+        val FILES = listOf(TUTOR, AJUSTES, WEAKNESS, AWAY, GUIDED, ARRANGEMENTS, FINGERS, TROUBLE, CLASS, GAMES)
 
         private const val LAST_ACTIVITY = "ultima_actividad_"; private const val CLASS_SEEN = "clase_vista_"
         private const val PLAYLISTS = "playlists_"; private const val LAST_SONG = "diversion_ultima_"

@@ -139,6 +139,7 @@ fun HomeScreen(vm: MainViewModel) {
         com.pianopro.app.ui.GroupTitle("Tocar por gusto")
         com.pianopro.app.ui.TileGrid(listOf(
             com.pianopro.app.ui.Tile("🎉", "Modo diversión", "Tus canciones: importa, toca y evalúa", modifier = Modifier.tourSpot(vm, TourSpot.DIVERSION)) { vm.go(Screen.Fun) },
+            com.pianopro.app.ui.Tile("🎮", "Modo Juego", "Aprende acordes jugando", picture = com.pianopro.app.ui.games.gamepadIcon) { vm.go(Screen.Games) },
             com.pianopro.app.ui.Tile("🔎", "Buscar partituras", "Busca y descarga obras gratis") { vm.go(Screen.FreeScores) },
             com.pianopro.app.ui.Tile("🎶", "Playlists", if (nLists == 0) "Escucha tus canciones seguidas" else "$nLists playlist${if (nLists == 1) "" else "s"}") { vm.go(Screen.Playlist) },
             com.pianopro.app.ui.Tile("🎤", com.pianopro.app.ui.Recitals.MANY, "Toca varias obras seguidas para alguien") { vm.go(Screen.Recitals) },

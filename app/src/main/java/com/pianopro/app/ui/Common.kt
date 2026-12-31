@@ -172,7 +172,7 @@ fun GroupTitle(text: String) {
 }
 
 /** Una baldosa de menú: icono (emoji), título y una línea de explicación. Todas las de una fila miden lo mismo. */
-class Tile(val icon: String, val title: String, val subtitle: String, val highlight: Boolean = false, val modifier: Modifier = Modifier, val onClick: () -> Unit)
+class Tile(val icon: String, val title: String, val subtitle: String, val highlight: Boolean = false, val modifier: Modifier = Modifier, /** Dibujo en vez del emoji. */ val picture: androidx.compose.ui.graphics.ImageBitmap? = null, val onClick: () -> Unit)
 
 /** Rejilla de baldosas: 2 columnas en el móvil en vertical, 3 en el móvil en horizontal o tablet, 4 en pantallas anchas. */
 @Composable
@@ -197,7 +197,8 @@ private fun TileCard(t: Tile, modifier: Modifier) {
         elevation = CardDefaults.cardElevation(1.dp)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                Text(t.icon, fontSize = 20.sp)
+                if (t.picture == null) Text(t.icon, fontSize = 20.sp)
+                else androidx.compose.foundation.Image(t.picture, null, Modifier.width(32.dp), filterQuality = androidx.compose.ui.graphics.FilterQuality.None)
             }
             Text(t.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Navy, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(t.subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFF5A6270), maxLines = 3, overflow = TextOverflow.Ellipsis)

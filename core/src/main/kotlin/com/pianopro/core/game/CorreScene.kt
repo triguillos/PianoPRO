@@ -15,7 +15,7 @@ class CorreScene(private val run: CorreRun) : GameScene {
 
     private fun y(note: Int) = LOW - place.rel[note] * high
     private fun x(at: Double) = (HX + (at - run.beat.coerceAtMost(run.end)) * speed).toInt()
-    private fun gap(p: CorreRun.Pad) = if (p.first) 14 else when (val i = place.interval(p.from, p.note)) { 1, 2 -> 1; else -> (4 + (i - 2) * 4).coerceAtMost(26) }
+    private fun gap(p: CorreRun.Pad) = if (p.first) 14 else when (val i = place.interval(p.from, p.note)) { 1, 2 -> 1; else -> (4 + (i - 2) * 4).coerceAtMost(24) }
 
     override fun draw(): PixelCanvas {
         val c = canvas; val b = run.beat

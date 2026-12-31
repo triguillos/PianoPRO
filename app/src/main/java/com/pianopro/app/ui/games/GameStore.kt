@@ -13,7 +13,7 @@ import com.pianopro.core.sync.SyncState
 
 /** Las estrellas de cada pantalla de los juegos, por usuario. Se comparten entre sus dispositivos y van en la copia de la nube. */
 object GameStore {
-    const val ZINNO = "zinno"; const val TRISTE = "triste"
+    const val ZINNO = "zinno"; const val TRISTE = "triste"; const val CORRE = "corre"
     private var prefs: SharedPreferences? = null
     var version by mutableIntStateOf(0); private set
 
@@ -32,7 +32,7 @@ object GameStore {
         get() { version; return if (prefs?.getBoolean("dos_manos", false) == true) GameHands.DOS else GameHands.UNA }
         set(v) { prefs?.edit()?.putBoolean("dos_manos", v == GameHands.DOS)?.apply(); version++ }
 
-    /** Con qué mano se tocan las escalas de «Triste». Es de este dispositivo. */
+    /** Con qué mano se juega a los juegos de técnica, como «Triste» y «Corre, Hator». Es de este dispositivo. */
     var scaleHand: ScaleHand
         get() { version; return ScaleHand.entries.getOrNull(prefs?.getInt("mano_escalas", 0) ?: 0) ?: ScaleHand.DERECHA }
         set(v) { prefs?.edit()?.putInt("mano_escalas", v.ordinal)?.apply(); version++ }

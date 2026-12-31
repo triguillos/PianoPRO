@@ -94,7 +94,7 @@ class TristeScene(private val run: TristeRun) : GameScene {
         val cx = BX + BW / 2; val name = scale.name.uppercase()
         c.textCentered("PANTALLA ${run.level.number}", cx, 14, soft)
         c.textCentered(name, cx, 29, -1, if (PixelCanvas.textWidth(name, 2) <= BW - 10) 2 else 1)
-        if (now == null || run.state == TristeRun.State.PERDIDA) { c.textCentered(if (run.won) "¡YA NO ESTÁ TRISTE!" else "¡UY! CASI", cx, 58, gold); return }
+        if (now == null || run.state == TristeRun.State.PERDIDA) { c.textCentered(when (run.state) { TristeRun.State.GANADA -> "¡YA NO ESTÁ TRISTE!"; TristeRun.State.PERDIDA -> "¡UY! CASI"; else -> "¡ANÍMALO!" }, cx, 58, gold); return }
         val what = if (now.up) "SUBE" else "BAJA"
         c.textCentered(if (good) "¡ENCAJA!" else if (slip) "ESA NO ES" else "$what: DE ${names[now.cols.first()]} A ${names[now.cols.last()]}", cx, 51, if (good) green else if (slip) red else gold)
         val left = if (good || b < now.from) 1.0 else 1 - (b - now.from) / (now.until - now.from)

@@ -39,7 +39,7 @@ abstract class BeatMusic(private val run: BeatRun<*>, key: GameScale, low: Int) 
     companion object { const val HIGH = 84 }
 }
 
-/** La de «Corre, Hator», compuesta para el juego: una polca ligera. */
+/** La de «Corre, Hathor», compuesta para el juego: una polca ligera. */
 class CorreMusic(run: CorreRun) : BeatMusic(run, run.place.key, run.place.right) {
     override fun MutableList<GameNote>.half(t: Double, h: Harmony, i: Int) {
         add(GameNote(t, 0.6, h.low, 0.8f, GameNote.Part.BAJO)); add(GameNote(t + 1, 0.6, h.low + (if (i % 2 == 0) 7 else 12), 0.7f, GameNote.Part.BAJO))

@@ -1,6 +1,6 @@
 package com.pianopro.core.game
 
-/** El camino de Hator por la fachada: cinco plantas en zigzag, con una escalera al final de cada una, y la azotea. */
+/** El camino de Hathor por la fachada: cinco plantas en zigzag, con una escalera al final de cada una, y la azotea. */
 object ZinnoPath {
     const val LEFT = 34; const val RIGHT = 262
     const val GROUND = 226; const val FLOOR = 34; const val FLOORS = 5

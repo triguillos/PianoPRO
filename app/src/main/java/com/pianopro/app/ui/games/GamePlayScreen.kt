@@ -48,6 +48,8 @@ import com.pianopro.app.ui.KeyRange
 import com.pianopro.app.ui.MainViewModel
 import com.pianopro.app.ui.OkGreen
 import com.pianopro.app.ui.PScaffold
+import com.pianopro.app.ui.TutorProgress
+import com.pianopro.app.ui.tabletSpeaker
 import com.pianopro.core.game.GameNote
 import com.pianopro.core.game.GameRun
 import com.pianopro.core.game.GameScene
@@ -146,13 +148,16 @@ fun GamePlayScreen(vm: MainViewModel, game: GameDef, first: Int) {
             else -> {}
         }
     }
+    val view = LocalView.current
     DisposableEffect(Unit) {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         val l: (MidiIn) -> Unit = { ev -> main.post { heard.value(ev) } }
         vm.midi.addListener(l)
+        // Por el altavoz de la tablet, como la voz, aunque el piano esté conectado
+        if (TutorProgress.voiceOnTablet(view.context)) vm.synth.speaker = tabletSpeaker(view.context)
         // Una nota muda: la salida de sonido se abre ya y al empezar está medida
         vm.synth.game(GameNote.Part.EFECTO, 60, 0f, System.nanoTime() + 50_000_000, 6_000_000_000)
-        onDispose { vm.midi.removeListener(l); sound[0]?.silence(); vm.synth.chip.clear() }
+        onDispose { vm.midi.removeListener(l); sound[0]?.silence(); vm.synth.chip.clear(); vm.synth.speaker = null }
     }
     val screenKeys = remember { ScreenKeys(Output.ALTAVOZ, Output.PIANO) }
     DisposableEffect(Unit) { onDispose { screenKeys.clear().forEach { (p, out) -> vm.player.noteOffTo(out, p) } } }
@@ -162,7 +167,6 @@ fun GamePlayScreen(vm: MainViewModel, game: GameDef, first: Int) {
     }
     // Se va a otra app: la partida espera. Y mientras se juega, la pantalla no se apaga
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { pause() }
-    val view = LocalView.current
     DisposableEffect(Unit) { val before = view.keepScreenOn; view.keepScreenOn = true; onDispose { view.keepScreenOn = before } }
 
     DisposableEffect(run) { paint(); hint = emptyMap(); onDispose { sound[0]?.silence() } }
@@ -236,6 +240,6 @@ fun GamePlayScreen(vm: MainViewModel, game: GameDef, first: Int) {
 /** Por dónde suena la música del juego con el piano conectado. */
 @Composable
 private fun SoundSwitch() = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-    Text(if (GameStore.retro) "Música de consola antigua" else "La música la toca tu piano", Modifier.weight(1f))
+    Text(if (GameStore.retro) "Música de consola antigua, por " + (if (TutorProgress.voiceOnTablet(LocalView.current.context)) "la tablet" else "el piano") else "La música la toca tu piano", Modifier.weight(1f))
     Switch(checked = GameStore.retro, onCheckedChange = { GameStore.retro = it })
 }

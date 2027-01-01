@@ -4,7 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
-/** Dibuja «Corre, Hator»: los tejados que pasan al compás, cada uno con su nota y su dedo, a la altura de la nota. */
+/** Dibuja «Corre, Hathor»: los tejados que pasan al compás, cada uno con su nota y su dedo, a la altura de la nota. */
 class CorreScene(private val run: CorreRun) : GameScene {
     private val canvas = PixelCanvas(GameScene.WIDTH, GameScene.HEIGHT)
     private val place = run.place
@@ -19,7 +19,7 @@ class CorreScene(private val run: CorreRun) : GameScene {
 
     override fun draw(): PixelCanvas {
         val c = canvas; val b = run.beat
-        sky(c, b); roofs(c, b); hator(c, b); board(c, b)
+        sky(c, b); roofs(c, b); hathor(c, b); board(c, b)
         return c
     }
 
@@ -75,17 +75,17 @@ class CorreScene(private val run: CorreRun) : GameScene {
         c.sprite(listOf(".ww....ww.", "wwwwwwwwww", ".wwwwwwww.", "wwwwwwwwww", ".ww....ww."), mapOf('w' to 0xFFFFFBEF.toInt()), x + 34, top - 11, scale = 2)
     }
 
-    private fun hator(c: PixelCanvas, b: Double) {
+    private fun hathor(c: PixelCanvas, b: Double) {
         val pads = run.pads; val step = run.level.step
         val done = pads.lastOrNull { it.judged && (it.solved ?: it.at) <= b }
         if (b >= run.end - LEAP && run.target == null && run.state != BeatRun.State.PERDIDA) {
             // El último salto, a la azotea de casa
             val t = b - run.end + LEAP; val from = y(pads.last().note); val u = (t / (LEAP + 0.1)).coerceIn(0.0, 1.0)
             val feet = (from + (LOW - 12 - from) * u - 60 * u * (1 - u)).toInt(); val hop = if (t > 2.4) (abs(sin(b * PI)) * 7).toInt() else 0
-            ZinnoSprites.hator(c, HX, feet - hop, if (u < 1 && u > 0 || hop > 2) ZinnoSprites.DogPose.JUMP else if (t > 2.4) ZinnoSprites.DogPose.SIT else ZinnoSprites.DogPose.RUN, b); return
+            ZinnoSprites.hathor(c, HX, feet - hop, if (u < 1 && u > 0 || hop > 2) ZinnoSprites.DogPose.JUMP else if (t > 2.4) ZinnoSprites.DogPose.SIT else ZinnoSprites.DogPose.RUN, b); return
         }
         val base = y(pads[0].note)
-        if (run.state == BeatRun.State.PERDIDA) { ZinnoSprites.hator(c, HX, y(done?.note ?: 0), ZinnoSprites.DogPose.DIZZY, b / 2); return }
+        if (run.state == BeatRun.State.PERDIDA) { ZinnoSprites.hathor(c, HX, y(done?.note ?: 0), ZinnoSprites.DogPose.DIZZY, b / 2); return }
         val prev = done?.let { pads.getOrNull(it.index - 1) }?.let { y(it.note) } ?: base
         var pose = ZinnoSprites.DogPose.RUN; var feet: Double
         if (done == null) feet = base.toDouble()
@@ -100,7 +100,7 @@ class CorreScene(private val run: CorreRun) : GameScene {
         // Se acaba el tejado y todavía no ha saltado: empieza a caer
         val t = run.target; if (t != null && b > t.at) { feet = maxOf(feet, feet + 14 * ((b - t.at) / run.window).coerceIn(0.0, 1.0)); pose = ZinnoSprites.DogPose.JUMP }
         // En los respiros descansa un momento
-        ZinnoSprites.hator(c, HX, feet.toInt(), pose, b * (if (step < 1) 1.0 else 0.75))
+        ZinnoSprites.hathor(c, HX, feet.toInt(), pose, b * (if (step < 1) 1.0 else 0.75))
         if (b - run.slipAt < 0.7) c.textCentered("¡ESA NO!", HX + 6, feet.toInt() - 42, 0xFFB3202F.toInt())
     }
 
@@ -115,7 +115,7 @@ class CorreScene(private val run: CorreRun) : GameScene {
         bone(c, 356, 25); c.text("${run.hits}", 366, 24, gold)
         val cx = 210
         when {
-            run.won -> c.textCentered("¡PREMIO PARA HATOR!", cx, 16, gold)
+            run.won -> c.textCentered("¡PREMIO PARA HATHOR!", cx, 16, gold)
             p == null -> if (run.state == BeatRun.State.PERDIDA) c.textCentered("¡UY! CASI", cx, 12, gold, 2) else c.textCentered("¡EL ÚLTIMO SALTO!", cx, 16, gold)
             p.first -> { c.textCentered(if (b - run.fallAt < 2.5) "¡VENGA! TÚ PUEDES" else if (p.at - b > 3.2) "PREPARA LA MANO" else "EN ${kotlin.math.ceil(p.at - b).toInt().coerceAtLeast(1)}", cx, 9, soft); c.textCentered("EMPIEZA: ${names[p.note]}", cx, 24, gold) }
             else -> { val i = place.interval(p.from, p.note); c.textCentered(if (i > 2) "SALTO DE ${RunPlace.INTERVALS[i].uppercase()}" else "CORRE", cx, 9, if (i > 2) 0xFFFFA46B.toInt() else soft); c.textCentered("${names[p.from]} - ${names[p.note]}", cx, 24, -1) }

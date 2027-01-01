@@ -46,7 +46,7 @@ import kotlinx.coroutines.delay
 
 /** «Zinno Kong»: los acordes. */
 object ZinnoGame : GameDef("Zinno Kong", GameStore.ZINNO,
-    "Para los acordes. Toca a tiempo el del cartel para que Hator salte lo que le tira Zinno y rescate a Zinna. El juego te enseña cada acorde nuevo.", "Hator tiene que rescatar a Zinna") {
+    "Para los acordes. Toca a tiempo el del cartel para que Hathor salte lo que le tira Zinno y rescate a Zinna. El juego te enseña cada acorde nuevo.", "Hathor tiene que rescatar a Zinna") {
     private val levels get() = ZinnoLevels.of(GameStore.zinnoExtras)
     override val settings get() = GameStore.zinnoExtras to GameStore.hands
     override val rows get() = levels.all.chunked(3).map { w ->
@@ -77,7 +77,7 @@ private class ZinnoStage(private val level: ZinnoLevel, private val hands: GameH
     override fun scene(run: GameRun) = ZinnoScene(run as ZinnoRun)
     override val review = "Repasar los acordes"
     override fun wonText(run: GameRun) = if (last) "¡Zinna está a salvo y te sabes todos los acordes!" else if (level.speed == GameSpeed.RAPIDA) "¡Zinna está a salvo! Hasta que Zinno vuelva a las andadas…" else "¡Bien! Zinno se ha escapado en globo con Zinna. ¡A por él!"
-    override fun lostText(run: GameRun) = "Hator recupera el aliento. Has saltado ${(run as ZinnoRun).throws.count { it.solved != null }}, y se resiste ${run.missed.joinToString(", ")}."
+    override fun lostText(run: GameRun) = "Hathor recupera el aliento. Has saltado ${(run as ZinnoRun).throws.count { it.solved != null }}, y se resiste ${run.missed.joinToString(", ")}."
 
     @Composable override fun Lesson(on: LessonKeys, only: Set<String>?, onDone: () -> Unit) {
         val chords = remember(only) { if (only == null) level.fresh else only.map { GameChord.of(it) }.ifEmpty { level.pool } }

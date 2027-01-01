@@ -8,7 +8,7 @@ import kotlin.random.Random
 /**
  * Una partida de una pantalla. No sabe nada de la tablet: se le dice en qué pulso va la música y qué teclas se tocan.
  *
- * Cada acorde tiene su tramo de música: al empezar, la armonía cambia a ese acorde y Zinno tira algo; al acabar, le llega a Hator.
+ * Cada acorde tiene su tramo de música: al empezar, la armonía cambia a ese acorde y Zinno tira algo; al acabar, le llega a Hathor.
  * Si el acorde se toca dentro del tramo, lo salta en el siguiente pulso. Así, se toque cuando se toque, suena con la música.
  * [calm] (0 a 1) baja la velocidad cuando la pantalla se resiste.
  */
@@ -16,11 +16,11 @@ class ZinnoRun(val level: ZinnoLevel, val calm: Double = 1.0, val hands: GameHan
     enum class State { JUGANDO, SUBIENDO, GANADA, PERDIDA }
 
     class Throw(val index: Int, val chord: GameChord, /** Dónde se pide (null = donde sea). */ val octave: Int?, val from: Double, val until: Double, val target: Double, val kind: ZinnoSprites.Rolling) {
-        /** Pulso en que se cruza con Hator. */ var meet = until; internal set
+        /** Pulso en que se cruza con Hathor. */ var meet = until; internal set
         var solved: Double? = null; internal set
         var hit = false; internal set
         internal var bendAt = from; internal var bendU = 0.0
-        /** Cuánto lleva de su viaje, de 0 (en la mano de Zinno) a 1 (a los pies de Hator). */
+        /** Cuánto lleva de su viaje, de 0 (en la mano de Zinno) a 1 (a los pies de Hathor). */
         fun trip(beat: Double) = if (beat >= meet) 1.0 else bendU + (1 - bendU) * ((beat - bendAt) / (meet - bendAt)).coerceIn(0.0, 1.0)
     }
 
@@ -68,10 +68,10 @@ class ZinnoRun(val level: ZinnoLevel, val calm: Double = 1.0, val hands: GameHan
     /** Lo que tiene que sonar desde la última vez, con su pulso. */
     override fun takeCues(): List<Pair<GameCue, Double>> = cues.toList().also { cues.clear() }
 
-    /** Dónde está Hator en el recorrido. */
-    fun hatorAt(b: Double = beat): Double = if (walkB1 <= walkB0) walkS1 else walkS0 + (walkS1 - walkS0) * ((b - walkB0) / (walkB1 - walkB0)).coerceIn(0.0, 1.0)
+    /** Dónde está Hathor en el recorrido. */
+    fun hathorAt(b: Double = beat): Double = if (walkB1 <= walkB0) walkS1 else walkS0 + (walkS1 - walkS0) * ((b - walkB0) / (walkB1 - walkB0)).coerceIn(0.0, 1.0)
     fun walking(b: Double = beat) = b < walkB1 && walkS0 != walkS1
-    private fun walk(to: Double, from: Double, until: Double) { walkS0 = hatorAt(from); walkS1 = to; walkB0 = from; walkB1 = until }
+    private fun walk(to: Double, from: Double, until: Double) { walkS0 = hathorAt(from); walkS1 = to; walkB0 = from; walkB1 = until }
 
     override fun keyDown(pitch: Int, at: Double) {
         ear.down(pitch, at); check(at)
@@ -96,7 +96,7 @@ class ZinnoRun(val level: ZinnoLevel, val calm: Double = 1.0, val hands: GameHan
         val u = t.trip(at)
         t.meet = max(min(ceil(at + 0.4), t.until), at + 0.15)
         t.bendAt = at; t.bendU = u
-        if (hatorAt(at) != t.target && t.index == index) walk(t.target, at, t.meet)
+        if (hathorAt(at) != t.target && t.index == index) walk(t.target, at, t.meet)
         helped -= t.chord.symbol
         streak++
         cues += GameCue.ACIERTO to at

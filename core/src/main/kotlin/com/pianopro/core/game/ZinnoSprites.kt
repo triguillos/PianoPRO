@@ -72,10 +72,10 @@ private val zinnaCalm = zinnaHead + listOf(
     private const val MUZZLE = 0xFF6A4A3A.toInt(); private const val TONGUE = 0xFFFF7D92.toInt()
 
     /**
-     * Hator, perro de agua negro: bolas de rizos con brillos, canas, el hocico tirando a marrón, orejas caídas, collar claro y la lengua fuera. [phase] mueve las patas y el rabo
+     * Hathor, perro de agua negro: bolas de rizos con brillos, canas, el hocico tirando a marrón, orejas caídas, collar claro y la lengua fuera. [phase] mueve las patas y el rabo
      * (una vuelta = 1); ([x], [feet]) es donde pisa, en el centro.
      */
-    fun hator(c: PixelCanvas, x: Int, feet: Int, pose: DogPose, phase: Double, left: Boolean = false) {
+    fun hathor(c: PixelCanvas, x: Int, feet: Int, pose: DogPose, phase: Double, left: Boolean = false) {
         val d = if (left) -1 else 1
         val wave = sin(phase * 2 * PI)
         fun disc(dx: Int, dy: Int, r: Int, col: Int = K) = c.disc(x + d * dx, feet + dy, r, col)
@@ -142,7 +142,7 @@ private val zinnaCalm = zinnaHead + listOf(
         }
     }
 
-    /** Un hueso: las vidas de Hator. */
+    /** Un hueso: las vidas de Hathor. */
     fun bone(c: PixelCanvas, x: Int, y: Int, full: Boolean) {
         val col = if (full) 0xFFFFF6E0.toInt() else 0xFF3A3F5C.toInt()
         c.rect(x + 2, y + 2, 8, 3, col); for ((i, j) in listOf(0 to 0, 0 to 4, 9 to 0, 9 to 4)) c.rect(x + i, y + j, 3, 3, col)

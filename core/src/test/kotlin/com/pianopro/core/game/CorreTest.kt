@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** El juego «Corre, Hator»: notas seguidas y saltos. */
+/** El juego «Corre, Hathor»: notas seguidas y saltos. */
 class CorreTest {
     private fun play(run: CorreRun, miss: Set<Int> = emptySet(), late: (Int) -> Double = { 0.0 }, move: Int = 0, look: (CorreRun) -> Unit = {}): List<Pair<GameCue, Double>> {
         val cues = ArrayList<Pair<GameCue, Double>>()
@@ -77,7 +77,7 @@ class CorreTest {
     }
 
     @Test fun todoSeDibuja() {
-        for (l in CorreLevels.all) for (ch in l.place.names.joinToString("").uppercase().replace('♯', '#').replace("♭", "b") + "SÉPTIMA ¡PREMIO PARA HATOR! ¡VENGA! TÚ PUEDES") assertTrue(PixelFont.has(ch), "Falta la letra $ch")
+        for (l in CorreLevels.all) for (ch in l.place.names.joinToString("").uppercase().replace('♯', '#').replace("♭", "b") + "SÉPTIMA ¡PREMIO PARA HATHOR! ¡VENGA! TÚ PUEDES") assertTrue(PixelFont.has(ch), "Falta la letra $ch")
         for ((n, h) in listOf(1 to ScaleHand.DERECHA, 36 to ScaleHand.DOS)) { val r = CorreRun(level(n), hand = h); val s = CorreScene(r); var k = 0; play(r, miss = setOf(3, 4, 5, 6)) { if (k++ % 9 == 0) assertTrue(s.draw().pixels.all { it ushr 24 == 255 }) } }
     }
 }

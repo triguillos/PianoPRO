@@ -92,6 +92,12 @@ class Synth(
     /** Pide cerrar y volver a abrir la salida de audio (por si el USB se ha quedado colgado). */
     @Volatile private var restartRequested = false
     private var crashes = 0
+    /**
+     * Altavoz por el que tiene que sonar (null = por donde mande Android, que con el piano por USB es el piano). Al cambiarlo se cierra la
+     * salida abierta, y no se abre otra hasta que haya algo que suene: así no queda una conexión con el piano mandando silencio.
+     */
+    @Volatile var speaker: AudioDeviceInfo? = null
+        set(v) { if (field?.id == v?.id) return; field = v; if (thread != null) restartRequested = true }
     fun restartAudio() { restartRequested = true; ensureRunning() }
     /** Abre una salida de audio nueva aunque el hilo anterior esté colgado (al entrar en el modo orquesta y con «Reiniciar sonido»). */
     fun forceNewOutput(reason: String, standby: Boolean) = replaceThread(reason, standby)
@@ -205,6 +211,7 @@ class Synth(
         var applied = -1
         var lastWant = -1
         var underruns = track.underrunCount
+        speaker?.let { track.preferredDevice = it }
         currentTrack = track
         track.play()
         var lastHead = 0L

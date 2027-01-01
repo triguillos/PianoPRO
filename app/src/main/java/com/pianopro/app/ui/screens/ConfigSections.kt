@@ -103,7 +103,7 @@ private fun VolumeSection(vm: MainViewModel) {
         var voice by remember { mutableFloatStateOf(com.pianopro.app.ui.TutorProgress.voiceVolume(ctx) / 100f) }
         VolumeRow("Voz (tutor, resultados y teoría)", voice) { voice = it; com.pianopro.app.ui.TutorProgress.setVoiceVolume(ctx, (it * 100).roundToInt()) }
         var onTablet by remember { mutableStateOf(com.pianopro.app.ui.TutorProgress.voiceOnTablet(ctx)) }
-        Text("La voz sale por")
+        Text("La voz y los juegos suenan por")
         Chips(listOf(true to "La tablet", false to "El piano, si está conectado"), onTablet) { onTablet = it; com.pianopro.app.ui.TutorProgress.setVoiceOnTablet(ctx, it) }
         var spoken by remember { mutableStateOf(com.pianopro.app.ui.TutorProgress.resultVoice(ctx)) }
         SwitchRow("Decir el resultado al evaluar", "Al terminar, la app te dice qué ha salido bien y qué corregir", spoken) { spoken = !spoken; com.pianopro.app.ui.TutorProgress.setResultVoice(ctx, spoken) }

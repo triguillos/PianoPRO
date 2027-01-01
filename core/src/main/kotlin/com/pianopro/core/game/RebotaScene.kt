@@ -139,7 +139,7 @@ class RebotaScene(private val run: RebotaRun) : GameScene {
         val h = 60 / n
         for (k in gone.coerceAtLeast(0) until n) { val y = 212 - (n - k) * h; c.rect(cx - 31, y, 62, h, 0xFF9C5A48.toInt()); c.rect(cx - 31, y, 62, 1, 0xFF7A4234.toInt()); for (x in cx - 31 + (if ((n - k) % 2 == 0) 8 else 16) until cx + 31 step 16) c.rect(x, y, 1, h, 0xFF7A4234.toInt()) }
         c.rect(cx - 38, 212, 76, 4, 0xFFB05A45.toInt())
-        ZinnoSprites.hator(c, cx - 26, 236 - (if (run.won) hop else 0), ZinnoSprites.DogPose.SIT, b / 2)
+        ZinnoSprites.hathor(c, cx - 26, 236 - (if (run.won) hop else 0), ZinnoSprites.DogPose.SIT, b / 2)
         if (run.won) for (k in 0..2) c.sprite(listOf(".r.r.", "rrrrr", "rrrrr", ".rrr.", "..r.."), mapOf('r' to 0xFFFF5D7A.toInt()), cx + 14 + k * 10, 228 - ((b * 7 + k * 9) % 14).toInt())
     }
 

@@ -23,7 +23,7 @@ class RunPlace(val key: GameScale, /** Grados de la escala, desde 0 = tónica; e
     }
 }
 
-/** Una pantalla de «Corre, Hator». */
+/** Una pantalla de «Corre, Hathor». */
 class CorreLevel(number: Int, speed: GameSpeed, val place: RunPlace, phrases: Int, step: Double, bpm: Double) : BeatLevel(number, speed, phrases, step, bpm)
 
 /** Las pantallas: primero correr, luego saltos cada vez más anchos. */

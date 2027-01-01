@@ -83,7 +83,7 @@ class ZinnoKongTest {
             val r = ZinnoRun(l, hands = h); val cues = play(r, late = late)
             assertEquals(ZinnoRun.State.GANADA, r.state, "Pantalla ${l.number}"); assertEquals(3, r.stars)
             assertEquals(l.length, cues.count { it.first == GameCue.SALTO })
-            assertEquals(ZinnoPath.LENGTH, r.hatorAt(), 0.01)
+            assertEquals(ZinnoPath.LENGTH, r.hathorAt(), 0.01)
         }
     }
 

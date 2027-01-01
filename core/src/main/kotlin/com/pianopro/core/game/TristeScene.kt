@@ -110,12 +110,12 @@ class TristeScene(private val run: TristeRun) : GameScene {
         val bob = if (run.won) (abs(sin(b * PI)) * 5).toInt() else (abs(sin(b * PI / 2)) * 1.2).toInt()
         ZinnoSprites.zinno(c, ZX, GROUND - bob, run.won)
         if (run.won) {
-            // Viene Zinna, y Hator no para
+            // Viene Zinna, y Hathor no para
             val x = (400 - t * 18).toInt().coerceAtLeast(ZX + 36); ZinnoSprites.zinna(c, x, GROUND, x == ZX + 36, flip = true)
             for (k in 0..2) c.sprite(listOf(".r.r.", "rrrrr", "rrrrr", ".rrr.", "..r.."), mapOf('r' to 0xFFFF5D7A.toInt()), ZX + 14 + k * 8, GROUND - 52 - ((t * 7 + k * 9) % 26).toInt())
         } else if (m < 0.75) for (s in listOf(-4, 4)) { val k = (b * 0.8 + s) % 1.0; val y = GROUND - 32 + (Math.floorMod((k * 100).toInt(), 100) / 7); c.rect(ZX + s, y, 2, 3, 0xFF8FD4FF.toInt()) }
         val hop = if (run.won || b - run.clearAt < 2) (abs(sin(b * PI)) * 7).toInt() else 0
-        ZinnoSprites.hator(c, 262, GROUND - hop, if (hop > 2) ZinnoSprites.DogPose.JUMP else ZinnoSprites.DogPose.SIT, b / 2)
+        ZinnoSprites.hathor(c, 262, GROUND - hop, if (hop > 2) ZinnoSprites.DogPose.JUMP else ZinnoSprites.DogPose.SIT, b / 2)
         cloud(c, b, if (run.won) 0.0 else 1 - m)
     }
 

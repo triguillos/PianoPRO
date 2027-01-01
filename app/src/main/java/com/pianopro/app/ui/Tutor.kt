@@ -56,7 +56,7 @@ object TutorProgress {
     /** Volumen de la voz (0-100), aparte del de la música y del piano. */
     fun voiceVolume(ctx: Context) = prefs(ctx).getInt("voz_volumen", 80).coerceIn(0, 100)
     fun setVoiceVolume(ctx: Context, v: Int) { prefs(ctx).edit().putInt("voz_volumen", v.coerceIn(0, 100)).apply() }
-    /** true = la voz sale siempre por el altavoz de la tablet; false = por donde mande Android (el piano, si está conectado). */
+    /** La voz y los juegos. true = sale siempre por el altavoz de la tablet; false = por donde mande Android (el piano, si está conectado). */
     fun voiceOnTablet(ctx: Context) = prefs(ctx).getBoolean("voz_tablet", true)
     fun setVoiceOnTablet(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("voz_tablet", on).apply() }
     /** Decir el resultado en voz alta al terminar una evaluación. */
@@ -209,7 +209,9 @@ class TutorVoice private constructor(private val ctx: Context) {
         playNext()
     }
 
-    /** El altavoz de la propia tablet o móvil. */
-    private fun speaker(): AudioDeviceInfo? = (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
-        .getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+    private fun speaker() = tabletSpeaker(ctx)
 }
+
+/** El altavoz de la propia tablet o móvil. */
+fun tabletSpeaker(ctx: Context): AudioDeviceInfo? = (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+    .getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }

@@ -29,7 +29,7 @@ class ZinnoScene(private val run: ZinnoRun) : GameScene {
                 ZinnoSprites.rolling(c, x.toInt(), y.toInt(), th.kind, k * 1.5)
             } else roll(c, th, land - (land - th.target - 4) * (u - FALL) / (1 - FALL), b)
         }
-        hator(c, b, rescued)
+        hathor(c, b, rescued)
         board(c, b)
         return canvas
     }
@@ -39,8 +39,8 @@ class ZinnoScene(private val run: ZinnoRun) : GameScene {
         ZinnoSprites.rolling(c, p.x, p.feet - (abs(sin(b * PI)) * 2).toInt(), th.kind, (if (p.left) 1 else -1) * s / 50)
     }
 
-    private fun hator(c: PixelCanvas, b: Double, rescued: Boolean) {
-        val p = ZinnoPath.at(run.hatorAt()); val jump = run.throws.lastOrNull { it.solved != null && abs(b - it.meet) < JUMP }
+    private fun hathor(c: PixelCanvas, b: Double, rescued: Boolean) {
+        val p = ZinnoPath.at(run.hathorAt()); val jump = run.throws.lastOrNull { it.solved != null && abs(b - it.meet) < JUMP }
         val dizzy = b - run.hitAt < 2.2 || run.state == ZinnoRun.State.PERDIDA
         val up = if (jump == null) 0 else { val k = (b - jump.meet) / JUMP; (24 * (1 - k * k)).toInt() }
         val pose = when {
@@ -52,7 +52,7 @@ class ZinnoScene(private val run: ZinnoRun) : GameScene {
         }
         // En el sitio mueve el rabo al compás; salvada Zinna, da saltitos
         val hop = if (rescued) (abs(sin(b * PI)) * 6).toInt() else 0
-        ZinnoSprites.hator(c, p.x, p.feet - up - hop, pose, if (pose == ZinnoSprites.DogPose.SIT) b / 2 else if (pose == ZinnoSprites.DogPose.DIZZY) b else b * 1.5, p.left)
+        ZinnoSprites.hathor(c, p.x, p.feet - up - hop, pose, if (pose == ZinnoSprites.DogPose.SIT) b / 2 else if (pose == ZinnoSprites.DogPose.DIZZY) b else b * 1.5, p.left)
         if (up > 4) bubble(c, p.x, p.feet - up - 34, "¡GUAU!")
         else if (rescued) bubble(c, p.x + 8, p.feet - 40, "¡GUAU!")
     }
@@ -171,7 +171,7 @@ class ZinnoScene(private val run: ZinnoRun) : GameScene {
             }
             // Portal
             c.rect(136, 200, 26, 26, brickD); c.rect(138, 202, 22, 24, 0xFF2B2140.toInt()); c.rect(139, 203, 9, 23, 0xFF6FA7B8.toInt()); c.rect(150, 203, 9, 23, 0xFF6FA7B8.toInt()); c.rect(146, 214, 1, 4, 0xFFFFD34D.toInt()); c.rect(151, 214, 1, 4, 0xFFFFD34D.toInt())
-            // Forjados de ladrillo: por aquí corre Hator
+            // Forjados de ladrillo: por aquí corre Hathor
             for (k in 1..ZinnoPath.FLOORS) { val y = ZinnoPath.GROUND - k * ZinnoPath.FLOOR; c.rect(x0 - 3, y, w + 6, 5, brick); c.rect(x0 - 3, y, w + 6, 1, 0xFFD0765A.toInt()); c.rect(x0 - 3, y + 4, w + 6, 1, brickD); for (x in x0 until x0 + w step 8) c.px(x + (k % 2) * 4, y + 2, brickD) }
             // Escaleras de incendios
             for (k in 0 until ZinnoPath.FLOORS) {

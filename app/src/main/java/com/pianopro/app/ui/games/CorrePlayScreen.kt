@@ -17,9 +17,9 @@ import com.pianopro.core.game.GameRun
 import com.pianopro.core.game.RunPlace
 import com.pianopro.core.game.ScaleHand
 
-/** «Corre, Hator»: notas seguidas para correr e intervalos para saltar. */
-object CorreGame : GameDef("Corre, Hator", GameStore.CORRE,
-    "Para correr y saltar por el teclado. Cada tejado es una nota: tócala cuando Hator llegue. Las notas seguidas son escalones, y los intervalos, saltos.", "Hator corre por los tejados a por su premio") {
+/** «Corre, Hathor»: notas seguidas para correr e intervalos para saltar. */
+object CorreGame : GameDef("Corre, Hathor", GameStore.CORRE,
+    "Para correr y saltar por el teclado. Cada tejado es una nota: tócala cuando Hathor llegue. Las notas seguidas son escalones, y los intervalos, saltos.", "Hathor corre por los tejados a por su premio") {
     override val settings get() = GameStore.scaleHand
     override val rows get() = CorreLevels.all.chunked(3).map { w ->
         GameRow(w[0].place.title, w.map { GameItem(it.number, it.id, it.speed, it.place.title.replaceFirstChar { c -> c.lowercase() }, it.fresh) })
@@ -41,10 +41,10 @@ private class CorreStage(private val level: CorreLevel, private val hand: ScaleH
     override fun score(run: GameRun) = CorreMusic(run as CorreRun)
     override fun scene(run: GameRun) = CorreScene(run as CorreRun)
     override val review = "Repasar los saltos"
-    override fun wonText(run: GameRun) = "Hator ha llegado a la azotea con ${(run as CorreRun).hits.let { if (it == 1) "1 hueso" else "$it huesos" }}." + (run.evenness?.let { e ->
+    override fun wonText(run: GameRun) = "Hathor ha llegado a la azotea con ${(run as CorreRun).hits.let { if (it == 1) "1 hueso" else "$it huesos" }}." + (run.evenness?.let { e ->
         "\nNotas igualadas: $e %. " + if (e >= 85) "¡Vas como un reloj!" else "Para que salga más parejo, sigue el bombo y no te adelantes en los saltos."
     } ?: "")
-    override fun lostText(run: GameRun) = "Hator se ha quedado a media carrera, con ${(run as CorreRun).hits.let { if (it == 1) "1 hueso" else "$it huesos" }}." + if (run.missed.isEmpty()) "" else " Se resiste: ${run.missed.take(3).joinToString(", ")}."
+    override fun lostText(run: GameRun) = "Hathor se ha quedado a media carrera, con ${(run as CorreRun).hits.let { if (it == 1) "1 hueso" else "$it huesos" }}." + if (run.missed.isEmpty()) "" else " Se resiste: ${run.missed.take(3).joinToString(", ")}."
 
     @Composable override fun Lesson(on: LessonKeys, only: Set<String>?, onDone: () -> Unit) {
         // Un trocito para cada idea: los dos primeros de los que saldrán
@@ -57,7 +57,7 @@ private class CorreStage(private val level: CorreLevel, private val hand: ScaleH
 
     @Composable override fun ColumnScope.Ready() {
         Text(place.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text("Toca cada nota justo cuando Hator llegue a su tejado, al compás de la música. El número es el dedo. Si te equivocas de tecla, aún puedes corregirte.", textAlign = TextAlign.Center)
+        Text("Toca cada nota justo cuando Hathor llegue a su tejado, al compás de la música. El número es el dedo. Si te equivocas de tecla, aún puedes corregirte.", textAlign = TextAlign.Center)
         HandChips()
         Text(if (hand == ScaleHand.DOS) "Las dos manos tocan lo mismo, a una octava. En cada tejado, primero el dedo de la izquierda y luego el de la derecha." else "Vale en cualquier octava, pero sin cambiar a mitad de carrera.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }

@@ -3,7 +3,7 @@ package com.pianopro.core.game
 import kotlin.random.Random
 
 /**
- * Una partida de «Rebota, Zinna». La pelota de Hator cae al compás en una de las cinco teclas; el dedo de esa tecla la hace rebotar, y al
+ * Una partida de «Rebota, Zinna». La pelota de Hathor cae al compás en una de las cinco teclas; el dedo de esa tecla la hace rebotar, y al
  * subir rompe un ladrillo del muro. La mano no se mueve. En algunas pantallas hay que dejar un dedo apretado mientras tocan los demás: si
  * se suelta, la pelota no rebota. Cada tanda es un trozo de muro (ver [BeatRun]).
  */

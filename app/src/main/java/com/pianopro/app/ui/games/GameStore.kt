@@ -32,7 +32,7 @@ object GameStore {
         get() { version; return if (prefs?.getBoolean("dos_manos", false) == true) GameHands.DOS else GameHands.UNA }
         set(v) { prefs?.edit()?.putBoolean("dos_manos", v == GameHands.DOS)?.apply(); version++ }
 
-    /** Con qué mano se juega a los juegos de técnica, como «Triste» y «Corre, Hator». Es de este dispositivo. */
+    /** Con qué mano se juega a los juegos de técnica, como «Triste» y «Corre, Hathor». Es de este dispositivo. */
     var scaleHand: ScaleHand
         get() { version; return ScaleHand.entries.getOrNull(prefs?.getInt("mano_escalas", 0) ?: 0) ?: ScaleHand.DERECHA }
         set(v) { prefs?.edit()?.putInt("mano_escalas", v.ordinal)?.apply(); version++ }

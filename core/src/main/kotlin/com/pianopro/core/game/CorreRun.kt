@@ -3,7 +3,7 @@ package com.pianopro.core.game
 import kotlin.random.Random
 
 /**
- * Una partida de «Corre, Hator». Hator corre por los tejados al compás de la música: cada plataforma es una nota, y hay que tocarla justo
+ * Una partida de «Corre, Hathor». Hathor corre por los tejados al compás de la música: cada plataforma es una nota, y hay que tocarla justo
  * cuando llega a ella. Las notas seguidas son escalones; los saltos, huecos entre tejados, más anchos cuanto más grande el salto.
  * Va por carreras cortas (ver [BeatRun]).
  */

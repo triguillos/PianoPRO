@@ -25,6 +25,8 @@ class ChipSynth(private val rate: Int) {
     @Volatile var lead = 0L; private set
     @Volatile var volume = 1f
     val active get() = voices.isNotEmpty() || asked.isNotEmpty() || clearAsked
+    /** Queda algo por sonar, sin contar lo que se está callando. Solo para el hilo de audio. */
+    val pending get() = asked.isNotEmpty() || (!clearAsked && voices.any { !it.killed })
 
     /** [atNanos] y [lengthNanos] van con System.nanoTime(). */
     fun play(part: GameNote.Part, pitch: Int, vol: Float, atNanos: Long, lengthNanos: Long) { asked += Asked(part, pitch, vol, atNanos, lengthNanos) }

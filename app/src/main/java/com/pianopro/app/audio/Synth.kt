@@ -368,7 +368,7 @@ class Synth(
             synchronized(this) { if (thread === Thread.currentThread()) thread = null }
             // Tras un fallo se reintenta unas pocas veces (para no quedarse mudo), sin entrar en un bucle sin fin
             if (crashed) crashes++
-            if ((!crashed || crashes <= 3) && (queue.isNotEmpty() || chip.active || liveMode || reopen)) ensureRunning()
+            if ((!crashed || crashes <= 3) && (queue.isNotEmpty() || chip.pending || liveMode || reopen)) ensureRunning()
         }
     }
 }

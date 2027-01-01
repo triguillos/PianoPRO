@@ -210,6 +210,17 @@ class ZinnoKongTest {
         assertTrue(rms(rate / 2 + 1000) > 0.02 && rms(rate * 9 / 10) < 0.001)
     }
 
+    /** Al salir de un juego no queda nada por sonar: si no, se abriría otra salida de audio, muda, hacia el piano. */
+    @Test fun alCallarseNoQuedaNadaPorSonar() {
+        val chip = ChipSynth(48000); val a = FloatArray(256); val b = FloatArray(256); val now = 1_000_000_000L
+        assertFalse(chip.pending)
+        chip.play(GameNote.Part.EFECTO, 60, 0.5f, now, 6_000_000_000); assertTrue(chip.pending)
+        chip.render(a, b, 256, now); assertTrue(chip.pending, "Está sonando")
+        chip.clear(); assertFalse(chip.pending, "Recién callado")
+        chip.render(a, b, 256, now + 5_333_333); assertFalse(chip.pending, "Apagándose")
+        chip.clear(); chip.play(GameNote.Part.EFECTO, 60, 0.5f, now, 1_000_000); assertTrue(chip.pending, "Lo que se pide después sí suena")
+    }
+
     @Test fun lasEstrellasSeGuardanYSeSigueDondeSeIba() {
         assertEquals(mapOf(1 to 3, 2 to 1), GameStars.parse("1=3;2=1;x;4=")); assertEquals("1=3;2=1", GameStars.write(mapOf(2 to 1, 1 to 3)))
     }
